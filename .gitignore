@@ -34,8 +34,9 @@ htmlcov/
 # What the tools' fetch writes
 /tools/.pixi/
 /tools/.pixi-bin/
-/tools/.fetch*
 /tools/bin/
+# What a fetch of before 2026-12-10 left when killed
+/tools/.fetch*
 
 # Bazel's links to its output folders
 /bazel-*

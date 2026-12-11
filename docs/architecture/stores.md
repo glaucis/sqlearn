@@ -251,3 +251,39 @@ changes the cache or waits for its lock: the first real cleaning, on 2026-11-29,
 ran `uv cache clean sqlearn` inside a `uv run`, which holds that lock, and
 failed after 300 seconds; run on its own it did not reach the builds. It only
 asks uv where the cache is (`uv cache dir`).
+
+## The Linux machine
+
+Linux arm64 is built and tested on this Mac in a machine of Apple's `container`
+([ADR 0091](../adr/0091-linux-arm64-is-built-on-the-mac-too.md), part 3 of
+[the build loop](../plans/2026-12-10-build-loop.md); `just test linux-vm ...`,
+`validation/_linux_vm.py`). Its stores are the machine's own disks, never the
+Mac's folders, so nothing it writes reaches the Mac's tools, Bazel or caches.
+A volume is a sparse ext4 disk image the size of its bound, in
+`~/Library/Application Support/com.apple.container/volumes/<name>/volume.img`;
+the file grows to the most the volume held and does not shrink when files are
+deleted inside it, so a volume's bound is also the most it can take on the Mac.
+Each checkout (the main one and every worktree) has its own set of four overlay
+volumes, named by a hash of its path, and carries its path as the label
+`checkout`.
+
+| Store | Where | Created by | Key | Bound | Removed by |
+| --- | --- | --- | --- | --- | --- |
+| `sqlearn-linux-cache` | a volume of `container`, mounted in the machine at the Mac's cache root path (`<main checkout>/../sqlearn_cache`, or `SQ_CACHE`), so `tools/bazel_cache_rc.sh` writes the same `.bazelrc.cache` bytes; the machine's Bazel output bases, disk cache, repository cache, uv's and pixi's caches, DuckDB's ccaches and uv's Python (below) | the first start of the machine (`volume_args`), one volume for every checkout | the same as the Mac's rows | 60 GB, the volume's size (`CACHE_BOUND`), the spec's; the root's own bounds hold inside it (`BOUNDS`, and `TOTAL` of 60 × 10^9 bytes, a little under the volume's 64.4 × 10^9) | the daily clean, run inside the machine at the end of each `just` command against the root the command finds, which is this volume (`_command._trim_root`, part 1's, the same rows as the Mac's cache root); the Mac cannot read it. Removed whole by hand: `container volume delete sqlearn-linux-cache` with the machine stopped |
+| `sqlearn-linux-<hash>-pixi` | a volume, mounted at the checkout's `tools/.pixi` (the locked tools for Linux arm64) | the first start, then `bash tools/fetch.sh` in the machine | `tools/pixi.lock` | 8 GB (`OVERLAYS`); about 1.7 GB measured on 2026-12-10 | the Mac's daily clean removes the volume of a checkout that no longer exists, whose `checkout` label names a path that is gone (`_linux_vm.clean`, called by `_command._trim_root` once a day, each `container` call time-bounded, the machine's lock taken without waiting: a run holding it skips the clean); a checkout under `/Volumes/<disk>` whose disk is not mounted is away, not gone, and keeps its volumes; a volume made before the label has none and stays: `container volume delete <name>` by hand. A volume a machine mounts is refused by `container` itself (checked on 1.7.1, 2026-12-11) and left for the next day |
+| `sqlearn-linux-<hash>-pixi-bin` | a volume, mounted at `tools/.pixi-bin` (the tools' own binaries, Linux's) | as above | `tools/checksums.txt` | 2 GB (`OVERLAYS`); 208 MB measured on 2026-12-10 | as above |
+| `sqlearn-linux-<hash>-venv` | a volume, mounted at `.venv` (the machine's environment: Linux's wheels) | `uv sync` in the machine | `uv.lock` | 4 GB (`OVERLAYS`) | as above |
+| `sqlearn-linux-<hash>-build` | a volume, mounted at `build` (`build/module/` for Linux, profiles) | `just build local module` in the machine | what Bazel's site holds | 4 GB (`OVERLAYS`) | as above |
+| uv's Python | the cache volume, `uv-python/` in the cache root (`UV_PYTHON_INSTALL_DIR`, set for every command in the machine, `_exec`); about 90 MB | `uv sync` in the machine | the Python version | inside the cache volume's 60 GB, which the cache root's total warning covers; not one of the daily clean's bounds | by hand: `rm -rf <cache root>/uv-python` in the machine; uv fetches it again |
+| the image `sqlearn-linux:<tag>` | `container`'s image store (the content store and snapshots under the data folder below), 88 MB built; Ubuntu 24.04's base image beside it, 96 MB unpacked | the first run after `tools/linux-vm/Containerfile` or `image.txt` changes (`build_args`); the tag is a hash of both | the tag | one current tag per checkout (a hash of its Containerfile and pins), plus the one the machine was made from | the Mac's daily clean removes every tag of `sqlearn-linux` but this checkout's current one and the one the machine was made from (`_linux_vm.clean`; `container image delete` does not refuse an image a machine was made from, checked on 1.7.1, 2026-12-11, so the clean keeps it itself); another checkout's older image goes at the clean of a checkout whose own tag differs, and is built again when that checkout next runs. The base image stays; by hand, `container image delete docker.io/library/ubuntu@sha256:...` |
+| the machine's root file system | `containers/sqlearn-linux/` in the data folder below: the machine's own writable layer, about 2 GB on 2026-12-10, kept across stops (a stop returns the machine's 8 GB of memory, not its disk) | the first run (`create_args`) | the machine's name | none of ours: the checkout, the caches and uv's Python are on shared folders or volumes, so it holds what `apt` and `/tmp` hold | the machine, made again when the checkout or the image changes (`_ready`: `container rm`); by hand, `container rm sqlearn-linux` |
+| `container`'s data folder and kernel | `~/Library/Application Support/com.apple.container/`: `volumes/`, `containers/`, `content/`, `snapshots/`, and `kernels/` with the kernel `vmlinux-6.18.56-208-debug` (29 MB); 10 GB on 2026-12-10 | Apple's `container` (`container system start --enable-kernel-install`, [setup](setup.md)) | the tool's | the sum of the rows above, the kernel 29 MB | the rows above; nothing else is removed, and the service stays up, started once by Tomas |
+| `~/Library/Caches/sqlearn-linux.lock` | the user's caches, no checkout's | a run in the machine (`lock_path`): the lock every checkout and cache root share, there being one machine | the machine's name | one empty file | nothing; by hand, `rm` it with no run in progress |
+
+An earlier version of the machine's code left an empty `.linux-vm.lock` in the
+cache root; it was removed on 2026-12-11, and nothing makes it now.
+
+The machine shares the checkout, so its commands' closing tables go to the same
+`sqlearn-checks/logs/` in git's common directory as the Mac's (the row "the
+benchmarks' records and the logs" above): the ten newest are kept between both,
+not ten each.

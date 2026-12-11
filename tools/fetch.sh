@@ -5,7 +5,11 @@
 #   bash tools/fetch.sh deep    the environment afresh, with nothing of pixi's
 #                               cache: what `python -m validation._tools` asks for
 #
-#   .pixi-bin/          pixi, gitleaks, bazel and buildifier: checksums.txt has
+#   .pixi-bin/          also the fetch's work folder and lock (.fetch.*,
+#                       .fetch-lock), so that in the Linux build machine, where
+#                       it is the machine's own volume and tools/ is the Mac's,
+#                       a fetch writes nothing into the shared folder.
+#                       pixi, gitleaks, bazel and buildifier: checksums.txt has
 #                       the SHA-256 of pixi's and gitleaks' archives and of the
 #                       program in each, and of Bazel's and buildifier's release
 #                       binaries, each its own program
@@ -128,8 +132,10 @@ fi
 # One fetch at a time. The lock of one that was killed is taken by one alone, when
 # its process is gone, or was killed before it wrote which it was, and when no
 # pixi of its still writes.
-lock=$top/.fetch-lock
-take=$top/.fetch-take
+hold=$top/.pixi-bin
+mkdir -p "$hold"
+lock=$hold/.fetch-lock
+take=$hold/.fetch-take
 alive() { # a file that names a process
     local process
     process=$(cat "$1" 2> /dev/null || true)
@@ -137,14 +143,14 @@ alive() { # a file that names a process
 }
 refuse() { # the process
     fail "Another fetch of the tools is running (process $1)." \
-        "wait for it, then $again; if that process is no fetch, remove tools/.fetch-lock"
+        "wait for it, then $again; if that process is no fetch, remove tools/.pixi-bin/.fetch-lock"
 }
 if ! mkdir "$lock" 2> /dev/null; then
-    [ -d "$lock" ] || fail "tools/.fetch-lock is no folder." "remove it, then $again"
+    [ -d "$lock" ] || fail "tools/.pixi-bin/.fetch-lock is no folder." "remove it, then $again"
     [ -f "$lock/pid" ] || sleep 1
     if other=$(alive "$lock/pid") || other=$(alive "$lock/pixi"); then refuse "$other"; fi
     mkdir "$take" 2> /dev/null ||
-        fail "Another fetch takes a killed one's lock (tools/.fetch-take)." \
+        fail "Another fetch takes a killed one's lock (tools/.pixi-bin/.fetch-take)." \
             "wait for it, then $again; if no fetch is running, remove that folder"
     if other=$(alive "$lock/pid") || other=$(alive "$lock/pixi"); then
         rmdir "$take"
@@ -201,9 +207,11 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# What an earlier fetch left when it was killed, and what this one makes.
+# What an earlier fetch left when it was killed, and what this one makes. (Before
+# the work moved into .pixi-bin it lay in tools/ as .fetch.*, git-ignored: such a
+# folder may be removed.)
 aside=
-for old in "$top"/.fetch.*; do
+for old in "$hold"/.fetch.*; do
     if [ -d "$old" ] && ! [ -L "$old" ] && [ -d "$old/environment" ]; then
         [ -z "$aside" ] ||
             fail "Two environments were put aside, in $aside and in ${old##*/}." \
@@ -211,13 +219,13 @@ for old in "$top"/.fetch.*; do
         aside=${old##*/}
     fi
 done
-for old in "$top"/.fetch.*; do
+for old in "$hold"/.fetch.*; do
     if [ -d "$old" ] && ! [ -L "$old" ]; then
         give_back "$old"
         discard "$old"
     fi
 done
-work=$(mktemp -d "$top/.fetch.XXXXXX")
+work=$(mktemp -d "$hold/.fetch.XXXXXX")
 
 digest() { # file
     if command -v sha256sum > /dev/null; then
@@ -320,7 +328,13 @@ for name in ${ready[@]+"${ready[@]}"}; do
     mv -f "$work/$name.d/$name" "$top/.pixi-bin/$name"
 done
 
-listed() { # folder: each link's target, each file's digest and whether it runs
+mode_of() { # file: its permission bits, as GNU stat or BSD stat says them
+    stat -c %a "$1" 2> /dev/null || stat -f %Lp "$1"
+}
+device_of() { # path: the device it is on
+    stat -c %d "$1" 2> /dev/null || stat -f %d "$1"
+}
+listed() { # folder: each link's target, each file's digest and mode
     local entry
     for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
         if [ -L "$entry" ]; then
@@ -328,9 +342,9 @@ listed() { # folder: each link's target, each file's digest and whether it runs
         elif [ -d "$entry" ]; then
             echo "${entry##*/} folder"
         elif [ -x "$entry" ]; then
-            echo "${entry##*/} $(digest "$entry") runs"
+            echo "${entry##*/} $(digest "$entry") runs $(mode_of "$entry")"
         elif [ -e "$entry" ]; then
-            echo "${entry##*/} $(digest "$entry")"
+            echo "${entry##*/} $(digest "$entry") $(mode_of "$entry")"
         fi
     done
 }
@@ -338,6 +352,12 @@ listed() { # folder: each link's target, each file's digest and whether it runs
 place_bin() {
     if [ -L "$top/bin" ] || ! [ -d "$top/bin" ] ||
         [ "$(listed "$top/bin")" != "$(listed "$work/bin")" ]; then
+        # Across devices mv copies, and not atomically: in the Linux machine
+        # tools/bin is the Mac's, shared, and is left as it is.
+        if [ "$(device_of "$work")" != "$(device_of "$top")" ]; then
+            fail "tools/bin is shared, and differs from what this fetch would place." \
+                "run bash tools/fetch.sh on the Mac first, then $again"
+        fi
         if [ -e "$top/bin" ] || [ -L "$top/bin" ]; then mv "$top/bin" "$work/old"; fi
         mv "$work/bin" "$top/bin"
     fi
@@ -357,6 +377,14 @@ fi
 # The cache is an empty one, since an installed file may share its bytes with the
 # cache's, so that the damage to the one is the other's.
 if [ "$depth" = deep ]; then
+    # A volume of its own (the Linux build machine's): the environment would be
+    # moved out of it, into the shared folder.
+    if [ -d "$top/.pixi" ] &&
+        { { command -v mountpoint > /dev/null && mountpoint -q "$top/.pixi"; } ||
+            [ "$(device_of "$top/.pixi")" != "$(device_of "$top")" ]; }; then
+        fail "tools/.pixi is a mount point, a volume of its own, and deep would move its environment out of it." \
+            "recreate the machine's tools/.pixi volume to start afresh, then $again"
+    fi
     export PIXI_CACHE_DIR=$work/cache RATTLER_CACHE_DIR=$work/cache
     mkdir "$work/cache"
     if [ -d "$environment" ]; then mv "$environment" "$work/environment"; fi

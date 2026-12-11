@@ -1,0 +1,9 @@
+# The Linux machine's image (validation/_linux_vm.py, tools/linux-vm/Containerfile):
+# a pin a line, its name and value; uv's and just's with their archive's SHA-256.
+# The machine stands for GitHub's linux-arm64 place: its runner, and the uv and
+# just that place sets up (bazel.yml, .github/actions/prepare), moved together.
+base docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+snapshot 20261203T000000Z
+runner ubuntu-24.04-arm
+uv 0.13.13 0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
+just 1.59.0 23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d

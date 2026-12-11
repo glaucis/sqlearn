@@ -135,6 +135,16 @@ sq_pytest_files(
             "data": ["//:licences"] + _LICENCE_TEXTS,
             "placed": {"//engine/module:licence_facts": "build/bazel"},
         },
+        # The machine's image pins, beside the places GitHub sets up uv and
+        # just at.
+        "test__linux_vm.py": {
+            "data": [
+                "//:github_actions",
+                "//:github_workflows",
+                "//:stores",
+                "//tools:linux_vm",
+            ],
+        },
         "test__llvm.py": {},
         "test__load.py": {},
         # It runs the locked ld.lld, clang and llvm-readelf of the checkout's

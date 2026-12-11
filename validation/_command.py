@@ -76,6 +76,16 @@ LOGS = 10
 REFUSED = 2
 """The exit code of a command that ran nothing because of how it was typed."""
 
+IN_THE_MACHINE = ("check", "test", "validate", "build")
+"""The tasks ``linux-vm`` runs in the Linux machine on this Mac."""
+
+BUILT_IN_THE_MACHINE = ("engine", "module", "docs")
+"""The types ``build linux-vm`` builds: what lands in Bazel's output or in
+``build/``, the machine's own volumes. The rest write into the checkout,
+which the machine shares with the Mac (``dist/``, the site, the stubs, the
+API's list, the results, the compile database), so the machine never builds
+them."""
+
 VERIFIED = ("check", "test", "validate", "build")
 """The tasks ``verify`` runs, in order: never ``bench`` (ADR 0072), nor
 ``fmt`` (a proof changes no file)."""
@@ -566,6 +576,24 @@ def _trim(keep: int, root: Path) -> None:
             _stores.trim(keep, None, HOME)
 
 
+def _clean_linux_machine() -> None:
+    """Remove the Linux machine's leftovers (``_linux_vm.clean``); a failure
+    is a warning line of its own and never the cache root's. Windows has no
+    machine, nor the ``fcntl`` and ``SIGHUP`` its module needs: it is left
+    out there, and the module imported here alone."""
+    if system() == "windows":
+        return
+    try:
+        from validation import _linux_vm
+
+        _linux_vm.clean(say=_say)
+    except Exception as error:  # noqa: BLE001 - nothing may fail the command
+        _say(
+            f"The Linux machine was not cleaned: {error!r}\n"
+            "Fix: container system status; the clean runs again tomorrow"
+        )
+
+
 def _trim_root(root: Path) -> None:
     """Keep the cache root within its bounds, when it is due (once a day).
 
@@ -576,6 +604,7 @@ def _trim_root(root: Path) -> None:
         now = time.time()
         if _stores.due(cache, now):
             _stores.trim_root(cache, now, say=_say)
+            _clean_linux_machine()
     except ValueError as error:
         # cache_root_of's refusal, which carries its own Fix: line.
         _say(f"The cache root was not trimmed: {error}")
@@ -860,6 +889,23 @@ def _verify_dry_full(
     return done, 0
 
 
+def _written_on_the_mac(task: str, types: Sequence[str]) -> str | None:
+    """Return why ``<task> linux-vm <types>`` is refused, with its ``Fix:``
+    line, when a type would write into the checkout the Mac shares; None
+    when every type stays on the machine's own disks."""
+    if task != "build":
+        return None
+    written = [name for name in types if name not in BUILT_IN_THE_MACHINE]
+    if not written:
+        return None
+    return (
+        f"build {' '.join(written)} would write Linux files into the checkout "
+        f"the Mac shares: the Linux machine builds "
+        f"{', '.join(BUILT_IN_THE_MACHINE)} alone.\n"
+        f"Fix: just build local {' '.join(written)}"
+    )
+
+
 def run(task: str, words: Sequence[str], root: Path) -> int:
     """Run the command ``just <task> <words>``.
 
@@ -878,6 +924,14 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         The first failing piece's code, 1 when a sweep finds a hole,
         ``REFUSED`` when the command is not one, else 0.
     """
+    if words[:1] == ["linux-vm"] and task not in IN_THE_MACHINE:
+        _say(
+            f"{task} does not run in the Linux machine: "
+            f"{', '.join(IN_THE_MACHINE)} do.\n"
+            f"Fix: just {task} local ..., or one of those in linux-vm",
+            error=True,
+        )
+        return REFUSED
     kinds = {} if task == "verify" else types(root, task)
     try:
         read = _words.read(task, words, None if task == "verify" else tuple(kinds))
@@ -892,6 +946,16 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     except _words.Refused as refused:
         _say(str(refused), error=True)
         return REFUSED
+    if read.places == ("linux-vm",):
+        if refused := _written_on_the_mac(task, read.types):
+            _say(refused, error=True)
+            return REFUSED
+        # Imported here: it needs fcntl and SIGHUP, which Windows lacks.
+        from validation import _linux_vm
+
+        given = [f"{name}={value}" for name, value in _given()]
+        dry = os.environ.get("SQ_DRY") == "yes"
+        return _linux_vm.run(root, task, read.types, read.depth, options=given, dry=dry)
     if read.places != ("local",):
         # It needs this module's types and table, so it is imported here.
         from validation import _remote

@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-10 · Branch: `main` (parts 1 and 2 of the build loop merged,
+Updated: 2026-12-11 · Branch: `main` (parts 1 to 3 of the build loop merged,
 not pushed) ·
-Checks: `just verify local` passed on part 2's last code change `a22b40d`
-(9.3 to 9.5 s, nothing changed, load 19 to 23); on
+Checks: `just verify local` and `just test linux-vm engine` (20 s) passed on
+part 3's last code change `f6c0295`; on
 `main`, `bazel.yml` green at the merge `6e27a64` on all five
 places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
 48143295277, windows-x64 48143300463, windows-arm64 48143308449)
@@ -62,9 +62,24 @@ at load 3 to 17, every full-tier row green (dev 1,107 tests, release 528,
 llvm-dev 485, the sanitizers, fuzzing, mutation, both coverages), and no missed
 rerun named. The plan:
 `docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md`.
-Parts 3 to 7 are not written or started: Linux arm64, Windows arm64, DuckDB in
-Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b
-(his ruling).
+Part 3, Linux arm64 on the Mac, is built on `build-loop-part-3` (2026-12-10 to
+2026-12-11, tasks 1 to 7, each reviewed, then the whole branch, its fixes
+re-reviewed) and merged into `main`: Apple's `container` 1.7.1 (Lima not
+needed), the machine `sqlearn-linux` (Ubuntu 24.04 by digest, 6 cores, 8 GB)
+driven by `just <task> linux-vm <types>`, its stores on the stores page, ADR
+0091. Its pass mark is met: `just test linux-vm engine python sql` passes in the
+machine. Measured 2026-12-11 (the index plan's "Measured"): cold from no
+machine, the cache volume warm, 541 s at load 8 to 11, which failed two Python
+targets for want of `unzip`, `cc` and `cmake`; with `unzip` and
+`build-essential` in the image (built 421 s; `cmake` the locked tools'), 27 s,
+then 19 s warm; one line of `error.cpp` 21 s; the VM 2.8 to 4.4 GB running,
+about 6 GB at the cold peak, none once stopped. Downloaded and installed on his
+word ("can you do all for me?", 2026-12-10): `container` 1.7.1's package (he ran
+the install), its kernel, Ubuntu's image, the image's packages, uv 0.13.13 and
+just 1.59.0, and the locked tools, Bazel and uv's Python 3.12 for linux-aarch64.
+Parts 4 to 7 are not written or started: Windows arm64, DuckDB in Bazel,
+`just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b (his
+ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
@@ -104,6 +119,17 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
+- **ADR 0091's choices, the agent's, his to overrule** (part 3): the machine
+  runs with `--masked-path NONE --read-only-path NONE` (Bazel's sandbox mounts
+  `/proc`); `safe.directory '*'` in it (virtiofs flips owners); the image's
+  first apt fetch with TLS peer checking off (apt's signatures still checked,
+  ca-certificates reinstalled over checked TLS); `unzip` and `build-essential`
+  in the image, as GitHub's runner has; the cache volume at the Mac's cache root
+  path instead of the spec's `/opt/sqlearn_cache`; `just build linux-vm` only
+  for `engine`, `module` and `docs`. (since 2026-12-11)
+- **The new code has never run on GitHub** (the budget is $0): the part 1 to 3
+  tests on GitHub's macOS and Linux runners, and the Windows skip list's new
+  lines. (since 2026-12-11)
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)
@@ -199,9 +225,8 @@ and cost (the runners are free: the repository is public).
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep passed; part 3's plan written
-   (`docs/plans/2026-12-10-build-loop-part-3-linux-arm64.md`), waiting on his
-   review; then Linux arm64, Windows
+   sweep passed; part 3 (Linux arm64) is done; next part 4's plan (Windows
+   arm64 in Parallels); then Windows
    arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
    on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
    "what still runs twice" where the two meet.

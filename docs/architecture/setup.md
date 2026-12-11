@@ -176,6 +176,94 @@ The root is not hidden as `~/.cache` was, so Spotlight indexes it: on 2026-12-10
 the load went to 17 to 31 while it indexed about 32 GB. Fix: add the folder to
 Spotlight's Privacy list (System Settings, Spotlight, Search Privacy).
 
+### The Linux machine
+
+Linux arm64 is built and tested on this Mac in a machine of Apple's
+`container`, a container run as a lightweight VM (part 3 of
+[the build loop](../plans/2026-12-10-build-loop.md)). Its installs, as done on
+2026-12-10:
+
+- **`container` 1.7.1**, from Apple's release on GitHub:
+  `container-1.7.1-installer-signed.pkg`, 169,630,704 bytes, signed by
+  "Developer ID Installer: Apple Inc. - Containerization (UPBK2H6LZM)" and
+  notarised, SHA-256
+  `b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97`. Tomas
+  installed it with his administrator password:
+  `sudo installer -pkg container-1.7.1-installer-signed.pkg -target /`. The
+  command is `/usr/local/bin/container` (CLI 1.7.1, commit `a15b460`).
+- **Its service and kernel**: `container system start --enable-kernel-install`
+  (48.9 s) started the service and installed the default kernel: it fetched
+  `kata-static-4.3.1-arm64.tar.zst` (676,287,269 bytes) and kept its
+  `vmlinux-6.18.56-208-debug` (30.6 MB), in
+  `~/Library/Application Support/com.apple.container/kernels/`, linked there as
+  `default.kernel-arm64`.
+- **The image**: Ubuntu 24.04, pulled by digest for arm64,
+  `container image pull --platform linux/arm64 docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391`
+  (4.4 s; 28,964,379 bytes compressed, 96.2 MB unpacked). A run of it reports
+  Ubuntu 24.04.5 LTS on kernel 6.18.56 aarch64, with 5 CPUs and 1 GB unless
+  `--cpus` and `--memory` say otherwise.
+
+**How to use it.** `just <task> linux-vm <types> [fast | deep | sweep]` runs
+`just <task> local <types>` in the machine, on the checkout as it is, pushed or
+not, as `just test linux-vm engine python sql`; `check`, `test`, `validate` and
+`build` run there
+([ADR 0091](../adr/0091-linux-arm64-is-built-on-the-mac-too.md),
+`validation/_linux_vm.py`). Each run makes what is missing (the image
+`sqlearn-linux:<tag>` from `tools/linux-vm/Containerfile` and its pins in
+`tools/linux-vm/image.txt`, the volumes, the machine `sqlearn-linux` with 6
+cores and 8 GB), starts the machine, brings its locked tools for linux-aarch64
+to the lock (`bash tools/fetch.sh` in it, every run: a second when nothing
+changed, and after a change of `tools/pixi.lock` or `tools/checksums.txt` the
+only thing that updates them there), runs the command with its output streamed
+here, and stops the machine whatever happened. The checkout is shared
+at its own path; `tools/.pixi`, `tools/.pixi-bin`, `.venv` and `build` are the
+machine's own volumes laid over it, and its caches are a volume mounted at the
+Mac's cache root path, so nothing the machine does changes what the Mac's own
+commands see. Each volume and its bound is a row of [the stores](stores.md),
+"The Linux machine". `container system start` must have run since the Mac
+started; without `container` or its service a run is refused with a `Fix:` line.
+
+- **One run at a time.** One machine serves every checkout and worktree; a run
+  holds `~/Library/Caches/sqlearn-linux.lock` and a second waits for it. A
+  machine made for another checkout, or from an image the pins no longer name,
+  is made again, its volumes kept, and the run says which.
+- **`build` builds `engine`, `module` and `docs` alone** there: they land in
+  Bazel's output or `build/`, the machine's own disks. The other types write
+  into the checkout the Mac shares (`dist/`, the site, the stubs, the API's
+  list, the results, `compile_commands.json`) and are refused with
+  `Fix: just build local <type>`.
+- **`dry=yes`** says what would run and calls no `container`:
+  `just dry=yes test linux-vm engine`.
+- **Exit codes**: the command's own; 2 for a run refused before the machine
+  did anything; 125 when the machine was not running when it should have been
+  (its failure, not the command's: `container logs sqlearn-linux`, then the
+  same command again); 130 for Ctrl-C and 128 and the signal's number for
+  SIGTERM and SIGHUP, the machine stopped first. The stop is given 60 s, then
+  given up with a `Fix:` line.
+- **The first run's cost**, measured 2026-12-11 (the build loop's index plan,
+  "Measured"): from no machine, with the image built and the cache volume
+  warm from earlier runs, `just test linux-vm engine python sql` took 541 s
+  end to end at load 8 to 11: the four volumes made, the locked tools fetched
+  for linux-aarch64 (Bazel's Linux binary and pixi's environment), uv's Python
+  3.12 (28 MiB), then one Bazel run of 519 s, DuckDB's step built afresh in
+  it; that run failed two Python targets for want of `unzip`, `cc` and `cmake`
+  in the image. With an empty cache too, the probe's cold `just test local
+  engine` alone took 138.6 s. The image, with `unzip` and `build-essential`
+  added in a step of its own (`cmake` is the locked tools'), built in 421 s
+  over its two cached steps, about 7 minutes of it the snapshot service's 70
+  MB at about 100 kB/s. On it the pass mark passed: 27 s, the machine made
+  again for the new image, its volumes kept; again warm, 19 s. One changed
+  line of `engine/src/core/error.cpp`, then `just test linux-vm engine`: 21 s,
+  the machine's start and a new Bazel server in it. The machine holds 2.8 to
+  4.4 GB of the Mac's memory while it runs, about 6 GB at the cold build's
+  peak, and none once stopped.
+- **The system tools GitHub's runner has** and our tests call, beside the
+  locked ones: `unzip` (a step of `bazel.yml` reads the wheel with it, run by
+  `//tests/checks:test_workflows`) and `cc` from `build-essential`
+  (`//tests/engine:test_extension` builds its test extension with it, as a
+  user would). They came into the image on 2026-12-11, when the first pass
+  mark run found them missing.
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test

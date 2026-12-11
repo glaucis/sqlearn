@@ -69,7 +69,7 @@ drives. GitHub last: it waits on the budget's raise.
 | --- | --- | --- | --- | --- |
 | [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](archived/2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
 | [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
-| [ ] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | planned, waiting on Tomas's review |
+| [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
 | [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | written when part 3 is done | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | not started |
 | [ ] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | written when part 4 is done | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | not started |
 | [ ] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | written when part 5 is done | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | not started |
@@ -163,6 +163,129 @@ drives. GitHub last: it waits on the budget's raise.
   - The slow tooling tests (task 7, load 3 to 6): `test__command` 55 s,
     `test___main__` 3 s, `test__bench` 24 s, `test__profile` 13 s; the four
     labels 56.5 s before sharding, 34.0 s after.
+
+- **Part 3, the Linux machine's probe (task 2, 2026-12-10, this Mac).** A
+  throwaway machine of `container` 1.7.1, Ubuntu 24.04 by digest, `--cpus 6
+  --memory 8g`, the checkout bind-mounted at its own path, six volumes over
+  `tools/.pixi`, `tools/.pixi-bin`, `tools/bin`, `.venv`, `build` and at
+  `/opt/sqlearn_cache`; every command run as a user of uid 501. Scripts and
+  logs stayed outside the repository; the machine and its volumes are
+  removed. **The decision: `container`, not Lima**: every question has an
+  answer, and one changed line rebuilds and tests in under 10 s, against 5.5
+  to 9.8 minutes for GitHub's `linux-arm64` by change.
+  - Q1, the overlays: yes. `mount` in the machine shows each volume as its own
+    ext4 inside the virtiofs mount. After the whole probe, `ls -la` of the five
+    folders on the Mac, the `bazel-*` links, `.bazelrc.cache`'s SHA-256 and
+    modification time, and `git status --ignored` were the same as before;
+    only `tools/`' own modification time moved (`fetch.sh`'s passing work
+    folder and lock). But `tools/bin` cannot be a volume: `fetch.sh` puts
+    `bin/` in place with `mv`, refused on a mount point ("Device or resource
+    busy"). Its content is the same on both systems (relative links and the
+    wrapper script), so the machine can share the Mac's.
+  - Q2, owners: virtiofs shows each shared file as owned by whoever looks it
+    up, for about a second: after a `stat` as root, a `git` command as uid 501
+    was refused ("detected dubious ownership"); a second later it passed. So
+    every command runs as uid 501, never root, with `safe.directory` for the
+    checkout in the machine's `/etc/gitconfig` as a guard. The volumes come
+    owned by root with a `lost+found`: given to uid 501 at creation, the
+    `lost+found` removed. A file the machine writes in the checkout shows on
+    the Mac as `tomas staff`. `.venv` is ignored only by the `.gitignore` uv
+    writes inside it, which the empty volume hides.
+  - Q3, Bazel's `linux-sandbox`: not by default. `container` masks parts of
+    `/proc`, so a new `/proc` in a user namespace is refused ("mount /proc":
+    Operation not permitted) and Bazel registers no `linux-sandbox`. Created
+    with `--masked-path NONE --read-only-path NONE` (experimental in 1.7.1),
+    `//engine/bazel/tests:sandbox_test` passes (2 `linux-sandbox` processes).
+  - Q4, the machine's own Bazel settings: with `SQ_CACHE=/opt/sqlearn_cache`,
+    the wrapper's `bazel_cache_rc.sh` would rewrite the shared
+    `.bazelrc.cache` with the machine's paths (shown on a copy: 296 bytes
+    became 204, its time moved), which would restart the Mac's server. Both a
+    startup `--bazelrc=<file>` and the machine's home `~/.bazelrc` are read
+    after the workspace's `.bazelrc` and override its cache lines
+    (`--announce_rc`; `bazel info output_base` gave
+    `/opt/sqlearn_cache/bazel/...`), but the wrapper still writes first. What
+    worked with no change of code: the machine's cache root at the Mac's own
+    path, `/Users/tomas/coding/glaucis/sqlearn_cache`, a link to the volume at
+    `/opt/sqlearn_cache`, with `SQ_CACHE` unset, so the wrapper's text is the
+    Mac's byte for byte and it writes nothing; and the home `~/.bazelrc`'s one
+    line, `common --experimental_convenience_symlinks=ignore`, so no
+    `bazel-*` link is made or moved in the checkout.
+  - Q5, the times: a cold `just test local engine` (load 3.6) 138.6 s end to
+    end, Bazel 131.6 s, 2,945 processes, 1,097 of them sandboxed; 23 tests
+    failed for want of `python3` in the image, and with it installed the rerun
+    passed in 26.2 s (346 pass, 173 incompatible). One changed line of
+    `engine/src/core/error.cpp` (load 6.6 to 6.8): 9.3 and 9.5 s, 11 tests
+    ran; nothing changed 1.7 s; the first run after `container stop` and
+    `start` 13.7 s (a new Bazel server; the start itself 0.8 s). Reading 319 MB
+    in 19,879 files (`engine/duckdb-python`, `tar` to a pipe, warm): 2.9 to
+    3.0 s from the shared folder, 0.18 to 0.22 s from the machine's disk.
+  - Q6, memory: the VM's process held 2.7 GB idle, 3.4 to 4.3 GB during the
+    build, 3.8 GB with Bazel's server up after it; the Mac's free memory
+    (`memory_pressure`) went from 52 % to 34 %. After `container stop` the
+    process was gone and free memory 58 % (5.6 GB unused, `top`).
+  - What the image needs beyond Ubuntu's: git, curl, ca-certificates and
+    python3 from apt; uv 0.13.13 and just 1.59.0, the versions `bazel.yml`
+    names, from their GitHub releases with their checksums. The machine's root
+    file system lasts across `stop` and `start` (uv's Python, 90 MB, lay in the
+    home); the cache volume held `bazel` 0.9 GB, `bazel-disk` 1.1 GB,
+    `bazel-repo` 1.4 GB, `pixi` 1.8 GB, and `tools/.pixi` 1.8 GB.
+
+- **Part 3, the Linux machine measured (task 7, 2026-12-11, this Mac).** The
+  machine as `just` makes it (`validation/_linux_vm.py`): image
+  `sqlearn-linux:697159f2bba0` (built in task 3, kept), 6 cores, 8 GB. Before
+  the cold run the machine and its four unlabelled volumes of 2026-12-10 were
+  removed (`container rm`, `container volume delete`); the cache volume
+  `sqlearn-linux-cache` was kept, warm from tasks 2 to 6.
+  - Cold, from no machine (load 8.2 before, 8.7 after):
+    `just test linux-vm engine python sql` 541.0 s end to end, exit 1. It made
+    the four volumes (now labelled with the checkout), fetched the locked
+    tools for linux-aarch64 (Bazel 9.3.3's Linux binary, pixi's environment)
+    and uv's Python 3.12.16 (28.1 MiB, into the cache volume's `uv-python`),
+    then one Bazel run of 518.6 s, DuckDB's CMake step built afresh in it:
+    engine passed (7 ran, 339 cached, 173 incompatible), sql passed (11 ran),
+    python failed 2 of 60. With an empty cache, the figure is the probe's
+    (above): a cold `just test local engine` 138.6 s, and task 3's image
+    build 509 s; not measured again, as the cache volume's name is fixed.
+  - The two failures, both what the image lacks against GitHub's
+    `ubuntu-24.04-arm` (which has them, and where `bazel.yml`'s
+    `linux-arm64` was green at `6e27a64`), not a Linux difference:
+    `//tests/checks:test_workflows`, three cases of
+    `test_a_stamped_wheel_says_its_version_in_its_name_and_metadata` exit 127,
+    `unzip` not found in `bazel.yml`'s step; `//tests/engine:test_extension`,
+    two cases skipped "no cc or cmake to build the test extension", which its
+    target does not allow. Fixed below.
+  - Warm, at once after (load 7.4 to 6.1): 24.2 s end to end, Bazel 21.7 s;
+    the same two failures, engine 2 ran, sql all cached.
+  - One changed line of `engine/src/core/error.cpp` (line 31's string), then
+    `just test linux-vm engine` (load 5.7 to 6.5): 21.3 s end to end, Bazel
+    19.3 s, 11 tests ran, exit 0; the line put back, `git status` clean of it.
+    The probe's 9.3 s was inside a running machine with its Bazel server up;
+    every `just` run starts the machine and a new server.
+  - Memory: the VM's process (`com.apple.Virtualization.VirtualMachine`) held
+    2.8 to 4.4 GB during the warm run; every `container` process together
+    peaked at 6.0 GB during the cold build. After each stop the process was
+    gone; the Mac's free memory (`memory_pressure`) 71 % before the cold run,
+    62 % after it, 46 % just after the warm run's stop and 61 % half a minute
+    later.
+  - The image's missing tools, on the controller's ruling: `unzip` and
+    `build-essential` (gcc, g++, make, libc6-dev) from the pinned snapshot;
+    `cmake` not added, the locked tools' serving `test_extension`. First in
+    the verified apt step: that build failed after 1,629 s, its five
+    5-minute tries all out of time (load 7.6 to 2.5): the snapshot service
+    gave the build about 100 kB/s (the Mac's own `curl` 433 kB/s), and the
+    packages are about 70 MB. Then in a step of their own after it, the
+    update once and each install try given 15 minutes: built in 421 s on the
+    first try (load 2.9 to 3.0), the two earlier steps cached; image
+    `sqlearn-linux:3d9e6cad13af`.
+  - On it (load 2.9 to 4.2): `just test linux-vm engine python sql` 27.2 s
+    end to end, exit 0, Bazel 23.6 s; the machine made again for the new
+    image ("made for another checkout", the message's words), its volumes
+    kept; python 6 ran, 54 cached, `test_workflows` and `test_extension`
+    passed; engine 2 ran, 344 cached; sql all cached. Warm at once after
+    (load 3.7 to 3.8): 19.2 s, exit 0, Bazel 17.1 s, python and sql all
+    cached. **The pass mark is met.** The VM held 0.9 to 4.0 GB during the
+    first; after the stop its process was gone and free memory 41 % at once,
+    53 % then 61 % within a minute (73 % before).
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24

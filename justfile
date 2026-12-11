@@ -21,10 +21,15 @@
 #   verify    everything: it takes no <what>      (just/verify.just)
 #
 # <where>, on which machine. A system may be narrowed by a processor, arm64 or
-# x64: linux arm64. A place other than local runs what is pushed, on GitHub
-# (docs/specs/archived/github-actions.md §4): check, test, validate, build and verify do.
+# x64: linux arm64. A place on GitHub runs what is pushed
+# (docs/specs/archived/github-actions.md §4): check, test, validate, build and
+# verify do. linux-vm runs the checkout as it is, pushed or not, in the Linux
+# arm64 machine on this Mac (Apple's container, validation/_linux_vm.py): the
+# same just <task> local <what ...> inside it, then the machine stopped; check,
+# test, validate and build do.
 #
 #   local       this machine
+#   linux-vm    the Linux arm64 machine on this Mac
 #   macos       GitHub's macOS runner
 #   linux       GitHub's Linux runners
 #   windows     GitHub's Windows runners
@@ -175,6 +180,6 @@ command := "uv run --no-project python -m validation._command"
 # every Bazel type it names in one Bazel run instead, never this.
 bazel_type := "uv run --no-project python -m validation._bazel"
 
-# List the recipes
+# List the recipes; <where> is local, linux-vm (the Linux machine here), macos, linux, windows or everywhere
 default:
     @just --list
