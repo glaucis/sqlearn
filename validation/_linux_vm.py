@@ -342,6 +342,11 @@ MACHINE_DOWN = 125
 have been: the machine's failure, not the command's (125, as ``docker run``
 gives for its own failures)."""
 
+STOP_SECONDS: float = 60
+"""How long ``container stop`` may take before it is given up: it runs deaf
+to signals, so a hung service would otherwise leave the run unstoppable
+(``container`` gives a machine 5 s to end before killing it)."""
+
 HOME = "/home/sqlearn"
 """The home folder of the machine's user."""
 
@@ -519,10 +524,22 @@ def _deaf() -> Iterator[None]:
 
 
 def _stop(spec: MachineSpec) -> bool:
-    """Stop the machine, deaf to signals while it stops, and return whether
-    it did; say so with a ``Fix:`` line when it is left running."""
+    """Stop the machine, deaf to signals while it stops but for at most
+    ``STOP_SECONDS``, and return whether it did; say so with a ``Fix:`` line
+    when it is left running."""
     with _deaf():
-        stopped = _container("stop", spec.name).returncode == 0
+        try:
+            done = subprocess.run(
+                ["container", "stop", spec.name],
+                check=False,
+                capture_output=True,
+                timeout=STOP_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            _say(f"container stop {spec.name} took over {STOP_SECONDS:g} s: given up.")
+            stopped = False
+        else:
+            stopped = done.returncode == 0
     if not stopped:
         _say(
             f"The machine {spec.name} could not be stopped, and may still run.\n"

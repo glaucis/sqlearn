@@ -312,7 +312,8 @@ def test_an_image_file_missing_a_pin_is_refused(tmp_path: Path) -> None:
 # ``machine-state``'s, and ``exec`` gives the exit codes the test wrote. With
 # ``forbid`` there, every call fails; with ``dies``, the machine stops as it
 # starts; with ``dies-in-just``, it stops under the command; with
-# ``signal-at-stop``, ``stop`` sends that signal to its caller first.
+# ``signal-at-stop``, ``stop`` sends that signal to its caller first; with
+# ``stop-hangs``, it hangs for 30 s.
 STAND_IN = r"""#!/bin/bash
 state="$CONTAINER_STATE"
 (IFS=$'\t'; echo "$*") >> "$state/calls"
@@ -338,6 +339,7 @@ inspect)
 run) [ "$2" = "-d" ] && up ;;
 start) up ;;
 stop)
+    [ -e "$state/stop-hangs" ] && sleep 30
     if [ -e "$state/signal-at-stop" ]; then
         kill "-$(cat "$state/signal-at-stop")" "$PPID"
         sleep 0.3
@@ -681,6 +683,27 @@ def test_a_stop_that_fails_after_a_signal_says_it_may_run(
     err = capfd.readouterr().err
     assert "Fix: container stop sqlearn-linux" in err
     assert "is stopped" not in err
+
+
+def test_a_stuck_stop_gives_up(
+    tmp_path: Path,
+    machine: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """A stop that hangs, deaf to signals, is given up after its bound: the
+    run ends with the command's code and says the machine may still run,
+    with its Fix: line."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "stop-hangs").touch()
+    monkeypatch.setattr(_linux_vm, "STOP_SECONDS", 0.5)
+    started = time.monotonic()
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    assert time.monotonic() - started < 20
+    err = capfd.readouterr().err
+    assert "may still run" in err
+    assert "Fix: container stop sqlearn-linux" in err
 
 
 def test_ctrl_c_while_waiting_for_the_lock_touches_no_machine(
