@@ -81,8 +81,15 @@ def _tagged(tag: str) -> str:
 
 
 def _patterns(patterns: Sequence[str]) -> str:
-    """Return target patterns as a query expression: ``-p`` is ``- p``."""
-    return " ".join(f"- {p[1:]}" if p.startswith("-") else p for p in patterns)
+    """Return target patterns as a query expression: ``-p`` is ``- p``, and
+    a pattern after the first is ``+ p``, read in order as Bazel reads them."""
+    words = []
+    for at, pattern in enumerate(patterns):
+        if pattern.startswith("-"):
+            words.append(f"- {pattern[1:]}")
+        else:
+            words.append(f"+ {pattern}" if at else pattern)
+    return " ".join(words)
 
 
 def _matches(pattern: str, label: str) -> bool:
@@ -166,6 +173,7 @@ CXX = (
     "-//engine/wheel/...",
     "-//engine/sqllogic/...",
     "-//engine/bazel/duckdb/...",
+    "//engine/bazel/duckdb/tests/...",
 )
 """Our C++ in a flavour: ``engine/bazel/full.sh``'s ``CXX`` patterns, word for
 word (``test__bazel`` holds them equal)."""

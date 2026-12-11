@@ -62,7 +62,9 @@ EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # are DuckDB's steps' own tests: under --config=llvm the sanitized step's
 # folder is another (engine/bazel/sanitize.bzl), and its tests there built a
 # second sanitized DuckDB, 7 minutes cold on this Mac (part 5, task 11).
-CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/..."
+# The tests of DuckDB's unity groups come back (engine/bazel/duckdb/tests):
+# they compile their one group in release whatever the flavour, once.
+CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/... //engine/bazel/duckdb/tests/..."
 # The patterns of the release row: the engine, the SQL tests, the module,
 # the wheel, but the sanitized SQL tests, which have a row of their own.
 RELEASE="//engine/... -//engine/extension:sql_sanitized"

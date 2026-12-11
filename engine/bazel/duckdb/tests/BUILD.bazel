@@ -1,0 +1,180 @@
+# The tests of DuckDB's unity groups (engine/bazel/duckdb/unity.bzl): the
+# wrapper a group writes, that one group's wrapper compiles under the release
+# flavour with DuckDB's headers, and that no include of a wrapper reaches a
+# path too long for MSVC on Windows. Its tests:
+#   tools/bin/bazel test //engine/bazel/duckdb/tests:all
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_by_place")
+load("//engine/bazel:release.bzl", "sq_in_release")
+load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
+load(":unity_test.bzl", "sq_unity_paths_test", "sq_unity_wrapper_test")
+
+# src/common/types's sources in the order its CMakeLists.txt lists them,
+# which is the order CMake's add_library_unity writes them in.
+_COMMON_TYPES = [
+    "batched_data_collection.cpp",
+    "bit.cpp",
+    "blob.cpp",
+    "cast_helpers.cpp",
+    "conflict_manager.cpp",
+    "conflict_info.cpp",
+    "data_chunk.cpp",
+    "date.cpp",
+    "decimal.cpp",
+    "hash.cpp",
+    "hugeint.cpp",
+    "uhugeint.cpp",
+    "uuid.cpp",
+    "hyperloglog.cpp",
+    "interval.cpp",
+    "list_segment.cpp",
+    "selection_vector.cpp",
+    "string_heap.cpp",
+    "string_type.cpp",
+    "timestamp.cpp",
+    "type_manager.cpp",
+    "time.cpp",
+    "validity_mask.cpp",
+    "value.cpp",
+    "bignum.cpp",
+    "vector_buffer.cpp",
+    "vector.cpp",
+    "vector_cache.cpp",
+    "vector_constants.cpp",
+    "geometry.cpp",
+    "geometry_crs.cpp",
+]
+
+# The probe's sources with two definitions, given out of their names' order:
+# the wrapper writes them first, by name, then the includes.
+sq_duckdb_unity(
+    name = "common_types_with_defines",
+    srcs = ["@duckdb_python//:unity_probe_sources"],
+    defines = {
+        "SQ_PROBE_VERSION": "\"v2.0.1\"",
+        "SQ_PROBE_LEVEL": "2",
+    },
+    group = "duckdb_common_types",
+    include_root = "external/duckdb",
+)
+
+sq_unity_wrapper_test(
+    name = "unity_wrapper_test",
+    size = "small",
+    lines = [
+        "#define SQ_PROBE_LEVEL 2",
+        "#define SQ_PROBE_VERSION \"v2.0.1\"",
+    ] + ["#include <src/common/types/{}>".format(source) for source in _COMMON_TYPES],
+    root = "/external/duckdb",
+    sources = ["@duckdb_python//:unity_probe_sources"],
+    target_under_test = ":common_types_with_defines",
+    wrapper = "ub_duckdb_common_types.cpp",
+)
+
+# DuckDB's own flags for a compile of src/, as its CMake gives them in
+# release (the step's compile database is the reference on macOS:
+# bazel-out/darwin_arm64-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json),
+# none of sqlearn's warnings. A local list for this probe alone: task 2 of
+# part 5 moves DuckDB's flags into engine/bazel/flags.bzl.
+_DUCKDB_DEFINES = [
+    "DUCKDB",
+    "DUCKDB_BUILD_LIBRARY",
+    "DUCKDB_MAIN_LIBRARY",
+    "DUCKDB_MAJOR_VERSION=2",
+    "DUCKDB_MINOR_VERSION=0",
+    "DUCKDB_PATCH_VERSION=1",
+]
+
+_CLANG_RELEASE = [
+    "-O3",
+    "-DNDEBUG",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-std=c++17",
+    "-fPIC",
+]
+
+_MSVC_RELEASE = [
+    "/DWIN32",
+    "/D_WINDOWS",
+    "/EHsc",
+    "/O2",
+    "/Ob2",
+    "/DNDEBUG",
+    "/Gy",
+    "/Gw",
+    "/MT",
+    "/bigobj",
+    "/utf-8",
+    "/wd4244",
+    "/wd4267",
+    "/wd4200",
+    "/wd26451",
+    "/wd26495",
+    "/D_CRT_SECURE_NO_WARNINGS",
+    "/D_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS=1",
+    "-std:c++17",
+]
+
+cc_library(
+    name = "unity_probe_compiled",
+    srcs = ["@duckdb_python//:unity_probe"],
+    copts = sq_by_place(
+        "DuckDB's flags for the unity probe",
+        linux_aarch64 = _CLANG_RELEASE + [
+            "-march=armv8-a",
+            "-mtune=generic",
+        ],
+        linux_x86_64 = _CLANG_RELEASE + [
+            "-march=x86-64-v3",
+            "-mtune=generic",
+        ],
+        macos_arm64 = ["-Wthread-safety"] + _CLANG_RELEASE + ["-mcpu=apple-m1"],
+        windows_aarch64 = _MSVC_RELEASE,
+        windows_x86_64 = _MSVC_RELEASE,
+    ),
+    local_defines = _DUCKDB_DEFINES,
+    # Compiled through :unity_probe_release alone, in the release flavour:
+    # never a second time in the command's.
+    tags = ["manual"],
+    deps = [
+        "@duckdb_python//:unity_probe",
+        "@duckdb_python//:unity_probe_headers",
+    ],
+)
+
+sq_in_release(
+    name = "unity_probe_release",
+    srcs = [":unity_probe_compiled"],
+    tags = ["manual"],
+)
+
+# src/common/types's wrapper compiles, under the release flavour, with
+# DuckDB's headers and flags: the sources it includes reach the compile
+# (the sandbox and Bazel's check of the included files take them).
+build_test(
+    name = "unity_compiles_test",
+    size = "small",
+    targets = [":unity_probe_release"],
+)
+
+# Windows' output root in the VM (ADR 0092): D:/sqb, Bazel's output base a
+# hash of 32 hex digits under it, the execroot under that.
+sq_unity_paths_test(
+    name = "unity_paths_test",
+    size = "small",
+    srcs = ["@duckdb_python//:unity_src_sources"],
+    output_root = "D:/sqb/" + "0" * 32 + "/execroot/_main/",
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

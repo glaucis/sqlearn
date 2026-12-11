@@ -232,6 +232,18 @@ def test_a_type_of_no_test_is_found_empty(stand_in):
         ),
         (_bazel.Selection(tag="external"), "//a:b", ["external", "push"], False),
         (_bazel.SELECTIONS["test", "engine"], "//engine/extension:x", [], False),
+        (
+            _bazel.SELECTIONS["test", "engine"],
+            "//engine/bazel/duckdb:step_key_test",
+            [],
+            False,
+        ),
+        (
+            _bazel.SELECTIONS["test", "engine"],
+            "//engine/bazel/duckdb/tests:unity_wrapper_test",
+            [],
+            True,
+        ),
         (_bazel.SELECTIONS["test", "engine"], "//engines:x", [], False),
         (_bazel.SELECTIONS["test", "python"], "//tests:t", [], True),
         (_bazel.SELECTIONS["test", "python"], "//tests/docs:t_py313", ["full"], False),
@@ -258,6 +270,12 @@ def test_a_type_of_no_test_is_found_empty(stand_in):
 def test_a_selection_holds_what_its_query_names(selection, label, tags, holds):
     """By tag, by package (``-p`` leaving ``p`` out), by name for the twins."""
     assert selection.holds(label, tags) == holds
+
+
+def test_a_pattern_after_one_left_out_is_added_back_in_the_query():
+    """Bazel reads ``//a/... -//a/b/... //a/b/c/...`` in order; so does the query."""
+    selection = _bazel.Selection(patterns=("//a/...", "-//a/b/...", "//a/b/c/..."))
+    assert selection.query.startswith("tests(//a/... - //a/b/... + //a/b/c/...) except")
 
 
 def test_a_selection_of_no_test_fails_naming_its_type(stand_in):
