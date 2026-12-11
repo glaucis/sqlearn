@@ -52,6 +52,11 @@ KEY = "~/.config/sqlearn/windows_vm_key"
 KNOWN_HOSTS = "~/.config/sqlearn/known_hosts"
 """The host keys this machine trusts, a file of its own."""
 
+HOST_KEY_ALIAS = "sqlearn-windows-vm"
+"""The name the machine's host key is kept and checked under in
+``KNOWN_HOSTS``, whatever address Parallels' DHCP gives it: a new address
+is no new host, and whatever holds an old one is no longer trusted."""
+
 RUN_REF = "refs/sqlearn/run"
 """The one ref of the clone's that a run's snapshot is pushed to, forced each
 run: never a branch, so a push never meets the clone's checked-out one."""
@@ -218,7 +223,7 @@ def vm_spec(ssh_host: str) -> VmSpec:
 def exec_args(spec: VmSpec, command: Sequence[str]) -> list[str]:
     """Return the ``ssh`` arguments that run `command` in the machine as its
     user: key only, no prompt, the key given alone, host keys kept in a file
-    of ours and a new host's accepted once."""
+    of ours under ``HOST_KEY_ALIAS`` and the machine's accepted once."""
     return [*_ssh(spec), f"{spec.user}@{spec.ssh_host}", *command]
 
 
@@ -232,6 +237,8 @@ def _ssh(spec: VmSpec) -> list[str]:
         f"UserKnownHostsFile={spec.known_hosts}",
         "-o",
         "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"HostKeyAlias={HOST_KEY_ALIAS}",
         "-o",
         "IdentitiesOnly=yes",
         "-o",

@@ -298,7 +298,12 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   Mac. Tomas can turn them off in the VM's Options, Sharing.
 - **The key**: `~/.config/sqlearn/windows_vm_key` (ed25519), its public half
   `windows_vm_key.pub` beside it; the VM's host key is kept in
-  `~/.config/sqlearn/known_hosts`. Nothing of it is in `~/.ssh`.
+  `~/.config/sqlearn/known_hosts`. Nothing of it is in `~/.ssh`. `just`'s
+  commands give ssh `-o HostKeyAlias=sqlearn-windows-vm`
+  (`_windows_vm.HOST_KEY_ALIAS`), so the host key is kept and checked under
+  that name, whatever address Parallels gives the VM: the first of them
+  records it there (`StrictHostKeyChecking=accept-new`), beside the line of
+  `10.211.55.5` the proof below left, and a later address is no new host.
 - **OpenSSH Server**, as SYSTEM through `prlctl exec` (PowerShell, the script
   passed as `-EncodedCommand`):
   `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0` (3 min 18 s,

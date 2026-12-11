@@ -82,6 +82,22 @@ def test_every_command_runs_as_the_user(
     assert not any("SYSTEM" in word for word in args)
 
 
+def test_the_host_key_is_checked_by_the_machines_name(
+    spec: _windows_vm.VmSpec,
+) -> None:
+    """The machine's host key is kept and checked under one name, not under
+    the address Parallels' DHCP gives it, so a new address is no new host
+    and another machine at the old address is no longer trusted; the push
+    goes by the same name."""
+    alias = "HostKeyAlias=sqlearn-windows-vm"
+    moved = dataclasses.replace(spec, ssh_host="10.211.55.9")
+    for each in (spec, moved):
+        args = _windows_vm.exec_args(each, ["exit 0"])
+        assert args[args.index(alias) - 1] == "-o"
+    push = _windows_vm.push_args(spec, "abc123")
+    assert alias in push[push.index("-c") + 1]
+
+
 def test_the_state_is_read_from_prlctl() -> None:
     """The state and the address come from prlctl list -i's text."""
     assert _windows_vm.parse_state(SUSPENDED) == "suspended"
