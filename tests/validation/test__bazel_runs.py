@@ -695,7 +695,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     shell, its program's machine type, its relink, MSVC's
     environment) and part 8a's task 4 (MSVC's flags a flavour, its
     refusals, the leak check's canary), Windows' alone; and 2 of part 7's
-    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs."""
+    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs;
+    and 22 of part 5 of the build loop: DuckDB's flags tests, written from
+    macOS's reference alone until its task 6, and the SQL runner's paths
+    test, macOS's alone (Apple clang)."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -765,8 +768,16 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     assert not [label for label in found if ":leaks_" in label]
     # Dev's leak check runs on Linux: its canary is never a skip there.
     assert "//engine/tests/canary:lsan" not in found
+    duckdb = [
+        label for label in found if label.startswith("//engine/bazel/duckdb/tests:")
+    ]
+    assert len(duckdb) == 22
+    assert all(
+        label.endswith(("_flags_test", ":runner_paths_test")) for label in duckdb
+    )
     flavours = sorted(
         set(found)
+        - set(duckdb)
         - set(before)
         - set(sanitizers)
         - set(leaks_and_benchmarks)

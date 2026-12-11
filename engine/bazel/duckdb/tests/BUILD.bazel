@@ -864,24 +864,27 @@ test_suite(
 # and build folders in as absolute paths (DUCKDB_ROOT_DIRECTORY,
 # DUCKDB_BUILD_DIRECTORY); Bazel gives them as relative ones
 # (engine/bazel/third_party/duckdb_targets.bzl, sq_duckdb_runner). In
-# release, where the SQL tests build it. Not the sanitized twin's: the
-# locked LLVM, its compiler, runs from the checkout's tools/.pixi (its
-# clang++ a wrapper that runs it there), so its objects name the checkout
-# through libc++'s headers and its link through the sanitizers' runtime,
-# for our objects as for DuckDB's; Apple clang, the release's, runs from
-# Xcode. Not Windows': no SQL runner is built there.
+# release, where the SQL tests build it, on macOS alone, where Apple clang
+# from Xcode builds it. Not where the locked LLVM builds (sanitize on macOS,
+# every flavour on Linux): its clang++ is a wrapper the checkout's own lock
+# writes, running the compiler from the checkout's tools/.pixi, so its
+# objects name the checkout through libc++'s headers and its links through
+# the run path of its standard library and sanitizers
+# (engine/bazel/toolchain/llvm.bzl, standard_library_run_path), for our
+# objects as for DuckDB's. Task 6 of part 5 measures Linux's run path and
+# whether its action keys are the same in two checkouts.
 sq_in_release(
     name = "runner_release",
     srcs = ["//engine/sqllogic:unittest"],
     tags = ["manual"],
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 sq_action_lines(
     name = "runner_lines",
     tags = ["manual"],
     target = ":runner_release",
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 py_test(
@@ -899,7 +902,7 @@ py_test(
         "//engine:cmake/pins.cmake",
     ],
     legacy_create_init = 0,
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

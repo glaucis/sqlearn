@@ -245,6 +245,28 @@
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl); task 6 of part 5 of the build loop measures Linux's
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
 
 [dev]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -503,6 +525,28 @@
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl); task 6 of part 5 of the build loop measures Linux's
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
 
 [release]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -710,6 +754,28 @@
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl); task 6 of part 5 of the build loop measures Linux's
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
 
 [tsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -910,6 +976,28 @@
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl); task 6 of part 5 of the build loop measures Linux's
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
 
 [lsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1110,3 +1198,25 @@
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl); task 6 of part 5 of the build loop measures Linux's
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run

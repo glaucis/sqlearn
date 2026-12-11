@@ -8,9 +8,10 @@
 # (engine/bazel/sanitize.bzl): macOS alone, the full tier. Part 5 of the
 # build loop moves DuckDB into Bazel: the module and the SQL tests' program
 # (its runner too, task 5) now link the libraries Bazel builds, below, and
-# the step stays until task 8 removes it. On Windows the step is :step_msvc (part 8b's task 8,
-# #89): the same project under MSVC, its archives `<target>.lib` under msvc/,
-# with no test runner (no SQL test runs there). Its tests:
+# the step stays until task 8 removes it. On Windows the step is
+# :step_msvc (part 8b's task 8, #89): the same project under MSVC, its
+# archives `<target>.lib` under msvc/, with no test runner (no SQL test runs
+# there). Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb:all
 #   tools/bin/bazel test --test_tag_filters=full //engine/bazel/duckdb:all
 
