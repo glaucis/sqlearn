@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -328,9 +329,11 @@ list)
     pvm="/Users/t/Parallels/Windows 11.pvm"
     echo "Boot order: hdd0 cdrom0 usb hdd1 "
     echo "Hardware:"
-    echo "  hdd0 (+) sata:0 image='$pvm/harddisk.hdd' type='expanded' 262144Mb"
+    hdd0="  hdd0 (+) sata:0 image='$pvm/harddisk.hdd' type='expanded' 262144Mb"
+    hdd1="  hdd1 (+) sata:2 image='$pvm/harddisk1.hdd' type='expanded' 131072Mb"
+    [ -e "$state/no-disks" ] || echo "$hdd0"
     echo "  cdrom0 (+) sata:1 real='Default CD/DVD-ROM'"
-    echo "  hdd1 (+) sata:2 image='$pvm/harddisk1.hdd' type='expanded' 131072Mb"
+    [ -e "$state/no-disks" ] || echo "$hdd1"
     echo "Network:"
     echo "  IP Addresses: $ip" ;;
 resume|start) echo running > "$state/vm-state" ;;
@@ -964,3 +967,89 @@ def test_every_command_in_the_vm_names_bazels_output_root(
     line = _windows_vm.remote_command(spec, ["just", "test", "local", "engine"])
     assert 'set "SQ_BAZEL_OUTPUT_ROOT=D:/sqb"' in line
     assert _windows_vm.OUTPUT_ROOT == "startup --output_user_root=D:/sqb"
+
+
+_POPEN = subprocess.Popen
+
+
+class _Compaction:
+    """Stand in for ``subprocess.Popen`` of ``prl_disk_tool``: each child's
+    ``communicate`` raises what `raises` gives, in order, else succeeds.
+    Every other program is the real ``Popen``'s."""
+
+    started: list[list[str]]
+
+    def __init__(self, raises: list[BaseException | None]) -> None:
+        self.raises = raises
+        self.started = []
+
+    def __call__(self, args: list[str], **more: Any) -> object:
+        if args[0] != "prl_disk_tool":
+            return _POPEN(args, **more)
+        self.started.append(args)
+        return self
+
+    returncode = 0
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        error = self.raises.pop(0) if self.raises else None
+        if error is not None:
+            raise error
+        return "", ""
+
+
+def test_a_control_c_leaves_the_compaction_to_finish_quietly(
+    tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The daily compaction says it starts and that it takes minutes; a
+    Ctrl-C during it ends the clean with a line, no traceback, the disk
+    left compacting and the next not started."""
+    (vm / "vm-state").write_text("stopped\n")
+    child = _Compaction([KeyboardInterrupt()])
+    monkeypatch.setattr(_windows_vm.subprocess, "Popen", child)
+    said: list[str] = []
+    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    assert child.started == [_windows_vm.compact_args(DISKS[0])]
+    assert said[0].startswith("compacting the Windows machine's disks")
+    assert "minutes" in said[0]
+    assert "Ctrl-C" in said[0]
+    assert "finish" in said[-1]
+
+
+def test_a_compaction_past_its_time_starts_no_other(
+    tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A disk still compacting after ``COMPACT_SECONDS`` is left to finish,
+    and the next disk is not started beside it."""
+    (vm / "vm-state").write_text("stopped\n")
+    child = _Compaction([subprocess.TimeoutExpired("prl_disk_tool", 1)])
+    monkeypatch.setattr(_windows_vm.subprocess, "Popen", child)
+    said: list[str] = []
+    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    assert child.started == [_windows_vm.compact_args(DISKS[0])]
+    assert "left to finish" in said[-1]
+
+
+def test_a_stopped_machine_with_no_disk_found_says_so(tmp_path: Path, vm: Path) -> None:
+    """When prlctl names no disk image, the clean says so with a Fix: line
+    rather than stamping in silence."""
+    (vm / "vm-state").write_text("stopped\n")
+    (vm / "no-disks").touch()
+    said: list[str] = []
+    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    assert compacted(vm) == []
+    assert len(said) == 1
+    assert "no disk" in said[0]
+    assert "Fix: prlctl list -i" in said[0]
+
+
+def test_a_failed_trim_points_at_the_machines_setup(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A trim that fails, as it does when the clone is missing, names the
+    set-up page that makes it, beside the run that carries the code."""
+    (vm / "trim").write_text("1\n")
+    assert _windows_vm.clean(tmp_path) == 1
+    err = capfd.readouterr().err
+    assert "just test windows-vm python" in err
+    assert 'docs/architecture/setup.md, "The Windows machine"' in err

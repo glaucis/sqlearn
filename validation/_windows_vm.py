@@ -90,6 +90,10 @@ machine's disks, or the last day it was due and the machine was not stopped."""
 COMPACT_DAYS = 7
 """How many days the daily clean waits between two compactions."""
 
+TIMED_OUT = 124
+"""The code a compaction is given when it outlives ``COMPACT_SECONDS``, as
+``timeout(1)`` gives."""
+
 COMPACT_SECONDS: float = 3600
 """How long one disk's compaction may take before the clean stops waiting
 for it; it is left to finish."""
@@ -969,9 +973,10 @@ def _stamp(cache_root: Path, now: float) -> None:
 
 def _compact_disk(disk: str) -> tuple[int, str]:
     """Compact `disk`, waiting at most ``COMPACT_SECONDS``; return the code
-    and what the tool said. The tool runs in a session of its own, so a
-    Ctrl-C that stops the command does not stop it halfway: it is left to
-    finish, and said so."""
+    and what the tool said, ``TIMED_OUT`` when it still runs. The tool runs
+    in a session of its own, so a Ctrl-C that stops the command does not
+    stop it halfway: it finishes by itself, and the Ctrl-C reaches the
+    caller."""
     try:
         child = subprocess.Popen(
             compact_args(disk),
@@ -985,10 +990,7 @@ def _compact_disk(disk: str) -> tuple[int, str]:
     try:
         _, err = child.communicate(timeout=COMPACT_SECONDS)
     except subprocess.TimeoutExpired:
-        return 124, f"still compacting after {COMPACT_SECONDS:g} s, left to finish"
-    except KeyboardInterrupt:
-        _say(f"{disk} goes on compacting by itself until it is done.")
-        raise
+        return TIMED_OUT, f"still compacting after {COMPACT_SECONDS:g} s"
     return child.returncode, (err or "").strip()
 
 
@@ -1016,20 +1018,45 @@ def _compact(
             f"{shlex.quote(base.name)}), then just clean windows-vm"
         )
         return [], 0
+    found = disks(listing)
+    if not found:
+        say(
+            "The Windows machine's disks were not compacted: prlctl list -i "
+            f"names no disk image of {base.name!r}.\nFix: prlctl list -i "
+            f"{shlex.quote(base.name)}, and teach validation/_windows_vm.py "
+            "(disks) its Hardware lines if they changed"
+        )
+        return [], 1
+    say("compacting the Windows machine's disks (minutes; Ctrl-C leaves it to finish)")
     done: list[str] = []
     failed = 0
-    for disk in disks(listing):
-        code, said = _compact_disk(disk)
+    for disk in found:
+        try:
+            code, said = _compact_disk(disk)
+        except KeyboardInterrupt:
+            say(
+                f"{disk} finishes compacting by itself; the machine stays "
+                "stopped until it ends."
+            )
+            raise
         if code == 0:
             done.append(disk)
             say(f"compacted the Windows machine's disk {disk}")
             continue
-        failed = failed or code
+        if code == TIMED_OUT:
+            say(
+                f"The Windows machine's disk {disk} is {said}: left to finish, "
+                "and no other disk started beside it.\nFix: wait for "
+                "prl_disk_tool to end, then just clean windows-vm with the "
+                "machine stopped"
+            )
+            return done, code
         say(
             f"The Windows machine's disk {disk} was not compacted ({code}): "
             f"{said}\nFix: {shlex.join(compact_args(disk))} with the machine "
             "stopped"
         )
+        failed = failed or code
     return done, failed
 
 
@@ -1074,6 +1101,9 @@ def compact(
                 return []
             try:
                 return _compact(vm_spec(""), cache_root, now, say)[0]
+            except KeyboardInterrupt:
+                # Said by _compact; the command that found it due has ended.
+                return []
             except ValueError as error:
                 _stamp(cache_root, now)
                 say(f"The Windows machine's disks were not compacted: {error}")
@@ -1122,7 +1152,9 @@ def _trimmed_inside(base: VmSpec, woke: dict[str, object]) -> int:
             f"The trim in the machine failed ({code}).\nFix: read its message "
             "above; a clone older than this clean lacks --trim-root, so run a "
             "command there first, which carries the code (just test windows-vm "
-            "python), then just clean windows-vm again"
+            "python), then just clean windows-vm again; a clone that is not "
+            "there is made by the set-up (docs/architecture/setup.md, "
+            '"The Windows machine")'
         )
     return code
 

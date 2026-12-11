@@ -327,9 +327,12 @@ Its caches are cleaned inside it, never by waking it for the Mac's daily clean:
   machine's state). A suspended or running machine is never woken, shut down
   nor compacted: the clean says so once, with a `Fix:` line, and tries again a
   week later. Nothing runs while a run holds the machines' lock, nor where
-  Parallels is not installed. A compaction may take minutes and holds the end
+  Parallels is not installed. It says so as it starts: a compaction may take
+  minutes and holds the end
   of the command that found it due; it runs in a session of its own, so a
-  Ctrl-C leaves it to finish rather than stopping it halfway.
+  Ctrl-C leaves it to finish rather than stopping it halfway, and ends the
+  clean with a line saying so; a disk past its hour is left to finish, and no
+  other disk starts beside it.
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
