@@ -129,15 +129,16 @@ likely first; each has its test in the task named:
   step as he ran it or approved it)
 
 - [ ] **Step 1: Ask Tomas** for the written list, each with its size and cost:
-  the VM shut down once and set to 6 cores and 8 GB (`prlctl set`); a second
-  virtual disk added (`prlctl set --device-add hdd`, its size); in Windows, the
-  disk formatted as a Dev Drive `D:` and trusted, Defender's performance mode on
-  for it; Windows' OpenSSH server, started at boot, with a key made for it on
-  the Mac (`~/.ssh/sqlearn_windows_vm`, ed25519, no passphrase, its public half
-  in the Windows user's authorized keys, password login off); Visual Studio
-  Build Tools with the arm64 MSVC and the Windows SDK, Git for Windows, uv and
-  just. He gave his word for all of it (Global constraints): the agent runs
-  each step itself and records it.
+      the VM shut down once and set to 6 cores and 8 GB (`prlctl set`); a second
+      virtual disk added (`prlctl set --device-add hdd`, its size); in Windows,
+      the disk formatted as a Dev Drive `D:` and trusted, Defender's performance
+      mode on for it; Windows' OpenSSH server, started at boot, with a key made
+      for it on the Mac (`~/.config/sqlearn/windows_vm_key`, ed25519, no
+      passphrase, outside `~/.ssh`, which his settings deny to agents, its
+      public half in the Windows user's authorized keys, password login off);
+      Visual Studio Build Tools with the arm64 MSVC and the Windows SDK, Git for
+      Windows, uv and just. He gave his word for all of it (Global constraints):
+      the agent runs each step itself and records it.
 - [ ] **Step 2: Record** each version, size and command in the section.
 - [ ] **Step 3: Commit**: `docs: the Windows machine's setup`.
 
