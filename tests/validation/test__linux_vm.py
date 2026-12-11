@@ -288,6 +288,24 @@ def test_the_image_trusts_every_checkout() -> None:
     assert "git config --system --add safe.directory '*'" in text
 
 
+def test_the_image_has_unzip_and_a_c_compiler_as_githubs_runner() -> None:
+    """GitHub's ``ubuntu-24.04-arm`` has ``unzip`` (a step of ``bazel.yml``
+    calls it) and ``cc`` (the test extension is built with it): the image
+    installs both over checked TLS, never in the unverified first fetch."""
+    lines = _linux_vm.CONTAINERFILE.read_text().splitlines()
+    code = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+    steps = code.split("\nRUN ")
+    installs = [step for step in steps if "install -y" in step]
+    unverified = [step for step in installs if "Verify-Peer=false" in step]
+    assert len(unverified) == 1
+    verified = " ".join(step for step in installs if step not in unverified)
+    words = re.findall(r"[\w.+-]+", verified)
+    assert "unzip" in words
+    assert "build-essential" in words
+    assert "unzip" not in unverified[0]
+    assert "build-essential" not in unverified[0]
+
+
 def test_the_images_tag_changes_with_its_arguments(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
