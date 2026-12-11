@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from validation import _command, _linux_vm, _remote
+from validation import _command, _linux_vm, _remote, _windows_vm
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -371,6 +371,44 @@ def test_the_linux_machine_takes_check_test_validate_and_build_alone(
     assert "Fix:" in capfd.readouterr().err
 
 
+def test_the_windows_machine_runs_the_command_inside(repo, monkeypatch):
+    """``windows-vm`` hands the task, its types read, the depth, the options
+    given and dry to the Windows machine, whose exit code is the command's;
+    nothing runs on the Mac, nor in the Linux machine."""
+    given = []
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    monkeypatch.setattr(_linux_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    monkeypatch.setattr(
+        _windows_vm, "run", lambda *args, **more: given.append((args, more)) or 5
+    )
+    assert _command.run("test", ["windows-vm", "engine", "python", "deep"], repo) == 5
+    assert given == [
+        (
+            (repo, "test", ("python", "engine"), "deep"),
+            {"options": ["flavor=tsan"], "dry": False},
+        )
+    ]
+    assert calls(repo) == []
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.delenv("SQ_FLAVOR")
+    assert _command.run("build", ["windows-vm", "engine"], repo) == 5
+    assert given[-1][1] == {"options": [], "dry": True}
+
+
+@pytest.mark.parametrize("task", ["verify", "clean", "fmt"])
+def test_the_windows_machine_takes_check_test_validate_and_build_alone(
+    repo, monkeypatch, capfd, task
+):
+    """Another task in the Windows machine is refused with a Fix: line
+    naming it, and nothing starts."""
+    monkeypatch.setattr(_windows_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    words = ["windows-vm"] if task == "verify" else ["windows-vm", "stale"]
+    assert _command.run(task, words, repo) == 2
+    err = capfd.readouterr().err
+    assert "the Windows machine" in err
+    assert "Fix:" in err
+
+
 BUILDS = "".join(
     f"""
 # Build {name}
@@ -433,6 +471,7 @@ def test_the_command_imports_and_runs_without_the_machines_modules():
         "sys.platform = 'win32'\n"
         "_command._clean_linux_machine()\n"
         "assert 'validation._linux_vm' not in sys.modules, 'imported'\n"
+        "assert 'validation._windows_vm' not in sys.modules, 'imported'\n"
     )
     done = subprocess.run(
         [sys.executable, "-c", script],

@@ -26,10 +26,14 @@
 # verify do. linux-vm runs the checkout as it is, pushed or not, in the Linux
 # arm64 machine on this Mac (Apple's container, validation/_linux_vm.py): the
 # same just <task> local <what ...> inside it, then the machine stopped; check,
-# test, validate and build do.
+# test, validate and build do. windows-vm does the same in the Windows arm64
+# machine on this Mac (Parallels, validation/_windows_vm.py), the working files
+# carried into its own clone over SSH, then the machine suspended. One machine
+# runs at a time.
 #
 #   local       this machine
 #   linux-vm    the Linux arm64 machine on this Mac
+#   windows-vm  the Windows arm64 machine on this Mac
 #   macos       GitHub's macOS runner
 #   linux       GitHub's Linux runners
 #   windows     GitHub's Windows runners
@@ -180,6 +184,6 @@ command := "uv run --no-project python -m validation._command"
 # every Bazel type it names in one Bazel run instead, never this.
 bazel_type := "uv run --no-project python -m validation._bazel"
 
-# List the recipes; <where> is local, linux-vm (the Linux machine here), macos, linux, windows or everywhere
+# List the recipes; <where> is local, linux-vm or windows-vm (the machines here), macos, linux, windows or everywhere
 default:
     @just --list

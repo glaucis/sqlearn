@@ -77,7 +77,11 @@ REFUSED = 2
 """The exit code of a command that ran nothing because of how it was typed."""
 
 IN_THE_MACHINE = ("check", "test", "validate", "build")
-"""The tasks ``linux-vm`` runs in the Linux machine on this Mac."""
+"""The tasks ``linux-vm`` and ``windows-vm`` run in the machines on this
+Mac."""
+
+MACHINE_NAMES = {"linux-vm": "the Linux machine", "windows-vm": "the Windows machine"}
+"""Each machine on this Mac, as a sentence names it."""
 
 BUILT_IN_THE_MACHINE = ("engine", "module", "docs")
 """The types ``build linux-vm`` builds: what lands in Bazel's output or in
@@ -924,11 +928,11 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         The first failing piece's code, 1 when a sweep finds a hole,
         ``REFUSED`` when the command is not one, else 0.
     """
-    if words[:1] == ["linux-vm"] and task not in IN_THE_MACHINE:
+    if words[:1] and words[0] in MACHINE_NAMES and task not in IN_THE_MACHINE:
         _say(
-            f"{task} does not run in the Linux machine: "
+            f"{task} does not run in {MACHINE_NAMES[words[0]]}: "
             f"{', '.join(IN_THE_MACHINE)} do.\n"
-            f"Fix: just {task} local ..., or one of those in linux-vm",
+            f"Fix: just {task} local ..., or one of those in {words[0]}",
             error=True,
         )
         return REFUSED
@@ -956,6 +960,15 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         given = [f"{name}={value}" for name, value in _given()]
         dry = os.environ.get("SQ_DRY") == "yes"
         return _linux_vm.run(root, task, read.types, read.depth, options=given, dry=dry)
+    if read.places == ("windows-vm",):
+        # Imported here, as the Linux machine's: it needs that module.
+        from validation import _windows_vm
+
+        given = [f"{name}={value}" for name, value in _given()]
+        dry = os.environ.get("SQ_DRY") == "yes"
+        return _windows_vm.run(
+            root, task, read.types, read.depth, options=given, dry=dry
+        )
     if read.places != ("local",):
         # It needs this module's types and table, so it is imported here.
         from validation import _remote

@@ -3,13 +3,18 @@ arguments ``prlctl`` and ``ssh`` are given, built here and never run, and
 ``prlctl list -i``'s output read from captured text."""
 
 import dataclasses
+import fcntl
+import os
 import shlex
+import signal
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from validation import _windows_vm
+from validation import _linux_vm, _windows_vm
 
 SUSPENDED = """\
 ID: {1b4f6c3e-0000-4c5d-9a1e-7d2b8f3c4a55}
@@ -298,3 +303,374 @@ def test_the_push_goes_over_the_machines_ssh(spec: _windows_vm.VmSpec) -> None:
     assert shlex.split(ssh) == _windows_vm.exec_args(spec, [])[:-1]
     assert args[-2] == "tomas@10.211.55.5:D:/src/sqlearn"
     assert args[-1] == "+abc123:refs/sqlearn/run"
+
+
+# A run in the machine (``run``), with stand-ins for ``prlctl``, ``ssh`` and
+# ``container`` first on the PATH: each writes its words, tab-separated, into
+# one ``calls`` file, so their order shows. ``prlctl`` keeps the machine's
+# state in ``vm-state``; ``ssh`` answers the probe with ``probe``'s code (0
+# when absent), ``tools/fetch.sh`` with ``fetch``'s and ``just`` with
+# ``just``'s; ``container`` says the Linux machine is in ``linux-state``. With
+# ``forbid`` there, every call fails. The snapshot and the carry stand in too:
+# they are task 4's, tested above on real repositories.
+PRLCTL = r"""#!/bin/bash
+state="$VM_STATE"
+(IFS=$'\t'; echo "prlctl	$*") >> "$state/calls"
+[ -e "$state/forbid" ] && exit 99
+case "$1" in
+list)
+    now="$(cat "$state/vm-state")"
+    echo "Name: Windows 11"
+    echo "State: $now"
+    if [ "$now" = running ]; then ip=10.211.55.5; else ip=-; fi
+    echo "Network:"
+    echo "  IP Addresses: $ip" ;;
+resume|start) echo running > "$state/vm-state" ;;
+suspend) echo suspended > "$state/vm-state" ;;
+esac
+exit 0
+"""
+
+SSH = r"""#!/bin/bash
+state="$VM_STATE"
+(IFS=$'\t'; echo "ssh	$*") >> "$state/calls"
+[ -e "$state/forbid" ] && exit 99
+case "${@: -1}" in
+*"tools/fetch.sh"*) exit "$(cat "$state/fetch" 2>/dev/null || echo 0)" ;;
+*" just "*)
+    echo "the machine's table"
+    exit "$(cat "$state/just" 2>/dev/null || echo 0)" ;;
+esac
+exit "$(cat "$state/probe" 2>/dev/null || echo 0)"
+"""
+
+CONTAINER = r"""#!/bin/bash
+state="$VM_STATE"
+(IFS=$'\t'; echo "container	$*") >> "$state/calls"
+[ -e "$state/forbid" ] && exit 99
+case "$1" in
+inspect)
+    [ -e "$state/linux-state" ] || exit 1
+    printf '[{"status":{"state":"%s"},"configuration":%s}]\n' \
+        "$(cat "$state/linux-state")" \
+        '{"image":{"reference":"other"},"mounts":[]}' ;;
+stop) echo stopped > "$state/linux-state" ;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The stand-ins first on the PATH, the machine suspended, no Linux
+    machine; the state folder returned."""
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    for name, text in (("prlctl", PRLCTL), ("ssh", SSH), ("container", CONTAINER)):
+        (folder / name).write_text(text)
+        (folder / name).chmod(0o755)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "vm-state").write_text("suspended\n")
+    monkeypatch.setenv("VM_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    def snapshot(root: Path) -> str:
+        (state / "snapshot-root").write_text(str(root))
+        return "abc123"
+
+    def carry(spec: _windows_vm.VmSpec, commit: str, **given: object) -> None:
+        with (state / "calls").open("a") as calls:
+            calls.write(f"carry\t{commit}\t{spec.ssh_host}\t{given.get('root')}\n")
+
+    monkeypatch.setattr(_windows_vm, "snapshot", snapshot)
+    monkeypatch.setattr(_windows_vm, "carry", carry)
+    return state
+
+
+def calls(state: Path) -> list[list[str]]:
+    """Each stand-in's call, its words, the program first."""
+    path = state / "calls"
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [line.split("\t") for line in lines]
+
+
+def remote(state: Path) -> list[str]:
+    """The command line each ssh call ran in the machine, probes left out."""
+    return [
+        words[-1]
+        for words in calls(state)
+        if words[0] == "ssh" and ("just " in words[-1] or "fetch.sh" in words[-1])
+    ]
+
+
+def test_windows_vm_runs_the_same_command_inside(tmp_path: Path, vm: Path) -> None:
+    """The machine runs ``just <options> <task> local <types> <depth>`` in
+    its clone, the cache root its own, after the working files crossed and
+    the tools were fetched; over ssh as the user, never prlctl exec."""
+    root = tmp_path / "checkout"
+    root.mkdir()
+    code = _windows_vm.run(
+        root, "test", ["engine", "sql"], "deep", options=["flavor=tsan"]
+    )
+    assert code == 0
+    assert (vm / "snapshot-root").read_text() == str(root.resolve())
+    fetch, just = remote(vm)
+    spec = _windows_vm.vm_spec("10.211.55.5")
+    assert fetch == _windows_vm.remote_command(spec, ["bash", "tools/fetch.sh"])
+    assert just == _windows_vm.remote_command(
+        spec, ["just", "flavor=tsan", "test", "local", "engine", "sql", "deep"]
+    )
+    assert just.startswith("cd /d D:\\src\\sqlearn && ")
+    assert 'set "SQ_CACHE=D:\\sqlearn_cache"' in just
+    assert just.endswith(" && just flavor=tsan test local engine sql deep")
+    programs = [words[0] for words in calls(vm)]
+    order = [w[0] if w[0] != "ssh" else w[-1] for w in calls(vm)]
+    assert order.index("carry") < order.index(fetch) < order.index(just)
+    (carried,) = [w for w in calls(vm) if w[0] == "carry"]
+    assert carried == ["carry", "abc123", "10.211.55.5", str(root.resolve())]
+    assert "exec" not in [w[1] for w in calls(vm) if w[0] == "prlctl"]
+    assert programs[-1] == "prlctl"
+
+
+def test_windows_stops_the_linux_machine_first(tmp_path: Path, vm: Path) -> None:
+    """A Linux machine that runs is stopped before Windows is resumed: one
+    machine at a time."""
+    (vm / "linux-state").write_text("running\n")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    order = [w[:2] for w in calls(vm)]
+    assert order.index(["container", "stop"]) < order.index(["prlctl", "resume"])
+    assert (vm / "linux-state").read_text() == "stopped\n"
+
+
+def test_the_vm_is_suspended_after(tmp_path: Path, vm: Path) -> None:
+    """The run ends with the machine suspended, once."""
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"].count("suspend") == 1
+    assert (vm / "vm-state").read_text() == "suspended\n"
+
+
+@pytest.mark.parametrize("step", ["fetch", "just"])
+def test_a_failure_suspends_and_fails(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str], step: str
+) -> None:
+    """A failing step's code is the run's, and the machine is suspended; a
+    failed fetch runs no command."""
+    (vm / step).write_text("3")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 3
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    assert len(remote(vm)) == (1 if step == "fetch" else 2)
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_a_lost_connection_names_the_machine(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """ssh's own failure (255) under the command is the machine's: the run
+    gives 125 with a Fix: line, and suspends it."""
+    (vm / "just").write_text("255")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 125
+    assert "Fix:" in capfd.readouterr().err
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+
+
+def test_a_vm_that_never_answers_is_suspended_and_named(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """A machine whose ssh does not answer within the bound: nothing is
+    carried, it is suspended, and the run gives 125 with a Fix: line."""
+    monkeypatch.setattr(_windows_vm, "READY_SECONDS", 0)
+    (vm / "probe").write_text("255")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 125
+    err = capfd.readouterr().err
+    assert "did not answer over ssh" in err
+    assert "Fix:" in err
+    assert "carry" not in [w[0] for w in calls(vm)]
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+
+
+def test_a_failed_carry_suspends_and_says_its_fix(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """A carry that fails runs nothing in the machine: its message and Fix:
+    line are said, never a traceback, and the machine is suspended."""
+
+    def refused(*_: object, **__: object) -> None:
+        raise _windows_vm.CarryError("the push failed\nFix: check the clone")
+
+    monkeypatch.setattr(_windows_vm, "carry", refused)
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 1
+    err = capfd.readouterr().err
+    assert "Fix: check the clone" in err
+    assert "Traceback" not in err
+    assert remote(vm) == []
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+
+
+def test_a_stopped_vm_is_started(tmp_path: Path, vm: Path) -> None:
+    """A machine shut down, not suspended, is started instead of resumed."""
+    (vm / "vm-state").write_text("stopped\n")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    assert ["prlctl", "start", "Windows 11"] in calls(vm)
+    assert ["prlctl", "resume", "Windows 11"] not in calls(vm)
+
+
+def test_control_c_suspends_and_gives_130(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """Ctrl-C during the command suspends the machine and gives 130, with
+    no traceback; SIGTERM gives 128 and its number, its handler put back."""
+    real = _windows_vm._step
+
+    def interrupted(args: list[str]) -> int:
+        if "just " in args[-1]:
+            raise KeyboardInterrupt
+        return real(args)
+
+    monkeypatch.setattr(_windows_vm, "_step", interrupted)
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 130
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    err = capfd.readouterr().err
+    assert "Traceback" not in err
+    assert "is suspended" in err
+
+    def terminated(args: list[str]) -> int:
+        if "just " in args[-1]:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return real(args)
+
+    monkeypatch.setattr(_windows_vm, "_step", terminated)
+    before = signal.getsignal(signal.SIGTERM)
+    code = _windows_vm.run(tmp_path, "test", ["engine"], "fast")
+    assert code == 128 + signal.SIGTERM
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_windows_vm_without_parallels_refuses(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """No prlctl: refused with a Fix: line, the Linux machine's code, and
+    nothing run, a running Linux machine left running."""
+    alone = tmp_path / "container-alone"
+    alone.mkdir()
+    (alone / "container").symlink_to(tmp_path / "stand-in" / "container")
+    (vm / "linux-state").write_text("running\n")
+    monkeypatch.setenv("PATH", f"{alone}:/usr/bin:/bin")
+    code = _windows_vm.run(tmp_path, "test", ["engine"], "fast")
+    assert code == _windows_vm.REFUSED == _linux_vm.REFUSED
+    err = capfd.readouterr().err
+    assert "Fix: install Parallels Desktop" in err
+    assert "Traceback" not in err
+    assert calls(vm) == []
+
+
+def test_a_prlctl_that_cannot_describe_the_vm_refuses(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """prlctl that fails to list the machine: refused with a Fix: line,
+    nothing resumed, no traceback."""
+    (vm / "forbid").touch()
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 2
+    err = capfd.readouterr().err
+    assert "Fix:" in err
+    assert "Traceback" not in err
+    assert ["prlctl", "resume", "Windows 11"] not in calls(vm)
+
+
+def test_a_dry_run_calls_no_prlctl(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry=yes resumes, carries and runs nothing: it says what would run,
+    and neither prlctl nor ssh is called."""
+    (vm / "forbid").touch()
+    code = _windows_vm.run(
+        tmp_path, "test", ["engine"], "deep", options=["flavor=tsan"], dry=True
+    )
+    assert code == 0
+    assert calls(vm) == []
+    out = capfd.readouterr().out
+    assert "cd /d D:\\src\\sqlearn" in out
+    assert "&& just flavor=tsan test local engine deep" in out
+    assert "&& bash tools/fetch.sh" in out
+
+
+def test_one_vm_at_a_time(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """While a run holds the machines' one lock (the Linux machine's), a
+    Windows run says once that it waits, wakes nothing, and goes on when the
+    lock is let go."""
+    lock = _linux_vm.lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    done: list[int] = []
+    second = threading.Thread(
+        target=lambda: done.append(
+            _windows_vm.run(tmp_path, "test", ["engine"], "fast")
+        )
+    )
+    said = ""
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        second.start()
+        deadline = time.monotonic() + 30
+        while "this one waits" not in said and time.monotonic() < deadline:
+            said += capfd.readouterr().err
+            time.sleep(0.05)
+        waiting = list(done), calls(vm)
+        fcntl.flock(held, fcntl.LOCK_UN)
+    second.join(30)
+    assert "this one waits" in said
+    assert waiting[0] == []
+    assert not [w for w in waiting[1] if w[0] in ("prlctl", "ssh", "carry")]
+    assert done == [0]
+
+
+def test_a_word_cmd_cannot_pass_is_refused(spec: _windows_vm.VmSpec) -> None:
+    """A word with a space is quoted for cmd.exe; one with ", % or ! is
+    refused with a Fix: line."""
+    line = _windows_vm.remote_command(spec, ["just", "out=my site"])
+    assert line.endswith('&& just "out=my site"')
+    for word in ('a"b', "%PATH%", "a!b"):
+        with pytest.raises(ValueError, match="Fix:"):
+            _windows_vm.remote_command(spec, ["just", word])
+
+
+@pytest.mark.parametrize(
+    ("failing", "named"),
+    [
+        ("push", "the push into the machine's clone"),
+        ("checkout", "the clone's checkout"),
+        ("update", "the clone's submodules' update"),
+        ("clean", "the clone's clean"),
+    ],
+)
+def test_a_failed_carry_names_its_step(
+    tmp_path: Path, gitenv: None, failing: str, named: str
+) -> None:
+    """Which step of the carry failed is in its message."""
+    root = mac(tmp_path)
+    spec = clone_of(tmp_path, root)
+    url = str(tmp_path / "nowhere") if failing == "push" else spec.clone
+
+    def remote(command: list[str]) -> list[str]:
+        return ["false"] if failing in command else command
+
+    with pytest.raises(_windows_vm.CarryError, match=f"^{named} "):
+        _windows_vm.carry(
+            spec, git(root, "rev-parse", "HEAD"), root=root, url=url, remote=remote
+        )
