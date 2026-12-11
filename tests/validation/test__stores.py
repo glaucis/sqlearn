@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+import types
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -194,6 +195,24 @@ def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
 def test_a_missing_store_has_size_zero(tmp_path: Path) -> None:
     """A store that is not there takes no bytes."""
     assert _stores.size(tmp_path / "absent") == 0
+
+
+def test_a_size_without_blocks_counts_the_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows' stat gives no ``st_blocks``: a file there counts its bytes,
+    and the clean that ends a just command in the Windows machine does not
+    crash on it (seen 2026-12-11)."""
+    store = tmp_path / "store"
+    store.write_bytes(b"x" * 3000)
+    real = Path.lstat
+
+    def windows_lstat(path: Path) -> object:
+        info = real(path)
+        return types.SimpleNamespace(st_mode=info.st_mode, st_size=info.st_size)
+
+    monkeypatch.setattr(Path, "lstat", windows_lstat)
+    assert _stores.size(store) == 3000
 
 
 def test_a_size_does_not_follow_a_symlink_out_of_the_store(tmp_path: Path) -> None:

@@ -462,13 +462,16 @@ def size(path: Path) -> int:
     Returns
     -------
     int
-        The blocks allocated to everything under `path`, in bytes.
+        The blocks allocated to everything under `path`, in bytes; on
+        Windows, whose stat gives no blocks, the files' own sizes.
     """
     try:
         info = path.lstat()
     except OSError:
         return 0
-    total = info.st_blocks * _BLOCK
+    # Windows' stat has no st_blocks: there a file counts its bytes.
+    blocks = getattr(info, "st_blocks", None)
+    total = info.st_size if blocks is None else blocks * _BLOCK
     if path.is_symlink() or not path.is_dir():
         return total
     try:
