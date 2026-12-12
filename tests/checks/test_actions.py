@@ -179,14 +179,14 @@ def test_every_action_bazel_uses_is_pinned_to_a_commit():
 
 
 def test_nothing_else_starts_by_itself():
-    """A schedule is weekly.yml's alone, a push checks.yml's and site.yml's;
-    every other workflow starts by hand or is called."""
+    """A schedule is weekly.yml's alone, a push checks.yml's, push.yml's and
+    site.yml's; every other workflow starts by hand or is called."""
     for path in sorted(WORKFLOWS.glob("*.yml")):
         triggers = set(on(yaml.safe_load(path.read_text())))
         if path.name == "weekly.yml":
             # And by hand, so a change to it can be tried.
             assert triggers == {"schedule", "workflow_dispatch"}
-        elif path.name == "checks.yml":
+        elif path.name in ("checks.yml", "push.yml"):
             assert triggers == {"push"}
         elif path.name == "site.yml":
             assert triggers == {"push", "workflow_dispatch"}

@@ -1,0 +1,51 @@
+# Bazel on each push (docs/specs/build-loop.md, "GitHub on each push, by
+# change, all five places in parallel"; ADR 0095): every branch's push, never
+# a tag's, runs bazel.yml once a place of validation/_places.py's BAZEL, the
+# five at once, each by change over `//...` with no wheel; Windows gates as
+# the others do. Then one cleaning, however the places ended, so five never
+# race over one list of caches. The full tier and the wheel are the weekly
+# run's and the release's. A newer push to a branch cancels its older run;
+# on main each push runs to its end, as checks.yml's do.
+name: Push
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Called once a place, so each place's cache entry and artifacts keep
+  # their own names.
+  bazel:
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [macos-arm64, linux-x64, linux-arm64, windows-x64, windows-arm64]
+    # What its cleaning asks for, though `clean: false` skips it: GitHub
+    # reads a called workflow's permissions before it runs, skipped jobs
+    # too, and refuses one that asks for more than its caller has.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/bazel.yml
+    with:
+      place: ${{ matrix.place }}
+      tier: change
+      types: //...
+      wheel: false
+      clean: false
+
+  # After every place, however each ended.
+  clean:
+    needs: bazel
+    if: always()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/clean.yml

@@ -638,11 +638,13 @@ the version and never DuckDB, which no version reaches.
 On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
 GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
 tested on GitHub alone, ADR 0083) and Windows (`windows-x64`, `windows-arm64`),
-started by `just <task> <where> ...` (one run a place, its table printed here)
-or by hand: `gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and
-the run's id from `gh run list --workflow bazel.yml`, never from that command's
-answer. With its default inputs it runs the by-change tier of `//...` under
-`--config=ci`, then the wheel's tests and the licence check, then on Linux
+on each branch's push through `push.yml` (the five places at once, by change, no
+wheel; ADR 0095), started by `just <task> <where> ...` (one run a place, its
+table printed here) or by hand:
+`gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and the run's id
+from `gh run list --workflow bazel.yml`, never from that command's answer. With
+its default inputs it runs the by-change tier of `//...` under `--config=ci`,
+then the wheel's tests and the licence check, then on Linux
 `validation/_manylinux.py --tried`, which shows the wheel to auditwheel in the
 pinned manylinux image and installs and imports it there on CPython 3.12, 3.13
 and 3.14, without repairing it; `-f types='test:python test:engine'` narrows the
@@ -658,13 +660,12 @@ the artifact `lock-<place>`. The runner fetches the locked tools as the Mac does
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no
 sandbox), and holds uv at 0.13.13, so a new uv does not rerun every Python test.
-Bazel's disk cache and its downloads travel between runs as one
-Actions cache entry a place ([the stores](stores.md)), so a run is by change.
-Its build events and test logs are the artifact `bazel-<place>-<run>`, and the
-wheel and the module's map `wheel-<place>-<run>`;
-`just runner bazel tested <bep.json>` lists each test of a run, run or cached.
-On Linux the locked Clang compiles everything, its settings file adding the
-lock's sysroot and linker alone
+Bazel's disk cache and its downloads travel between runs as one Actions cache
+entry a place ([the stores](stores.md)), so a run is by change. Its build events
+and test logs are the artifact `bazel-<place>-<run>`, and the wheel and the
+module's map `wheel-<place>-<run>`; `just runner bazel tested <bep.json>` lists
+each test of a run, run or cached. On Linux the locked Clang compiles
+everything, its settings file adding the lock's sysroot and linker alone
 (`//engine/bazel/toolchain/probe:conda_config_test`); OpenBLAS's step
 (`//engine/bazel/blas:step`) builds outside the sandbox.
 

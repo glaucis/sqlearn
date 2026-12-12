@@ -528,6 +528,61 @@ def test_a_caller_cleans_once_after_every_place():
     assert callers >= 1
 
 
+def _push() -> dict[str, Any]:
+    """push.yml, which runs bazel.yml on every place at each push."""
+    return _load(WORKFLOWS / "push.yml")
+
+
+def test_push_runs_on_branches_alone():
+    """Every branch's push starts it, never a tag's, and nothing else does:
+    a tag is a release's, started by hand."""
+    assert _on(_push()) == {"push": {"branches": ["**"]}}
+
+
+def test_push_runs_every_place_by_change():
+    """bazel.yml once a place of validation/_places.py's BAZEL, all at once,
+    one place's failure stopping none of the others: the by-change tier of
+    `//...`, no wheel, and no cleaning of its own (push.yml cleans once)."""
+    jobs = _push()["jobs"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"place": list(_places.BAZEL)},
+    }
+    assert called["with"] == {
+        "place": "${{ matrix.place }}",
+        "tier": "change",
+        "types": "//...",
+        "wheel": False,
+        "clean": False,
+    }
+    assert "continue-on-error" not in called
+    assert list(jobs) == ["bazel", "clean"]
+
+
+def test_a_newer_push_cancels_a_branch_run_not_main():
+    """One run a ref: a newer push to a branch cancels its older run; on
+    `main` each push is run to its end, as checks.yml does."""
+    assert _push()["concurrency"] == {
+        "group": "push-${{ github.ref }}",
+        "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+    }
+
+
+def test_push_asks_only_what_its_calls_need():
+    """Read the repository by default; the calls of bazel.yml and the
+    cleaning are granted what they declare, `actions: write` among it
+    (GitHub reads a called workflow's permissions before it runs, a
+    skipped cleaning's too), and nothing more."""
+    push = _push()
+    assert push["permissions"] == {"contents": "read"}
+    rights = {"contents": "read", "actions": "write"}
+    assert push["jobs"]["bazel"]["permissions"] == rights
+    assert push["jobs"]["clean"]["permissions"] == rights
+    assert push["jobs"]["clean"]["needs"] == "bazel"
+
+
 def test_bazel_runs_on_the_places_tables_runners():
     """Its job takes the runners validation/_places.py names."""
     text = _bazel()["jobs"]["bazel"]["runs-on"]
