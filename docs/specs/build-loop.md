@@ -228,6 +228,11 @@ its own: none reads another's format.
   12. GitHub checks it all again on a clean machine, on purpose.
   Not skipped by a record, as they do not depend on the files alone: the
   vulnerabilities (the Monday job's) and the commit message.
+  Settled for part 6 (Tomas, 2026-12-12, "all recommended"): the pre-push
+  hook requires each pushed ref's tip, not every commit, to have passed on
+  macOS, Linux arm64 and Windows arm64; a machine that cannot run fails the
+  loop and the push stays refused, with no override; every `just loop` runs
+  all three, with no Mac-only variant.
 - **Linux arm64 is built and tested on the Mac too** (Tomas, 2026-12-10: "we
   will do locally also linux arm64"). In a Linux VM, compiled natively in it,
   not cross-compiled, with Bazel's caches on the VM's own disk, driven by one

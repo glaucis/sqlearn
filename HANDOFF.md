@@ -259,11 +259,12 @@ and cost (the runners are free: the repository is public).
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
    Parallels,
    `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
-   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done,
-   merged at `9de02e5`; next part 6, `just loop` and the
-   hooks, then GitHub. Before Phase 3b, on his word (2026-12-10: "Yes, all
-   three"). It takes in the old item 2's "what still runs twice" where the two
-   meet.
+   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done, merged
+   at `9de02e5`; next part 6, `just loop` and the hooks (plan
+   `docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md`, written
+   2026-12-12, waiting on his review), then GitHub. Before Phase 3b, on his word
+   (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
+   twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
