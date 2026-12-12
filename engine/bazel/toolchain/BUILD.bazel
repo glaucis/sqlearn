@@ -22,6 +22,7 @@ load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler", "sq_by_place")
 load(":installed_test.bzl", "sq_installed_test_suite")
 load(":msvc.bzl", "sq_msvc_toolchain")
+load(":windows_material_test.bzl", "sq_windows_material_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -491,6 +492,10 @@ filegroup(
 # The packages installed under tools/.pixi against the lock's
 # (installed.bzl), which the tools' identity checks (identity.bzl).
 sq_installed_test_suite(name = "installed_tests")
+
+# Windows' part of the tools' identity: MSVC's material alone
+# (windows_material.bzl), which the tools' identity takes (identity.bzl).
+sq_windows_material_test_suite(name = "windows_material_tests")
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl).
