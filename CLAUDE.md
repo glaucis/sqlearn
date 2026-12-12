@@ -88,7 +88,7 @@ built.
      0093), is built and merged (2026-12-12); part 6, `just loop`, the record
      of passes and the hooks trusting it
      (`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, ADR
-     0094), is built on `build-loop-part-6` (2026-12-12), not yet merged.
+     0094), is built and merged (2026-12-12).
      **Next:** part 7; then Phase 3b (#81), the distribution functions;
      the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
