@@ -4,13 +4,13 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-12 · Branch: `main` (parts 1 to 5 of the build loop merged,
-not pushed; part 5 at `9de02e5`) · Checks: on part 5's last code `5929129`,
-`just check local all`, `just verify local`, `just test linux-vm engine python
-sql` and `just test windows-vm engine python` passed; on `main` after the merge,
-`just check local all` and `just verify local`; on GitHub, `bazel.yml` green at
-the merge `6e27a64` on all five places (macos-arm64 48143281667, linux-x64
-48143287787, linux-arm64 48143295277, windows-x64 48143300463, windows-arm64
-48143308449)
+not pushed, 124 commits ahead of `origin/main`; part 6's plan committed at
+`6ea216c`) · Checks: on `main` after part 5's merge (`b440500`), `just check
+local all` and `just verify local` passed; on part 5's last code `5929129`,
+also `just test linux-vm engine python sql` and `just test windows-vm engine
+python`; on GitHub, `bazel.yml` green at the merge `6e27a64` on all five places
+(macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
+windows-x64 48143300463, windows-arm64 48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -19,30 +19,33 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 5 of seven merged into `main` (not
-pushed); part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12), its
-plan archived.** Part 5's plan:
-`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md` (nine
-tasks, every step ticked), ADR 0093. Bazel compiles DuckDB, its four extensions,
-duckdb-python and nanobind itself, one unity wrapper a folder as DuckDB's CMake
-groups them, with DuckDB's own flags (`SQ_DUCKDB_*` in
-`engine/bazel/flags.bzl`); the CMake step, ccache and its two stores are gone;
+**The build loop and its caches: parts 1 to 5 of seven built and merged into
+`main` (not pushed); part 6's plan written, waiting on Tomas's review.** Part 6,
+`just loop`, the record of passes and the hooks:
+`docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md` (`6ea216c`), eight
+tasks: the record (`validation/_passes.py`, `.git/sqlearn-checks/passes/`), the
+Mac's stages in diagram 16's order (`validation/_loop.py`, `just loop`), the
+key and the Mac's record, the machines running their platform stages, the loop
+driving Linux then Windows, the pre-commit hook trusting a recorded pass, the
+new pre-push hook, ADR 0094 and the docs. His three answers (2026-12-12, "all
+recommended") are in the plan and the spec: the pre-push hook requires each
+pushed ref's tip, not every commit, to have passed on all three; a machine that
+cannot run fails the loop and the push stays refused; every `just loop` runs all
+three. He was asked "subagent-driven or native?" for part 6 and has not
+answered (the agent recommended subagent-driven, as parts 1 to 5 ran). Start it
+on a branch `build-loop-part-6` from `main`.
+
+Part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12): Bazel compiles
+DuckDB, its four extensions, duckdb-python, nanobind and the SQL runner in
+DuckDB's CMake unity groups with DuckDB's own flags (`SQ_DUCKDB_*` in
+`engine/bazel/flags.bzl`); the CMake step, ccache and its stores are gone;
 `//tests/validation:test__duckdb_lists` names each difference from DuckDB's
-CMake lists at a version bump. Its pass mark met (2026-12-12): the SQL, Python
-and engine tests on macOS and Linux arm64, engine and Python on Windows arm64; a
-comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action
-(`test_an_unrelated_edit_rebuilds_nothing_of_duckdb` guards it on every place);
-the module cold 228 s on the Mac (the step 6.5 minutes), Windows 20 min 12 s
-with every C++ action cold (29 min 7 s before), warm 2.6 s (Mac), 20.6 s
-(Linux), 25.2 s (Windows); one live line of a DuckDB source 10.9 s to build the
-module on the Mac, 52 s through the Linux machine. Every figure with its load:
-the index plan `docs/plans/2026-12-10-build-loop.md`, "Measured", part 5.
-Subagent-driven, as parts 1 to 4 (a fresh implementer and reviewer a task), then
-the whole branch reviewed in four slices and its fixes re-reviewed; the merged
-branches `build-loop-part-1` to `build-loop-part-5` are still here, deletable.
-Next is part 6, `just loop` and the hooks, its plan written when part 5 is
-merged. The merged branches `build-loop-part-1` to `build-loop-part-4` are still
-here, deletable.
+CMake lists at a version bump. Read: ADR 0093, the archived plan
+`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, and the
+index plan `docs/plans/2026-12-10-build-loop.md` ("Measured", part 5: warm 2.6 s
+Mac, 20.6 s Linux, 25.2 s Windows; a comment edit in the pins, `flags.bzl` or
+the Python packages rebuilds nothing of DuckDB). The merged branches
+`build-loop-part-1` to `build-loop-part-5` are still here, deletable.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
@@ -65,8 +68,7 @@ The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
 `sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
 (`sqlearn-linux-cache` 60 GB bound, four overlays of this checkout labelled
 `checkout`); `container`'s own builder `buildkit` stopped. Run it with
-`just test linux-vm engine python sql` (about 20 to 27 s warm). The merged
-branches `build-loop-part-1` to `build-loop-part-3` are still here, deletable.
+`just test linux-vm engine python sql` (about 20 to 27 s warm).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
@@ -106,6 +108,14 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
+- **Part 6's plan**
+  (`docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md`): his review, and
+  "subagent-driven or native?". Its builder's calls, his to overrule: a commit
+  without a recorded pass runs today's `just pre-commit` and is allowed with one
+  line ("commit freely"); stage 2's changed files measured from the newest
+  macOS-passed ancestor; a last Mac stage for the rest of the by-change tier; a
+  dirty submodule refuses the record; the record's bound the 500 newest or 90
+  days; ADR 0094 bringing a record back for the hooks alone. (since 2026-12-12)
 - **ADR 0093's rulings, the agent's and the controller's, his to overrule**
   (part 5): a unity group's sources in alphabetical order, not CMake's listed
   order; the groups exactly CMake's, its two folders compiled file by file
@@ -131,9 +141,7 @@ distributions, is next and not started.
   nothing**: its Actions entry's path list changed (DuckDB's step's ccache
   left it), so each place compiles everything once, DuckDB included
   (`docs/architecture/stores.md`, the Actions row). (since 2026-12-12)
-- **Part 4, from the probe**: `@sq_msvc` does not watch for the ASan DLL (a
-  component added later needs `bazel fetch --force --repo=@sq_msvc`): an
-  issue, or a line in #89? `just clean windows-vm`'s trim makes a full
+- **Part 4, from the probe**: `just clean windows-vm`'s trim makes a full
   `.venv` in the clone (432 MB), bounded by `uv.lock`; uv's cache is on `D:`
   since `9dc675f`. The Windows machine copies test trees one file a process in
   Git's bash: the first run copied DuckDB's extension kit for `test_extension`

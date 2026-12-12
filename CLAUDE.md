@@ -85,7 +85,9 @@ built.
      built and merged (2026-12-11); part 5, DuckDB built by Bazel in its unity
      groups, ccache gone
      (`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR
-     0093), is built and merged (2026-12-12). **Next:** part 6, the loop and
+     0093), is built and merged (2026-12-12). **Next:** part 6, its plan
+     `docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md` waiting on
+     Tomas's review, the loop and
      the hooks, then part 7; then Phase 3b (#81), the distribution functions;
      the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
