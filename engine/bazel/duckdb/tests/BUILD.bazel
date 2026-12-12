@@ -5,7 +5,9 @@
 # (engine/bazel/third_party/duckdb_targets.bzl): its src/ groups and its
 # extensions' groups, the flags its core, third-party code, extensions and
 # src/'s two archives of their own are compiled with, and the versions its
-# version group and extensions take from the pins. Its tests:
+# version group and extensions take from the pins; and that no compile of
+# DuckDB's takes the pins, a flag of ours or the Python packages, so an edit
+# there rebuilds nothing of it. Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb/tests:all
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -20,6 +22,7 @@ load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
 load("//engine/bazel/third_party:duckdb_targets.bzl", "sq_duckdb_lists")
 load(":action_lines.bzl", "sq_action_lines")
 load(":duckdb_args.bzl", "PLACES", "sq_duckdb_args_test", "sq_flags_and", "sq_on_linux")
+load(":edit_test.bzl", "sq_unrelated_edit_test")
 load(":folder_test.bzl", "sq_duckdb_folder_test")
 load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
@@ -1012,6 +1015,11 @@ _LIBRARIES = [
     "test_helpers",
 ]
 
+_RUNNER_LIBRARIES = [
+    "//engine/bazel/duckdb:runner_objects",
+    "//engine/bazel/duckdb:test_helpers",
+]
+
 [
     sq_duckdb_folder_test(
         name = "duckdb_folder_{}_test".format(library),
@@ -1028,6 +1036,33 @@ _LIBRARIES = [
 test_suite(
     name = "duckdb_folder_test",
     tests = [":duckdb_folder_{}_test".format(library) for library in _LIBRARIES],
+)
+
+# An edit outside DuckDB rebuilds nothing of it (review focus 1 of part 5's
+# plan): no compile under these libraries takes the pins, a flag of
+# sqlearn's own families in flags.bzl or a file of the Python packages
+# (edit_test.bzl). Every library of _LIBRARIES, the runner's two but on
+# Windows, where they are not built.
+cc_library(
+    name = "every_duckdb_library",
+    tags = ["manual"],
+    deps = ["//engine/bazel/duckdb:" + library for library in _LIBRARIES if library not in [
+        "runner_objects",
+        "test_helpers",
+    ]] + sq_by_place(
+        "the SQL test runner's libraries of DuckDB",
+        linux_aarch64 = _RUNNER_LIBRARIES,
+        linux_x86_64 = _RUNNER_LIBRARIES,
+        macos_arm64 = _RUNNER_LIBRARIES,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
+    ),
+)
+
+sq_unrelated_edit_test(
+    name = "test_an_unrelated_edit_rebuilds_nothing_of_duckdb",
+    size = "small",
+    target_under_test = ":every_duckdb_library",
 )
 
 # The SQL tests' program names no place of the machine: no action under it
