@@ -204,46 +204,73 @@ def _file(path: Path, size: int, when: float | None = None) -> Path:
     return path
 
 
-def test_prune_keeps_what_the_run_touched(tmp_path: Path) -> None:
-    """Bazel refreshes a disk-cache entry's time when it reads it, so what is
-    older than the marker was neither read nor written by the run."""
+def test_the_trim_keeps_the_newest_read_under_the_bound(tmp_path: Path) -> None:
+    """Bazel refreshes a disk-cache entry's time when it reads it: the least
+    recently used go first, in either entries' folder, until the rest fit."""
     disk = _root(tmp_path)["disk"]
-    since = time.time() - 100
-    old = _file(disk / "cas" / "aa" / "old", 7, since - 50)
-    old_ac = _file(disk / "ac" / "bb" / "old", 3, since - 1)
-    read = _file(disk / "cas" / "cc" / "read", 5, since)
-    new = _file(disk / "ac" / "bb" / "new", 11)
-    assert br.prune(disk, since) == (2, 10)
-    assert not old.exists()
-    assert not old_ac.exists()
+    now = time.time()
+    oldest = _file(disk / "cas" / "aa" / "oldest", 7, now - 30)
+    older = _file(disk / "ac" / "bb" / "older", 5, now - 20)
+    newer = _file(disk / "cas" / "cc" / "newer", 3, now - 10)
+    newest = _file(disk / "ac" / "bb" / "newest", 4, now)
+    assert br.trim(disk, 10) == (2, 12)
+    assert not oldest.exists()
+    assert not older.exists()
+    assert newer.exists()
+    assert newest.exists()
+
+
+def test_a_store_under_its_bound_is_left_whole(tmp_path: Path) -> None:
+    """A store that fits, to the byte, loses nothing, however old."""
+    disk = _root(tmp_path)["disk"]
+    files = [
+        _file(disk / "cas" / "aa" / "one", 6, 1000.0),
+        _file(disk / "ac" / "bb" / "two", 4, 2000.0),
+    ]
+    assert br.trim(disk, 10) == (0, 0)
+    assert all(path.exists() for path in files)
+
+
+def test_a_by_change_run_keeps_the_full_tiers_files(tmp_path: Path) -> None:
+    """Files the last run did not read stay while the store is under
+    DISK_BOUND_GB: the full rows' files outlive a by-change run."""
+    disk = _root(tmp_path)["disk"]
+    full = _file(disk / "cas" / "aa" / "full_row", 9, time.time() - 86400)
+    read = _file(disk / "cas" / "bb" / "by_change", 9)
+    assert br.DISK_BOUND_GB == 6
+    assert br.cli(["trim"], root=tmp_path / "root") == 0
+    assert full.exists()
     assert read.exists()
-    assert new.exists()
-    assert not (disk / "cas" / "aa").exists()
-    assert (disk / "ac" / "bb").is_dir()
 
 
-def test_prune_leaves_bazels_own_files(tmp_path: Path) -> None:
-    """Its clean-up's lock and its temporary folder are not entries."""
+def test_the_trim_leaves_the_entries_folders(tmp_path: Path) -> None:
+    """The folders it empties go, never ``ac/`` and ``cas/`` themselves, and
+    never Bazel's own clean-up lock and temporary folder."""
     disk = _root(tmp_path)["disk"]
-    since = time.time()
-    lock = _file(disk / "gc" / "lock", 0, since - 1000)
-    temporary = _file(disk / "tmp" / "partial", 4, since - 1000)
-    assert br.prune(disk, since) == (0, 0)
+    _file(disk / "cas" / "aa" / "one", 3, 1000.0)
+    _file(disk / "ac" / "bb" / "two", 3, 1000.0)
+    lock = _file(disk / "gc" / "lock", 0, 1.0)
+    temporary = _file(disk / "tmp" / "partial", 4, 1.0)
+    assert br.trim(disk, 0) == (2, 6)
+    assert (disk / "cas").is_dir()
+    assert (disk / "ac").is_dir()
+    assert not (disk / "cas" / "aa").exists()
+    assert not (disk / "ac" / "bb").exists()
     assert lock.exists()
     assert temporary.exists()
 
 
-def test_prune_never_touches_the_other_stores(tmp_path: Path) -> None:
+def test_the_trim_never_touches_the_other_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The downloads are kept whatever their time: only Bazel's disk cache
     refreshes what it reads."""
     stores = _root(tmp_path)
-    marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
-    when = marker.stat().st_mtime - 1000
-    kept = [_file(stores["repository"] / "sha256" / "ab" / "file", 9, when)]
-    gone = _file(stores["disk"] / "cas" / "ab" / "entry", 9, when)
-    assert br.cli(["prune", str(marker)], root=tmp_path / "root") == 0
-    assert all(path.exists() for path in kept)
+    monkeypatch.setattr(br, "DISK_BOUND_GB", 0)
+    kept = _file(stores["repository"] / "sha256" / "ab" / "file", 9, 1000.0)
+    gone = _file(stores["disk"] / "cas" / "ab" / "entry", 9, 1000.0)
+    assert br.cli(["trim"], root=tmp_path / "root") == 0
+    assert kept.exists()
     assert not gone.exists()
 
 
@@ -282,7 +309,7 @@ def test_a_store_with_a_new_file_changed(
 def test_a_store_that_only_lost_files_did_not(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A pruned store saves nothing new: the entry restored still holds it."""
+    """A trimmed store saves nothing new: the entry restored still holds it."""
     stores = _root(tmp_path)
     _file(stores["disk"] / "cas" / "aa" / "old", 4)
     _file(stores["repository"] / "object", 4)

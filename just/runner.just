@@ -3,7 +3,7 @@
 #   just runner tools                 install this runner's C++ tools
 #   just runner check <os> <arch>     refuse unless the machine is the one asked for
 #   just runner env <place>           write the place's environment for the job
-#   just runner bazel <list|changed|prune|tested|ran|skipped|select|table> ...
+#   just runner bazel <list|changed|trim|tested|ran|skipped|select|table> ...
 #                                     a run of bazel.yml: `select <file>
 #                                     <task:type ...>` writes the types' labels
 #

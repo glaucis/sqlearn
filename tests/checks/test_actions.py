@@ -255,7 +255,6 @@ def test_bazel_on_macos_builds_its_wheel_and_sets_no_sandbox():
     AppArmor's setting and the manylinux image are Linux's alone."""
     env = bazel()["jobs"]["bazel"]["env"]
     builds = "!startsWith(inputs.place, 'windows-')"
-    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
     assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
     assert step("The wheel and the module's map, copied out")["if"] == (
         "env.WHEEL == 'true'"
@@ -279,21 +278,20 @@ COLD = "A cold run, or a stamped one, in Bazel's settings of the home"
 """bazel.yml's step that turns the caches off, or gives Bazel the version."""
 
 
-def test_a_cold_run_restores_saves_and_prunes_nothing():
-    """`cold` (the release's): no entry restored, the disk cache not pruned,
+def test_a_cold_run_restores_saves_and_trims_nothing():
+    """`cold` (the release's): no entry restored, the disk cache not trimmed,
     nothing saved, the save's check not run; the settings that turn the
     caches off come before any step that starts Bazel."""
     steps = bazel()["jobs"]["bazel"]["steps"]
     (restore,) = uses("actions/cache/restore@")
     assert restore["if"] == "!inputs.cold"
-    assert (
-        "!inputs.cold"
-        in step("The disk cache, pruned of what this run did not use")["if"]
+    assert step("Bazel's disk cache, trimmed to its bound")["if"] == (
+        "!cancelled() && !inputs.cold"
     )
     assert step("Whether the caches gained a file")["if"] == (
-        "always() && !inputs.cold"
+        "!cancelled() && !inputs.cold"
     )
-    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    gained = "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
     (save,) = uses("actions/cache/save@")
     assert save["if"] == gained
     assert step("The saved entry is there")["if"] == gained

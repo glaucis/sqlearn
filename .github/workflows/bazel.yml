@@ -13,16 +13,16 @@
 # read as false, and said so. On Windows every run begins with the analysis
 # of //..., which names each target with no Windows answer. Bazel's disk
 # cache and its downloads are one Actions cache entry a run
-# (docs/architecture/stores.md), restored as the newest of the place, pruned
-# only after a whole run that passed (`//...`, and the wheel where the place
-# builds one), saved however the run ended when it added a file. By hand
-# alone, on a branch too (ADR 0086); the caches' cleaning ends every run
-# (input clean), but where a caller of every place cleans once after them.
+# (docs/architecture/stores.md), restored as the newest of the place, the
+# disk cache trimmed to its bound (DISK_BOUND_GB, least recently used first)
+# in every tier, saved however the run ended but cancelled when it added a
+# file. By hand alone, on a branch too (ADR 0086); the caches' cleaning ends
+# every run (input clean), but where a caller of every place cleans once
+# after them.
 # With tier full, the tests are the full tier's rows of the place's system
 # (engine/bazel/full.sh --place macos, linux or windows): every test
-# of each row run afresh, `types` not read; its entry is saved as any run's,
-# and never pruned, since a row reads other configurations' files than the
-# by-change tier's. Every run uploads its table, bazel-<place>-tested, a row
+# of each row run afresh, `types` not read; its entry is trimmed and saved
+# as any run's. Every run uploads its table, bazel-<place>-tested, a row
 # a type (or of every test, or a row of the full tier), which `just` prints.
 name: Bazel
 
@@ -159,10 +159,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       KEY: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Whether the place builds a wheel, and whether this run tests it:
-      # macOS and Linux do; Windows' wheel is stage 3 of #89 (part 8a's
-      # ruling 20).
-      BUILDS_WHEEL: ${{ !startsWith(inputs.place, 'windows-') }}
+      # Whether this run tests the wheel: macOS and Linux build one; Windows'
+      # wheel is stage 3 of #89 (part 8a's ruling 20).
       WHEEL: ${{ inputs.wheel && !startsWith(inputs.place, 'windows-') }}
       # The by-change tests' tag filter: the full tier's tests out, and on
       # Windows the checks too, none of which runs there (part 8a's ruling 9:
@@ -260,7 +258,7 @@ jobs:
           key: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             bazel-${{ inputs.place }}-
-      # Its time is the marker the prune keeps what is newer than.
+      # The listing `changed` compares the stores with before the save.
       - name: What the caches held
         run: just runner bazel list "$RUNNER_TEMP/listing.json"
       - name: The module lock with this place's facts
@@ -473,25 +471,19 @@ jobs:
             ${{ runner.temp }}/analysis.log
           if-no-files-found: warn
           retention-days: 7
-      # Bazel refreshes a disk-cache entry's time when it reads it: what is
-      # older than the listing was not used. A failed run keeps everything,
-      # and so does a run of fewer targets than the whole (named types,
-      # or no wheel where the place builds one), which would prune every
-      # other target's results, and so does a full run, whose rows read
-      # other configurations' files, and so does a run of another flavour
-      # than dev's, whose files are not the by-change tier's. Windows builds
-      # no wheel: its whole is //... alone (part 8a's ruling
-      # 13).
-      - name: The disk cache, pruned of what this run did not use
-        if: success() && !inputs.cold && inputs.types == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
-        run: >-
-          if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
-          just runner bazel prune "$RUNNER_TEMP/listing.json"
+      # Bazel refreshes a disk-cache entry's time when it reads it: the least
+      # recently used go until the store fits DISK_BOUND_GB, in every tier,
+      # whatever the types, the flavour or the outcome, so no saved entry
+      # grows past it and neither tier drops the other's files below it. A
+      # cancelled run saves nothing, so it trims nothing.
+      - name: Bazel's disk cache, trimmed to its bound
+        if: "!cancelled() && !inputs.cold"
+        run: just runner bazel trim
       # The files it counts are printed before its answer, so a `true` says
       # why; the answer's line alone goes into the step's outputs.
       - name: Whether the caches gained a file
         id: changed
-        if: always() && !inputs.cold
+        if: "!cancelled() && !inputs.cold"
         run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee "$RUNNER_TEMP/changed.txt" && grep '^changed=' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
       # Past 10 GB the repository's caches turn read-only, the organisation's
       # Actions budget being $0 (docs/architecture/stores.md).
@@ -499,9 +491,10 @@ jobs:
         if: always()
         run: >-
           gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"cache usage: \(.active_caches_size_in_bytes / 1e9 * 100 | floor / 100) GB in \(.active_caches_count) entries"' | tee -a "$GITHUB_STEP_SUMMARY"
-      # However the run ended: the disk cache holds no failed action's outputs.
+      # However the run ended, the disk cache holding no failed action's
+      # outputs; never a cancelled run's, whose outputs are half made.
       - name: Bazel's caches, saved
-        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
+        if: "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -511,7 +504,7 @@ jobs:
       # A read-only cache drops the save quietly: seen here, not as a cold run.
       # Five tries, 10 s apart, in case GitHub's list lags the save.
       - name: The saved entry is there
-        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
+        if: "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
         run: >-
           for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only, the Actions budget being $0 (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 

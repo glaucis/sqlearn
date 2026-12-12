@@ -5,12 +5,12 @@
 tests skipped as incompatible beside one row of the list of the place's
 system (``skip_list``: ``engine/bazel/skipped_on_<system>.txt``, the one list
 of them on macOS, Linux or Windows), or of a list named. ``listing``,
-``changed`` and ``prune`` keep the two paths of the run's one Actions cache
+``changed`` and ``trim`` keep the two paths of the run's one Actions cache
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
 the run added a file (``changed`` names each store's first it counts), and
-Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
-``//...`` and the wheel), of each entry the run did not read or write, since
-Bazel refreshes an entry's time when it reads it. ``select`` writes the
+Bazel's disk cache is trimmed before every save, in every tier, to
+``DISK_BOUND_GB``, the least recently used entries first, since Bazel
+refreshes an entry's time when it reads it. ``select`` writes the
 labels of the types a command names (``test:python``), resolved by this
 checkout's own query of ``_bazel.SELECTIONS``, for ``--target_pattern_file``;
 ``table`` writes the rows ``validation._remote`` prints, from the run's build
@@ -51,6 +51,11 @@ PROCESSORS = ("arm64", "x64")
 
 PRUNED = ("ac", "cas")
 """The disk cache's folders of entries; ``gc/`` and ``tmp/`` are Bazel's own."""
+
+DISK_BOUND_GB = 6
+"""The bound of Bazel's disk cache in a place's Actions cache entry, in GB
+(10**9 bytes): five of ``main``'s entries stay under the cleaning's
+``LIMIT_GB`` with room for the branches'."""
 
 
 @dataclass(frozen=True)
@@ -371,31 +376,42 @@ def listing(store: Path) -> dict[str, int]:
     }
 
 
-def prune(store: Path, since: float) -> tuple[int, int]:
-    """Delete each entry of Bazel's disk cache `store` older than `since`.
+def trim(store: Path, bound: int) -> tuple[int, int]:
+    """Delete the least recently used entries of Bazel's disk cache `store`
+    until the rest fit in `bound` bytes.
 
     Parameters
     ----------
     store : Path
-        Bazel's disk cache: only its entries' folders (`PRUNED`) are read.
-    since : float
-        A time, as ``time.time()``: what the run read or wrote is newer.
+        Bazel's disk cache: only its entries' folders (`PRUNED`) are read
+        and counted.
+    bound : int
+        The bytes the entries may hold after the trim.
 
     Returns
     -------
     tuple of (int, int)
-        The files deleted and their bytes. The folders they leave empty go
-        too, never the entries' folders themselves.
+        The files deleted, the oldest time first (Bazel refreshes an
+        entry's time when it reads it), and their bytes. The folders they
+        leave empty go too, never the entries' folders themselves.
     """
+    entries = sorted(
+        (info.st_mtime, path.as_posix(), path, info.st_size)
+        for part in PRUNED
+        for path in _files(store / part)
+        for info in (path.lstat(),)
+    )
+    held = sum(size for *_, size in entries)
     files = size = 0
+    for _, _, path, bytes_ in entries:
+        if held <= bound:
+            break
+        path.unlink()
+        held -= bytes_
+        files += 1
+        size += bytes_
     for part in PRUNED:
         top = store / part
-        for path in _files(top):
-            info = path.lstat()
-            if info.st_mtime < since:
-                path.unlink()
-                files += 1
-                size += info.st_size
         for folder, _, _ in sorted(os.walk(top), reverse=True):
             here = Path(folder)
             if here != top and not any(here.iterdir()):
@@ -603,9 +619,10 @@ def _table(out: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def _stores_command(what: str, file: Path, root: Path | None) -> int:
-    """Run ``list``, ``changed`` or ``prune`` on the stores of the cache root
-    `root`, ``SQ_CACHE`` when it is None; 1 when no root is known."""
+def _stores_command(what: str, file: Path | None, root: Path | None) -> int:
+    """Run ``list``, ``changed`` or ``trim`` on the stores of the cache root
+    `root`, ``SQ_CACHE`` when it is None; 1 when no root is known. ``trim``
+    takes no `file`."""
     if root is None:
         named = os.environ.get("SQ_CACHE", "")
         if not named:
@@ -618,30 +635,36 @@ def _stores_command(what: str, file: Path, root: Path | None) -> int:
             return 1
         root = Path(named)
     stores = _stores(root)
+    if what == "trim":
+        files, size = trim(stores["disk"], DISK_BOUND_GB * 10**9)
+        _say(
+            f"trimmed {files} files, {size / 10**9:.2f} GB, of {stores['disk']} "
+            f"to its bound of {DISK_BOUND_GB} GB"
+        )
+        return 0
+    if file is None:
+        _say(f"{what} takes a listing file", err=True)
+        return 2
     if what == "list":
         found = {name: listing(store) for name, store in stores.items()}
         file.write_text(json.dumps(found))
         files = sum(len(one) for one in found.values())
         _say(f"listed {files} files of {len(stores)} stores in {file}")
         return 0
-    if what == "changed":
-        changed = resized(json.loads(file.read_text()), root)
-        if not changed:
-            _say("0 files added or resized")
-        for name, lines in changed.items():
-            first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
-            _say(f"{name}: {len(lines)} files added or resized{first}:")
-            for line in lines[:SHOWN]:
-                _say(f"  {line}")
-        _say(f"changed={'true' if changed else 'false'}")
-        return 0
-    files, size = prune(stores["disk"], file.stat().st_mtime)
-    _say(f"pruned {files} files, {size / 10**9:.2f} GB, of {stores['disk']}")
+    changed = resized(json.loads(file.read_text()), root)
+    if not changed:
+        _say("0 files added or resized")
+    for name, lines in changed.items():
+        first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
+        _say(f"{name}: {len(lines)} files added or resized{first}:")
+        for line in lines[:SHOWN]:
+            _say(f"  {line}")
+    _say(f"changed={'true' if changed else 'false'}")
     return 0
 
 
 def cli(argv: Sequence[str], *, root: Path | None = None) -> int:
-    """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
+    """Run one of ``list``, ``changed``, ``trim``, ``tested``, ``ran``,
     ``skipped``, ``select`` and ``table``.
 
     Parameters
@@ -659,8 +682,9 @@ def cli(argv: Sequence[str], *, root: Path | None = None) -> int:
     """
     parser = argparse.ArgumentParser(prog="python -m validation._bazel_runs")
     commands = parser.add_subparsers(dest="what", required=True)
-    for name in ("list", "changed", "prune"):
+    for name in ("list", "changed"):
         commands.add_parser(name).add_argument("file", type=Path)
+    commands.add_parser("trim")
     commands.add_parser("tested").add_argument("bep", type=Path)
     one = commands.add_parser("ran")
     one.add_argument("bep", type=Path)
@@ -686,8 +710,8 @@ def cli(argv: Sequence[str], *, root: Path | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return 2 if stop.code else 0
-    if args.what in ("list", "changed", "prune"):
-        return _stores_command(args.what, args.file, root)
+    if args.what in ("list", "changed", "trim"):
+        return _stores_command(args.what, getattr(args, "file", None), root)
     if args.what == "tested":
         return _tested(args.bep)
     if args.what == "skipped":

@@ -782,19 +782,21 @@ def test_the_cache_root_is_the_homes_cache_folder(tmp_path, system, expected):
     assert (tmp_path / "env").read_text() == f"SQ_CACHE={root}\n"
 
 
+TRIM = "Bazel's disk cache, trimmed to its bound"
+"""bazel.yml's step that brings the disk cache under DISK_BOUND_GB."""
+
+
 def test_bazels_caches_are_saved_whenever_they_gained_a_file():
-    """However the run ended, and listed after; pruned only after a pass;
-    a cold run saves nothing."""
-    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    """However the run ended but cancelled, listed after and trimmed; a cold
+    run saves nothing."""
+    gained = "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
     assert _bazel_step("actions/cache/save@")["if"] == gained
     assert _bazel_step("The saved entry is there")["if"] == gained
-    prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    assert prune["if"].startswith("success()")
     steps = _bazel()["jobs"]["bazel"]["steps"]
     order = [
         "What the caches held",
         "The tests",
-        "The disk cache, pruned of what this run did not use",
+        TRIM,
         "Whether the caches gained a file",
         "Bazel's caches, saved",
         "The saved entry is there",
@@ -806,28 +808,43 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
     assert _bazel()["jobs"]["clean"]["needs"] == "bazel"
 
 
-def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
-    """A run of fewer targets would prune the results of every other one,
-    and so would a run of another flavour than dev's, the by-change
-    tier's."""
-    prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    default = _on(_bazel())["workflow_dispatch"]["inputs"]["types"]["default"]
-    assert default == "//..."
-    assert prune["if"] == (
-        f"success() && !inputs.cold && inputs.types == '{default}' && "
-        "inputs.flavor == 'dev' && "
-        "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
-    )
+@pytest.mark.parametrize("tier", ["change", "full"])
+def test_every_tier_trims_before_saving(tmp_path, tier):
+    """Whatever the tier, the types, the flavour or the outcome (cancelled
+    alone aside), the disk cache is trimmed to its bound before the save, so
+    no saved entry grows past it and neither tier drops the other's files
+    below it."""
+    trim = _bazel_step(TRIM)
+    assert trim["if"] == "!cancelled() && !inputs.cold"
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index(TRIM) < names.index("Bazel's caches, saved")
+    _fake_just_appending(tmp_path / "bin")
+    found, _ = _run_bazel_step(TRIM, tmp_path, TIER=tier)
+    assert found == 0
+    assert (tmp_path / "bin" / "args").read_text() == "runner bazel trim\n"
+
+
+def test_a_cancelled_run_saves_no_entry():
+    """A run cancelled by a newer push leaves its outputs half made: it
+    neither trims, counts, saves nor checks a save, so no later run restores
+    it."""
+    for name in (
+        TRIM,
+        "Whether the caches gained a file",
+        "Bazel's caches, saved",
+        "The saved entry is there",
+    ):
+        condition = _bazel_step(name)["if"]
+        assert condition.startswith("!cancelled() && "), name
+        assert "always()" not in condition, name
 
 
 def test_bazel_on_windows_reads_wheel_as_false_and_says_so():
     """Windows builds no wheel (stage 3 of #89, ruling 20): every wheel step
     reads env.WHEEL, false there whatever was asked, and a Windows run
-    started with the default says so; the prune's whole is then the
-    default patterns alone."""
+    started with the default says so."""
     env = _bazel()["jobs"]["bazel"]["env"]
     builds = "!startsWith(inputs.place, 'windows-')"
-    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
     assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
     said = _bazel_step("The wheel, not built on Windows")
     assert said["if"] == "runner.os == 'Windows' && inputs.wheel"
@@ -1130,19 +1147,6 @@ def test_bazels_full_tier_shows_each_rows_tests(tmp_path, place):
     assert [line for line in summary.splitlines() if line.startswith("the row")] == [
         f"the row {row}:" for row in rows
     ]
-
-
-def test_bazels_full_run_is_never_pruned(tmp_path):
-    """A full run's rows read other configurations' files: the prune would
-    take what the by-change tier needs, so it says it did not run."""
-    _fake_just_appending(tmp_path / "bin")
-    prune = "The disk cache, pruned of what this run did not use"
-    found, _ = _run_bazel_step(prune, tmp_path, TIER="full")
-    assert found == 0
-    assert not (tmp_path / "bin" / "args").exists()
-    found, _ = _run_bazel_step(prune, tmp_path, TIER="change")
-    assert found == 0
-    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")
 
 
 @pytest.mark.parametrize("place", sorted(ROWS))
