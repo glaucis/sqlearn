@@ -36,6 +36,8 @@ sq_pytest_files(
             "data": [
                 "//:githooks",
                 "//:justfiles",
+                # The record of passes, which the hook asks first.
+                "//validation:_passes.py",
             ],
         },
         # The hook meets the justfile's _secrets recipe, run by the real just

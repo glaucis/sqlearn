@@ -7,6 +7,7 @@ test's alone.
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -349,3 +350,65 @@ def test_a_failed_git_says_how_to_fix(tmp_path: Path, gitenv: None) -> None:
         with pytest.raises(_passes.PassesError) as failed:
             call()
         assert str(failed.value).splitlines()[-1].startswith("Fix: ")
+
+
+SCRIPT = Path(_passes.__file__)
+"""The module as the hooks run it: a script, in isolated mode."""
+
+
+def check_index(root: Path) -> subprocess.CompletedProcess[str]:
+    """Run ``check-index`` in `root` as the pre-commit hook does."""
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "check-index"],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_check_index_passes_a_tree_recorded_on_macos(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """``check-index`` exits 0 and prints the staged tree when macOS passed
+    it, 1 when only another platform did or none."""
+    root = checkout(tmp_path)
+    (root / "changed.txt").write_text("two\n")
+    git(root, "add", "changed.txt")
+    tree = _passes.index_tree(root)
+
+    done = check_index(root)
+    assert (done.returncode, done.stdout.strip()) == (1, tree)
+    _passes.record(root, tree, "linux-arm64")
+    assert check_index(root).returncode == 1
+    _passes.record(root, tree, "macos")
+    done = check_index(root)
+    assert (done.returncode, done.stdout.strip()) == (0, tree), done.stderr
+
+
+def test_check_index_outside_a_checkout_exits_2_with_a_fix_line(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """``check-index`` where git cannot write the tree exits 2, its last
+    line a ``Fix:``, never a traceback."""
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    done = check_index(nowhere)
+    assert done.returncode == 2
+    assert done.stderr.strip().splitlines()[-1].startswith("Fix: ")
+    assert "Traceback" not in done.stderr
+
+
+def test_an_unknown_command_exits_2_with_a_fix_line(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """A command the module does not know exits 2 with a ``Fix:`` line."""
+    done = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "nonsense"],
+        cwd=checkout(tmp_path),
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 2
+    assert done.stderr.strip().splitlines()[-1].startswith("Fix: ")

@@ -9,8 +9,8 @@ every worktree of the checkout shares them; each is written whole, under a
 lock, and moved into place, so a reader never sees half of one and two writers
 lose neither's platform.
 
-The hooks import this module with the checkout's ``.venv`` Python in isolated
-mode, so it imports the standard library only.
+The hooks run this module as a script with the checkout's ``.venv`` Python in
+isolated mode (``main``), so it imports the standard library only.
 """
 
 import contextlib
@@ -360,3 +360,42 @@ def newest_passed_ancestor(root: Path, platform: str) -> str | None:
         if tree in trees:
             return commit
     return None
+
+
+def _check_index(root: Path) -> int:
+    """Print the index's tree; return 0 when macOS passed it, else 1."""
+    tree = index_tree(root)
+    sys.stdout.write(f"{tree}\n")
+    return 0 if "macos" in passed(root, tree) else 1
+
+
+COMMANDS = {"check-index": _check_index}
+"""The hooks' commands, each run in the checkout the working folder is in:
+``check-index`` (the pre-commit hook) exits 0 when macOS passed the staged
+tree, 1 when not, printing the tree either way."""
+
+
+def main(argv: list[str]) -> int:
+    """Run the command `argv` names; 2, with a ``Fix:`` line, on an error.
+
+    The hooks run this file as a script, ``.venv``'s Python in isolated mode
+    (``python -I validation/_passes.py check-index``): ``-I`` puts neither
+    the working folder nor the script's on the import path, so the module
+    imports the standard library alone and nothing of the user's
+    environment.
+    """
+    if len(argv) != 1 or argv[0] not in COMMANDS:
+        sys.stderr.write(
+            f"_passes: no command {' '.join(argv)!r}\n"
+            f"Fix: run one of {', '.join(COMMANDS)}\n"
+        )
+        return 2
+    try:
+        return COMMANDS[argv[0]](Path.cwd())
+    except PassesError as error:
+        sys.stderr.write(f"_passes: {error}\n")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
