@@ -3,10 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-12 · Branch: `main` (parts 1 to 5 of the build loop merged,
-not pushed, 124 commits ahead of `origin/main`; part 6's plan committed at
-`6ea216c`) · Checks: on `main` after part 5's merge (`b440500`), `just check
-local all` and `just verify local` passed; on part 5's last code `5929129`,
+Updated: 2026-12-12 · Branch: `build-loop-part-6` (part 6 built, 14 commits
+from `main` at `95b284c`, not merged; `main` holds parts 1 to 5, not pushed,
+124 commits ahead of `origin/main`) · Checks: on `build-loop-part-6` at the fix
+wave's `2d462d7`, `just check local all`, `just verify local` and the Bazel
+tests of `//tests/validation/...` and `//tests/githooks/...` passed; the real
+`just loop` passed on all three at `1b3a996`; on `main` after part 5's merge
+(`b440500`), `just check local all` and `just verify local` passed; on part 5's
+last code `5929129`,
 also `just test linux-vm engine python sql` and `just test windows-vm engine
 python`; on GitHub, `bazel.yml` green at the merge `6e27a64` on all five places
 (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
@@ -19,21 +23,25 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 5 of seven built and merged into
-`main` (not pushed); part 6's plan written, waiting on Tomas's review.** Part 6,
-`just loop`, the record of passes and the hooks:
-`docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md` (`6ea216c`), eight
-tasks: the record (`validation/_passes.py`, `.git/sqlearn-checks/passes/`), the
-Mac's stages in diagram 16's order (`validation/_loop.py`, `just loop`), the
-key and the Mac's record, the machines running their platform stages, the loop
-driving Linux then Windows, the pre-commit hook trusting a recorded pass, the
-new pre-push hook, ADR 0094 and the docs. His three answers (2026-12-12, "all
-recommended") are in the plan and the spec: the pre-push hook requires each
-pushed ref's tip, not every commit, to have passed on all three; a machine that
-cannot run fails the loop and the push stays refused; every `just loop` runs all
-three. He was asked "subagent-driven or native?" for part 6 and has not
-answered (the agent recommended subagent-driven, as parts 1 to 5 ran). Start it
-on a branch `build-loop-part-6` from `main`.
+**The build loop and its caches: parts 1 to 5 of seven merged into `main` (not
+pushed); part 6 built on `build-loop-part-6`, reviewed, not merged.** Part 6
+(2026-12-12, subagent-driven on his word "6 subagent driven. start"): `just
+loop` runs the Mac's nine stages, then the Linux machine's six, then Windows'
+three, stops at the first failure, and records each platform that passed the
+working tree's content in `.git/sqlearn-checks/passes/<tree>.json`
+(`validation/_passes.py`, `validation/_loop.py`, `just/loop.just`); the
+pre-commit hook trusts a macOS pass of the staged tree and runs the secrets scan
+alone; the pre-push hook refuses a push unless each pushed tip passed on all
+three. Read: ADR 0094, the archived plan
+`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, the index
+plan's "Measured", part 6 (warm 92 s end to end, 267 s after one live line of
+`error.cpp`, both under load 6 to 11). The pass mark met: a planted C++ test
+failure stopped the loop at stage 4; the closing docs commit ran the secrets
+scan alone; a push to a scratch remote was refused for an unrecorded tip and
+accepted for a recorded one. Every task reviewed, the branch reviewed whole
+(one Important: the loop now says whether its record is HEAD's content), the fix
+wave re-reviewed clean. **Once merged, a push of `main` needs `just loop` to
+pass on `main`'s tip on all three first** (the new pre-push hook).
 
 Part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12): Bazel compiles
 DuckDB, its four extensions, duckdb-python, nanobind and the SQL runner in
@@ -108,14 +116,28 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Part 6's plan**
-  (`docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md`): his review, and
-  "subagent-driven or native?". Its builder's calls, his to overrule: a commit
-  without a recorded pass runs today's `just pre-commit` and is allowed with one
-  line ("commit freely"); stage 2's changed files measured from the newest
-  macOS-passed ancestor; a last Mac stage for the rest of the by-change tier; a
-  dirty submodule refuses the record; the record's bound the 500 newest or 90
-  days; ADR 0094 bringing a record back for the hooks alone. (since 2026-12-12)
+- **Part 6: merge `build-loop-part-6` into `main`?** Built and reviewed, not
+  merged. The plan's builder's calls, now in ADR 0094, stay his to overrule. The
+  agent's rulings while building, also his to overrule: the first key taken
+  right after the format stage; a key that changed during the run exits 1 with
+  `Fix: just loop`; a machine runs only its platform's stages and never records
+  (the Linux machine shares the Mac's `.git`); a Linux failure stops the loop
+  before Windows; each machine re-keyed before its record, Windows carrying the
+  key's own snapshot; the pre-commit hook never blocked by the record itself (an
+  unreadable one falls through to today's checks), and no `tools/bin/bazel`
+  check in it; a trusted commit still runs the secrets scan (the loop's scan
+  reads the index while the record keys the working files, untracked ones too);
+  an unreadable record refuses a push; the hooks run
+  `.venv/bin/python -I validation/_passes.py` (`-I -m` cannot import
+  `validation`). Open questions from the build: stage 2 narrows its files only
+  from a passed committed ancestor, so a pass of uncommitted work never narrows
+  it and the fast checks read every file each loop (also ADR 0094's limits):
+  narrow from the newest recorded tree too? Windows' Python tests took 146 s
+  after a C++ line and 343 s after a docs change, only 5 tests running: the test
+  trees' copy (part 4's finding) again? Smaller ones, deferred by the reviews:
+  the HEAD line printed twice on a full pass; the hook running the working
+  tree's `_passes.py`, not the staged one; a fresh clone without the machines
+  failing only after the Mac's stages. (since 2026-12-12)
 - **ADR 0093's rulings, the agent's and the controller's, his to overrule**
   (part 5): a unity group's sources in alphabetical order, not CMake's listed
   order; the groups exactly CMake's, its two folders compiled file by file
@@ -268,9 +290,9 @@ and cost (the runners are free: the repository is public).
    Parallels,
    `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
    merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done, merged
-   at `9de02e5`; next part 6, `just loop` and the hooks (plan
-   `docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md`, written
-   2026-12-12, waiting on his review), then GitHub. Before Phase 3b, on his word
+   at `9de02e5`; part 6 (`just loop` and the hooks, ADR 0094) is built on
+   `build-loop-part-6`, waiting on his word to merge; next part 7, then
+   GitHub. Before Phase 3b, on his word
    (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
    twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
@@ -377,6 +399,15 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Part 6 of the build loop, `just loop` and the hooks** (2026-12-12, on
+  `build-loop-part-6`, `037d9ac` to the closing commit, plan archived, ADR
+  0094): the record of passes, the Mac's stages, the key and its record, the
+  machines' entries, the loop driving Linux then Windows, the pre-commit hook
+  trusting a macOS pass, the pre-push hook checking each pushed tip on all
+  three, the docs. Subagent-driven; every task reviewed (fix rounds on tasks 2
+  and 6), the branch reviewed whole and its fix wave re-reviewed clean. The
+  first real run found `_loop` importing `fcntl` on Windows, fixed with a test.
 
 - **Part 5 of the build loop, DuckDB built by Bazel** (2026-12-11 to 2026-12-12,
   merged at `9de02e5`, plan archived, ADR 0093): DuckDB, its four extensions,

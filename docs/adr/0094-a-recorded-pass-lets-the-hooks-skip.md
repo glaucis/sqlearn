@@ -2,7 +2,7 @@
 type: adr
 tags: [build-loop, hooks, pre-commit, pre-push, record, caches, architecture-decision]
 summary: "just loop records the working tree's content that passed on macOS, Linux arm64 and Windows arm64; the pre-commit hook trusts a macOS pass of the staged tree and runs only the secrets scan, and the pre-push hook refuses a push unless each pushed tip passed on all three. The record is for the hooks alone: Bazel's caches stay the only memory of results."
-related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/specs/build-loop.md, docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md, docs/plans/2026-12-10-build-loop.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/stores.md]
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/specs/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md, docs/plans/2026-12-10-build-loop.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/stores.md]
 ---
 # 0094: A recorded pass lets the hooks skip
 
@@ -10,12 +10,12 @@ Status: accepted (2026-12-12). Amends
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md), whose cut-over
 removed every record of a passed tree and left Bazel's caches the only memory
 (ruling 5 of part 7a's plan). Decided by Tomas on 2026-12-10 (the spec, "The
-day-to-day flow", "Windows arm64 in every loop, after Linux") and on
-2026-12-12 ("all recommended": each pushed tip, a machine that cannot run
-fails the loop, every loop runs all three). The design is
+day-to-day flow", "Windows arm64 in every loop, after Linux") and on 2026-12-12
+("all recommended": each pushed tip, a machine that cannot run fails the loop,
+every loop runs all three). The design is
 [the build loop's spec](../specs/build-loop.md); the work is
-[part 6's plan](../plans/2026-12-12-build-loop-part-6-loop-and-hooks.md). The
-builder's calls below are the agent's and the controller's, each Tomas's to
+[part 6's plan](../plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md).
+The builder's calls below are the agent's and the controller's, each Tomas's to
 overrule.
 
 ## Context

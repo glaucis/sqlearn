@@ -32,12 +32,12 @@ pre-push hook reads each pushed tip's.
 9.3.3, git plumbing (`write-tree`, `rev-parse <c>^{tree}`, `rev-list`), the
 part 3 and part 4 machines (`_linux_vm`, `_windows_vm`), pytest with stand-ins.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md), "The
+**Spec:** [the build loop and its caches](../../specs/build-loop.md), "The
 day-to-day flow" (stages 1 to 12), "Windows arm64 in every loop, after Linux",
 "The agent's calls" (`just loop` a command of its own, `just verify local`
 unchanged); diagram
-[16-proposed-day-to-day.drawio](../workflows/16-proposed-day-to-day.drawio).
-**Index:** [the index plan](2026-12-10-build-loop.md), part 6.
+[16-proposed-day-to-day.drawio](../../workflows/16-proposed-day-to-day.drawio).
+**Index:** [the index plan](../2026-12-10-build-loop.md), part 6.
 
 ## Decided for this part (Tomas, 2026-12-12, "all recommended")
 
