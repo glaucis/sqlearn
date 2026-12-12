@@ -1,5 +1,5 @@
 """DuckDB built by Bazel's own rules (part 5 of the build loop,
-docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md), loaded by
+docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md), loaded by
 engine/bazel/third_party/duckdb_python.BUILD: DuckDB's src/ in unity groups,
 one a folder as its CMake's add_library_unity groups them
 (engine/bazel/duckdb/unity.bzl), the folders it compiles file by file

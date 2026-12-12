@@ -1,5 +1,5 @@
 """DuckDB's unity groups for Bazel (part 5 of the build loop,
-docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md): the wrapper
+docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md): the wrapper
 DuckDB's CMake writes for each `add_library_unity` group,
 `ub_<group>.cpp`, one `#include` a source, so a folder compiles as one
 translation unit, as it does under DuckDB's own build.

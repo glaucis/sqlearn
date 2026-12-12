@@ -84,10 +84,10 @@ built.
      (`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`), is
      built and merged (2026-12-11); part 5, DuckDB built by Bazel in its unity
      groups, ccache gone
-     (`docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR 0093),
-     is built on the branch `build-loop-part-5`, not merged (2026-12-12).
-     **Next:** part 5's merge on Tomas's word, then parts 6 and 7; then Phase 3b
-     (#81), the distribution functions; the audit of what still runs twice
+     (`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR
+     0093), is built and merged (2026-12-12). **Next:** part 6, the loop and
+     the hooks, then part 7; then Phase 3b (#81), the distribution functions;
+     the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
      up".

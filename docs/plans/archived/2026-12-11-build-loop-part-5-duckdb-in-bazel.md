@@ -33,9 +33,9 @@ transitions), Apple clang, the locked LLVM and Clang (pixi), MSVC on Windows
 arm64; DuckDB `v2.0.1` (`8d78114e90`) inside duckdb-python `de8eed7758`;
 nanobind from `@sqlearn_pypi//nanobind`; pytest under uv for the check.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md), "DuckDB is
+**Spec:** [the build loop and its caches](../../specs/build-loop.md), "DuckDB is
 built by Bazel's own rules, and ccache goes" and "Unity per folder".
-**Index:** [the index plan](2026-12-10-build-loop.md), part 5.
+**Index:** [the index plan](../2026-12-10-build-loop.md), part 5.
 
 ## Decided for this part (Tomas, 2026-12-11, "all recommended")
 

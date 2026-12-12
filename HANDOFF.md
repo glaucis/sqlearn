@@ -3,13 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-12 · Branch: `build-loop-part-5` (part 5 of the build loop
-built, not merged or pushed; parts 1 to 4 merged into `main`, not pushed) ·
-Checks: on part 5's last commit, `just check local all`, `just verify local`,
-`just test linux-vm engine python sql` and `just test windows-vm engine python`
-passed (task 9's report); on `main`, `bazel.yml` green at the merge `6e27a64`
-on all five places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
-48143295277, windows-x64 48143300463, windows-arm64 48143308449)
+Updated: 2026-12-12 · Branch: `main` (parts 1 to 5 of the build loop merged,
+not pushed; part 5 at `9de02e5`) · Checks: on part 5's last code `5929129`,
+`just check local all`, `just verify local`, `just test linux-vm engine python
+sql` and `just test windows-vm engine python` passed; on `main` after the merge,
+`just check local all` and `just verify local`; on GitHub, `bazel.yml` green at
+the merge `6e27a64` on all five places (macos-arm64 48143281667, linux-x64
+48143287787, linux-arm64 48143295277, windows-x64 48143300463, windows-arm64
+48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -18,28 +19,30 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 4 of seven merged into `main` (not
-pushed); part 5, DuckDB built by Bazel, built on `build-loop-part-5` (from
-`7598e47`), not merged or pushed, waiting on Tomas's word to merge.** Part 5's
-plan: `docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md` (nine
-tasks, every step ticked), ADR 0093. Bazel compiles DuckDB, its four
-extensions, duckdb-python and nanobind itself, one unity wrapper a folder as
-DuckDB's CMake groups them, with DuckDB's own flags (`SQ_DUCKDB_*` in
+**The build loop and its caches: parts 1 to 5 of seven merged into `main` (not
+pushed); part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12), its
+plan archived.** Part 5's plan:
+`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md` (nine
+tasks, every step ticked), ADR 0093. Bazel compiles DuckDB, its four extensions,
+duckdb-python and nanobind itself, one unity wrapper a folder as DuckDB's CMake
+groups them, with DuckDB's own flags (`SQ_DUCKDB_*` in
 `engine/bazel/flags.bzl`); the CMake step, ccache and its two stores are gone;
 `//tests/validation:test__duckdb_lists` names each difference from DuckDB's
 CMake lists at a version bump. Its pass mark met (2026-12-12): the SQL, Python
-and engine tests on macOS and Linux arm64, engine and Python on Windows arm64;
-a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action
-(`test_an_unrelated_edit_rebuilds_nothing_of_duckdb` guards it on every
-place); the module cold 228 s on the Mac (the step 6.5 minutes), Windows 20 min
-12 s with every C++ action cold (29 min 7 s before), warm 2.6 s (Mac), 20.6 s
+and engine tests on macOS and Linux arm64, engine and Python on Windows arm64; a
+comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action
+(`test_an_unrelated_edit_rebuilds_nothing_of_duckdb` guards it on every place);
+the module cold 228 s on the Mac (the step 6.5 minutes), Windows 20 min 12 s
+with every C++ action cold (29 min 7 s before), warm 2.6 s (Mac), 20.6 s
 (Linux), 25.2 s (Windows); one live line of a DuckDB source 10.9 s to build the
 module on the Mac, 52 s through the Linux machine. Every figure with its load:
 the index plan `docs/plans/2026-12-10-build-loop.md`, "Measured", part 5.
-Subagent-driven, as parts 1 to 4 (a fresh implementer and reviewer a task); the
-whole branch's review is still to come before the merge. Next is part 6, `just
-loop` and the hooks, its plan written when part 5 is merged. The merged branches
-`build-loop-part-1` to `build-loop-part-4` are still here, deletable.
+Subagent-driven, as parts 1 to 4 (a fresh implementer and reviewer a task), then
+the whole branch reviewed in four slices and its fixes re-reviewed; the merged
+branches `build-loop-part-1` to `build-loop-part-5` are still here, deletable.
+Next is part 6, `just loop` and the hooks, its plan written when part 5 is
+merged. The merged branches `build-loop-part-1` to `build-loop-part-4` are still
+here, deletable.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
@@ -103,8 +106,6 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Part 5's branch, `build-loop-part-5`**: its whole-branch review, then the
-  merge into `main` on his word. (since 2026-12-12)
 - **ADR 0093's rulings, the agent's and the controller's, his to overrule**
   (part 5): a unity group's sources in alphabetical order, not CMake's listed
   order; the groups exactly CMake's, its two folders compiled file by file
@@ -258,8 +259,8 @@ and cost (the runners are free: the repository is public).
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
    Parallels,
    `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
-   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is built on
-   `build-loop-part-5`, its merge on his word; next part 6, `just loop` and the
+   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done,
+   merged at `9de02e5`; next part 6, `just loop` and the
    hooks, then GitHub. Before Phase 3b, on his word (2026-12-10: "Yes, all
    three"). It takes in the old item 2's "what still runs twice" where the two
    meet.
@@ -367,6 +368,15 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Part 5 of the build loop, DuckDB built by Bazel** (2026-12-11 to 2026-12-12,
+  merged at `9de02e5`, plan archived, ADR 0093): DuckDB, its four extensions,
+  duckdb-python, nanobind and the SQL runner compiled by Bazel in CMake's unity
+  groups with DuckDB's own flags; the CMake step, ccache and its stores gone;
+  the version-bump check. A comment edit in the pins, `flags.bzl` or the Python
+  packages rebuilds nothing of DuckDB; warm 2.6 s (Mac), 21 s (Linux), 25 s
+  (Windows). Every task reviewed, the branch reviewed in four slices, its fixes
+  re-reviewed.
 
 - **Part 4 of the build loop, Windows arm64 in Parallels** (2026-12-11, merged
   at `f3edcf0`, plan archived): `just <task> windows-vm <types>` over SSH (the

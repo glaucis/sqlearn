@@ -2,7 +2,7 @@
 type: adr
 tags: [build-system, bazel, duckdb, unity, caches, ccache, msvc, build-loop, architecture-decision]
 summary: "DuckDB, its extensions, duckdb-python and nanobind are built by Bazel's own rules, in DuckDB's unity groups with DuckDB's own flags, instead of one CMake step that Bazel started; ccache and its two stores go, and a check compares the BUILD lists with DuckDB's CMake files at each version bump."
-related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/specs/build-loop.md, docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md, docs/plans/2026-12-10-build-loop.md, docs/architecture/stores.md]
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/specs/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md, docs/plans/2026-12-10-build-loop.md, docs/architecture/stores.md]
 ---
 # 0093: DuckDB is built by Bazel
 
@@ -13,10 +13,10 @@ plan... later we will implement"), unity per folder on 2026-12-10 ("b"),
 DuckDB's own flags on 2026-12-10 ("if we can keep duckdb own flags and etc -
 lets use them. as it is tested by duckdb devs"), and the proof, Windows' scope
 and ccache's removal on 2026-12-11 ("all recommended"). The design is
-[the build loop's spec](../specs/build-loop.md), "DuckDB is built by Bazel's
-own rules, and ccache goes"; the work is
-[part 5's plan](../plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md). The
-rulings below are the agent's and the controller's, for his review.
+[the build loop's spec](../specs/build-loop.md), "DuckDB is built by Bazel's own
+rules, and ccache goes"; the work is
+[part 5's plan](../plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md).
+The rulings below are the agent's and the controller's, for his review.
 
 ## Context
 
