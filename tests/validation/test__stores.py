@@ -1044,6 +1044,18 @@ def test_no_ccache_store_is_left(tmp_path: Path) -> None:
     assert _stores.trim_root(tmp_path, NOW + DAY, {}) == []
 
 
+def test_a_linked_ccache_store_is_left_alone(tmp_path: Path) -> None:
+    """A duckdb-ccache that is a symbolic link is not the step's folder: the
+    daily clean leaves the link, and the folder it leads to, untouched."""
+    root = tmp_path / "root"
+    root.mkdir()
+    target = _file(tmp_path / "elsewhere" / "object", 100, 9 * DAY)
+    (root / "duckdb-ccache").symlink_to(target.parent)
+    assert _stores.trim_root(root, NOW, {}) == []
+    assert (root / "duckdb-ccache").is_symlink()
+    assert target.exists()
+
+
 def test_due_once_a_day(tmp_path: Path) -> None:
     """Due with no stamp, not an hour after, due a day after."""
     assert _stores.due(tmp_path, NOW)
