@@ -78,8 +78,8 @@ This table is the rule; `CLAUDE.md`, the spec and the other pages link it.
 
 | When | Command |
 |---|---|
-| A commit | the pre-commit hook: `just pre-commit` over the files committed ([setup](setup.md)); and the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, `just check local <type>` for a check's own files, the Bazel targets of a Bazel file; a commit touching a package no type of `just test local` selects (`//engine/module`, `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, the root's `//:`, `//validation`) runs `tools/bin/bazel test --test_tag_filters=-full <its package>/...` (`//:all` for the root's), or `just verify local`, whose row "by change, of no type" runs them. A docs-only commit needs the hook alone |
-| A push | none here: `checks.yml` runs the checks that need no build on GitHub's Linux runner |
+| A commit | the pre-commit hook ([setup](setup.md)): when `just loop` recorded a macOS pass of the staged content, the secrets scan alone; otherwise `just pre-commit` over the files committed (ADR 0094). And, unless `just loop` passed that content, the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, `just check local <type>` for a check's own files, the Bazel targets of a Bazel file; a commit touching a package no type of `just test local` selects (`//engine/module`, `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, the root's `//:`, `//validation`) runs `tools/bin/bazel test --test_tag_filters=-full <its package>/...` (`//:all` for the root's), or `just verify local`, whose row "by change, of no type" runs them. A docs-only commit needs the hook alone |
+| A push | `just loop` first: the pre-push hook refuses a push unless each pushed tip's content passed it on macOS, Linux arm64 and Windows arm64, then runs `pins_test` (ADR 0094, [setup](setup.md)); on GitHub, `checks.yml` runs the checks that need no build on GitHub's Linux runner |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs |
 | Work is done | `just check local all`, every test type the work touches, and the validation runner of an area whose numbers it touches (`just validate local <area>`, ADR 0016), each command that ran and passed named; `just verify local`, the whole by-change tier, under 45 s after one changed line of a C++ test file (the move's pass mark, raised by Tomas from 30 s on 2026-12-08; what it measured is in the [index plan](../plans/archived/2026-12-03-bazel.md)) |
 | A full run, on Tomas's word | `just verify local deep`: every row of `full.sh` afresh. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
@@ -173,13 +173,43 @@ every `full.sh` row afresh, one table line a row, with the plain checks,
 `build module` and `build package`. `verify` takes no type and no option, and
 never runs `fmt`, `bench` or the types a hand asks for (`build site`, `stubs`,
 `api`, `results`, `database`). Every piece runs even when one fails, so one
-failure hides no other's findings. Nothing is remembered but by Bazel: a passed
-tree's tests come from the cache, so a second `verify` after a fast-forward runs
-only the `external` tests, with `check commits` beside them (measured
-2026-12-10: a median 10.6 s at load 8 to 13; after `check commits` linted in
-parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's `mds_stores`
-the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at load
-19 to 23: the 10 s mark met).
+failure hides no other's findings. No command remembers a result but by Bazel:
+a passed tree's tests come from the cache, so a second `verify` after a
+fast-forward runs only the `external` tests, with `check commits` beside them
+(measured 2026-12-10: a median 10.6 s at load 8 to 13; after `check commits`
+linted in parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's
+`mds_stores` the busiest process; after the review's fixes, `a22b40d`, a median
+9.4 s at load 19 to 23: the 10 s mark met). The one record beside Bazel's caches
+is `just loop`'s record of passes, read by the hooks alone, never to skip a test
+(ADR 0094, below).
+
+### The loop
+
+`just loop` (`validation/_loop.py`, `just/loop.just`) is the day-to-day flow
+before a push: the Mac's nine stages in order (format, fast checks, compile, C++
+tests, clang-tidy, module, SQL and validations, Python tests, then the rest of
+what `just verify local` runs), then the Linux arm64 machine's six (compile to
+the Python tests), then the Windows arm64 machine's three (compile, the C++
+tests, the Python tests, as GitHub's Windows), one machine at a time, stopping
+at the first stage that fails. Each Bazel stage is one Bazel command, its
+results from Bazel's caches as in `verify`. `just dry=yes loop` lists every
+platform's stages and starts nothing. It never records the commit messages, the
+attribution or the vulnerabilities, which stay `verify`'s.
+
+When every stage of a platform passed, the loop records the working tree's
+content (`git write-tree` of the working files, untracked ones too) as passed on
+that platform in `sqlearn-checks/passes/` of git's common directory (the
+[stores page](stores.md) has its row). The key is taken after the format stage
+and again at the end, and again after the Linux machine, which reads the files
+live; a difference records nothing and fails the loop. A submodule with working
+changes refuses the loop. A machine down fails the loop, naming it, and there is
+no override. The pre-commit hook trusts a macOS pass of the staged content, and
+the pre-push hook requires each pushed tip to have passed on all three
+([setup](setup.md), "The pre-commit hook" and "The pre-push hook"). Measured on
+this Mac (2026-12-12, load 6 to 11): warm with nothing changed 92 s end to end
+(macOS 22 s, Linux 28 s, Windows 41 s); after one live line of core's
+`error.cpp` 267 s, Windows' Python tests 146 s of it; the index plan,
+"Measured", part 6, has each figure.
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page

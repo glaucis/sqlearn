@@ -139,7 +139,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   days: int = 90) -> list[Path]`; `newest_passed_ancestor(root: Path,
   platform: str) -> str | None`.
 
-- [ ] **Step 1: Write the failing tests** on scratch repositories:
+- [x] **Step 1: Write the failing tests** on scratch repositories:
   `test_the_working_tree_holds_untracked_and_unstaged_files`,
   `test_the_index_tree_follows_git_index_file`,
   `test_a_recorded_platform_is_found_by_tree`,
@@ -148,8 +148,8 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `test_the_cleaner_keeps_the_passes` (in `test__stores.py`),
   `test_the_snapshot_is_unchanged` (the existing Windows snapshot tests pass
   through `working_tree`).
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the record of passes`.
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the record of passes`.
 
 ### Task 2: The Mac's stages as a runner
 
@@ -171,7 +171,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   stages, *, dry: bool) -> int` (stops at the first non-zero code, closes with
   the usual table, each stage keeping `--keep_going` inside itself).
 
-- [ ] **Step 1: Write the failing tests** with stand-in `just` and `bazel`:
+- [x] **Step 1: Write the failing tests** with stand-in `just` and `bazel`:
   `test_the_stages_run_in_diagram_16s_order`,
   `test_a_failing_stage_stops_the_rest`,
   `test_the_fast_checks_take_the_changed_files`,
@@ -179,10 +179,10 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `test_the_rest_of_the_tier_covers_verify_locals_rows` (the union of the
   stages' selections equals `verify local`'s by-change rows, less those never
   recorded).
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Run** `just loop` on the Mac with the VM stages not yet
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Run** `just loop` on the Mac with the VM stages not yet
   wired, timed warm, the load recorded.
-- [ ] **Step 4: Commit**: `feat: just loop runs the Mac's stages`.
+- [x] **Step 4: Commit**: `feat: just loop runs the Mac's stages`.
 
 ### Task 3: The key and the Mac's record
 
@@ -192,14 +192,14 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
 **Interfaces:**
 - Consumes: `working_tree`, `dirty_submodules`, `record` (task 1).
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_a_passing_loop_records_macos`,
   `test_an_edit_during_the_run_records_nothing`,
   `test_a_dirty_submodule_refuses_the_record` (exit non-zero, a `Fix:` line),
   `test_a_failing_loop_records_nothing`.
-- [ ] **Step 2: Run them, see them fail; implement** the key after stage 2,
+- [x] **Step 2: Run them, see them fail; implement** the key after stage 2,
   the second key at the end, the record; **see them pass.**
-- [ ] **Step 3: Commit**: `feat: just loop records the content it passed`.
+- [x] **Step 3: Commit**: `feat: just loop records the content it passed`.
 
 ### Task 4: The machines run their platform stages
 
@@ -219,13 +219,13 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   int`; every existing caller keeps working through a thin `(task, types)`
   wrapper.
 
-- [ ] **Step 1: Write the failing tests** (stand-in `container`, `prlctl`,
+- [x] **Step 1: Write the failing tests** (stand-in `container`, `prlctl`,
   `ssh`): `test_the_linux_machine_runs_the_loops_platform_stages`,
   `test_windows_runs_engine_and_python_alone`,
   `test_windows_carries_the_loops_snapshot`,
   `test_the_old_task_form_still_runs` (each VM).
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the machines run the loop's stages`.
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the machines run the loop's stages`.
 
 ### Task 5: The loop drives the machines
 
@@ -233,18 +233,18 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
 - Modify: `validation/_loop.py`, `tests/validation/test__loop.py`,
   `docs/plans/2026-12-10-build-loop.md` ("Measured", part 6)
 
-- [ ] **Step 1: Write the failing tests** with fake machines:
+- [x] **Step 1: Write the failing tests** with fake machines:
   `test_linux_runs_after_the_mac_and_records`,
   `test_windows_runs_after_linux_and_records`,
   `test_a_machine_down_fails_the_loop_and_names_it` (125 and 255; the Mac's
   record kept, decision 2),
   `test_a_mac_failure_starts_no_machine`,
   `test_the_loop_inside_a_machine_refuses`.
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Measure** `just loop` for real, warm with nothing changed,
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Measure** `just loop` for real, warm with nothing changed,
   then after one line of `engine/src/core/error.cpp` (undone after), the load
   recorded; write both under "Measured", part 6.
-- [ ] **Step 4: Commit**: `feat: just loop runs Linux and Windows after the
+- [x] **Step 4: Commit**: `feat: just loop runs Linux and Windows after the
   Mac`.
 
 ### Task 6: The pre-commit hook trusts a recorded pass
@@ -258,14 +258,14 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   Python (`python -I -m validation._passes check-index`, exit 0 when macOS
   passed the staged tree).
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_a_recorded_tree_commits_without_checks` (the stand-in `just` never
   called), `test_an_unrecorded_tree_runs_todays_checks_and_says_so`,
   `test_a_partial_commit_takes_todays_path`,
   `test_a_merge_through_pre_merge_commit_trusts_the_record`,
   `test_a_missing_venv_refuses_with_a_fix_line`.
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the pre-commit hook trusts a recorded pass`.
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the pre-commit hook trusts a recorded pass`.
 
 ### Task 7: The pre-push hook checks the pushed tips
 
@@ -275,15 +275,15 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   as today), `validation/_passes.py` (`check-push`),
   `tests/githooks/test_pre_push.py`
 
-- [ ] **Step 1: Write the failing tests** (real pushes to a scratch bare
+- [x] **Step 1: Write the failing tests** (real pushes to a scratch bare
   remote): `test_a_tip_passed_on_all_three_pushes`,
   `test_a_missing_platform_refuses_and_names_it` (the commit, its tree, the
   platform, `Fix: just loop`), `test_a_new_branch_is_checked`,
   `test_a_deleted_ref_needs_nothing`, `test_a_merge_tip_is_checked`,
   `test_a_force_push_is_checked`, `test_pins_test_still_runs`,
   `test_earlier_commits_need_no_record` (decision 1).
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the pre-push hook refuses an unpassed tip`.
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the pre-push hook refuses an unpassed tip`.
 
 ### Task 8: ADR 0094, the docs, and the pass mark
 
@@ -297,11 +297,11 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `docs/plans/2026-12-10-build-loop.md` (part 6's row, its pass mark),
   `HANDOFF.md`
 
-- [ ] **Step 1: The pass mark, for real**: `just loop` stops at a planted
+- [x] **Step 1: The pass mark, for real**: `just loop` stops at a planted
   failure in stage 4 (undone after); a commit of passed content runs no check
   (the hook's output); a push of a tip without the Windows pass is refused,
   then passes after the loop (to a scratch remote, never GitHub).
-- [ ] **Step 2: ADR 0094 and the docs**; `just fmt local all`,
+- [x] **Step 2: ADR 0094 and the docs**; `just fmt local all`,
   `just check local all`, `just verify local`.
-- [ ] **Step 3: Commit**: `docs: just loop and the hooks, measured`, the index
+- [x] **Step 3: Commit**: `docs: just loop and the hooks, measured`, the index
   plan's part 6 row ticked.
