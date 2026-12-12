@@ -4,7 +4,6 @@
 # extensions and DuckDB's Python packages (docs/specs/bazel.md §6.5).
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@sqlearn//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
 load(
     "@sqlearn//engine/bazel/third_party:duckdb_targets.bzl",
     "sq_duckdb_compile_includes",
@@ -71,81 +70,6 @@ cc_library(
         ],
     ),
     includes = [_DUCKDB + folder for folder in _DUCKDB_INCLUDES],
-)
-
-# The probe of DuckDB's unity groups (engine/bazel/duckdb/unity.bzl), part
-# 5's first task: one folder's group, src/common/types, compiled by Bazel
-# (//engine/bazel/duckdb/tests:unity_compiles_test). Its sources in the
-# order its CMakeLists.txt lists them, the order CMake's add_library_unity
-# writes them in.
-filegroup(
-    name = "unity_probe_sources",
-    srcs = [_DUCKDB + "src/common/types/" + source for source in [
-        "batched_data_collection.cpp",
-        "bit.cpp",
-        "blob.cpp",
-        "cast_helpers.cpp",
-        "conflict_manager.cpp",
-        "conflict_info.cpp",
-        "data_chunk.cpp",
-        "date.cpp",
-        "decimal.cpp",
-        "hash.cpp",
-        "hugeint.cpp",
-        "uhugeint.cpp",
-        "uuid.cpp",
-        "hyperloglog.cpp",
-        "interval.cpp",
-        "list_segment.cpp",
-        "selection_vector.cpp",
-        "string_heap.cpp",
-        "string_type.cpp",
-        "timestamp.cpp",
-        "type_manager.cpp",
-        "time.cpp",
-        "validity_mask.cpp",
-        "value.cpp",
-        "bignum.cpp",
-        "vector_buffer.cpp",
-        "vector.cpp",
-        "vector_cache.cpp",
-        "vector_constants.cpp",
-        "geometry.cpp",
-        "geometry_crs.cpp",
-    ]],
-)
-
-sq_duckdb_unity(
-    name = "unity_probe",
-    srcs = [":unity_probe_sources"],
-    group = "duckdb_common_types",
-    include_root = "external/duckdb",
-)
-
-# The include folders DuckDB's CMakeLists.txt gives its own sources
-# (include_directories), beyond :duckdb_headers' seven, whose headers that
-# target declares.
-cc_library(
-    name = "unity_probe_headers",
-    includes = [_DUCKDB + folder for folder in [
-        "third_party/fsst",
-        "third_party/hyperloglog",
-        "third_party/fastpforlib",
-        "third_party/skiplist",
-        "third_party/ska_sort",
-        "third_party/miniz",
-        "third_party/concurrentqueue",
-        "third_party/pcg",
-        "third_party/pdqsort",
-        "third_party/tdigest",
-        "third_party/mbedtls/include",
-        "third_party/httplib",
-        "third_party/jaro_winkler",
-        "third_party/vergesort",
-        "third_party/yyjson/include",
-        "third_party/zstd/include",
-    ]],
-    deps = [":duckdb_headers"],
 )
 
 # DuckDB built by Bazel (part 5 of the build loop,

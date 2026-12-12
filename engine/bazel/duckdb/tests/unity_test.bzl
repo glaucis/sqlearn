@@ -1,9 +1,10 @@
 """The tests of DuckDB's unity wrappers (engine/bazel/duckdb/unity.bzl).
 
-- `sq_unity_wrapper_test`: an analysis test that a wrapper's lines are
-  exactly `lines`, the defines' `#define` lines first, then one
-  `#include <...>` a source in the order given (CMake's), and that its
-  `CcInfo` declares every source it includes, and the include root, so the
+- `sq_unity_wrapper_test`: an analysis test that a group's wrapper (one of
+  DuckDB's own groups, @duckdb_python) is exactly `lines`, the defines'
+  `#define` lines first, then one `#include <...>` a source in the group's
+  order (by name, as its glob finds them), and that its `CcInfo` declares
+  every source its SqDuckdbUnityInfo names, and the include root, so the
   compile that includes them is given them as inputs and finds them.
 - `sq_unity_paths_test`: a test that the longest path a wrapper's include
   reaches, `<include root>/<source path>`, joined to an output root
@@ -22,7 +23,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//engine/bazel/duckdb:unity.bzl", "SqDuckdbGroupsInfo")
+load("//engine/bazel/duckdb:unity.bzl", "SqDuckdbGroupsInfo", "SqDuckdbUnityInfo")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
@@ -51,7 +52,7 @@ def _impl(ctx):
 
     context = target[CcInfo].compilation_context
     headers = {f.path: True for f in context.headers.to_list()}
-    missing = [f.path for f in ctx.files.sources if f.path not in headers]
+    missing = [f.path for f in target[SqDuckdbUnityInfo].sources if f.path not in headers]
     if missing:
         analysistest.fail(env, "{}'s CcInfo does not declare the sources its wrapper includes: {}".format(label, ", ".join(missing)))
     roots = context.includes.to_list()
@@ -70,11 +71,6 @@ _wrapper_test = analysistest.make(
             doc = "The end of the one include folder its CcInfo gives: the include root, under its repository.",
             mandatory = True,
         ),
-        "sources": attr.label_list(
-            doc = "The sources its CcInfo must declare.",
-            allow_files = True,
-            mandatory = True,
-        ),
         "wrapper": attr.string(
             doc = "The wrapper's file name, `ub_<group>.cpp`.",
             mandatory = True,
@@ -82,15 +78,14 @@ _wrapper_test = analysistest.make(
     },
 )
 
-def sq_unity_wrapper_test(name, target_under_test, wrapper, lines, sources, root, **kwargs):
+def sq_unity_wrapper_test(name, target_under_test, wrapper, lines, root, **kwargs):
     """The analysis test of one sq_duckdb_unity target's wrapper and CcInfo.
 
     Args:
         name: The test's name.
-        target_under_test: The sq_duckdb_unity target.
+        target_under_test: The sq_duckdb_unity target, one of DuckDB's own.
         wrapper: The wrapper's file name, `ub_<group>.cpp`.
         lines: The wrapper's lines, exactly.
-        sources: The sources its CcInfo must declare.
         root: The end of its one include folder.
         **kwargs: The test's common attributes.
     """
@@ -99,7 +94,6 @@ def sq_unity_wrapper_test(name, target_under_test, wrapper, lines, sources, root
         target_under_test = target_under_test,
         wrapper = wrapper,
         lines = lines,
-        sources = sources,
         root = root,
         **kwargs
     )
