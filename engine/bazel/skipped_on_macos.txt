@@ -217,6 +217,7 @@
 //engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_an_unrelated_edit_rebuilds_nothing_of_duckdb DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, loaded by the programs built in tysan alone: tysan is full.sh's row (engine/tests/tysan/)
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
@@ -370,6 +371,7 @@
 //engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_an_unrelated_edit_rebuilds_nothing_of_duckdb DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, loaded by the programs built in tysan alone: tysan is full.sh's row (engine/tests/tysan/)
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
@@ -466,6 +468,7 @@
 //engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_an_unrelated_edit_rebuilds_nothing_of_duckdb DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:msvc_debug_catch2 MSVC's debug flags on catch2, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)
