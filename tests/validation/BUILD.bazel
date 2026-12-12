@@ -155,6 +155,9 @@ sq_pytest_files(
         },
         "test__llvm.py": {},
         "test__load.py": {},
+        # Its stand-in stages run the scratch justfile's recipes; its test of
+        # what the stages cover reads the real justfile's types.
+        "test__loop.py": {"data": ["//:justfiles"]},
         # It runs the locked ld.lld, clang and llvm-readelf of the checkout's
         # tools, and imports sqlearn.
         "test__manylinux.py": {

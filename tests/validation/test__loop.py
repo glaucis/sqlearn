@@ -1,0 +1,345 @@
+"""Tests of the day-to-day loop's stages on the Mac (``validation._loop``).
+
+A scratch repository's justfile has every recipe a stage runs, each a
+stand-in that logs its run, and a stand-in Bazel (``SQ_BAZEL``) logs each
+command into the same log, so a test reads the order the stages ran in.
+Nothing real is built or run, but the one test that reads the real
+justfile's types.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from validation import _command, _linux_vm, _loop, _passes, _windows_vm
+
+HOME = Path(__file__).resolve().parents[2]
+
+TESTS = {
+    "//engine/src/core:core_test": [],
+    "//engine/src/core:tidy": ["check", "check_analysis"],
+    "//engine/src/core:iwyu": ["check", "check_includes"],
+    "//engine/src/core:headers": ["check", "check_headers"],
+    "//engine/extension:sql_test": [],
+    "//validation:validate_gram_test": [],
+    "//validation:validate_linalg_test": [],
+    "//tests/a:test_a": [],
+    "//tests/a:test_a_py313": ["full"],
+    "//tests/a:pins_test": ["push"],
+    "//:docs_test": ["check_docs"],
+    "//engine/module:module_test": [],
+    **{
+        f"//a:{kind}": ["check", f"check_{kind}"]
+        for kind in (
+            *("format", "lint", "spelling", "typing", "docstrings", "links"),
+            *("libraries", "devdata", "stubs", "workflows"),
+        )
+    },
+}
+"""The stand-in's tests and their tags: one or more a type, a twin of the
+full tier, a test of the push, and one of no type (``//engine/module``)."""
+
+BAZEL = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+args = sys.argv[1:]
+TESTS = {tests}
+def lines(name):
+    path = here / name
+    return path.read_text().split() if path.exists() else []
+if args[0] == "query":
+    with open("calls.log", "a") as log:
+        log.write("bazel query\\n")
+    for label, tags in TESTS.items():
+        attribute = [{{"name": "tags", "stringListValue": tags}}]
+        rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+        print(json.dumps({{"type": "RULE", "rule": rule}}))
+    sys.exit(0)
+if args[0] not in ("test", "build"):
+    sys.exit(0)
+pattern = next(a for a in args if a.startswith("--target_pattern_file="))
+labels = pathlib.Path(pattern.split("=", 1)[1]).read_text().split()
+events = next(a for a in args if a.startswith("--build_event_json_file="))
+with open("calls.log", "a") as log:
+    log.write(f"bazel {{args[0]}} {{' '.join(labels)}}\\n")
+line = {{"commandLineLabel": "canonical", "sections": []}}
+found = [{{"id": {{"structuredCommandLine": {{}}}}, "structuredCommandLine": line}}]
+failed = False
+for label in labels:
+    tags = TESTS[label]
+    found.append({{
+        "id": {{"targetConfigured": {{"label": label}}}},
+        "configured": {{"targetKind": "py_test", "testSize": "SMALL", "tag": tags}},
+    }})
+    fails = label in lines(f"{{args[0]}}-fails")
+    failed = failed or fails
+    done = {{"targetCompleted": {{"label": label}}}}
+    if label in lines("skipped"):
+        found.append({{"id": done, "aborted": {{"reason": "SKIPPED"}}}})
+        continue
+    built = not (fails and args[0] == "build")
+    found.append({{"id": done, "completed": {{"success": built}}}})
+    if args[0] == "test":
+        key = {{"testResult": {{"label": label}}}}
+        status = "FAILED" if fails else "PASSED"
+        found.append({{"id": key, "testResult": {{"status": status}}}})
+text = "".join(json.dumps(e) + "\\n" for e in found)
+pathlib.Path(events.split("=", 1)[1]).write_text(text)
+sys.exit((3 if args[0] == "test" else 1) if failed else 0)
+"""
+
+RECIPES = {
+    "fmt": {"python": "", "markdown": ""},
+    "check": {
+        **dict.fromkeys(
+            (
+                *("format", "lint", "spelling", "typing", "docstrings"),
+                *("analysis", "headers", "links", "libraries", "devdata"),
+                *("stubs", "workflows"),
+            ),
+            "bazel",
+        ),
+        "includes": "bazel', 'systems=macos",
+        **dict.fromkeys(("lockfile", "secrets", "leftovers", "files"), ""),
+        **dict.fromkeys(("commits", "attribution", "vulnerabilities"), ""),
+    },
+    "build": {"engine": "bazel", "module": "", "docs": "bazel"},
+    "test": {"engine": "bazel", "sql": "bazel", "python": "bazel"},
+    "validate": {"gram": "bazel", "linalg": "bazel"},
+}
+"""Each stand-in recipe ``_<task>-<type>``, by its ``[metadata]``."""
+
+
+def justfile() -> str:
+    """Return the scratch justfile: each recipe a stage runs logs its run;
+    a recipe named in the file ``fails`` fails."""
+    text = ['set shell := ["bash", "-euo", "pipefail", "-c"]\n']
+    for task, kinds in RECIPES.items():
+        for kind, metadata in kinds.items():
+            facts = f"[metadata('{metadata}')]\n" if metadata else ""
+            text.append(
+                f"# The stand-in {task} {kind}\n[private]\n{facts}"
+                f"_{task}-{kind} depth:\n"
+                f"    @echo {task}-{kind} >> calls.log\n"
+                f"    @if grep -qx {task}-{kind} fails 2>/dev/null; then exit 4; fi\n"
+            )
+    text.append(
+        "# The stand-in fast checks\n[private]\n[positional-arguments]\n"
+        "_fast-checks *files:\n"
+        '    @echo "fast-checks $*" >> calls.log\n'
+    )
+    return "\n".join(text)
+
+
+def git(root, *args):
+    """Run git in `root`, the environment's identity kept out."""
+    who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    return subprocess.run(
+        ["git", *who, *args], cwd=root, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture(autouse=True)
+def no_cleans(monkeypatch):
+    """The machines' daily cleans stand in, as ``test__command``'s do: the
+    closing table's daily trim would otherwise run the real ones."""
+    monkeypatch.setattr(_linux_vm, "clean", lambda **_: [])
+    monkeypatch.setattr(_windows_vm, "compact", lambda *_, **__: [])
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A committed scratch repository on a Mac, with every stage's stand-in."""
+    for name in [n for n in os.environ if n.startswith(("GIT_", "SQ_"))]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(_command, "system", lambda: "macos")
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "justfile").write_text(justfile())
+    (root / ".gitignore").write_text("calls.log\nfails\n")
+    (root / "kept.py").write_text("one = 1\n")
+    (root / "notes.md").write_text("# Notes\n")
+    git(root, "init", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "start")
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(BAZEL.format(python=sys.executable, tests=json.dumps(TESTS)))
+    program.chmod(0o755)
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return root
+
+
+def calls(root):
+    """Return what ran, in order: each recipe, each Bazel command."""
+    log = root / "calls.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def row(text, name):
+    """Return the closing table's row of the stage `name`."""
+    found = [x for x in text.splitlines() if re.match(rf"\s*{re.escape(name)}\b", x)]
+    assert found, text
+    return found[-1]
+
+
+def stage(name):
+    """Return the Mac's stage called `name`."""
+    return next(s for s in _loop.MAC_STAGES if s.name == name)
+
+
+REST = " ".join(
+    sorted(
+        [
+            *(f"//a:{k}" for k in ("format", "lint", "spelling", "typing")),
+            *(f"//a:{k}" for k in ("docstrings", "links", "libraries", "devdata")),
+            *(f"//a:{k}" for k in ("stubs", "workflows")),
+            "//:docs_test",
+            "//engine/module:module_test",
+        ]
+    )
+)
+"""The last stage's tests: the checks left, the docs' and the one of no type."""
+
+
+def test_the_stages_run_in_diagram_16s_order(repo, capfd):
+    """Format, the fast checks, compile, the C++ tests, the analysis, the
+    module, SQL and validations, the Python tests, the rest of the tier:
+    each Bazel stage one Bazel command, every stage passed in the table."""
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 0
+    ran = [c for c in calls(repo) if c != "bazel query"]
+    assert ran == [
+        "fmt-python",
+        "fmt-markdown",
+        "fast-checks ",
+        "bazel build //engine/src/core:core_test",
+        "bazel test //engine/src/core:core_test",
+        "bazel test //engine/src/core:headers //engine/src/core:iwyu "
+        "//engine/src/core:tidy",
+        "build-module",
+        "bazel test //engine/extension:sql_test //validation:validate_gram_test "
+        "//validation:validate_linalg_test",
+        "bazel test //tests/a:test_a",
+        "check-lockfile",
+        "check-secrets",
+        "check-leftovers",
+        "check-files",
+        f"bazel test {REST}",
+    ]
+    out = capfd.readouterr().out
+    for each in _loop.MAC_STAGES:
+        assert "passed" in row(out, each.name)
+
+
+def test_a_failing_stage_stops_the_rest(repo, capfd):
+    """The C++ tests fail: nothing after them runs, the table says which
+    stage failed and that each later one was not run, and the code is the
+    stage's."""
+    (repo.parent / "stand-in" / "test-fails").write_text(
+        "//engine/src/core:core_test\n"
+    )
+    code = _loop.run_stages(repo, _loop.MAC_STAGES, dry=False)
+    assert code == 3
+    ran = calls(repo)
+    assert ran[-1] == "bazel test //engine/src/core:core_test"
+    assert "build-module" not in ran
+    out = capfd.readouterr().out
+    assert "failed (exit 3)" in row(out, "C++ tests")
+    names = [s.name for s in _loop.MAC_STAGES]
+    for later in names[names.index("C++ tests") + 1 :]:
+        assert "not run: C++ tests failed" in row(out, later)
+
+
+def test_a_failing_plain_stage_stops_the_rest_too(repo, capfd):
+    """A stage of recipes stops the loop as a Bazel stage does."""
+    (repo / "fails").write_text("fmt-python\n")
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 4
+    assert calls(repo) == ["fmt-python", "fmt-markdown"]
+    assert "failed (exit 4)" in row(capfd.readouterr().out, "format")
+
+
+def test_a_type_none_of_whose_tests_ran_here_fails_its_stage(repo, capfd):
+    """Bazel passes, but every test of test sql was skipped as incompatible:
+    nothing was proved, so the stage fails, as the type's row does in
+    ``verify``, and the loop stops there."""
+    (repo.parent / "stand-in" / "skipped").write_text("//engine/extension:sql_test\n")
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 1
+    out = capfd.readouterr().out
+    assert "test sql: failed: no test ran here" in out
+    assert "failed (exit 1)" in row(out, "SQL and validations")
+    assert "not run" in row(out, "Python tests")
+
+
+def test_the_fast_checks_take_the_changed_files(repo):
+    """Since the newest commit whose tree passed on macOS: the files edited
+    and added, not those deleted, nor those unchanged."""
+    _passes.record(repo, _passes.commit_tree(repo, "HEAD"), "macos")
+    (repo / "kept.py").write_text("one = 2\n")
+    (repo / "added.py").write_text("two = 2\n")
+    (repo / "notes.md").unlink()
+    assert stage("fast checks").run(repo) == 0
+    assert calls(repo) == ["fast-checks added.py kept.py"]
+
+
+def test_with_no_pass_the_fast_checks_take_every_file(repo):
+    """No tree of HEAD's line passed: no file is named, so each tool reads
+    the whole tree."""
+    (repo / "kept.py").write_text("one = 2\n")
+    assert stage("fast checks").run(repo) == 0
+    assert calls(repo) == ["fast-checks "]
+
+
+def test_with_nothing_changed_the_fast_checks_run_nothing(repo, capfd):
+    """The working tree is the tree that passed: there is nothing to check."""
+    _passes.record(repo, _passes.commit_tree(repo, "HEAD"), "macos")
+    assert stage("fast checks").run(repo) == 0
+    assert calls(repo) == []
+    assert "no file changed" in capfd.readouterr().out
+
+
+def test_a_dry_loop_runs_nothing_and_lists_the_stages(repo, capfd):
+    """Each stage named with what it would run; no recipe, no Bazel."""
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=True) == 0
+    assert calls(repo) == []
+    assert not _command.logs(repo).exists()
+    out = capfd.readouterr().out
+    for each in _loop.MAC_STAGES:
+        assert "would run" in row(out, each.name)
+    assert "check analysis includes headers" in row(out, "clang-tidy")
+
+
+def test_the_cli_refuses_a_word(repo, capfd, monkeypatch):
+    """``just loop`` is a plain command: no place, type or depth."""
+    monkeypatch.chdir(repo)
+    assert _loop.cli(["local"]) == _command.REFUSED
+    assert calls(repo) == []
+    assert "Fix: just loop" in capfd.readouterr().err
+
+
+def test_the_stages_are_the_macs():
+    """Every stage of the table runs on the Mac."""
+    assert all("macos" in s.where for s in _loop.MAC_STAGES)
+
+
+def test_the_rest_of_the_tier_covers_verify_locals_rows():
+    """The stages together run every by-change row ``just verify local``
+    runs on macOS, read from the real justfile as ``verify`` reads it, less
+    those never recorded; and nothing else."""
+    kinds = _command.verified(HOME, _command.VERIFIED)
+    rows = {
+        f"{k.task} {k.name}"
+        for k in kinds
+        if not (k.rows or k.full) and "macos" in k.systems
+    }
+    rows.add(_command.UNTYPED)
+    covered = [name for s in _loop.MAC_STAGES for name in s.covers]
+    assert len(covered) == len(set(covered)), covered
+    never = {f"check {name}" for name in _loop.NEVER_RECORDED}
+    assert set(covered) == rows - never

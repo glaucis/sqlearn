@@ -69,8 +69,10 @@
 #   out=      _site    build site: the folder it goes to
 #
 # The plain commands do one fixed thing, so they have no place, type or depth, and
-# read no option (dry= too is for the tasks and verify alone):
+# read no option (dry= too is for the tasks, verify and loop alone):
 #
+#   loop          the day-to-day loop's stages on this Mac, stopping at the
+#                 first that fails (just/loop.just); dry=yes lists them
 #   setup         makes a fresh checkout ready
 #   doctor        checks this machine's tools
 #   stores        prints every cache and build folder with its size
@@ -134,6 +136,7 @@ import 'just/check.just'
 import 'just/fetch.just'
 import 'just/fmt.just'
 import 'just/general.just'
+import 'just/loop.just'
 import 'just/parts.just'
 import 'just/release.just'
 import 'just/run.just'

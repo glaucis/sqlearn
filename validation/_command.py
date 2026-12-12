@@ -102,7 +102,7 @@ UNTYPED = "by change, of no type"
 """``verify``'s row of the by-change tier's tests no type selects (the
 module's, the SQL runner's, the root's, the runners')."""
 
-USES_TOOLS = ("check", "test", "validate", "build", "fmt", "bench", "verify")
+USES_TOOLS = ("check", "test", "validate", "build", "fmt", "bench", "verify", "loop")
 """The tasks that use the tools, proved before one starts; ``clean`` and ``fetch``
 work without them."""
 
@@ -288,7 +288,7 @@ def _unused(chosen: Sequence[Type]) -> list[str]:
     ]
 
 
-def _run(kind: Type, depth: str, root: Path, *, kept: Path | None = None) -> Done:
+def run_piece(kind: Type, depth: str, root: Path, *, kept: Path | None = None) -> Done:
     """Run one piece, and return what happened to it.
 
     With `kept`, its output goes to that file, not through, so pieces run
@@ -552,7 +552,7 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
         if dry and not kind.rows:
             done.append(replace(_would(kind, depth, root), name=name))
             continue
-        done.append(replace(_run(kind, depth, root), name=name))
+        done.append(replace(run_piece(kind, depth, root), name=name))
         if done[-1].code == STOPPED:
             return done, STOPPED
     if bazel_code == STOPPED:
@@ -671,7 +671,7 @@ def _trim_root(root: Path) -> None:
         )
 
 
-def _close(title: str, done: Sequence[Done], root: Path) -> None:
+def close(title: str, done: Sequence[Done], root: Path) -> None:
     """Print the closing table and keep it, then the warnings."""
     text = table(title, done)
     _say(f"\n{text}")
@@ -704,7 +704,7 @@ def _beside(
     """Start the pieces `kinds` side by side, each its output in `folder`."""
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(len(kinds), 1))
     started = [
-        pool.submit(_run, kind, depth, root, kept=folder / kind.recipe)
+        pool.submit(run_piece, kind, depth, root, kept=folder / kind.recipe)
         for kind in kinds
     ]
     pool.shutdown(wait=False)
@@ -820,7 +820,7 @@ def _verify(words: _words.Words, root: Path) -> int:
             _just(root, "_lockfile"), cwd=root, check=False
         ).returncode
         if code != 0:
-            _close(title, [Done("check lockfile", f"failed (exit {code})", code)], root)
+            close(title, [Done("check lockfile", f"failed (exit {code})", code)], root)
             return code
         gate = [Done("check lockfile", "passed (first)", 0, time.monotonic() - start)]
     here = system()
@@ -850,7 +850,7 @@ def _verify(words: _words.Words, root: Path) -> int:
                         Done("sweep", f"failed: {len(holes)} missed rerun(s)", 1)
                     )
     done = gate + done
-    _close(title, done, root)
+    close(title, done, root)
     if dry:
         return code
     code = 1 if holes and code == 0 else code
@@ -1029,7 +1029,7 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         given = [f"{name}={value}" for name, value in _given()]
         dry = os.environ.get("SQ_DRY") == "yes"
         return _remote.run(task, read, given, kinds, root, dry=dry)
-    if not _proved(task, read.depth):
+    if not proved(task, read.depth):
         return REFUSED
     return _run_here(task, words, read, kinds, root)
 
@@ -1063,7 +1063,7 @@ def _run_here(
     if not _known_flavor(chosen, root):
         return REFUSED
     done, code = _pieces(chosen, read.depth, root)
-    _close(" ".join([task, *words]), done, root)
+    close(" ".join([task, *words]), done, root)
     return code
 
 
@@ -1079,7 +1079,7 @@ def _known_flavor(chosen: Sequence[Type], root: Path) -> bool:
     return False
 
 
-def _proved(task: str, depth: str) -> bool:
+def proved(task: str, depth: str) -> bool:
     """Return whether the tools are the locked ones, saying why not.
 
     Once a command: the recipes it starts are told that they are. Not on
@@ -1099,7 +1099,7 @@ def _proved(task: str, depth: str) -> bool:
     return True
 
 
-def _root() -> Path:
+def toplevel() -> Path:
     """Return the working tree holding the current directory."""
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
@@ -1125,7 +1125,7 @@ def cli(argv: Sequence[str]) -> int:
     """
     task, *words = argv
     try:
-        return run(task, words, _root())
+        return run(task, words, toplevel())
     except KeyboardInterrupt:
         # A Ctrl-C no step caught, such as one in the daily clean after the
         # closing table: the shell's code, never a traceback (ADR 0065).
