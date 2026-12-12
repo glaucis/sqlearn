@@ -5,16 +5,19 @@ The hook runs ``just pre-commit`` on an export of the index. Here a stand-in
 real ``just`` and gitleaks, so the commit meets the recipe the hook meets.
 """
 
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / ".githooks" / "pre-commit"
+PASSES = REPO / "validation" / "_passes.py"
 JUST = shutil.which("just")
 
 # gitleaks' own true positive for its aws-access-token rule
@@ -22,9 +25,11 @@ JUST = shutil.which("just")
 FAKE_KEY = "AKIA" + "LALEMEL33243OLIB"
 
 STAND_IN = """#!/usr/bin/env bash
-[ "$1" = pre-commit ] || exit 1
+case "$1" in pre-commit | _secrets) ;; *) exit 1 ;; esac
 exec "$REAL_JUST" --justfile "$REAL_JUSTFILE" --working-directory "$PWD" _secrets
 """
+"""A ``just`` that runs ``_secrets`` for the hook's ``pre-commit`` (today's
+path) and its ``_secrets`` (the trusted path)."""
 
 pytestmark = pytest.mark.skipif(
     JUST is None or shutil.which("gitleaks") is None,
@@ -67,7 +72,13 @@ def scratch(tmp_path):
     (repo / ".githooks").mkdir()
     shutil.copy(HOOK, repo / ".githooks" / "pre-commit")
     (repo / ".githooks" / "pre-commit").chmod(0o755)
-    (repo / ".venv").mkdir()
+    python = repo / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+    (repo / "validation").mkdir()
+    shutil.copy(PASSES, repo / "validation" / "_passes.py")
+    (repo / ".gitignore").write_text(".venv/\n")
     (repo / "a.txt").write_text("a\n")
     git(repo, "add", "-A", env=env)
     git(repo, "commit", "-m", "chore: start", env=env)
@@ -144,3 +155,30 @@ def test_the_pre_commit_recipe_runs_check_secrets():
     )
     recipe = json.loads(dump.stdout)["recipes"]["pre-commit"]
     assert "_secrets" in [d["recipe"] for d in recipe["dependencies"]]
+
+
+def _load_passes():
+    """Import ``validation/_passes.py`` by its path."""
+    spec = importlib.util.spec_from_file_location("_passes_under_test", PASSES)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_secret_in_a_recorded_tree_still_refuses_the_commit(scratch):
+    """`just loop` scans the index for secrets but records the working tree:
+    an untracked key it never scanned, recorded, then staged with ``add -A``,
+    is still refused by the hook's trusted path, the key never shown."""
+    repo, env = scratch
+    before = git(repo, "rev-parse", "HEAD", env=env).stdout
+    (repo / "loose.txt").write_text(f"aws_access_key_id = {FAKE_KEY}\n")
+    passes = _load_passes()
+    passes.record(repo, passes.working_tree(repo), "macos")
+    git(repo, "add", "-A", env=env)
+    done = git(repo, "commit", "-m", "chore: add loose", env=env, check=False)
+    assert done.returncode != 0, done.stderr
+    assert git(repo, "rev-parse", "HEAD", env=env).stdout == before
+    assert "loose.txt" in done.stderr
+    assert "the commit is refused" in done.stderr
+    assert FAKE_KEY not in done.stdout + done.stderr

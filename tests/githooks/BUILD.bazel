@@ -46,6 +46,7 @@ sq_pytest_files(
             "data": [
                 "//:githooks",
                 "//:justfiles",
+                "//validation:_passes.py",
             ],
         },
         "test_pre_merge_commit.py": _ON | {"data": ["//:githooks"]},

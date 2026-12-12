@@ -167,28 +167,66 @@ def record_macos(repo, env, tree=None):
     return tree
 
 
-def test_a_recorded_tree_commits_without_checks(scratch):
-    """Staged content macOS passed in `just loop` commits without running
-    `just`, the hook saying so with the tree."""
+def just_args(log):
+    """Return the recipes the stand-in `just` was asked for, in order."""
+    if not log.exists():
+        return []
+    return [
+        line.removeprefix("args=")
+        for line in log.read_text().splitlines()
+        if line.startswith("args=")
+    ]
+
+
+def test_a_recorded_tree_commits_with_the_secrets_scan_alone(scratch):
+    """Staged content macOS passed in `just loop` commits with `just
+    _secrets` alone, run on the export of the index, the hook saying so with
+    the tree."""
     repo, env, log = scratch
     (repo / "a.txt").write_text("a-new\n")
     git(repo, "add", "a.txt", env=env)
     tree = record_macos(repo, env)
+    check = 'grep -qx a-new a.txt && [ ! -e .git ] && echo "assert=ok"'
     done = git(
         repo,
         "commit",
         "-m",
         "chore: edit",
-        env={**env, "FAKE_JUST_EXIT": "1"},
+        env={**env, "FAKE_JUST_ASSERT": check},
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert not log.exists()
+    assert just_args(log) == ["_secrets"]
+    assert "assert=ok" in log.read_text()
     assert git(repo, "rev-parse", "HEAD^{tree}", env=env).stdout.strip() == tree
     assert done.stderr.splitlines() == [
         f"pre-commit: the staged content (tree {tree}) passed `just loop` on "
-        "macOS; no check ran."
+        "macOS; only its secrets scan ran, and passed."
     ]
+
+
+def test_a_recorded_tree_whose_secrets_scan_fails_is_refused(scratch):
+    """A recorded tree whose `just _secrets` fails is refused with the
+    recipe's output and today's cure text."""
+    repo, env, log = scratch
+    before = head(repo, env)
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    record_macos(repo, env)
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "chore: edit",
+        env={**env, "FAKE_JUST_EXIT": "1", "FAKE_JUST_NOISE": "1"},
+        check=False,
+    )
+    assert done.returncode != 0
+    assert head(repo, env) == before
+    assert just_args(log) == ["_secrets"]
+    assert "noise on stderr" in done.stderr
+    assert "the commit is refused" in done.stderr
+    assert "stage your fix before committing again" in done.stderr
 
 
 def test_a_tree_passed_on_another_platform_alone_runs_todays_checks(scratch):
@@ -249,7 +287,7 @@ def test_a_partial_commit_takes_todays_path(scratch):
 
 def test_a_merge_through_pre_merge_commit_trusts_the_record(scratch):
     """A merge without conflicts, whose result macOS passed, lands through
-    pre-merge-commit without running `just`."""
+    pre-merge-commit with the secrets scan alone."""
     repo, env, log = scratch
     git(repo, "switch", "-c", "side", env=env)
     (repo / "b.txt").write_text("b-side\n")
@@ -265,11 +303,11 @@ def test_a_merge_through_pre_merge_commit_trusts_the_record(scratch):
         "merge",
         "--no-edit",
         "side",
-        env={**env, "FAKE_JUST_EXIT": "1"},
+        env=env,
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert not log.exists()
+    assert just_args(log) == ["_secrets"]
     assert "passed `just loop` on macOS" in done.stderr
     assert git(repo, "rev-parse", "HEAD^2", env=env).returncode == 0
 

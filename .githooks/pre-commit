@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Refuse a commit whose files fail `just pre-commit`, unless `just loop` passed
-# exactly the staged content on macOS.
+# Refuse a commit whose files fail `just pre-commit`; when `just loop` passed
+# exactly the staged content on macOS, only its secrets scan runs.
 # The record of passes (validation/_passes.py) is asked first: a staged tree it
-# names as passed on macOS commits with no check. Otherwise the checks run on an
-# export of the index (what the commit will hold), not on the working tree,
+# names as passed on macOS is scanned for secrets alone (`just _secrets`), since
+# the loop scans its checkout's index but records its working files, untracked
+# ones too. Otherwise all the checks run. Either way they run on an export of
+# the index (what the commit will hold), not on the working tree,
 # against this repository's own environment. The record never refuses a commit:
 # one it cannot read takes the checks' path.
 set -u
@@ -51,13 +53,17 @@ else
 fi
 case $status in
   0)
-    echo "pre-commit: the staged content (tree $tree) passed \`just loop\` on macOS; no check ran." >&2
-    exit 0
+    recipe=_secrets
+    note="pre-commit: the staged content (tree $tree) passed \`just loop\` on macOS; only its secrets scan ran, and passed."
     ;;
-  1) note="pre-commit: no pass of \`just loop\` is recorded for the staged content" ;;
+  1)
+    note="pre-commit: no pass of \`just loop\` is recorded for the staged content: its checks ran and passed."
+    recipe=pre-commit
+    ;;
   *)
     why=$(tail -n 1 "$work/passes.err" 2>/dev/null)
-    note="pre-commit: the record of passes could not be read${why:+ ($why)}"
+    note="pre-commit: the record of passes could not be read${why:+ ($why)}: its checks ran and passed."
+    recipe=pre-commit
     ;;
 esac
 
@@ -71,7 +77,7 @@ fi
 
 # A passing commit prints the one note: keep the recipe's output until it fails.
 out="$work/just.out"
-if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just pre-commit) >"$out" 2>&1; then
+if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just "$recipe") >"$out" 2>&1; then
   {
     cat "$out"
     echo
@@ -89,5 +95,5 @@ if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMEN
   } >&2
   exit 1
 fi
-echo "$note: its checks ran and passed." >&2
+echo "$note" >&2
 exit 0
