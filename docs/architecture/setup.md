@@ -584,7 +584,7 @@ locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
 Bazel's caches as ours are; a compile reruns when its sources, a pin or its
 flags change, never for an edit of ours. A fresh clone's first build compiles
 DuckDB once. DuckDB's CMake step and its ccache, which did this before, are
-gone.
+gone (ADR 0093).
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension

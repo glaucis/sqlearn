@@ -28,6 +28,8 @@ How sqlearn is built, licensed and checked.
   Apple's `container`, amending ADR 0083.
 - [0092: Windows arm64 is built on the Mac too](0092-windows-arm64-is-built-on-the-mac-too.md):
   Parallels, driven over SSH, amending ADR 0083.
+- [0093: DuckDB is built by Bazel](0093-duckdb-is-built-by-bazel.md):
+  in DuckDB's unity groups with its own flags, ccache gone, amending ADR 0090.
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)

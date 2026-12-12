@@ -71,7 +71,7 @@ drives. GitHub last: it waits on the budget's raise.
 | [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
 | [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](archived/2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
 | [x] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](archived/2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | built on `build-loop-part-4` (not merged): pass mark met 2026-12-11, `just test windows-vm engine python sql` 155 passed, 29 min 7 s cold, 53.5 s warm under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s; see "Measured", part 4 |
-| [ ] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | [part 5](2026-12-11-build-loop-part-5-duckdb-in-bazel.md) | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | not started |
+| [x] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | [part 5](2026-12-11-build-loop-part-5-duckdb-in-bazel.md) | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | built on `build-loop-part-5` (not merged): pass mark met 2026-12-12, the SQL, Python and engine tests on macOS and Linux arm64, engine and Python on Windows arm64 (decision 1); a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action; the module cold 228 s on the Mac against the step's 6.5 min, Windows 20 min 12 s against 29 min 7 s, warm 2.6 to 25 s; the version-bump check names each planted difference; ccache and its stores gone; ADR 0093; see "Measured", part 5 |
 | [ ] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | written when part 5 is done | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | not started |
 | [ ] | 7 GitHub: `bazel.yml` on each push, five places by change; the full tier, the wheel and manylinux before a release and weekly; the cleaner's new rules; the prune gone | written when part 6 is done; waits on the budget's raise | a push runs the five places by change in parallel; warm, each place's time measured against 2026-12-08's; `main`'s entries kept past 7 days; a full-tier run after a by-change one stays warm | not started |
 
@@ -430,6 +430,84 @@ drives. GitHub last: it waits on the budget's raise.
     `C:\Users\tomas\AppData\Roaming\uv\python` (65 MB), the clone's
     `.venv` 432 MB, ccache's folder `C:\Users\tomas\.local\ccache` 3.5 MB.
 
+- **Part 5, DuckDB built by Bazel (tasks 2 to 9, 2026-12-11 to 2026-12-12,
+  this Mac).** The load is `uptime`'s one-minute average before each run (8
+  cores); none of these ran on an idle machine. The CMake step's figures are
+  those it had: 14 minutes on GitHub's Linux x64, 7 on Linux arm64, 15 on
+  macOS; about 23 minutes in the Windows machine (part 4); 6.5 minutes on the
+  Mac without ccache; 14 to 30 minutes a place after a comment edit in one of
+  its inputs.
+  - **Cold, measured during the part** (no cache was cleared again for task
+    9). macOS: `@duckdb_python//:duckdb_core` 158 s (385 actions, critical path
+    45.9 s; load 4.5 before, 28 after, task 2); the four extensions, httplib and
+    the loadable objects about 70 s (task 3); the whole module in a fresh
+    output base with no disk cache 228 s (929 actions, critical path 51 s; load
+    23.9 to 19.5, task 4), against the step's 6.5 minutes; the sanitized DuckDB
+    with its SQL tests 6 min 27 s (539 actions, critical path 177 s; load 6.4
+    to 15.5, task 5); the first `just verify local` after ccache left the lock,
+    every C++ action rebuilt, 8 min 12 s (load 15.6 to 19, task 8). Linux arm64
+    in the machine: `just test linux-vm engine python sql` 385.7 s with DuckDB
+    compiled afresh (load 7.8; it failed after the compile in the Python tests,
+    fixed by the one archive of src/ and its third-party code), 292.4 s after
+    the fix (load 17.4), and 9 min 16 s with every C++ action cold after the
+    tools changed (task 8), against part 3's 541.0 s with the step cold.
+    Windows arm64 in the machine: `just test windows-vm engine python` 979.4 s
+    with DuckDB compiled by MSVC (load 6.3; it failed in the Python tests on
+    `lib.exe`'s line length, fixed by a parameter file), 170.6 s after the fix
+    (load 3.9), and 20 min 12 s with every C++ action cold after the tools
+    changed (task 8), against part 4's 29 min 7 s, the step about 23 minutes of
+    it.
+  - **Warm** (task 9, 2026-12-12). macOS: `just build local module` 2.5 s
+    (load 4.1), then `just test local engine python sql` 2.6 s (load 8.5, every
+    test cached but one engine test). Linux arm64: `just test linux-vm engine
+    python sql` 20.6 s (load 10.2; python and sql all cached, engine 2 ran).
+    Windows arm64: `just test windows-vm engine python` 25.2 s (load 4.0); in
+    the machine, `just build local module` 8.7 s and `just test local engine
+    python` 14.5 s.
+  - **One live line of a DuckDB source** (task 9: `extern const int
+    sq_task9_probe; const int sq_task9_probe = 9;` appended to
+    `src/common/types/date.cpp`, then put back, the submodule clean after).
+    macOS: `just build local module` 10.9 s (one group compiled, src/'s archive
+    and the module linked; load 10.2), then `just test local engine python sql`
+    31.1 s (python 15 ran, sql 7 ran; load 11.2). The same line as a comment
+    compiles the group alone, to an identical object, so nothing is linked:
+    10.0 s, then 10.6 s with every test cached. Linux arm64: `just test
+    linux-vm engine python sql` 52.0 s (45 sandboxed actions, python 16 and
+    sql 7 ran; load 9.7). Windows arm64: the carry checks the submodules out at
+    their pins, discarding an edit there, so the line was measured in the
+    machine's clone over SSH: `just build local module` 46.5 s (the group under
+    MSVC, the archive, the module's link), then `just test local engine
+    python` 24.4 s (python 4 ran; load 4.7 to 6.5); the clone's build after the
+    line was put back 7.7 s, from the caches. Through `just test windows-vm
+    engine python`, a definition added to that group's wrapper in
+    `duckdb_targets.bzl` instead took 145.4 s (load 4.5), about two minutes of
+    it the copy of `//tests/engine:test_raw_layer_tree`, which any change to a
+    Bazel file reruns there.
+  - **An edit to a former input of the step rebuilds nothing of DuckDB**
+    (task 9): a comment line each in `engine/cmake/pins.cmake`,
+    `engine/bazel/flags.bzl` and `src/sqlearn/__init__.py`, then Bazel's build
+    of `just build local module` with an execution log (load 4.2): 3.1 s, 12
+    actions, none a compile, archive or link of DuckDB's: the nine headers and
+    describe files written from the pins (each byte-identical, so nothing
+    after them reran), the site's copy of the Python package, the extension's
+    describe file and the build identity's header; `just build local module`
+    after it ran nothing (0 processes). The three put back, the module built
+    again from the caches. Before, the same edit reran the step: 14 to 30
+    minutes a place. `test_an_unrelated_edit_rebuilds_nothing_of_duckdb`
+    guards it on every place (470 DuckDB compiles on macOS).
+  - **Against the CMake step**: faster cold where measured alike (the Mac's
+    module 228 s against 6.5 minutes under far more load; Windows 20 min 12 s
+    against 29 min 7 s), about the same on Linux arm64 (the cold figures
+    differ in what else they rebuilt), the same warm, and minutes less after a
+    line of DuckDB or an edit outside it. Not slower both cold and warm
+    anywhere, so the index plan's stop did not apply.
+  - **Shared between checkouts**: none of DuckDB's compiles under the locked
+    LLVM (Linux, and the sanitized DuckDB on macOS) shares its action key
+    between two checkouts (0 of 32 sampled, task 6): the LLVM's `clang++` is a
+    wrapper the checkout's lock writes, and its links carry the checkout's
+    run path. Apple clang's DuckDB on macOS names no checkout
+    (`runner_paths_test`). Left for Tomas (ADR 0093).
+
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
 minutes after a merge, 10 warm (2026-12-08).
@@ -440,3 +518,8 @@ minutes after a merge, 10 warm (2026-12-08).
   Settings), his to set.
 - The organisation's Actions budget raised to about $5 a month (part 7 waits
   on it; read $0 on 2026-12-10).
+- Part 5's rulings (ADR 0093), the agent's and the controller's, his to
+  overrule; the one most needing his word: the locked LLVM's per-checkout
+  wrapper and run path, so no Linux or sanitized DuckDB compile is shared
+  between two checkouts (0 of 32 action keys, task 6).
+- Part 5's branch `build-loop-part-5` merged into `main` on his word.

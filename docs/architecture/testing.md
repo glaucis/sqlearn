@@ -334,27 +334,32 @@ one, below.
 
 Windows arm64 is also checked on this Mac, before anything is pushed:
 `windows-vm` is a place of its own, the Parallels VM "Windows 11" reached over
-SSH, standing for GitHub's `windows-arm64` (ADR 0092). `just test windows-vm
-engine python sql` carries the checkout as it is, committed or not, into the
-clone `D:\src\sqlearn`, runs `just test local engine python sql` there, then
-suspends the machine again; `check`, `test`, `validate` and `build` run there,
-`verify` does not. The machine's Bazel selects the tests as `just` does on the
-Mac, not as GitHub's Windows run does: it leaves out the `full` and `push` tags
-(`LEFT_OUT` of `validation/_bazel.py`) and passes no `--config=ci`, where
-`bazel.yml` filters `-full,-check` on Windows. So `pins_test`, tagged `push`,
-runs in GitHub's by-change run and not in the machine, and
-`just check windows-vm` asks for the checks GitHub's Windows run filters out:
-the Bazel ones are incompatible on Windows (`sq_check_compatibility`) and are
-skipped there. The run does not compare what it skipped with
-`engine/bazel/skipped_on_windows.txt`, as `bazel.yml` does; the same targets
-are incompatible, so `test__tools.py` and `test_linalg_benchmark.py` raise no
-collection errors. `just test windows-vm engine python sql` passed on
-2026-12-11 with 155 tests passing and 425 skipped as incompatible, `sql` left
-out ("not on Windows"). The first run builds DuckDB there (29 min 7 s, cold); a
-warm `just test windows-vm engine python sql` takes about a minute (43 s to
-54 s), and `just test windows-vm engine` after one changed line of `error.cpp`
-23 s. Its caches live on the Dev Drive `D:` and are trimmed at the end of each
-command.
+SSH, standing for GitHub's `windows-arm64` (ADR 0092).
+`just test windows-vm engine python sql` carries the checkout as it is,
+committed or not, into the clone `D:\src\sqlearn`, runs
+`just test local engine python sql` there, then suspends the machine again;
+`check`, `test`, `validate` and `build` run there, `verify` does not. The
+machine's Bazel selects the tests as `just` does on the Mac, not as GitHub's
+Windows run does: it leaves out the `full` and `push` tags (`LEFT_OUT` of
+`validation/_bazel.py`) and passes no `--config=ci`, where `bazel.yml` filters
+`-full,-check` on Windows. So `pins_test`, tagged `push`, runs in GitHub's
+by-change run and not in the machine, and `just check windows-vm` asks for the
+checks GitHub's Windows run filters out: the Bazel ones are incompatible on
+Windows (`sq_check_compatibility`) and are skipped there. The run does not
+compare what it skipped with `engine/bazel/skipped_on_windows.txt`, as
+`bazel.yml` does; the same targets are incompatible, so `test__tools.py` and
+`test_linalg_benchmark.py` raise no collection errors.
+`just test windows-vm engine python sql` passed on 2026-12-11 with 155 tests
+passing and 425 skipped as incompatible, `sql` left out ("not on Windows").
+Bazel builds DuckDB there with MSVC, in unity groups (ADR 0093):
+`just test windows-vm engine python` took 20 min 12 s with every C++ action cold
+(2026-12-12; 29 min 7 s before, DuckDB's CMake step about 23 minutes of it),
+about 25 s warm, and 71 s in the machine after one live line of a DuckDB source
+(its group's compile, the archive and the module's link, 46 s of it).
+`just test windows-vm engine` after one changed line of `error.cpp` took 23 s. A
+change to a Bazel file reruns the copy of `//tests/engine:test_raw_layer_tree`
+there, about two minutes in Git's bash. Its caches live on the Dev Drive `D:`
+and are trimmed at the end of each command.
 
 To clean either machine: `just clean windows-vm` trims the Windows machine's
 caches and, when it was stopped, compacts its disk images; `just clean
