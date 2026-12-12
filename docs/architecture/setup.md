@@ -176,10 +176,10 @@ Spotlight's Privacy list (System Settings, Spotlight, Search Privacy).
 
 ### The Linux machine
 
-Linux arm64 is built and tested on this Mac in a machine of Apple's
-`container`, a container run as a lightweight VM (part 3 of
-[the build loop](../plans/2026-12-10-build-loop.md)). Its installs, as done on
-2026-12-10:
+Linux arm64 is built and tested on this Mac in a machine of Apple's `container`,
+a container run as a lightweight VM (part 3 of
+[the build loop](../plans/archived/2026-12-10-build-loop.md)). Its installs, as
+done on 2026-12-10:
 
 - **`container` 1.7.1**, from Apple's release on GitHub:
   `container-1.7.1-installer-signed.pkg`, 169,630,704 bytes, signed by
@@ -264,8 +264,8 @@ started; without `container` or its service a run is refused with a `Fix:` line.
 
 ### The Windows machine
 
-Windows arm64 is built and tested on this Mac in the Parallels VM
-"Windows 11" (part 4 of [the build loop](../plans/2026-12-10-build-loop.md)),
+Windows arm64 is built and tested on this Mac in the Parallels VM "Windows 11"
+(part 4 of [the build loop](../plans/archived/2026-12-10-build-loop.md)),
 reached over SSH. Its set-up, as done on 2026-12-11:
 
 - **The VM**: Parallels 27.1.0, Windows 11 26H2 arm64 (build 10.0.26300.9974),
@@ -575,15 +575,15 @@ sanitized DuckDB too on macOS, minutes cold; `just build local engine` builds
 what `test local engine` tests, and never it. Bazel builds DuckDB, its
 extensions, duckdb-python's objects, nanobind and DuckDB's test runner from the
 submodules (`//engine/bazel/duckdb`, `@duckdb_python`, part 5 of
-[the build loop](../plans/2026-12-10-build-loop.md)), one unity group a compile,
-in its sandbox, in the release flavour whatever the command names, with Xcode's
-clang alone on macOS (incompatible under `--config=llvm`, so DuckDB is never
-compiled by a second compiler; the sanitized DuckDB, macOS's full tier, is the
-locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
+[the build loop](../plans/archived/2026-12-10-build-loop.md)), one unity group a
+compile, in its sandbox, in the release flavour whatever the command names, with
+Xcode's clang alone on macOS (incompatible under `--config=llvm`, so DuckDB is
+never compiled by a second compiler; the sanitized DuckDB, macOS's full tier, is
+the locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
 Bazel's caches as ours are; a compile reruns when its sources, a pin or its
 flags change, never for an edit of ours. A fresh clone's first build compiles
-DuckDB once. DuckDB's CMake step and its ccache, which did this before, are
-gone (ADR 0093).
+DuckDB once. DuckDB's CMake step and its ccache, which did this before, are gone
+(ADR 0093).
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension
@@ -638,11 +638,15 @@ the version and never DuckDB, which no version reaches.
 On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
 GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
 tested on GitHub alone, ADR 0083) and Windows (`windows-x64`, `windows-arm64`),
-started by `just <task> <where> ...` (one run a place, its table printed here)
-or by hand: `gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and
-the run's id from `gh run list --workflow bazel.yml`, never from that command's
-answer. With its default inputs it runs the by-change tier of `//...` under
-`--config=ci`, then the wheel's tests and the licence check, then on Linux
+on each branch's push through `push.yml` (the five places at once, by change, no
+wheel; [ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)), each Monday
+through `weekly.yml` (the five places at once, the full tier, warm, macOS and
+Linux with the wheel), started by `just <task> <where> ...` (one run a place,
+its table printed here) or by hand:
+`gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and the run's id
+from `gh run list --workflow bazel.yml`, never from that command's answer. With
+its default inputs it runs the by-change tier of `//...` under `--config=ci`,
+then the wheel's tests and the licence check, then on Linux
 `validation/_manylinux.py --tried`, which shows the wheel to auditwheel in the
 pinned manylinux image and installs and imports it there on CPython 3.12, 3.13
 and 3.14, without repairing it; `-f types='test:python test:engine'` narrows the
@@ -658,13 +662,12 @@ the artifact `lock-<place>`. The runner fetches the locked tools as the Mac does
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no
 sandbox), and holds uv at 0.13.13, so a new uv does not rerun every Python test.
-Bazel's disk cache and its downloads travel between runs as one
-Actions cache entry a place ([the stores](stores.md)), so a run is by change.
-Its build events and test logs are the artifact `bazel-<place>-<run>`, and the
-wheel and the module's map `wheel-<place>-<run>`;
-`just runner bazel tested <bep.json>` lists each test of a run, run or cached.
-On Linux the locked Clang compiles everything, its settings file adding the
-lock's sysroot and linker alone
+Bazel's disk cache and its downloads travel between runs as one Actions cache
+entry a place ([the stores](stores.md)), so a run is by change. Its build events
+and test logs are the artifact `bazel-<place>-<run>`, and the wheel and the
+module's map `wheel-<place>-<run>`; `just runner bazel tested <bep.json>` lists
+each test of a run, run or cached. On Linux the locked Clang compiles
+everything, its settings file adding the lock's sysroot and linker alone
 (`//engine/bazel/toolchain/probe:conda_config_test`); OpenBLAS's step
 (`//engine/bazel/blas:step`) builds outside the sandbox.
 
@@ -856,13 +859,17 @@ CodeGraph indexes sqlearn's own code,
 ## Where work runs
 
 Work is on the laptop for now. On GitHub, what needs no build runs by itself on
-each push (`checks.yml`), the vulnerabilities are looked up weekly, and the
-site's deploy runs on each push to `main`; every build and `verify` starts by
-hand alone ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
+each push (`checks.yml`), `bazel.yml` runs by change on the five places on each
+branch's push (`push.yml`), the vulnerabilities are looked up and `bazel.yml`'s
+full tier runs, warm, on the five places each week (`weekly.yml`), and the
+site's deploy runs on each push to `main`; every other build and `verify` starts
+by hand ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
 place other than `local` is started from here, on the branch checked out, once
 it is pushed: `just test linux x64 python`, `just verify everywhere`; it needs
 `gh`, signed in, prints each run's address, waits, and ends with the run's
-table. What a place is and what runs there on which machine is one table,
+table. The push it needs also starts `push.yml`, so the ref runs `bazel.yml`
+twice at once: by change for the push, and for the command. What a place is
+and what runs there on which machine is one table,
 `validation/_places.py`: `everywhere` is `macos-arm64`, `linux-x64` and
 `linux-arm64`; Windows is in it and outside `everywhere` (`just verify
 windows` runs its two places) until its port resumes (#89).

@@ -67,8 +67,10 @@ jobs:
       fail-fast: false
       matrix:
         place: [macos-arm64, linux-x64, linux-arm64]
-    # What its cleaning asks for: a called workflow is refused when a job of
-    # it asks for more than its caller has.
+    # What its cleaning asks for, though `clean: false` skips it (the
+    # release's own cleans once, last): GitHub reads a called workflow's
+    # permissions before it runs, skipped jobs too, and refuses one that
+    # asks for more than its caller has.
     permissions:
       contents: read
       actions: write
@@ -78,6 +80,7 @@ jobs:
       tier: full
       cold: true
       version: ${{ needs.tag.outputs.version }}
+      clean: false
 
   scan:
     needs: tag

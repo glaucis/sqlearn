@@ -22,7 +22,7 @@ from validation import _places
 MAIN = "refs/heads/main"
 """The one ref whose caches are kept."""
 
-LIMIT_GB = 8
+LIMIT_GB = 45
 """The storage left above this many GB (10**9 bytes) fails the run."""
 
 _PLACE = r"(?P<place>(?:macos|linux|windows)-(?:arm64|x64))"
@@ -51,8 +51,12 @@ BAZEL = re.compile(rf"^bazel-{_PLACE}-\d+-\d+$")
 of its place, on this ref else the default branch's. Linux's places, Windows'
 (part 8 of the move to Bazel) and macOS's (part 7b's task 11)."""
 
-UNREAD = timedelta(days=7)
-"""A Bazel entry not read for this long goes, wherever it is."""
+BRANCH_REF = "refs/heads/"
+"""The prefix of a branch's ref; the branch's name follows it."""
+
+UNREAD_BRANCH = timedelta(days=30)
+"""A Bazel entry of a branch not read for this long goes; `MAIN`'s never goes
+for age."""
 
 RETIRED: tuple[str, ...] = ("codeql-trap-", "setup-uv-", "tools-")
 """Key prefixes of kinds no longer created.
@@ -95,7 +99,10 @@ class Cache:
 
 
 def plan(
-    caches: list[Cache], *, now: datetime | None = None
+    caches: list[Cache],
+    *,
+    now: datetime | None = None,
+    branches: set[str] | None = None,
 ) -> tuple[list[Cache], list[Cache]]:
     """Choose the caches to delete, and report those nobody owns.
 
@@ -106,19 +113,26 @@ def plan(
     now : datetime, optional
         The time the cleaning runs at, which a Bazel entry's last read is
         set against; the clock's by default.
+    branches : set of str, optional
+        The names of the branches the repository has; None when they could
+        not be read, which deletes nothing by the branch rule.
 
     Returns
     -------
     tuple of (list of Cache, list of Cache)
         What to delete, and what no rule owns (left alone). Bazel's entries
         (`BAZEL`): on each ref the newest saved of each place stays, a place
-        the table does not have goes, and one not read for `UNREAD` goes
-        wherever it is, so a merged branch's does not stay for good. A key
+        the table does not have goes, and one of a branch not read for
+        `UNREAD_BRANCH` goes, so a merged branch's does not stay for good,
+        and one of a branch `branches` does not name (deleted after its
+        merge) goes whatever its age; a ref that is no branch (a pull
+        request's) is left to the age rule. `MAIN`'s never goes for age nor
+        for the branch rule, only when a newer one replaces it. A key
         with a `RETIRED` prefix goes, and every other cache of another ref.
         The old workflows' layers (`OURS`, `DUCKDB`, `LEGACY`) are kinds it
         deletes: one of a place the table does not have at once, and on
         `MAIN` each once `MAIN` holds a Bazel entry of its place (a
-        `bazel-<place>-…` key on `MAIN`, read within `UNREAD`). That alone is
+        `bazel-<place>-…` key on `MAIN`). That alone is
         checked: not which run saved the entry, nor whether a workflow on
         `MAIN` still reads the layers.
     """
@@ -134,8 +148,17 @@ def plan(
             OURS.match(cache.key) or DUCKDB.match(cache.key) or LEGACY.match(cache.key)
         )
         if bazel:
-            unread = now - datetime.fromisoformat(cache.accessed) >= UNREAD
-            if bazel["place"] not in _places.PLACES or unread:
+            unread = (
+                cache.ref != MAIN
+                and now - datetime.fromisoformat(cache.accessed) >= UNREAD_BRANCH
+            )
+            deleted = (
+                branches is not None
+                and cache.ref != MAIN
+                and cache.ref.startswith(BRANCH_REF)
+                and cache.ref.removeprefix(BRANCH_REF) not in branches
+            )
+            if bazel["place"] not in _places.PLACES or unread or deleted:
                 delete.append(cache)
                 continue
             if cache.ref == MAIN:
@@ -216,6 +239,30 @@ def _list(repo: str, gh: Gh) -> list[Cache] | None:
     return caches
 
 
+def _branches(repo: str, gh: Gh) -> set[str] | None:
+    """Return the names of `repo`'s branches, or None after printing why not."""
+    done = gh(["api", "--paginate", f"repos/{repo}/branches", "--jq", ".[].name"])
+    names = {line.strip() for line in done.stdout.splitlines() if line.strip()}
+    if done.returncode != 0 or not names:
+        print(  # noqa: T201
+            f"gh could not list the branches of {repo}: {done.stderr.strip()}\n"
+            "Fix: run `gh auth status`, then rerun; no entry was deleted for "
+            "its branch being gone, the other rules ran",
+            file=sys.stderr,
+            flush=True,
+        )
+        return None
+    return names
+
+
+def _of_a_branch(caches: list[Cache]) -> bool:
+    """Return whether a Bazel entry of `caches` was saved on a branch not `MAIN`."""
+    return any(
+        BAZEL.match(c.key) and c.ref != MAIN and c.ref.startswith(BRANCH_REF)
+        for c in caches
+    )
+
+
 def _gb(size: int) -> str:
     """Return `size` bytes as GB (10**9) with one decimal."""
     return f"{size / 10**9:.1f} GB"
@@ -236,12 +283,15 @@ def run(repo: str, *, gh: Gh = _real_gh) -> int:
     -------
     int
         0, or 1 when the list could not be read, a deletion failed, or the
-        storage left is above `LIMIT_GB`.
+        storage left is above `LIMIT_GB`. A branch list that cannot be read
+        is said and fails nothing: no entry goes for its branch being gone.
     """
     caches = _list(repo, gh)
     if caches is None:
         return 1
-    delete, unowned = plan(caches, now=datetime.now(UTC))
+    # The branches are read only when an entry of a branch could go for them.
+    branches = _branches(repo, gh) if _of_a_branch(caches) else None
+    delete, unowned = plan(caches, now=datetime.now(UTC), branches=branches)
     failed: list[Cache] = []
     for cache in delete:
         done = gh(["cache", "delete", str(cache.id), "--repo", repo])

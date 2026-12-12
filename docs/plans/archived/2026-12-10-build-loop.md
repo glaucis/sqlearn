@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, caches, bazel, vms, duckdb, github-actions, index-plan]
 summary: "Index plan of the build loop and its caches: seven parts in order, each with its plan, its pass mark and its state, the measurements taken along the way, and what waits on Tomas."
-related: [docs/specs/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/stores.md, HANDOFF.md]
+related: [docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/stores.md, HANDOFF.md]
 ---
 
 # The build loop and its caches: the index plan
@@ -17,9 +17,9 @@ cache folder for every checkout, DuckDB cached by Bazel, every check run once
 per content, the loop on macOS, Linux arm64 and Windows arm64 before any push,
 and GitHub by change on each push.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md), approved by
-Tomas on 2026-12-10. Diagram of the decided flow:
-[16-proposed-day-to-day.drawio](../workflows/16-proposed-day-to-day.drawio).
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md),
+approved by Tomas on 2026-12-10. Diagram of the decided flow:
+[16-proposed-day-to-day.drawio](../../workflows/16-proposed-day-to-day.drawio).
 
 ## Global constraints
 
@@ -67,13 +67,13 @@ drives. GitHub last: it waits on the budget's raise.
 
 | | Part | Plan | Pass mark | State |
 | --- | --- | --- | --- | --- |
-| [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](archived/2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
-| [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
-| [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](archived/2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
-| [x] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](archived/2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | built on `build-loop-part-4` (not merged): pass mark met 2026-12-11, `just test windows-vm engine python sql` 155 passed, 29 min 7 s cold, 53.5 s warm under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s; see "Measured", part 4 |
-| [x] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | [part 5](archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md) | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | built on `build-loop-part-5` (not merged): pass mark met 2026-12-12, the SQL, Python and engine tests on macOS and Linux arm64, engine and Python on Windows arm64 (decision 1); a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action; the module cold 228 s on the Mac against the step's 6.5 min, Windows 20 min 12 s against 29 min 7 s, warm 2.6 to 25 s; the version-bump check names each planted difference; ccache and its stores gone; ADR 0093; see "Measured", part 5 |
-| [x] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | [part 6](archived/2026-12-12-build-loop-part-6-loop-and-hooks.md) | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | built 2026-12-12 on `build-loop-part-6` (tasks 1 to 8, `037d9ac` to the closing commit, ADR 0094), **met, every line** ("Measured", part 6, the pass mark): a C++ test failure planted in stage 4 stopped the loop there in 14.4 s, no machine started, nothing recorded; the task's own commit, its content passed by `just loop` on all three, ran the secrets scan alone; a push of an unrecorded tip to a scratch remote was refused naming macOS, Linux arm64 and Windows arm64, and the closing commit's tip, recorded on all three, was accepted with `pins_test` run (task 8's report). Warm 92 s end to end, 267 s after one live line of core's `error.cpp` |
-| [ ] | 7 GitHub: `bazel.yml` on each push, five places by change; the full tier, the wheel and manylinux before a release and weekly; the cleaner's new rules; the prune gone | [part 7](2026-12-12-build-loop-part-7-github.md), written 2026-12-12; its GitHub runs wait on the budget's raise | a push runs the five places by change in parallel; warm, each place's time measured against 2026-12-08's; `main`'s entries kept past 7 days; a full-tier run after a by-change one stays warm | not started |
+| [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
+| [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
+| [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
+| [x] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | built on `build-loop-part-4` (not merged): pass mark met 2026-12-11, `just test windows-vm engine python sql` 155 passed, 29 min 7 s cold, 53.5 s warm under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s; see "Measured", part 4 |
+| [x] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | [part 5](2026-12-11-build-loop-part-5-duckdb-in-bazel.md) | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | built on `build-loop-part-5` (not merged): pass mark met 2026-12-12, the SQL, Python and engine tests on macOS and Linux arm64, engine and Python on Windows arm64 (decision 1); a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action; the module cold 228 s on the Mac against the step's 6.5 min, Windows 20 min 12 s against 29 min 7 s, warm 2.6 to 25 s; the version-bump check names each planted difference; ccache and its stores gone; ADR 0093; see "Measured", part 5 |
+| [x] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | [part 6](2026-12-12-build-loop-part-6-loop-and-hooks.md) | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | built 2026-12-12 on `build-loop-part-6` (tasks 1 to 8, `037d9ac` to the closing commit, ADR 0094), **met, every line** ("Measured", part 6, the pass mark): a C++ test failure planted in stage 4 stopped the loop there in 14.4 s, no machine started, nothing recorded; the task's own commit, its content passed by `just loop` on all three, ran the secrets scan alone; a push of an unrecorded tip to a scratch remote was refused naming macOS, Linux arm64 and Windows arm64, and the closing commit's tip, recorded on all three, was accepted with `pins_test` run (task 8's report). Warm 92 s end to end, 267 s after one live line of core's `error.cpp` |
+| [x] | 7 GitHub: `bazel.yml` on each push, five places by change; the full tier, the wheel and manylinux before a release and weekly; the cleaner's new rules; the prune gone | [part 7](2026-12-12-build-loop-part-7-github.md), written 2026-12-12 | a push runs the five places by change in parallel; warm, each place's time measured against 2026-12-08's; `main`'s entries kept past 7 days; a full-tier run after a by-change one stays warm | built 2026-12-12 on `build-loop-part-7` (`60b7fd5` to the closing commit, ADR 0095), pushed and run on GitHub on Tomas's word: five places by change in parallel on every push (Linux x64 6.8 to 7.0 minutes warm against 10 on 2026-12-08); the weekly full tier on five, warm, and a by-change push after it restoring its entries (744 of 838 tests cached on Linux); `main`'s entries kept for good by the cleaner's rule and its tests (the calendar has not yet shown 7 days); the first runs found three gaps of parts 1 to 6, fixed ("Measured", part 7) |
 
 ## Measured
 
@@ -551,6 +551,38 @@ drives. GitHub last: it waits on the budget's raise.
     of this task, after `just loop` passed its content on all three, and the
     push of that tip: task 8's report.
 
+- **Part 7, GitHub on each push (2026-12-12, on Tomas's word "Do those GitHub
+  runs if needed").** Each push of `build-loop-part-7` came after `just loop`
+  passed its tip on all three (the pre-push hook). Times are each place's
+  `bazel` job, start to end; the Mac's load does not bear on them.
+  - **First push** (`ca24166`, run 48954670247): macOS passed in 51 minutes
+    (it restored `main`'s entry of 2026-12-08); Linux x64 and arm64 failed on
+    two test files whose `just` created the cache root beside the checkout in
+    Bazel's read-only sandbox, and Windows x64 and arm64 on part 6's two tests
+    missing from the skip list: gaps of parts 1 to 6, which had never run on
+    GitHub. Fixed (`312d085`, `8f5b321`).
+  - **Second push** (`8f5b321`, run 48961365933), every Python test rerun (the
+    test runner changed): all five passed; Linux x64 7.0 minutes (10 warm on
+    2026-12-08), Linux arm64 8.0, Windows x64 7.9, Windows arm64 11.1, macOS
+    18.4; by-change entries 0.55 to 0.78 GB.
+  - **The weekly run by hand** (run 48963181428): the vulnerabilities and the
+    full tier passed on Linux arm64 (15.5 minutes), Linux x64 (20.5), Windows
+    x64 (21.9) and Windows arm64 (28.6); macOS failed after 1 hour 50 minutes
+    on its skip list alone (part 5's DuckDB edit test missing from three rows,
+    `9ee10e7`); full-tier entries 0.66 to 1.24 GB, far under the 6 GB bound.
+  - **By change after the full tier** (`91c083b`, run 48976240219, the fix
+    wave's tooling changed): all five passed, each restoring the weekly's
+    entry: Linux x64 94 tests ran, 744 cached (6.8 minutes); Linux arm64 the
+    same (7.7); Windows x64 13 ran, 195 cached (6.8); Windows arm64 the same
+    (16.1); macOS 93 ran, 929 cached (21.2). The run, start to end, 21.5
+    minutes, the macOS job its slowest.
+  - **The budget**: raised by Tomas to $5 a month on 2026-12-12 ("prevent
+    further usage" on), so the repository's 50 GB setting applies past the
+    free 10 GB.
+  - Once, `just loop` failed with Windows down (SSH timed out in its Python
+    tests, exit 125) and the pre-push hook refused the push; the loop run
+    again passed (476 s).
+
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
 minutes after a merge, 10 warm (2026-12-08).
@@ -559,8 +591,6 @@ minutes after a merge, 10 warm (2026-12-08).
 
 - The Spotlight setting: the cache root added to its Privacy list (System
   Settings), his to set.
-- The organisation's Actions budget raised to about $5 a month (part 7 waits
-  on it; read $0 on 2026-12-10).
 - Part 5's rulings (ADR 0093), the agent's and the controller's, his to
   overrule; the one most needing his word: the locked LLVM's per-checkout
   wrapper and run path, so no Linux or sanitized DuckDB compile is shared

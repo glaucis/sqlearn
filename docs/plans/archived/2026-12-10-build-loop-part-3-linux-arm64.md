@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, linux, arm64, vm, apple-container, bazel]
 summary: "Part 3 of the build loop: Linux arm64 on the Mac, in Apple's container (Lima if it stumbles), Ubuntu 24.04 pinned, driven by just linux-vm, so the C++, module, SQL and library tests run on Linux before a push."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md]
 ---
 
 # Part 3: Linux arm64 on the Mac, implementation plan
@@ -34,11 +34,11 @@ runs macOS 27.2.1, 16 GB, 8 cores), Ubuntu 24.04 arm64, Bazel 9.3.3 and the
 locked tools as on GitHub's `linux-arm64` place, bash and Python 3.12 under
 uv for the driver, pytest with a stand-in `container` for its tests.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Linux
-arm64 is built and tested on the Mac too", "Each machine keeps its own caches",
-"The agent's calls" (the Linux VM follows GitHub's Linux; the cache folder's
-path; the VMs' setup). **Index:** [the index plan](../2026-12-10-build-loop.md),
-part 3.
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md):
+"Linux arm64 is built and tested on the Mac too", "Each machine keeps its own
+caches", "The agent's calls" (the Linux VM follows GitHub's Linux; the cache
+folder's path; the VMs' setup). **Index:**
+[the index plan](2026-12-10-build-loop.md), part 3.
 
 ## Global constraints
 
@@ -131,8 +131,8 @@ likely first; each has its test in the task named:
 **Files:**
 - Create: nothing kept but the findings; scratch scripts live in the
   scratchpad.
-- Modify: `docs/plans/2026-12-10-build-loop.md` ("Measured", part 3), this
-  plan's tasks 3 to 6 if an answer changes them
+- Modify: `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 3),
+  this plan's tasks 3 to 6 if an answer changes them
 
 - [x] **Step 1: Answer questions 1 to 4** with a throwaway machine (8 GB, 6
   cores, the checkout bind-mounted at its own path, volumes over the five
@@ -295,7 +295,7 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
 
 **Files:**
 - Modify: `docs/architecture/setup.md`, `docs/architecture/testing.md` (the
-  new place), `docs/plans/2026-12-10-build-loop.md` (part 3's row and
+  new place), `docs/plans/archived/2026-12-10-build-loop.md` (part 3's row and
   "Measured"), `HANDOFF.md`, `CLAUDE.md` (its rule from ADR 0083: "The Mac
   builds and tests macOS only" becomes the new ADR's)
 

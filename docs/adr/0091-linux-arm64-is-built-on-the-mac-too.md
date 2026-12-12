@@ -2,15 +2,15 @@
 type: adr
 tags: [platforms, linux, container, build-loop, security, architecture-decision]
 summary: "Linux arm64 is also built and tested on the Mac, in a machine of Apple's container (Ubuntu 24.04 by digest, 8 GB, 6 cores, one loop at a time), with the checkout shared and Linux's folders and caches on disks of its own; GitHub's runner stays the place that proves it."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/specs/build-loop.md, docs/plans/archived/2026-12-10-build-loop-part-3-linux-arm64.md, docs/architecture/stores.md]
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop-part-3-linux-arm64.md, docs/architecture/stores.md]
 ---
 # 0091: Linux arm64 is built on the Mac too
 
 Status: accepted (2026-12-11). Amends
 [ADR 0083](0083-linux-and-windows-on-github-alone.md). Decided by Tomas on
 2026-12-10 ("when mac all passes, next is same loop but for linux arm64"); the
-design is [the build loop's spec](../specs/build-loop.md), part 3, and the
-tool, the bounds and the security choices below are the agent's, for his
+design is [the build loop's spec](../specs/archived/build-loop.md), part 3, and
+the tool, the bounds and the security choices below are the agent's, for his
 review.
 
 ## Context
@@ -20,13 +20,13 @@ round of Linux work was a push and a wait of 5.5 to 9.8 minutes for GitHub's
 `linux-arm64` by change. The Mac is arm64, so a Linux arm64 machine on it runs
 natively, with no emulation.
 
-Apple's `container` (1.7.1) and Lima were the two candidates, `container`
-tried first and Lima kept if it stumbled. The probe (task 2 of part 3, in
-[the build loop's plan](../plans/2026-12-10-build-loop.md), "Measured") answered
-every question the design rested on: a cold `just test local engine` took
-138.6 s, one changed line of `error.cpp` rebuilt and tested in 9.3 to 9.5 s, a
-run with nothing changed in 1.7 s, the shared folder cost 2.9 s against 0.2 s
-on a disk of its own for 319 MB, and a stopped machine gives its memory back
+Apple's `container` (1.7.1) and Lima were the two candidates, `container` tried
+first and Lima kept if it stumbled. The probe (task 2 of part 3, in
+[the build loop's plan](../plans/archived/2026-12-10-build-loop.md), "Measured")
+answered every question the design rested on: a cold `just test local engine`
+took 138.6 s, one changed line of `error.cpp` rebuilt and tested in 9.3 to 9.5
+s, a run with nothing changed in 1.7 s, the shared folder cost 2.9 s against 0.2
+s on a disk of its own for 319 MB, and a stopped machine gives its memory back
 (2.7 GB idle and 3.4 to 4.3 GB building, gone after the stop). Lima was not
 needed.
 

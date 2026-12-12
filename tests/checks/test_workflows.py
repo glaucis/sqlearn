@@ -475,6 +475,172 @@ def _bazel() -> dict[str, Any]:
     return _load(WORKFLOWS / "bazel.yml")
 
 
+def test_bazel_cleans_unless_told_not_to():
+    """Its input `clean`, true unless a caller says otherwise, in both
+    triggers, decides whether its last job cleans the caches: `just <task>
+    <where>` cleans as before, and a caller of every place cleans once."""
+    bazel = _bazel()
+    for trigger in ("workflow_dispatch", "workflow_call"):
+        clean = _on(bazel)[trigger]["inputs"]["clean"]
+        assert clean["type"] == "boolean", trigger
+        assert clean["default"] is True, trigger
+        assert clean["required"] is False, trigger
+    job = bazel["jobs"]["clean"]
+    assert job["uses"] == "./.github/workflows/clean.yml"
+    assert job["if"] == "always() && inputs.clean"
+
+
+def _needed(jobs: dict[str, Any], name: str) -> set[str]:
+    """Every job the job `name` waits on, itself or through another."""
+    needs = jobs[name].get("needs", [])
+    direct: set[str] = {needs} if isinstance(needs, str) else {str(n) for n in needs}
+    found = set(direct)
+    for job in direct:
+        found |= _needed(jobs, job)
+    return found
+
+
+def test_a_caller_cleans_once_after_every_place():
+    """A workflow that calls bazel.yml (once a place) tells every call not to
+    clean, and cleans once itself after all of them, however they ended: five
+    cleanings never race over one list of caches."""
+    callers = 0
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        jobs = _load(path)["jobs"]
+        calls = [
+            name
+            for name, job in jobs.items()
+            if job.get("uses") == "./.github/workflows/bazel.yml"
+        ]
+        if not calls:
+            continue
+        callers += 1
+        for name in calls:
+            assert jobs[name]["with"].get("clean") is False, f"{path.name}: {name}"
+        cleans = [
+            name
+            for name, job in jobs.items()
+            if job.get("uses") == "./.github/workflows/clean.yml"
+        ]
+        assert len(cleans) == 1, path.name
+        assert set(calls) <= _needed(jobs, cleans[0]), path.name
+        assert jobs[cleans[0]]["if"] == "always()", path.name
+    assert callers >= 1
+
+
+def _push() -> dict[str, Any]:
+    """push.yml, which runs bazel.yml on every place at each push."""
+    return _load(WORKFLOWS / "push.yml")
+
+
+def test_push_runs_on_branches_alone():
+    """Every branch's push starts it, never a tag's, and nothing else does:
+    a tag is a release's, started by hand."""
+    assert _on(_push()) == {"push": {"branches": ["**"]}}
+
+
+def test_push_runs_every_place_by_change():
+    """bazel.yml once a place of validation/_places.py's BAZEL, all at once,
+    one place's failure stopping none of the others: the by-change tier of
+    `//...`, no wheel, and no cleaning of its own (push.yml cleans once)."""
+    jobs = _push()["jobs"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"place": list(_places.BAZEL)},
+    }
+    assert called["with"] == {
+        "place": "${{ matrix.place }}",
+        "tier": "change",
+        "types": "//...",
+        "wheel": False,
+        "clean": False,
+    }
+    assert "continue-on-error" not in called
+    assert list(jobs) == ["bazel", "clean"]
+
+
+def test_a_newer_push_cancels_a_branch_run_not_main():
+    """One run a ref: a newer push to a branch cancels its older run; on
+    `main` each push is run to its end, as checks.yml does."""
+    assert _push()["concurrency"] == {
+        "group": "push-${{ github.ref }}",
+        "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+    }
+
+
+def test_push_asks_only_what_its_calls_need():
+    """Read the repository by default; the calls of bazel.yml and the
+    cleaning are granted what they declare, `actions: write` among it
+    (GitHub reads a called workflow's permissions before it runs, a
+    skipped cleaning's too), and nothing more."""
+    push = _push()
+    assert push["permissions"] == {"contents": "read"}
+    rights = {"contents": "read", "actions": "write"}
+    assert push["jobs"]["bazel"]["permissions"] == rights
+    assert push["jobs"]["clean"]["permissions"] == rights
+    assert push["jobs"]["clean"]["needs"] == "bazel"
+
+
+def _weekly() -> dict[str, Any]:
+    """weekly.yml, the vulnerabilities and the full tier each Monday."""
+    return _load(WORKFLOWS / "weekly.yml")
+
+
+def test_weekly_runs_the_full_tier_on_every_place_warm():
+    """bazel.yml once a place of validation/_places.py's BAZEL, all at once,
+    one place's failure stopping none of the others: the full tier, warm
+    (restored and saved as a by-change run is), with no cleaning of its own;
+    the vulnerabilities job stays beside it."""
+    jobs = _weekly()["jobs"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"place": list(_places.BAZEL)},
+    }
+    assert called["with"]["place"] == "${{ matrix.place }}"
+    assert called["with"]["tier"] == "full"
+    assert called["with"].get("cold", False) is False
+    assert called["with"]["clean"] is False
+    assert "continue-on-error" not in called
+    assert list(jobs) == ["vulnerabilities", "bazel", "clean"]
+
+
+def test_weekly_builds_and_tries_the_wheel():
+    """macOS and Linux build the wheel, copy it out, show it to auditwheel
+    and try it in the manylinux image in tier full (bazel.yml reads `wheel`
+    as false on Windows): none of those steps excludes the full tier."""
+    assert _weekly()["jobs"]["bazel"]["with"]["wheel"] is True
+    steps = {step.get("name"): step for step in _bazel()["jobs"]["bazel"]["steps"]}
+    for name in (
+        "The wheel and the module's map, copied out",
+        "The wheel shown by auditwheel and tried in the manylinux image",
+    ):
+        condition = steps[name]["if"]
+        assert "env.WHEEL == 'true'" in condition, name
+        assert "tier" not in condition, name
+    assert "WHEEL" in _bazel()["jobs"]["bazel"]["env"]
+
+
+def test_weekly_cleans_once():
+    """One cleaning after every place, however each ended; the calls and the
+    cleaning are granted what they declare, `actions: write` among it, and
+    the workflow reads the repository by default."""
+    weekly = _weekly()
+    assert weekly["permissions"] == {"contents": "read"}
+    rights = {"contents": "read", "actions": "write"}
+    jobs = weekly["jobs"]
+    assert jobs["bazel"]["permissions"] == rights
+    assert jobs["clean"] == {
+        "needs": "bazel",
+        "if": "always()",
+        "permissions": rights,
+        "uses": "./.github/workflows/clean.yml",
+    }
+
+
 def test_bazel_runs_on_the_places_tables_runners():
     """Its job takes the runners validation/_places.py names."""
     text = _bazel()["jobs"]["bazel"]["runs-on"]
@@ -729,19 +895,21 @@ def test_the_cache_root_is_the_homes_cache_folder(tmp_path, system, expected):
     assert (tmp_path / "env").read_text() == f"SQ_CACHE={root}\n"
 
 
+TRIM = "Bazel's disk cache, trimmed to its bound"
+"""bazel.yml's step that brings the disk cache under DISK_BOUND_GB."""
+
+
 def test_bazels_caches_are_saved_whenever_they_gained_a_file():
-    """However the run ended, and listed after; pruned only after a pass;
-    a cold run saves nothing."""
-    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    """However the run ended but cancelled, listed after and trimmed; a cold
+    run saves nothing."""
+    gained = "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
     assert _bazel_step("actions/cache/save@")["if"] == gained
     assert _bazel_step("The saved entry is there")["if"] == gained
-    prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    assert prune["if"].startswith("success()")
     steps = _bazel()["jobs"]["bazel"]["steps"]
     order = [
         "What the caches held",
         "The tests",
-        "The disk cache, pruned of what this run did not use",
+        TRIM,
         "Whether the caches gained a file",
         "Bazel's caches, saved",
         "The saved entry is there",
@@ -753,28 +921,43 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
     assert _bazel()["jobs"]["clean"]["needs"] == "bazel"
 
 
-def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
-    """A run of fewer targets would prune the results of every other one,
-    and so would a run of another flavour than dev's, the by-change
-    tier's."""
-    prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    default = _on(_bazel())["workflow_dispatch"]["inputs"]["types"]["default"]
-    assert default == "//..."
-    assert prune["if"] == (
-        f"success() && !inputs.cold && inputs.types == '{default}' && "
-        "inputs.flavor == 'dev' && "
-        "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
-    )
+@pytest.mark.parametrize("tier", ["change", "full"])
+def test_every_tier_trims_before_saving(tmp_path, tier):
+    """Whatever the tier, the types, the flavour or the outcome (cancelled
+    alone aside), the disk cache is trimmed to its bound before the save, so
+    no saved entry grows past it and neither tier drops the other's files
+    below it."""
+    trim = _bazel_step(TRIM)
+    assert trim["if"] == "!cancelled() && !inputs.cold"
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index(TRIM) < names.index("Bazel's caches, saved")
+    _fake_just_appending(tmp_path / "bin")
+    found, _ = _run_bazel_step(TRIM, tmp_path, TIER=tier)
+    assert found == 0
+    assert (tmp_path / "bin" / "args").read_text() == "runner bazel trim\n"
+
+
+def test_a_cancelled_run_saves_no_entry():
+    """A run cancelled by a newer push leaves its outputs half made: it
+    neither trims, counts, saves nor checks a save, so no later run restores
+    it."""
+    for name in (
+        TRIM,
+        "Whether the caches gained a file",
+        "Bazel's caches, saved",
+        "The saved entry is there",
+    ):
+        condition = _bazel_step(name)["if"]
+        assert condition.startswith("!cancelled() && "), name
+        assert "always()" not in condition, name
 
 
 def test_bazel_on_windows_reads_wheel_as_false_and_says_so():
     """Windows builds no wheel (stage 3 of #89, ruling 20): every wheel step
     reads env.WHEEL, false there whatever was asked, and a Windows run
-    started with the default says so; the prune's whole is then the
-    default patterns alone."""
+    started with the default says so."""
     env = _bazel()["jobs"]["bazel"]["env"]
     builds = "!startsWith(inputs.place, 'windows-')"
-    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
     assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
     said = _bazel_step("The wheel, not built on Windows")
     assert said["if"] == "runner.os == 'Windows' && inputs.wheel"
@@ -1077,19 +1260,6 @@ def test_bazels_full_tier_shows_each_rows_tests(tmp_path, place):
     assert [line for line in summary.splitlines() if line.startswith("the row")] == [
         f"the row {row}:" for row in rows
     ]
-
-
-def test_bazels_full_run_is_never_pruned(tmp_path):
-    """A full run's rows read other configurations' files: the prune would
-    take what the by-change tier needs, so it says it did not run."""
-    _fake_just_appending(tmp_path / "bin")
-    prune = "The disk cache, pruned of what this run did not use"
-    found, _ = _run_bazel_step(prune, tmp_path, TIER="full")
-    assert found == 0
-    assert not (tmp_path / "bin" / "args").exists()
-    found, _ = _run_bazel_step(prune, tmp_path, TIER="change")
-    assert found == 0
-    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")
 
 
 @pytest.mark.parametrize("place", sorted(ROWS))

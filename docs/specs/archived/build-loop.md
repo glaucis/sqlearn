@@ -9,9 +9,14 @@ related: [docs/workflows/README.md, docs/architecture/stores.md, docs/architectu
 
 Status: approved by Tomas (2026-12-10: "Yes, approved"), every question settled
 and a fresh builder's check answered; its plan is the index plan
-[2026-12-10-build-loop.md](../plans/2026-12-10-build-loop.md), seven parts.
-Started 2026-12-08: each question settled in the discussion is written in
+[2026-12-10-build-loop.md](../../plans/archived/2026-12-10-build-loop.md), seven
+parts. Started 2026-12-08: each question settled in the discussion is written in
 "Decided", the agent's own calls in "The agent's calls".
+
+Archived 2026-12-12: all seven parts are built (ADRs 0091 to 0095), the last,
+GitHub on each push, run on GitHub; the Actions budget is now $5 a month. What
+it describes lives on in the ADRs, `docs/architecture/testing.md` and
+`docs/architecture/stores.md`.
 
 Status note, 2026-12-12: part 5, DuckDB built by Bazel, is built (ADR 0093);
 the tables below that say "now" are 2026-12-08's, when DuckDB's CMake step and
@@ -41,7 +46,7 @@ if 10 GB and 7 days were the limits.
 | GitHub, `bazel.yml` | artifacts (test logs) | 7 days | not a cache |
 
 On GitHub now: 3.2 GB, one `main` entry a place, 0.55 to 0.79 GB each. Every
-store, its owner, bound and cleaner: [stores.md](../architecture/stores.md).
+store, its owner, bound and cleaner: [stores.md](../../architecture/stores.md).
 
 ## Where the Mac's caches are (measured 2026-12-08)
 
@@ -194,7 +199,7 @@ its own: none reads another's format.
   the agent's. (2026-12-08: "happy to pay if it speeds up"; the amount: about
   $5 a month, below.)
 - **The day-to-day flow** (Tomas, 2026-12-10: "Yes, decided", on
-  [16-proposed-day-to-day.drawio](../workflows/16-proposed-day-to-day.drawio)).
+  [16-proposed-day-to-day.drawio](../../workflows/16-proposed-day-to-day.drawio)).
   Local, by change only, no full tier and no release; designed for the code a
   year from now, so the cost of a change follows the size of the change, not
   of the project. Each check runs once per content: what passed on the same
@@ -254,7 +259,7 @@ its own: none reads another's format.
   same on any machine. The VM reads the checkout through the shared home folder,
   so nothing is copied or pushed. A failure on either goes back to stage 1. The
   recorded pass is for both: the commit and push hooks trust it as one. Diagram:
-  [16-proposed-day-to-day.drawio](../workflows/16-proposed-day-to-day.drawio).
+  [16-proposed-day-to-day.drawio](../../workflows/16-proposed-day-to-day.drawio).
   The VMs run one at a time (Tomas, 2026-12-10, "awesome!"): the Mac has
   16 GB and 8 cores, so after the Mac loop the loop starts the Linux
   machine, runs its stages, and stops it (its memory goes back; Apple's

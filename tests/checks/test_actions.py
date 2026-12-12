@@ -62,6 +62,7 @@ def test_bazel_takes_the_same_inputs_dispatched_or_called():
         "cold",
         "version",
         "lock",
+        "clean",
     ]
     assert list(dispatched) == list(called) == names
     for name in names:
@@ -127,12 +128,12 @@ def test_bazels_cache_entry_is_its_two_stores():
 
 
 def test_bazel_ends_with_the_cleaning_alone_allowed_to_delete():
-    """However the run ended; the cleaning's job alone may write the
-    Actions caches."""
+    """However the run ended, unless its caller cleans once itself; the
+    cleaning's job alone may write the Actions caches."""
     clean = bazel()["jobs"]["clean"]
     assert clean["uses"] == "./.github/workflows/clean.yml"
     assert clean["needs"] == "bazel"
-    assert clean["if"] == "always()"
+    assert clean["if"] == "always() && inputs.clean"
     assert clean["permissions"]["actions"] == "write"
     rights = bazel()["jobs"]["bazel"].get("permissions", {})
     assert rights.get("actions") != "write"
@@ -178,14 +179,14 @@ def test_every_action_bazel_uses_is_pinned_to_a_commit():
 
 
 def test_nothing_else_starts_by_itself():
-    """A schedule is weekly.yml's alone, a push checks.yml's and site.yml's;
-    every other workflow starts by hand or is called."""
+    """A schedule is weekly.yml's alone, a push checks.yml's, push.yml's and
+    site.yml's; every other workflow starts by hand or is called."""
     for path in sorted(WORKFLOWS.glob("*.yml")):
         triggers = set(on(yaml.safe_load(path.read_text())))
         if path.name == "weekly.yml":
             # And by hand, so a change to it can be tried.
             assert triggers == {"schedule", "workflow_dispatch"}
-        elif path.name == "checks.yml":
+        elif path.name in ("checks.yml", "push.yml"):
             assert triggers == {"push"}
         elif path.name == "site.yml":
             assert triggers == {"push", "workflow_dispatch"}
@@ -254,7 +255,6 @@ def test_bazel_on_macos_builds_its_wheel_and_sets_no_sandbox():
     AppArmor's setting and the manylinux image are Linux's alone."""
     env = bazel()["jobs"]["bazel"]["env"]
     builds = "!startsWith(inputs.place, 'windows-')"
-    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
     assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
     assert step("The wheel and the module's map, copied out")["if"] == (
         "env.WHEEL == 'true'"
@@ -278,21 +278,20 @@ COLD = "A cold run, or a stamped one, in Bazel's settings of the home"
 """bazel.yml's step that turns the caches off, or gives Bazel the version."""
 
 
-def test_a_cold_run_restores_saves_and_prunes_nothing():
-    """`cold` (the release's): no entry restored, the disk cache not pruned,
+def test_a_cold_run_restores_saves_and_trims_nothing():
+    """`cold` (the release's): no entry restored, the disk cache not trimmed,
     nothing saved, the save's check not run; the settings that turn the
     caches off come before any step that starts Bazel."""
     steps = bazel()["jobs"]["bazel"]["steps"]
     (restore,) = uses("actions/cache/restore@")
     assert restore["if"] == "!inputs.cold"
-    assert (
-        "!inputs.cold"
-        in step("The disk cache, pruned of what this run did not use")["if"]
+    assert step("Bazel's disk cache, trimmed to its bound")["if"] == (
+        "!cancelled() && !inputs.cold"
     )
     assert step("Whether the caches gained a file")["if"] == (
-        "always() && !inputs.cold"
+        "!cancelled() && !inputs.cold"
     )
-    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    gained = "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
     (save,) = uses("actions/cache/save@")
     assert save["if"] == gained
     assert step("The saved entry is there")["if"] == gained
@@ -364,6 +363,7 @@ def test_the_release_is_bazels_full_tier_cold_and_stamped_on_three_places():
         "tier": "full",
         "cold": True,
         "version": "${{ needs.tag.outputs.version }}",
+        "clean": False,
     }
     assert called["permissions"] == {"contents": "read", "actions": "write"}
     assert not any(

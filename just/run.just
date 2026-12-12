@@ -9,8 +9,8 @@ _runner-env place:
     @uv run --no-project python -m validation._places env "$1"
 
 # A run of bazel.yml: the labels of the types it was given (select), its
-# tests and its table from the build events, the cache entry's three paths
-# listed, changed or pruned (validation/_bazel_runs.py)
+# tests and its table from the build events, the cache entry's two paths
+# listed or changed, the disk cache trimmed (validation/_bazel_runs.py)
 [private]
 [positional-arguments]
 _runner-bazel *args:

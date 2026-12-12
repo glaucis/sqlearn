@@ -16,6 +16,17 @@ def test_home_is_the_tests_own() -> None:
     assert home.is_relative_to(Path(os.environ["TEST_TMPDIR"]).resolve())
 
 
+def test_the_cache_root_is_the_tests_own() -> None:
+    """SQ_CACHE, the root a `just` names and creates, is under TEST_TMPDIR.
+
+    Never the machine's, beside the checkout, which the sandbox makes
+    read-only and a fresh machine does not have.
+    """
+    root = Path(os.environ.get("SQ_CACHE", "/")).resolve()
+    assert root.is_relative_to(Path(os.environ["TEST_TMPDIR"]).resolve())
+    assert root.is_dir()
+
+
 def test_git_reads_the_tests_configuration() -> None:
     """Git's global configuration is tests/bazel.gitconfig, not the user's."""
     email = subprocess.run(

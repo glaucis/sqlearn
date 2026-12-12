@@ -30,7 +30,8 @@ environment (docs/plans/archived/2026-12-04-bazel-part-3-python-tests-and-wheel.
 locked tools, then the environment's bin/), the programs of the packages
 imported (a folder of links in TEST_TMPDIR, also PYTHONUSERBASE's, where
 `python -m ruff` finds its binary), then the system's folders; HOME the
-test's own TEST_TMPDIR (a run without it fails); git's configuration
+test's own TEST_TMPDIR (a run without it fails), and SQ_CACHE, the cache
+root a `just` names, a folder in it; git's configuration
 tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
 path, so a child started as sys.executable imports what the test does, and
 no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
@@ -615,6 +616,8 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "(tools/bin/bazel test <target>), on rules_python's own interpreter "
             "(engine/bazel/pytest.bzl)"
         )
+    cache = scratch / "cache_root"
+    cache.mkdir(exist_ok=True)
     os.environ.pop("PYTHONSAFEPATH", None)
     os.environ.update(
         {
@@ -635,6 +638,12 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "PYTHONPATH": os.pathsep.join([str(root), *imports]),
             "PYTHONDONTWRITEBYTECODE": "1",
             "SQ_TOOLS": str(tools_bin),
+            # The cache root a `just` the test runs names, creates and fills
+            # (tools/cache_root.sh): the test's own, as HOME is. Bazel's test
+            # environment drops the caller's SQ_CACHE, and without it the root
+            # is sqlearn_cache beside the checkout, which the sandbox makes
+            # read-only and a fresh machine lacks (push.yml's run 48954670247).
+            "SQ_CACHE": str(cache),
             # pytest's temporary root for a child pytest, which gets no
             # --basetemp: `pytest -n 2`'s controller makes its base folder
             # there, never in the shared pytest-of-<user>.

@@ -3,17 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-12 · Branch: `main` (parts 1 to 6 of the build loop merged,
-part 6 at `51de88a`; not pushed, 140 commits ahead of `origin/main`) · Checks:
-on `main` after part 6's merge (`51de88a`), `just check local all` and `just
-verify local` passed; on `build-loop-part-6` at the fix wave's `2d462d7`, the
-Bazel tests of `//tests/validation/...` and `//tests/githooks/...` passed, and
-the real `just loop` passed on all three at `1b3a996`; on part 5's last code
-`5929129`,
-also `just test linux-vm engine python sql` and `just test windows-vm engine
-python`; on GitHub, `bazel.yml` green at the merge `6e27a64` on all five places
-(macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
-windows-x64 48143300463, windows-arm64 48143308449)
+Updated: 2026-12-12 · Branch: `build-loop-part-7` (part 7 built and pushed to
+GitHub, not merged; `main` holds parts 1 to 6, not pushed; `origin/main` is
+behind both) · Checks: on `build-loop-part-7` at the fix wave's `3e38f2c`,
+`just check local all`, `just verify local` and the Bazel tests of
+`//tests/validation/...`, `//tests/checks/...` and `//tests/githooks/...`
+passed; `just loop` passed on all three at `91c083b`; on GitHub at `91c083b`,
+`push.yml` green on all five places (run 48976240219) and the weekly run's full
+tier green on Linux and Windows (48963181428; macOS failed on its skip list,
+fixed in `9ee10e7`, not yet rerun)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -22,8 +20,21 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 6 of seven merged into `main` (not
-pushed); part 7's plan written (`6d4acd5`), waiting on his review.** Part 6,
+**The build loop and its caches: all seven parts built; parts 1 to 6 merged
+into `main`, part 7 on `build-loop-part-7`, pushed and run on GitHub, waiting on
+his word to merge.** Part 7 (2026-12-12, subagent-driven on his word "All good
+use subagents", its GitHub runs on "Do those GitHub runs if needed"):
+`push.yml` runs `bazel.yml` by change on the five places on every branch push,
+then one cleaning; `weekly.yml` adds the full tier on the five, warm; the
+cleaner keeps `main`'s entries for good, a branch's 30 days or until the branch
+is deleted, within 45 GB; the prune became a 6 GB trim. Read: ADR 0095, the
+archived plan `docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, the
+archived index plan's "Measured", part 7 (warm by change Linux x64 6.8 to 7.0
+minutes against 10; a by-change run after the full tier restored its entries,
+744 of 838 tests cached on Linux). The first runs found three gaps of parts 1
+to 6, fixed: a test's `just` creating the cache root in Bazel's sandbox, and two
+skip lists. The budget is $5 a month since 2026-12-12 (his change). The spec and
+the index plan are archived with it. Part 6,
 merged at `51de88a` on his word ("Yes") (2026-12-12, subagent-driven on his word
 "6 subagent driven. start"): `just loop` runs the Mac's nine stages, then the
 Linux machine's six, then Windows' three, stops at the first failure, and
@@ -51,9 +62,9 @@ DuckDB's CMake unity groups with DuckDB's own flags (`SQ_DUCKDB_*` in
 `//tests/validation:test__duckdb_lists` names each difference from DuckDB's
 CMake lists at a version bump. Read: ADR 0093, the archived plan
 `docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, and the
-index plan `docs/plans/2026-12-10-build-loop.md` ("Measured", part 5: warm 2.6 s
-Mac, 20.6 s Linux, 25.2 s Windows; a comment edit in the pins, `flags.bzl` or
-the Python packages rebuilds nothing of DuckDB).
+index plan `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 5:
+warm 2.6 s Mac, 20.6 s Linux, 25.2 s Windows; a comment edit in the pins,
+`flags.bzl` or the Python packages rebuilds nothing of DuckDB).
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
@@ -189,15 +200,9 @@ distributions, is next and not started.
   in the image, as GitHub's runner has; the cache volume at the Mac's cache root
   path instead of the spec's `/opt/sqlearn_cache`; `just build linux-vm` only
   for `engine`, `module` and `docs`. (since 2026-12-11)
-- **The new code has never run on GitHub** (the budget is $0): the part 1 to 3
-  tests on GitHub's macOS and Linux runners, and the Windows skip list's new
-  lines. (since 2026-12-11)
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)
-- **Raise the organisation's Actions budget** to about $5 a month in GitHub's
-  billing settings: still $0 with further use prevented (read 2026-12-10).
-  Only the plan's GitHub part waits on it. (since 2026-12-10)
 - **The move to Bazel's rulings and findings, built, his to overrule**: every
   part's, one line each, in the archived index plan
   `docs/plans/archived/2026-12-03-bazel.md`, "Waiting on Tomas". The ones that
@@ -283,19 +288,12 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
-   its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
-   folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
-   Parallels,
-   `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
-   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done, merged
-   at `9de02e5`; part 6 (`just loop` and the hooks, ADR 0094) is done, merged at
-   `51de88a`; next part 7 (plan
-   `docs/plans/2026-12-12-build-loop-part-7-github.md`, waiting on his review;
-   its GitHub runs on the budget's raise), then GitHub. Before Phase 3b, on his
-   word (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still
-   runs twice" where the two meet.
+1. **Merge part 7 of the build loop** (`build-loop-part-7`, ADR 0095) into
+   `main` on his word, then `just loop` on `main`'s tip and a push of `main`
+   (its first since 2026-12-08; it starts `push.yml` and makes `main`'s
+   entries); the next Monday's weekly run shows macOS's full tier with the
+   fixed skip list. Every part of the build loop is then merged (spec and index
+   plan archived).
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -387,10 +385,17 @@ and what is only planned. Do not reopen what he has ruled.
   hook on it (`43bd01f`, never pushed). (2026-12-07)
 - **A `continue-on-error` hides a failure on one place**: read every place's
   log, and make a step a gate as soon as it can be. (2026-12-07)
-- **Each place keeps one Actions entry**: a by-change run prunes the full
-  rows' files from it, so the next full run recompiles them; and a failed
-  `bazel.yml` run still saves its entry (`always()`), so a later run's
-  "cached" results may come from a failed run. (2026-12-07)
+- **Each place keeps one Actions entry a ref**: since part 7 of the build loop
+  no prune, a 6 GB trim, least recently used first, so both tiers' files stay;
+  a failed `bazel.yml` run still saves its entry (safe: the disk cache holds
+  only successful actions), a cancelled one saves nothing (ADR 0095).
+  (2026-12-07, 2026-12-12)
+- **A test that runs `just` passes on the Mac and fails on a fresh runner**
+  when it writes where the Mac already has the folder: Bazel's sandbox makes
+  the checkout's parent read-only (part 7's first push; `312d085` gives each
+  test its own `SQ_CACHE`). And a skip list is checked on GitHub's runners
+  alone: a new test skipped on a place must join that place's list in the
+  same commit (`8f5b321`, `9ee10e7`). (2026-12-12)
 - **Windows' actions run unsandboxed**, so a tool looks above its folder up to
   the execroot: give such a tool its own config (`03cdbdd`). Git's bash turns
   `/W4`-style arguments into paths: `MSYS2_ARG_CONV_EXCL` (`b8c7f73`). A

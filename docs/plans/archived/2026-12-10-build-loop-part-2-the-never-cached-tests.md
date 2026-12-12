@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, bazel, tests, caching, sharding, githooks]
 summary: "Part 2 of the build loop: the tests tagged external declare what they read and cache, pins_test moves to a new pre-push hook, and the slow tooling tests are sharded, so just verify local with nothing changed runs under 10 s."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/testing.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/testing.md]
 ---
 
 # Part 2: the never-cached tests, implementation plan
@@ -33,11 +33,11 @@ Sharding is Bazel's `shard_count` on `sq_pytest`, honoured by
 `TEST_SHARD_INDEX`, `TEST_TOTAL_SHARDS`, `TEST_SHARD_STATUS_FILE`), Python
 3.12 under uv, pytest, bash for the hook.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Decided",
-step 8 of the day-to-day flow (the `external` tests, `pins_test` to the
-pre-push hook, `sandbox_test` on Linux alone) and step 11 (the pre-push hook),
-the GitHub list's item 5 (sharding), and "How fine Bazel's steps are, and
-where the time goes". **Index:** [the index plan](../2026-12-10-build-loop.md),
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md):
+"Decided", step 8 of the day-to-day flow (the `external` tests, `pins_test` to
+the pre-push hook, `sandbox_test` on Linux alone) and step 11 (the pre-push
+hook), the GitHub list's item 5 (sharding), and "How fine Bazel's steps are, and
+where the time goes". **Index:** [the index plan](2026-12-10-build-loop.md),
 part 2. **Facts:** each target's undeclared reads, gathered 2026-12-10, are
 summarised in the table below; the code's own comments say the rest.
 
@@ -302,10 +302,11 @@ likely first; each has its test in the task named:
 
 **Files:**
 - Modify: `docs/architecture/testing.md` (the `external` tests and the hooks,
-  near lines 36, 172-180, 233-237, 624-631), `docs/specs/build-loop.md` (its
-  stale `test__runner`, at the GitHub list's item 5 and the measured
-  section, with a line saying so), `docs/plans/2026-12-10-build-loop.md`
-  (part 2's row and "Measured"), `HANDOFF.md`
+  near lines 36, 172-180, 233-237, 624-631), `docs/specs/archived/build-loop.md`
+  (its stale `test__runner`, at the GitHub list's item 5 and the measured
+  section, with a line saying so),
+  `docs/plans/archived/2026-12-10-build-loop.md` (part 2's row and "Measured"),
+  `HANDOFF.md`
 
 - [x] **Step 1: Nothing changed**: `just verify local` three times, the median
       and `uptime` each; the pass mark is a median under 10 s. Missed, the part
