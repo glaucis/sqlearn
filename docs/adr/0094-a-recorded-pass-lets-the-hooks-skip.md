@@ -139,6 +139,16 @@ Each with its reason, and what it costs if it is wrong.
 - **A shared record**: the record lives in git's common directory, so a pass
   in one worktree trusts the same tree's commit or push in another, by
   design.
+- **An old tip needs its own loop**: a tag pushed later for an old commit is
+  refused until a loop runs on that old content, and so is a tip whose record
+  the trim removed (past the 500 newest, or older than 90 days).
+- **The key is the tree alone**: what lies outside it, such as Xcode's
+  version, an ignored file like `.bazelrc.user`, or the machines' images, can
+  change after a pass without making the record stale.
+- **The loop records the working tree, the push asks of HEAD's**: a loop over
+  uncommitted or formatted files passes content HEAD does not hold, so the
+  loop's last line says whether the recorded tree is HEAD's, and how to commit
+  it when not; the push's refusal asks for a loop on a clean working tree.
 
 ## Consequences
 

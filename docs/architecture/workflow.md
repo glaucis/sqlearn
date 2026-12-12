@@ -29,7 +29,9 @@ What runs at each point, a commit, a push, a merge, the end of work, a full run
 and a release, is [testing](testing.md)'s table "When each tier runs": two tiers
 ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)), by change
 at every commit and in full only on Tomas's word, both run by Bazel, whose
-caches are the only memory of what passed.
+caches are the only memory of results; the hooks' record of passed trees aside
+([ADR 0094](../adr/0094-a-recorded-pass-lets-the-hooks-skip.md)), which no
+command reads to skip a test.
 
 ## Where things go
 
