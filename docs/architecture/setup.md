@@ -867,7 +867,9 @@ by hand ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
 place other than `local` is started from here, on the branch checked out, once
 it is pushed: `just test linux x64 python`, `just verify everywhere`; it needs
 `gh`, signed in, prints each run's address, waits, and ends with the run's
-table. What a place is and what runs there on which machine is one table,
+table. The push it needs also starts `push.yml`, so the ref runs `bazel.yml`
+twice at once: by change for the push, and for the command. What a place is
+and what runs there on which machine is one table,
 `validation/_places.py`: `everywhere` is `macos-arm64`, `linux-x64` and
 `linux-arm64`; Windows is in it and outside `everywhere` (`just verify
 windows` runs its two places) until its port resumes (#89).

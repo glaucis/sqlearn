@@ -485,8 +485,10 @@ jobs:
         id: changed
         if: "!cancelled() && !inputs.cold"
         run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee "$RUNNER_TEMP/changed.txt" && grep '^changed=' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
-      # Past 10 GB the repository's caches turn read-only, the organisation's
-      # Actions budget being $0 (docs/architecture/stores.md).
+      # Storage past the free 10 GB is paid from the organisation's Actions
+      # budget, $5 a month with further use prevented: past that cap the
+      # caches turn read-only, and "The saved entry is there" fails the run
+      # (docs/architecture/stores.md).
       - name: The repository's cache usage, before the save
         if: always()
         run: >-
@@ -506,7 +508,7 @@ jobs:
       - name: The saved entry is there
         if: "!cancelled() && !inputs.cold && steps.changed.outputs.changed == 'true'"
         run: >-
-          for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only, the Actions budget being $0 (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
+          for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past the Actions budget's $5 a month the caches are read-only (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Unless the caller cleans once after every place it called.
   clean:
