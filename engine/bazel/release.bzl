@@ -26,8 +26,8 @@ and release_folder_py313_test and release_folder_py314_test hold it).
   built in release alone goes through it too (sq_analysis_test_rule, engine/bazel/actions.bzl): an
   analysistest.make test with `config_settings`, when the command names
   another flavour, reads its target in `…-release-ST-<hash>` (Bazel's
-  "evaluating for analysis test" marker), where it would analyse DuckDB's
-  step a second time.
+  "evaluating for analysis test" marker), where it would analyse DuckDB a
+  second time.
 - `sq_in_release(name, srcs)`: builds `srcs` under it and forwards their
   files and runfiles; the transition's smallest user, for any file that must
   come from the release.

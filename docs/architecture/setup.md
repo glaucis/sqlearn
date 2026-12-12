@@ -412,12 +412,10 @@ reached over SSH. Its set-up, as done on 2026-12-11:
 - **Three more, found by the first runs** (2026-12-11, on Tomas's word; part 4's
   probe, the build loop's index plan, "Measured"): Visual Studio's C++ CMake
   tools, for DuckDB's step, which stayed a CMake build that Bazel started until
-  part 5
-  (`setup.exe modify --installPath <BuildTools>`, then
+  part 5 (`setup.exe modify --installPath <BuildTools>`, then
   `--add Microsoft.VisualStudio.Component.VC.CMake.Project` and
-  `--quiet --norestart --nocache`,
-  0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja 1.13.2); its AddressSanitizer,
-  whose runtime the dev test programs link
+  `--quiet --norestart --nocache`, 0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja
+  1.13.2); its AddressSanitizer, whose runtime the dev test programs link
   (`--add Microsoft.VisualStudio.Component.VC.ASAN`, the same way, 0.6 minutes,
   999 MB, `clang_rt.asan_static_runtime_thunk-aarch64.lib` in
   `VC\Tools\MSVC\14.52.37025\lib\arm64`); and ccache 4.14.3, the pin of
@@ -428,8 +426,9 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   `Path`. ccache left with DuckDB's step (part 5 of the build loop): on
   2026-12-12, over SSH, its folder (9 files, 3,520,493 bytes) was removed and
   its entry taken out of the user's `Path`, on Tomas's word for the VM's
-  clean-ups; the CMake tools stay, unused by our build. A component added after
-  Bazel first fetched `@sq_msvc` is not seen until
+  clean-ups; the CMake tools stay, used only by `test_extension`, which builds a
+  user's extension with Visual Studio's CMake from `@sq_msvc`'s environment. A
+  component added after Bazel first fetched `@sq_msvc` is not seen until
   `tools\bin\bazel fetch --config=dev --force --repo=@sq_msvc` runs in the
   clone.
 - **The clone**, made by hand once, empty, for the first run's push to fill:

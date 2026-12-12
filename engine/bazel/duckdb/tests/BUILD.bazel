@@ -138,11 +138,10 @@ sq_duckdb_groups_test(
 )
 
 # DuckDB's flags at each place, written here from the place's reference, the
-# compile database of DuckDB's CMake step there
-# (bazel-out/<platform>-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json,
-# under msvc/report/ on Windows; duckdb_args.bzl says which were read), not
-# read from engine/bazel/flags.bzl, which they hold. With Clang: CMake's
-# Release levels, the sections, C++17, position-independent code, Clang's
+# compile database DuckDB's CMake step wrote there, read on 2026-12-11 before
+# part 5 of the build loop removed the step (duckdb_args.bzl says which were
+# read), not read from engine/bazel/flags.bzl, which they hold. With Clang:
+# CMake's Release levels, the sections, C++17, position-independent code, Clang's
 # thread-safety warning (DuckDB's CMakeLists.txt gives it to Clang) and the
 # architecture profile: apple-m1 on macOS, armv8-a on Linux arm64 and
 # x86-64-v3 on Linux x86-64, each tuned generic. Under MSVC: CMake's own

@@ -26,8 +26,8 @@ second copy comes back.
   with a guessed value: the task that builds it there decides it.
 - `sq_with_the_step(what, on_windows = False)`: what DuckDB's libraries,
   the extension and the module are compatible with (named for DuckDB's
-  CMake step, which Bazel's libraries replaced in part 5 of the build loop): built by the release's
-  compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
+  CMake step, which Bazel's libraries replaced in part 5 of the build
+  loop): built by the release's compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
   never compiled or linked against a DuckDB of another compiler; on Linux
   the locked Clang, the one toolchain there; on Windows, when `on_windows`,
   MSVC, the one toolchain there. In the sanitized DuckDB's configuration

@@ -1,7 +1,8 @@
 # duckdb-python and the DuckDB under it (external/duckdb), from their git
 # submodules at the commits engine/cmake/pins.cmake names, never edited:
-# the step's sources, DuckDB's headers, the templates of its static
-# extensions and DuckDB's Python packages (docs/specs/bazel.md §6.5).
+# DuckDB's and duckdb-python's sources, which Bazel compiles (part 5 of the
+# build loop), DuckDB's headers, the templates of its static extensions and
+# DuckDB's Python packages (docs/specs/bazel.md §6.5).
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(
@@ -17,7 +18,7 @@ load(
 
 package(default_visibility = ["//visibility:public"])
 
-# Not the step's inputs: git's own files, and what a Python or Finder leaves.
+# Not sources: git's own files, and what a Python or Finder leaves.
 _NOT_SOURCES = [
     ".git",
     "**/.git",

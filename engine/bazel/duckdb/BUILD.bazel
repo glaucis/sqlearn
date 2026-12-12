@@ -43,8 +43,9 @@ _FORWARDED = [
 # twice, once plainly, loses its alwayslink (the prototype's finding). Each
 # depends on what it calls, so it comes before it on a link.
 
-# DuckDB itself, with the zstd it calls (duckdb_core links duckdb_zstd and
-# DuckDB's other third-party libraries), and on Linux the libdl its loader
+# DuckDB itself, with the zstd it calls (duckdb_core's archive takes the
+# objects of zstd and DuckDB's other third-party libraries, as CMake's
+# duckdb_static held them), and on Linux the libdl its loader
 # of extensions calls (dlopen), as DuckDB's own target passes CMake's
 # CMAKE_DL_LIBS on to whatever links it (the wheel's link: `-ldl` after
 # libduckdb_static.a, read 2026-12-04); on Windows the system's libraries it

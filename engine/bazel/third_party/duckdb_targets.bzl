@@ -40,8 +40,9 @@ its third-party libraries, each with DuckDB's own flags
   DUCKDB_SOURCE_ID, the pinned commit's first ten characters in lower
   case, and DUCKDB_VERSION, the pinned tag, read from
   engine/cmake/pins.cmake by an action when it runs (one place for the
-  pins), with the build identity's reader and checks (SQ_DUCKDB_PINS). A comment edit there reruns the action alone, whose header comes
-  out byte for byte the same, so no compile of DuckDB's reruns.
+  pins), with the build identity's reader and checks (SQ_DUCKDB_PINS). A
+  comment edit there reruns the action alone, whose header comes out byte
+  for byte the same, so no compile of DuckDB's reruns.
 - `sq_duckdb_extensions(core, includes, exclude)`: DuckDB's four built-in
   extensions, `core_functions`, `icu`, `json` and `parquet`, one
   `cc_library` (one archive) each, as CMake's lib<name>_extension.a: its

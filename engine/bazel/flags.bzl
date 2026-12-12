@@ -893,12 +893,12 @@ SQ_PROGRAM_DEPS_LINK = select({
 })
 
 # DuckDB's own flags, as its CMake gives them in Release (part 5 of the build
-# loop; the reference at each place is the compile database of DuckDB's
-# CMake step there, bazel-out/<platform>-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json
-# (msvc/report/ on Windows), read 2026-12-11 on macOS, Linux arm64 and
-# Windows arm64; Linux x86-64's is Linux arm64's with its own profile,
-# written from DuckDB's scripts/architecture_flags.cmake, as no machine here
-# builds it). Never ours: no warning of ours, no -Werror, no
+# loop; the reference at each place is the compile database DuckDB's CMake
+# step wrote there, its report/compile_commands.json (msvc/report/ on
+# Windows), read 2026-12-11 on macOS, Linux arm64 and Windows arm64, before
+# part 5 removed the step; Linux x86-64's is Linux arm64's with its own
+# profile, written from DuckDB's scripts/architecture_flags.cmake, as no
+# machine here builds it). Never ours: no warning of ours, no -Werror, no
 # C++23, no floating-point rule, no hardening.
 #
 # Release's levels (CMAKE_CXX_FLAGS_RELEASE: `-O3 -DNDEBUG`, and DuckDB's
@@ -948,9 +948,9 @@ SQ_DUCKDB_ARCHITECTURE = _DUCKDB_ARCH
 # the deprecation define (WIN32's add_definitions), C++17 as CMake writes
 # it for MSVC, and /bigobj, which duckdb-python's CMakeLists.txt gives every
 # compile of the tree (add_compile_options), third-party code and the
-# extensions too (the reference on Windows arm64: the compile database of
-# DuckDB's CMake step there, msvc/report/compile_commands.json, read
-# 2026-12-11).
+# extensions too (the reference on Windows arm64: the compile database
+# DuckDB's CMake step wrote there, msvc/report/compile_commands.json, read
+# 2026-12-11 before part 5 removed the step).
 _DUCKDB_MSVC_BIGOBJ = ["/bigobj"]
 
 _DUCKDB_MSVC = _MSVC_CMAKE_FLAGS + _MSVC_RELEASE_BUILD_TYPE + [
@@ -1101,8 +1101,8 @@ SQ_DUCKDB_RE2_COPTS = sq_by_compiler(
 # CMakeLists.txt adds the define to CMAKE_CXX_FLAGS once jemalloc is enabled,
 # so to every C++ compile configured after: src/, its third-party libraries
 # and the test runner, not its extensions, configured before; the reference
-# on Linux arm64, the compile database of DuckDB's CMake step there, read
-# 2026-12-11).
+# on Linux arm64, the compile database DuckDB's CMake step wrote there, read
+# 2026-12-11 before part 5 removed the step).
 _DUCKDB_FDATASYNC = sq_by_place(
     "DuckDB's fdatasync definition",
     macos_arm64 = [],
@@ -1232,8 +1232,9 @@ SQ_DUCKDB_RUNNER_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_FDATASYNC + _DUCKD
 # (-fno-strict-aliasing), no stack protector (nanobind_disable_stack_protector,
 # Release) and on Linux x86-64 the TLSDESC model (-mtls-dialect=gnu2, which
 # its probe finds there alone). The lines are the reference's, the compile
-# database of DuckDB's CMake step at each place (read 2026-12-11 on macOS,
-# Linux arm64 and Windows arm64); Linux x86-64's are written from the two
+# database DuckDB's CMake step wrote at each place (read 2026-12-11 on macOS,
+# Linux arm64 and Windows arm64, before part 5 removed the step); Linux
+# x86-64's are written from the two
 # CMake files, as no machine here builds it.
 _NANOBIND_SECTIONS = [
     "-ffunction-sections",

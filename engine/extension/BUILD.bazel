@@ -109,7 +109,8 @@ cc_library(
         "//engine/src/raw:raw_module",
         "@duckdb_python//:duckdb_headers",
         # For the link's order alone: the extension comes before DuckDB.
-        # Its compiles read no file of the step (the archives give no header).
+        # Its compiles read no file of DuckDB's libraries but the headers
+        # above (an archive gives no header).
         "//engine/bazel/duckdb",
     ],
     alwayslink = True,

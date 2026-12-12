@@ -13,6 +13,10 @@ and a fresh builder's check answered; its plan is the index plan
 Started 2026-12-08: each question settled in the discussion is written in
 "Decided", the agent's own calls in "The agent's calls".
 
+Status note, 2026-12-12: part 5, DuckDB built by Bazel, is built (ADR 0093);
+the tables below that say "now" are 2026-12-08's, when DuckDB's CMake step and
+its ccache still ran.
+
 ## Why
 
 Tomas, 2026-12-08: the caches are to be redesigned as a whole, for speed; he

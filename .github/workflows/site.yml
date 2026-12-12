@@ -40,8 +40,7 @@ jobs:
       # every later step: Bazel's stores are in it, and the Actions cache
       # saves them from it. On Windows in Windows' spelling of the user's
       # profile (C:/Users/...), which Bazel and actions/cache read; Git's
-      # /c/Users/... neither would. Before
-      # any step that runs just or Bazel.
+      # /c/Users/... neither would. Before any step that runs just or Bazel.
       - name: The cache root, SQ_CACHE
         run: >-
           if [ "$RUNNER_OS" = Windows ]; then root="$(cygpath -m "$USERPROFILE")/.cache/sqlearn"; else root="$HOME/.cache/sqlearn"; fi;

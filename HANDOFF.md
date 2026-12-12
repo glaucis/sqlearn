@@ -109,7 +109,10 @@ distributions, is next and not started.
   (part 5): a unity group's sources in alphabetical order, not CMake's listed
   order; the groups exactly CMake's, its two folders compiled file by file
   included; src/ and its third-party code in one archive (GNU ld); Windows
-  proving engine and Python alone; ccache removed; the version-bump check's
+  proving engine and Python alone; ccache removed; duckdb-python's seven
+  numpy objects reading numpy's C headers, so a numpy bump recompiles them
+  (the one package of the lock besides nanobind's that reaches DuckDB's
+  compiles); the version-bump check's
   scope and its gaps (nanobind, the version numbers, include folders,
   warnings and visibility, per-source properties, place conditions outside
   src/). The one that most needs his word: **the locked LLVM's per-checkout
@@ -117,6 +120,16 @@ distributions, is next and not started.
   between two checkouts (0 of 32 action keys, task 6): a property of the
   toolchain from before part 5, left as it is; a new worktree compiles
   Linux's DuckDB once (6 to 9 minutes in the machine). (since 2026-12-12)
+- **`just test windows-vm` carries no uncommitted edit inside a submodule**:
+  the snapshot it sends records the submodule's HEAD, so a DuckDB source
+  edited and not committed in `engine/duckdb-python` is not what the VM
+  tests; commit it in the submodule first, or say so with the run (the index
+  plan, "Measured", part 5). Fix the snapshot, or keep it? (since
+  2026-12-12)
+- **The first `bazel.yml` run on each place after part 5's merge restores
+  nothing**: its Actions entry's path list changed (DuckDB's step's ccache
+  left it), so each place compiles everything once, DuckDB included
+  (`docs/architecture/stores.md`, the Actions row). (since 2026-12-12)
 - **Part 4, from the probe**: `@sq_msvc` does not watch for the ASan DLL (a
   component added later needs `bazel fetch --force --repo=@sq_msvc`): an
   issue, or a line in #89? `just clean windows-vm`'s trim makes a full
@@ -257,7 +270,8 @@ and cost (the runners are free: the repository is public).
    Follow-ups filed: #104 (the review's later items), #105 (a check that
    `mull.yml` parses). Recommended next on 2026-12-08, now after item 1.
 3. **The audit of what still runs twice**
-   (`docs/plans/2026-12-04-bazel-audit-by-change.md`), and **the review of the
+   (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
+   step, is moot since part 5 removed the step), and **the review of the
    tooling's size**, piece by piece, what each saves and costs (71,776 lines of
    tooling against 5,231 of C++ in `engine/src`; the archived index plan,
    "Part 7, the tooling counted"). Between phases, on his word.
@@ -279,7 +293,7 @@ sqlearn's own, `sqlearn_sum`, `sqlearn_avg`, on the CPU and GPU; his ruling:
 first, on his go-ahead); #100 (a whole pipeline in two passes, learn then
 apply); #101 (NVIDIA as an optional add-on, `sqlearn[cuda]`); #102 (validation
 in two layers, exact references in C++ first). DuckDB stays built from source
-with ccache ("then lets compile it").
+("then lets compile it"), by Bazel since part 5 (ADR 0093).
 
 ## Dead ends and traps
 

@@ -23,9 +23,8 @@ A place, by where the path lies:
 - the main repository: its path there;
 - a local repository (``--local <canonical name>=<place>``): under its place;
   an include folder of it or of the main repository under which no declared
-  file lies (``--declared``) is left out, as the check leaves a missing one
-  out of CMake's compile database: nothing can be read through it, every
-  compile running in Bazel's sandbox;
+  file lies (``--declared``) is left out: nothing can be read through it,
+  every compile running in Bazel's sandbox;
 - Bazel's output folder ``bazel-out/<configuration>/bin/``: ``<build>/<rest>``,
   and Bazel's ``_virtual_includes/<target>`` its package's folder; what it
   makes for an external repository (``bin/external/<repository>/``), as that
@@ -128,8 +127,8 @@ class Placer:
     def _missing(self, relative: str) -> bool:
         """Return whether no declared file lies under an include folder.
 
-        Nothing can be read through such a folder, so it is left out, as the
-        check leaves a missing one out of CMake's compile database.
+        Nothing can be read through such a folder, every compile running in
+        Bazel's sandbox, so it is left out.
         """
         return _normal(relative) not in self.folders
 

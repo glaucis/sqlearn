@@ -495,10 +495,13 @@ drives. GitHub last: it waits on the budget's raise.
     again from the caches. Before, the same edit reran the step: 14 to 30
     minutes a place. `test_an_unrelated_edit_rebuilds_nothing_of_duckdb`
     guards it on every place (470 DuckDB compiles on macOS).
-  - **Against the CMake step**: faster cold where measured alike (the Mac's
-    module 228 s against 6.5 minutes under far more load; Windows 20 min 12 s
-    against 29 min 7 s), about the same on Linux arm64 (the cold figures
-    differ in what else they rebuilt), the same warm, and minutes less after a
+  - **Against the CMake step**: faster cold on the Mac (the module 228 s
+    against 6.5 minutes under far more load); Windows' two runs differ in
+    what they ran (20 min 12 s for `engine python` after a change of the
+    tools, against 29 min 7 s for the first-ever `engine python sql`, which
+    also copied DuckDB's extension kit), so no like-for-like figure; about
+    the same on Linux arm64 (the cold figures differ in what else they
+    rebuilt), the same warm, and minutes less after a
     line of DuckDB or an edit outside it. Not slower both cold and warm
     anywhere, so the index plan's stop did not apply.
   - **Shared between checkouts**: none of DuckDB's compiles under the locked

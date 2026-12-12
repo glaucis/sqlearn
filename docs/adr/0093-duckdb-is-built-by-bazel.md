@@ -140,9 +140,12 @@ Each with its reason, and what it costs if it is wrong.
 - A line of DuckDB recompiles its group: 10.9 s to build the module on the Mac,
   52 s for `just test linux-vm engine python sql`, 46.5 s for the module in the
   Windows machine.
-- Cold, Bazel's build is no slower than the step's: the Mac's module 228 s
-  under load 24 against 6.5 minutes; Windows 20 min 12 s against 29 min 7 s;
-  Linux arm64 about the same. Every figure, with its load: the index plan,
+- Cold, Bazel's build is no slower than the step's on the Mac: the module
+  228 s under load 24 against 6.5 minutes. Windows' two runs differ in what
+  they ran (20 min 12 s for `engine python` after a change of the tools,
+  against 29 min 7 s for the first `engine python sql` ever, which also
+  copied DuckDB's extension kit), so they are no like-for-like measure; Linux
+  arm64 about the same. Every figure, with its load: the index plan,
   "Measured", part 5.
 - Two stores fewer (`duckdb-ccache`, `duckdb-sanitize-ccache`); the stores page
   says so.

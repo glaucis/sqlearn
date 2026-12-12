@@ -1,11 +1,11 @@
 """sq_duckdb_args_test: sq_args_test for one of DuckDB's libraries Bazel
 builds (engine/bazel/third_party/duckdb_targets.bzl), its compile held to
 DuckDB's own flags at each place, exactly: the place's reference, the
-compile database of DuckDB's CMake step there
-(bazel-out/<platform>-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json,
-MSVC's under msvc/report/ on Windows). macOS's, Linux arm64's and Windows
-arm64's were read from it (2026-12-11); Linux x86-64's is Linux arm64's with
-its own architecture profile, written from DuckDB's
+compile database DuckDB's CMake step wrote there (its report/
+compile_commands.json, MSVC's under msvc/report/ on Windows), read on
+2026-12-11 before part 5 of the build loop removed the step: macOS's, Linux
+arm64's and Windows arm64's were read from it; Linux x86-64's is Linux
+arm64's with its own architecture profile, written from DuckDB's
 scripts/architecture_flags.cmake, as no machine here builds it.
 
 Each place's list is given whole, the toolchain's own arguments
