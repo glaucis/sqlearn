@@ -34,7 +34,7 @@ if 10 GB and 7 days were the limits.
 | Where | Store | Bound now | What the bound costs |
 | --- | --- | --- | --- |
 | GitHub, the repository | Actions cache | 50 GB, 365 days unread (the settings, `max_cache_size_gb`, `max_cache_retention_days`) | nothing |
-| GitHub, the organisation | Actions budget | $0, further use prevented | the cache turns read-only past the free 10 GB |
+| GitHub, the organisation | Actions budget | $0, further use prevented (raised to $5 a month on 2026-12-12) | at $0 the cache turned read-only past the free 10 GB; at $5 the 50 GB applies |
 | GitHub, `validation/_github_caches.py` | the cleaning | `UNREAD` 7 days, wherever the entry is, `main`'s too | a week without a `main` run makes the next one cold: DuckDB's step 14 to 30 minutes a place |
 | GitHub, `validation/_github_caches.py` | the cleaning | `LIMIT_GB` 8 | the run fails above 8 GB |
 | GitHub, `validation/_github_caches.py` | the cleaning | one entry a place and ref, the newest | none found yet |
@@ -392,7 +392,8 @@ builder; Tomas may overrule any:
   of the six rules, each written on `docs/architecture/stores.md` (ADR
   0082); why the Mac fetches Java runtimes and Windows Python interpreters is
   found in the folder's part.
-- **The budget**: still $0 with further use prevented (read 2026-12-10). The
+- **The budget**: $0 with further use prevented (read 2026-12-10), raised by
+  Tomas to $5 a month on 2026-12-12 (ADR 0095). The
   GitHub part waits for Tomas's raise; the local parts do not.
 
 ## Discussed, not yet decided

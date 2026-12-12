@@ -103,7 +103,8 @@ The workflows before the actions' redesign (#92), which deleted them:
   presets from ccache and remakes the three Python environments, minutes each.
 
 **Tomas's settings on GitHub** (2026-11-29): cache retention 365 days, size
-limit 50 GB, Actions budget $0. With that budget the cache turns read-only
+limit 50 GB, Actions budget $0 (raised to $5 a month on 2026-12-12, so the
+50 GB applies; ADR 0095). With the $0 budget the cache turned read-only
 past 10 GB; storage is 2.3 GB. All three re-read 2026-12-08, storage 3.2 GB:
 `docs/architecture/stores.md` has the commands and what each limit means.
 
