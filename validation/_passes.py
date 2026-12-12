@@ -99,7 +99,11 @@ def working_tree(root: Path) -> str:
     with tempfile.TemporaryDirectory(prefix="sqlearn-snapshot-") as scratch:
         temporary = Path(scratch) / "index"
         if index.is_file():
-            shutil.copyfile(index, temporary)
+            # copy2 keeps the index's time: git compares a file's times to
+            # the second, and reads again an entry no older than the index,
+            # so a same-size edit in the second of the index's write is seen
+            # as it is by git status. A new time would hide it.
+            shutil.copy2(index, temporary)
         env = {"GIT_INDEX_FILE": str(temporary)}
         _git(root, ["add", "--all"], fix=fix, env=env)
         return _git(root, ["write-tree"], fix=fix, env=env)

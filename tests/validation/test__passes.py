@@ -92,6 +92,29 @@ def test_the_working_tree_holds_untracked_and_unstaged_files(
         "new.txt",
     ]
     assert index.read_bytes() == before
+
+
+def test_an_edit_in_the_second_of_the_index_write_is_in_the_working_tree(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """git compares a file's times to the second: an edit of the same size
+    in the second the index was written matches its entry, and only the
+    index's own time tells git to read the file again. The copy of the
+    index keeps that time, so the edit is in the key, as git status sees
+    it."""
+    root = checkout(tmp_path)
+    git(root, "config", "core.trustctime", "false")
+    then = time.time_ns() - 100 * 10**9
+    os.utime(root / "changed.txt", ns=(then, then))
+    git(root, "add", "changed.txt")
+    head = _passes.commit_tree(root, "HEAD")
+    index = Path(git(root, "rev-parse", "--absolute-git-dir")) / "index"
+    os.utime(index, ns=(then, then))
+    (root / "changed.txt").write_text("two\n")
+    os.utime(root / "changed.txt", ns=(then, then))
+    tree = _passes.working_tree(root)
+    assert tree != head
+    assert git(root, "show", f"{tree}:changed.txt") == "two"
     assert _passes.working_tree(root) == tree
 
 
