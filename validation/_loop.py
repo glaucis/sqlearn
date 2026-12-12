@@ -81,14 +81,18 @@ class Stage:
     writes : bool
         It writes the working files (the formatters): the loop's key is
         taken after it.
+    keyed : bool
+        Its run takes the loop's key as ``key=`` (the fast checks), so it
+        need not take the working tree's key again.
     """
 
     name: str
-    run: Callable[[Path], int]
+    run: Callable[..., int]
     where: frozenset[str]
     covers: tuple[str, ...] = ()
     what: str = ""
     writes: bool = False
+    keyed: bool = False
 
 
 class MissingError(Exception):
@@ -229,11 +233,11 @@ def _bazel_stage(
     return code
 
 
-def _changed(root: Path) -> list[str] | None:
-    """Return the files that differ between the working tree and the tree
-    of HEAD's newest first-parent commit that passed on macOS, those
-    deleted left out, sorted; None when no such commit is recorded (every
-    file).
+def _changed(root: Path, now: str | None = None) -> list[str] | None:
+    """Return the files that differ between the working tree (its key
+    `now`, taken here when None) and the tree of HEAD's newest
+    first-parent commit that passed on macOS, those deleted left out,
+    sorted; None when no such commit is recorded (every file).
 
     Raises
     ------
@@ -244,7 +248,8 @@ def _changed(root: Path) -> list[str] | None:
     if commit is None:
         return None
     passed = _passes.commit_tree(root, commit)
-    now = _passes.working_tree(root)
+    if now is None:
+        now = _passes.working_tree(root)
     done = subprocess.run(
         ["git", "diff-tree", "-r", "-z", "--name-only", "--no-renames", passed, now],
         cwd=root,
@@ -262,12 +267,13 @@ def _changed(root: Path) -> list[str] | None:
     return sorted(name for name in names if (root / name).is_file())
 
 
-def _fast_checks(root: Path) -> int:
+def _fast_checks(root: Path, key: str | None = None) -> int:
     """Run ruff, ty, pydoclint, rumdl and typos (``_fast-checks``) on the
     files changed since the newest macOS pass, every file when none is
-    recorded; nothing when no file changed."""
+    recorded; nothing when no file changed. `key` is the working tree's
+    key the loop took, None to take it here."""
     try:
-        files = _changed(root)
+        files = _changed(root, key)
     except _passes.PassesError as error:
         _say(str(error), error=True)
         return 1
@@ -340,6 +346,7 @@ MAC_STAGES: tuple[Stage, ...] = (
         MAC,
         what="ruff, ty, pydoclint, rumdl and typos on the files changed since "
         "the newest macOS pass",
+        keyed=True,
     ),
     _stage("compile", EVERY, _types("build", "engine")),
     _stage("C++ tests", EVERY, _types("test", "engine")),
@@ -398,6 +405,7 @@ def run_stages(
     *,
     dry: bool,
     after: Callable[[Stage], None] | None = None,
+    key: Callable[[], str | None] | None = None,
 ) -> int:
     """Run `stages` in order, stopping at the first that fails.
 
@@ -411,6 +419,9 @@ def run_stages(
         List the stages and what each would run, and run nothing.
     after : callable, optional
         Called with each stage that passed, before the next starts.
+    key : callable, optional
+        Returns the loop's key taken so far (None when none yet), handed to
+        each keyed stage (``Stage.keyed``) as ``key=``.
 
     Returns
     -------
@@ -430,7 +441,10 @@ def run_stages(
         _say(f"\n== stage {at} of {len(stages)}: {stage.name}")
         start = time.monotonic()
         try:
-            code = stage.run(root)
+            if stage.keyed and key is not None:
+                code = stage.run(root, key=key())
+            else:
+                code = stage.run(root)
         except KeyboardInterrupt:
             code = _command.STOPPED
         except MissingError as error:
@@ -533,7 +547,9 @@ def keyed_loop(
         return _command.REFUSED, None
     if not any(stage.writes for stage in stages):
         take(None)
-    code = run_stages(root, stages, dry=False, after=take)
+    code = run_stages(
+        root, stages, dry=False, after=take, key=lambda: keys[0] if keys else None
+    )
     if code:
         _say("nothing recorded: a stage did not pass")
         return code, None
@@ -560,7 +576,29 @@ def keyed_loop(
         _say(f"nothing recorded: {error}", error=True)
         return 1, None
     _say(f"recorded: {tree} passed on {platform}")
+    _say(_against_head(root, tree))
     return 0, tree
+
+
+def _against_head(root: Path, tree: str) -> str:
+    """Return whether the recorded `tree` is HEAD's content: a push of HEAD
+    is asked of HEAD's tree, so a pass of other content does not let it
+    through."""
+    try:
+        head = _passes.commit_tree(root, "HEAD")
+    except _passes.PassesError:
+        head = None
+    if head == tree:
+        return (
+            f"{tree} is HEAD's content: HEAD can be pushed once it has passed "
+            "on all three platforms"
+        )
+    return (
+        f"HEAD differs from {tree}: the working tree holds uncommitted or "
+        "formatted files, so a push of HEAD stays refused.\nFix: commit "
+        "everything (git add -A, then git commit; the pre-commit hook trusts "
+        "the pass), then push"
+    )
 
 
 MACHINES = ("linux-arm64", "windows-arm64")
@@ -707,6 +745,8 @@ def drive(root: Path, *, dry: bool) -> int:
     _say(f"\n{_command.table('loop, every platform', done)}")
     missing = [d.name for d in done if d.said != "passed"]
     if not missing:
+        if tree is not None:
+            _say(_against_head(root, tree))
         return 0
     _say(
         f"not passed: {', '.join(missing)}; a push stays refused until its "
@@ -763,7 +803,8 @@ def cli(argv: Sequence[str]) -> int:
         ``loop``'s code, or the machine's stages' (``run_stages``);
         ``_command.REFUSED`` for another word, a platform that is not this
         machine's, a ``dry=`` that is neither yes nor no, or tools that are
-        not the locked ones.
+        not the locked ones; ``_command.CLOSED`` when the reader of its
+        output went away.
     """
     platform, refused = _platform(argv)
     if refused is None and platform is None and _command.system() != "macos":
@@ -789,6 +830,11 @@ def cli(argv: Sequence[str]) -> int:
         return drive(root, dry=dry == "yes")
     except KeyboardInterrupt:
         return _command.STOPPED
+    except BrokenPipeError:
+        # The reader went away (| head), as _command.cli: nothing more can
+        # be said, and the interpreter's own last flush must not say it.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return _command.CLOSED
 
 
 if __name__ == "__main__":

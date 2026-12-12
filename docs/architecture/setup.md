@@ -781,8 +781,11 @@ passed `just loop` on macOS, Linux arm64 and Windows arm64
 commits before a tip need nothing more than the pre-commit hook, and GitHub
 checks every push. A deleted ref needs nothing. A refusal names the ref, the
 commit, its tree and the platforms missing, and ends with
-`Fix: just loop with that commit checked out`; a record it cannot read refuses
-too. There is no override: a machine that is down fails the loop, and the push
+`Fix: just loop with that commit checked out, with a clean working tree`; a
+record it cannot read refuses too. The loop records the working tree's content,
+so its last line says whether that is HEAD's: when uncommitted or formatted
+files make it differ, commit them (the pre-commit hook trusts the pass), then
+push. There is no override: a machine that is down fails the loop, and the push
 waits until it runs. Then it runs `//engine/bazel/tests:pins_test`, refusing the
 push when a pin has moved. A checkout without `tools/bin/bazel`, `.venv`'s
 Python or `validation/_passes.py` is refused with a `Fix: just setup` line. The

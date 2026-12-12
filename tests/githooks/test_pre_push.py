@@ -163,6 +163,7 @@ def test_a_missing_platform_refuses_and_names_it(scratch):
     assert "windows-arm64" in done.stderr
     assert "not passed on: windows-arm64\n" in done.stderr
     assert "Fix: just loop" in done.stderr
+    assert "with a clean working tree (`git status` shows nothing)" in done.stderr
     assert "Traceback" not in done.stderr
     assert on_remote(repo, env) == {}
     assert not log.exists()

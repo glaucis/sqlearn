@@ -293,19 +293,35 @@ def passed(root: Path, tree: str) -> frozenset[str]:
 
 def _records(folder: Path) -> list[Path]:
     """Return the records in `folder`, never the lock nor a file being
-    written."""
+    written.
+
+    Raises
+    ------
+    PassesError
+        When `folder` cannot be listed, with a ``Fix:`` line.
+    """
     if not folder.is_dir():
         return []
-    return [
-        p
-        for p in folder.iterdir()
-        if p.suffix == ".json" and _TREE.fullmatch(p.stem) and not p.is_symlink()
-    ]
+    try:
+        return [
+            p
+            for p in folder.iterdir()
+            if p.suffix == ".json" and _TREE.fullmatch(p.stem) and not p.is_symlink()
+        ]
+    except OSError as error:
+        raise PassesError(
+            f"the records of passes cannot be listed: {error}\n"
+            f"Fix: make {folder} readable by you"
+        ) from None
 
 
 def trim(root: Path, keep: int = KEEP, days: int = DAYS) -> list[Path]:
     """Remove the records past the `keep` newest, and those older than
     `days`, by the time each was last written.
+
+    The trim holds the writers' lock (``record``'s), and reads a record's
+    time again just before removing it, so a record written again while
+    the trim waited or ran is judged by its new time and kept.
 
     Returns
     -------
@@ -315,9 +331,24 @@ def trim(root: Path, keep: int = KEEP, days: int = DAYS) -> list[Path]:
     Raises
     ------
     PassesError
-        When `root` is no git checkout, with a ``Fix:`` line.
+        When `root` is no git checkout, or the records cannot be listed or
+        locked, with a ``Fix:`` line.
     """
     folder = _folder(root)
+    if not folder.is_dir():
+        return []
+    try:
+        with _locked(folder):
+            return _trim_locked(folder, keep, days)
+    except OSError as error:
+        raise PassesError(
+            f"the records of passes were not trimmed: {error}\n"
+            f"Fix: make {folder} writable by you"
+        ) from None
+
+
+def _trim_locked(folder: Path, keep: int, days: int) -> list[Path]:
+    """Do ``trim``'s work in `folder`, its lock held."""
     dated = []
     for path in _records(folder):
         with contextlib.suppress(OSError):
@@ -329,6 +360,8 @@ def trim(root: Path, keep: int = KEEP, days: int = DAYS) -> list[Path]:
         if rank < keep and written >= oldest:
             continue
         try:
+            if path.stat().st_mtime != written:
+                continue
             path.unlink()
         except OSError:
             continue
@@ -429,8 +462,9 @@ def _check_push(root: Path) -> int:
         sys.stderr.write(
             f"{local} -> {remote}: commit {commit} (tree {tree})\n"
             f"  not passed on: {', '.join(missing)}\n"
-            f"Fix: just loop with that commit checked out (if it is not HEAD:"
-            f" git switch --detach {commit}, then just loop, then git switch -)\n"
+            "Fix: just loop with that commit checked out, with a clean working"
+            " tree (`git status` shows nothing); if it is not HEAD:"
+            f" git switch --detach {commit}, then just loop, then git switch -\n"
         )
     return 1 if refused else 0
 
@@ -462,6 +496,14 @@ def main(argv: list[str]) -> int:
         return COMMANDS[argv[0]](Path.cwd())
     except PassesError as error:
         sys.stderr.write(f"_passes: {error}\n")
+        return 2
+    except Exception as error:  # noqa: BLE001 - no traceback reaches the user
+        sys.stderr.write(
+            f"_passes: {argv[0]} failed unexpectedly: "
+            f"{type(error).__name__}: {error}\n"
+            "Fix: run the hook again; if it fails the same way, report this "
+            "line\n"
+        )
         return 2
 
 

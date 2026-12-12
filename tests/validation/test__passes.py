@@ -4,12 +4,14 @@ On scratch repositories under ``tmp_path``, with a git configuration of the
 test's alone.
 """
 
+import contextlib
 import json
 import os
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -93,6 +95,7 @@ def test_the_working_tree_holds_untracked_and_unstaged_files(
         "new.txt",
     ]
     assert index.read_bytes() == before
+    assert _passes.working_tree(root) == tree
 
 
 def test_an_edit_in_the_second_of_the_index_write_is_in_the_working_tree(
@@ -310,6 +313,53 @@ def test_the_trim_keeps_the_newest(tmp_path: Path, gitenv: None) -> None:
     assert _passes.trim(root, keep=3, days=90) == []
 
 
+def test_the_trim_keeps_a_record_rewritten_while_it_waited(
+    tmp_path: Path, gitenv: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A writer that re-records an old tree just before the trim gets the
+    lock is not undone: the trim takes the writers' lock and judges each
+    record by its time under it, so the record written again is kept."""
+    root = checkout(tmp_path)
+    old = f"{7:040x}"
+    _passes.record(root, old, "macos")
+    path = passes_dir(root) / f"{old}.json"
+    then = time.time() - 91 * DAY
+    os.utime(path, (then, then))
+    locked = _passes._locked
+    taken = []
+
+    @contextlib.contextmanager
+    def rewritten_first(folder: Path) -> Generator[None]:
+        # The writer that held the lock just before: its record is new.
+        taken.append(folder)
+        os.utime(path, None)
+        with locked(folder):
+            yield
+
+    monkeypatch.setattr(_passes, "_locked", rewritten_first)
+    assert _passes.trim(root, days=90) == []
+    assert taken == [passes_dir(root).resolve()]
+    assert _passes.passed(root, old) == {"macos"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_an_unreadable_records_folder_says_how_to_fix(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """A passes' folder that cannot be listed gives a PassesError ending
+    with a Fix: line, never a bare OSError."""
+    root = checkout(tmp_path)
+    _passes.record(root, f"{1:040x}", "macos")
+    folder = passes_dir(root)
+    folder.chmod(0)
+    try:
+        with pytest.raises(_passes.PassesError) as failed:
+            _passes.newest_passed_ancestor(root, "macos")
+    finally:
+        folder.chmod(0o755)
+    assert str(failed.value).splitlines()[-1].startswith("Fix: ")
+
+
 def test_the_trim_of_no_record_removes_nothing(tmp_path: Path, gitenv: None) -> None:
     """No records' folder yet is nothing to trim."""
     root = checkout(tmp_path)
@@ -412,6 +462,24 @@ def test_an_unknown_command_exits_2_with_a_fix_line(
     )
     assert done.returncode == 2
     assert done.stderr.strip().splitlines()[-1].startswith("Fix: ")
+
+
+def test_an_unexpected_error_exits_2_with_a_fix_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Any error a command did not foresee exits 2, its last line a
+    ``Fix:``, never a traceback (ADR 0065): the pre-push hook refuses, the
+    pre-commit hook runs the checks."""
+
+    def broken(root: Path) -> int:
+        raise RuntimeError("something unforeseen")
+
+    monkeypatch.setitem(_passes.COMMANDS, "check-index", broken)
+    assert _passes.main(["check-index"]) == 2
+    err = capsys.readouterr().err
+    assert "something unforeseen" in err
+    assert err.strip().splitlines()[-1].startswith("Fix: ")
+    assert "Traceback" not in err
 
 
 ZERO = "0" * 40

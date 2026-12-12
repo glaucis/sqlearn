@@ -384,6 +384,60 @@ def test_a_passing_loop_records_macos(repo, capfd):
     assert f"recorded: {tree} passed on macos" in capfd.readouterr().out
 
 
+def test_a_pass_of_heads_content_says_head_can_be_pushed(repo, capfd):
+    """Nothing uncommitted, nothing formatted: the content recorded is
+    HEAD's, and the loop says so."""
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
+    assert _passes.working_tree(repo) == _passes.commit_tree(repo, "HEAD")
+    out = capfd.readouterr().out
+    assert "is HEAD's content" in out
+    assert "HEAD differs" not in out
+
+
+def test_a_pass_of_uncommitted_content_says_to_commit_it(repo, capfd):
+    """The formatters rewrote a committed file: the content recorded is not
+    HEAD's, so a push of HEAD stays refused, and the loop says what to
+    commit."""
+    (repo / "edits").write_text("fmt-python kept.py\n")
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
+    out = capfd.readouterr().out
+    assert "HEAD differs" in out
+    assert "git add -A" in out
+    assert "is HEAD's content" not in out
+
+
+def test_the_fast_checks_reuse_the_loops_key(repo, monkeypatch):
+    """A passing loop takes the working tree's key twice, after the
+    formatters and at the end: the fast checks are handed the first, never
+    taking it again."""
+    _passes.record(repo, _passes.commit_tree(repo, "HEAD"), "macos")
+    (repo / "kept.py").write_text("one = 2\n")
+    taken = []
+    real = _passes.working_tree
+
+    def counted(root):
+        taken.append(root)
+        return real(root)
+
+    monkeypatch.setattr(_passes, "working_tree", counted)
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
+    assert len(taken) == 2
+    assert "fast-checks kept.py" in calls(repo)
+
+
+def test_a_closed_pipe_ends_the_loop_quietly(repo, capfd, monkeypatch):
+    """The reader went away (``just loop | head``): the loop ends with the
+    shell's code for it, never a traceback."""
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+
+    def closed(root, *, dry):
+        raise BrokenPipeError
+
+    monkeypatch.setattr(_loop, "drive", closed)
+    assert _loop.cli([]) == _command.CLOSED
+
+
 def test_an_edit_during_the_run_records_nothing(repo, capfd):
     """A file changes after the formatters (an edit, the docs tagger): the
     content that passed is not the content as it stands, so nothing is
