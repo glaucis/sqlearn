@@ -119,8 +119,8 @@ _DEV_SANITIZERS = [
 
 # What every compile of the sanitized DuckDB carries after its Release's
 # flags (sanitize, engine/bazel/sanitize.bzl): dev's sanitizers, as CMake's
-# sqllogic-sanitize preset gave every object (SQ_DUCKDB_SANITIZE_FLAGS, and
-# _duckdb_flags' sanitize branch).
+# sqllogic-sanitize preset gave every object (_duckdb_flags' sanitize
+# branch).
 _DUCKDB_SANITIZERS = _DEV_SANITIZERS
 
 # The other sanitizer flavours': each its one sanitizer, a
@@ -324,13 +324,11 @@ _MSVC_DEV_BUILD_TYPE = ["/Ob0", "/Od"]
 _MSVC_RELEASE_BUILD_TYPE = ["/O2", "/Ob2", "/DNDEBUG"]
 _MSVC_RELWITHDEBINFO_BUILD_TYPE = ["/O2", "/Ob1", "/DNDEBUG"]
 
-def _flavor(copts, defines, linkopts, third_party, hardening, duckdb = []):
+def _flavor(copts, defines, linkopts, third_party, hardening):
     """One flavour at one place: what ours and third-party code get.
 
     `defines` ends with the hardening define, `hardening`; the hardening
     modes' library alone takes them without it (SQ_DEFINES_OWN_HARDENING).
-    `duckdb` is what every compile of DuckDB's carries beyond its
-    Release's flags (SQ_DUCKDB_SANITIZE_FLAGS): nothing but in sanitize.
     """
     return struct(
         copts = copts,
@@ -342,7 +340,6 @@ def _flavor(copts, defines, linkopts, third_party, hardening, duckdb = []):
         # 20-22): its own /O2 on Random.cpp refuses MSVC's run-time checks,
         # which it takes out of its every compile; nothing to take on Clang.
         third_party_without_run_time_checks = [o for o in third_party if not o.startswith("/RTC")],
-        duckdb = duckdb,
     )
 
 def _debug_like(copts, sanitizers, hardening, extra, linkopts = None):
@@ -424,9 +421,9 @@ SQ_NEEDS_LLVM = [
 # options and sanitizers on ours, with the -DNDEBUG of its Release build
 # type (sq_flavor_levels_only keeps it, so DuckDB's headers
 # inlined into ours turn their asserts off as in DuckDB's own objects);
-# Release's levels and the sanitizers on third-party code and on every
-# compile of DuckDB's (`duckdb`, _DUCKDB_SANITIZERS), every object; the
-# sanitizers' runtime at the link.
+# Release's levels and the sanitizers on third-party code (and on every
+# compile of DuckDB's, _DUCKDB_SANITIZERS through _duckdb_flags), every
+# object; the sanitizers' runtime at the link.
 def _sanitize(hardening):
     return _flavor(
         copts = _DEBUG_OPTIONS + _DEV_SANITIZERS,
@@ -434,7 +431,6 @@ def _sanitize(hardening):
         linkopts = _DEV_SANITIZERS,
         third_party = _RELEASE_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
         hardening = hardening,
-        duckdb = _DUCKDB_SANITIZERS,
     )
 
 def _msvc(copts, defines, linkopts, third_party):
@@ -867,18 +863,6 @@ def sq_sanitized_env(env = {}):
     """
     return env | _SANITIZE_ENVIRONMENT.variables | {"SQ_SANITIZER_ENV": " ".join(_SANITIZE_ENVIRONMENT.options)}
 
-# What every compile of DuckDB's carries beyond its Release's flags, by the
-# flavour: nothing in release, the wheel's DuckDB; dev's sanitizers in
-# sanitize, the sanitized DuckDB (_DUCKDB_SANITIZERS). DuckDB's CMake step
-# gives them through CMAKE_C_FLAGS and CMAKE_CXX_FLAGS
-# (engine/bazel/duckdb/step.bzl); the libraries Bazel builds take them from
-# _duckdb_flags' sanitize branch.
-SQ_DUCKDB_SANITIZE_FLAGS = _by_flavor("duckdb")
-
-# SQ_DUCKDB_SANITIZE_FLAGS by the name DuckDB's CMake step reads it under,
-# until task 8 of part 5 of the build loop removes the step.
-SQ_STEP_FLAGS = SQ_DUCKDB_SANITIZE_FLAGS
-
 # TypeSanitizer's hook for aligned_alloc on macOS (engine/tests/tysan/
 # aligned_alloc_hook.cpp says why): a shared library
 # (//engine/tests/tysan:aligned_alloc_hook) every program of the tysan
@@ -999,8 +983,8 @@ def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = 
     """A select of DuckDB's flags in release by place, and in sanitize on macOS.
 
     `sanitize` is macOS's in sanitize; None, macOS's release flags with dev's
-    sanitizers after them (_DUCKDB_SANITIZERS, SQ_DUCKDB_SANITIZE_FLAGS), as
-    DuckDB's step gave every compile of the sanitized DuckDB.
+    sanitizers after them (_DUCKDB_SANITIZERS), as DuckDB's CMake step gave
+    every compile of the sanitized DuckDB.
     """
     return select(
         {

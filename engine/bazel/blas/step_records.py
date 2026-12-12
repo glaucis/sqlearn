@@ -1,34 +1,27 @@
-"""Read DuckDB's step's records, for its tests.
+"""Read OpenBLAS's step's records, for its tests.
 
-step_flags_test.py and step_paths_test.py read CMake's cache, as name and value
-(`cache`). step_paths_test.py reads every path the records name
-(`path_failures`): each argument of each compile, split by its shape, and each
-value of the cache, split on CMake's `;`. An absolute path must be under one of
+openblas_records_test.py reads CMake's cache, as name and value (`cache`),
+and every path it names (`path_failures`): each value, split on CMake's `;`,
+then each argument of it by its shape. An absolute path must be under one of
 the places the step may read; a relative one is first resolved against the
-compile's folder (or the cache's), so a `../..` that leaves them is seen. An
-argument of a flag the reader does not know is read as a path from its first
-`/` on (`-B/x`), so an unknown shape fails closed; the system's named tools
-are taken only as a whole argument or value, never glued to a flag; and a
-path through Bazel's execution root only under the folders the step declares
-(`EXECUTION_ROOT`). step_paths_cases_test.py holds this reader to made-up
-records.
+cache's folder, so a `../..` that leaves it is seen. An argument of a flag the
+reader does not know is read as a path from its first `/` on (`-B/x`), so an
+unknown shape fails closed; the system's named tools are taken only as a
+whole argument or value, never glued to a flag; and a path through Bazel's
+execution root only under the folders the step declares (`EXECUTION_ROOT`).
+records_cases_test.py holds this reader to made-up records.
 
-The places a step may read and the tools it must use (`allowed`,
-`forbidden`, `compiler_failures`, `tool_failures`) are shared by the two
-steps that run outside the sandbox: DuckDB's (step_paths_test.py) and
-OpenBLAS's (engine/bazel/blas/openblas_records_test.py). The system's tools
-its records may name are one list a step (`DUCKDB_SYSTEM_TOOLS`,
-`OPENBLAS_SYSTEM_TOOLS`), each given to `path_failures`, so one step's
-tool is never taken in the other's records.
+The places the step may read and the tools it must use (`allowed`,
+`forbidden`, `compiler_failures`, `tool_failures`) hold the step, which runs
+outside the sandbox. DuckDB's CMake step was held to the same reader, with
+its compile database, until Bazel built DuckDB (part 5 of the build loop).
 """
 
-import json
 import os
 import re
 import shlex
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 GLUED = (
     "-isysroot",
@@ -55,36 +48,24 @@ SEPARATORS = re.compile(r"[;:,\[\]]")
 """What lists a value's parts: CMake's lists, colon and comma lists, and the
 brackets of CMake's find-package messages."""
 
-TEXT_ONLY = {
-    "~/.duckdb/extensions": "DuckDB's extension folder at run time, compiled in as "
-    "text (EXTENSION_DIRECTORIES), never read by the build",
-}
-"""Words shaped like paths that name nothing the build reads, each with why."""
-
-DUCKDB_SYSTEM_TOOLS = {
-    "/usr/bin/git": "the step asks its two submodules' commits (sq_check_submodule)",
-    "/usr/bin/uname": "DuckDB's CMake asks the machine's name",
+OPENBLAS_SYSTEM_TOOLS = {
+    "/usr/bin/git": "CMake's git, found and never run by the step",
+    "/usr/bin/uname": "CMake asks the machine's name",
     "/usr/bin/nm": "CMake's binutils, found and never run by the step's targets",
     "/usr/bin/objdump": "CMake's binutils, found and never run",
     "/usr/bin/strip": "CMake's binutils, found and never run (nothing installs)",
     "/usr/bin/install_name_tool": "CMake's binutils, found and never run",
     "/usr/bin/gcov": "CMake's coverage tool, found and never run",
     "/usr/include": "CMAKE_INSTALL_OLDINCLUDEDIR, a name: nothing installs",
-}
-"""The system's paths DuckDB's step's records may name, each with why, each
-as a whole argument or value alone (`/usr/bin/git`, never
-`-I/usr/bin/git`); any other under /usr or /bin fails, as any other place
-does."""
-
-OPENBLAS_SYSTEM_TOOLS = {
-    **DUCKDB_SYSTEM_TOOLS,
     "/usr/bin/nproc": "CMake's ProcessorCount, which OpenBLAS's configure runs "
     "for its default NUM_THREADS; the step gives NUM_THREADS=256",
     "/usr/sbin/sysctl": "CMake's ProcessorCount, found and never run on Linux",
 }
-"""The system's paths OpenBLAS's step's records may name: DuckDB's, which
-the same CMake finds, and ProcessorCount's two, which OpenBLAS's configure
-alone reads."""
+"""The system's paths OpenBLAS's step's records may name, each with why, each
+as a whole argument or value alone (`/usr/bin/git`, never `-I/usr/bin/git`);
+any other under /usr or /bin fails, as any other place does. All but
+ProcessorCount's two were DuckDB's CMake step's list, which the same CMake
+found."""
 
 EXECUTION_ROOT = re.compile(r"^(?P<root>.*/execroot/[^/]+)(?P<rest>/.*)?$")
 """A path through an execution root: its root (`<output base>/execroot/_main`)
@@ -93,13 +74,12 @@ and what follows it."""
 THROUGH_EXECUTION_ROOT = (
     "/external/",
     "/bazel-out/",
-    "/engine/bazel/duckdb/",
     "/engine/cmake/",
 )
 """The folders of the execution root the step may read: the repositories,
-Bazel's outputs, and the two of engine/ it declares (its CMake project and
-engine/cmake's helpers). The rest of the root are links into the checkout,
-which it does not declare."""
+Bazel's outputs, and the one of engine/ it declares (engine/cmake's pins).
+The rest of the root are links into the checkout, which it does not
+declare."""
 
 
 def cache(path: Path) -> dict[str, str]:
@@ -180,7 +160,7 @@ def _outside(
     `whole` says the word stands alone, a whole part of an argument or a
     value glued to no flag, as a tool of `system_tools` must to be taken.
     """
-    if word in TEXT_ONLY or (whole and word in system_tools):
+    if whole and word in system_tools:
         return None
     if word.startswith("~"):
         return word
@@ -199,35 +179,6 @@ def _outside(
     return None
 
 
-def compile_arguments(entry: dict[str, Any], windows: bool) -> list[str]:
-    """Return a compile's arguments, the compiler first.
-
-    The place decides how a command is split, never its text: on Windows
-    (`windows`) a command keeps its backslashes (shlex's POSIX rules would
-    read each as an escape), split without them, each word's quotes taken
-    off; elsewhere by POSIX's rules, a backslash an escape.
-    step_arguments_test.py holds this to made-up commands.
-    """
-    if "arguments" in entry:
-        return list(entry["arguments"])
-    if windows:
-        return [
-            word[1:-1] if len(word) > 1 and word[0] == word[-1] == '"' else word
-            for word in shlex.split(entry["command"], posix=False)
-        ]
-    return shlex.split(entry["command"])
-
-
-def _entry_words(entry: dict[str, Any]) -> Iterator[tuple[str, bool]]:
-    """Yield every word of a compile entry that could be a path, and whether whole."""
-    arguments = entry.get("arguments") or shlex.split(entry["command"])
-    for argument in arguments:
-        yield from argument_paths(argument)
-    for key in ("file", "directory", "output"):
-        if key in entry:
-            yield from _parts(entry[key])
-
-
 def path_failures(
     texts: dict[str, str],
     places: tuple[str, ...],
@@ -236,27 +187,13 @@ def path_failures(
 ) -> list[str]:
     """Return each path the records name outside `places`.
 
-    `texts` holds a record's text by its name (compile_commands.json,
-    CMakeCache.txt); `places` the folders the step may read, each ending with
-    `/`; `named` places to call by what they are (a .venv, Homebrew);
-    `system_tools` the system's paths this step's records may name
-    (`DUCKDB_SYSTEM_TOOLS`, `OPENBLAS_SYSTEM_TOOLS`).
+    `texts` holds a record's text by its name (CMakeCache.txt); `places` the
+    folders the step may read, each ending with `/`; `named` places to call
+    by what they are (a .venv, Homebrew); `system_tools` the system's paths
+    the step's records may name (`OPENBLAS_SYSTEM_TOOLS`).
     """
     failures = []
     found: list[tuple[str, str]] = []
-    database = texts.get("compile_commands.json")
-    if database is not None:
-        for number, entry in enumerate(json.loads(database), start=1):
-            where = f"compile_commands.json, entry {number} ({entry.get('file', '?')})"
-            found.extend(
-                (where, path)
-                for word, whole in _entry_words(entry)
-                if (
-                    path := _outside(
-                        word, entry["directory"], places, whole, system_tools
-                    )
-                )
-            )
     text = texts.get("CMakeCache.txt")
     if text is not None:
         folder = cache_entries(text).get("CMAKE_CACHEFILE_DIR", "/")
@@ -299,8 +236,7 @@ links it under Bazel's output base, never the system's."""
 def home() -> Path:
     """Return the user's home folder, from the system, not HOME (a test's own).
 
-    pwd is POSIX's alone: imported here, so the step's flags test, which
-    reads CMake's cache through this module, imports it on Windows too.
+    pwd is POSIX's alone: imported here, so the module imports on Windows too.
     """
     import pwd
 
@@ -345,7 +281,7 @@ def allowed(base: str, checkout: Path, xcode: str | None) -> tuple[str, ...]:
 
     Of Bazel's output base, its repositories and its execution root alone,
     never the whole base; of the root, the reader takes only the folders the
-    step declares (step_records.THROUGH_EXECUTION_ROOT). The repo contents
+    step declares (THROUGH_EXECUTION_ROOT). The repo contents
     cache, where the external repositories really are, in the cache root
     beside the output root (tools/bazel_cache_rc.sh: <root>/bazel holds the
     output base, <root>/bazel-repo the repository cache). The toolchain's

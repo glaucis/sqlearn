@@ -1,11 +1,13 @@
 #!/bin/sh
 # The CMake files test (//engine/bazel/tests:cmake_files_test): the first line
-# of part 7's pass mark (docs/plans/2026-12-03-bazel.md), "no CMake file of
-# ours left but DuckDB's step's project and OpenBLAS's build". Of what git
-# lists outside the submodules (a submodule is one gitlink in the listing, so
-# OpenBLAS's own CMake is never seen), the files named CMakeLists.txt,
-# CMakePresets.json or *.cmake are exactly DuckDB's step's project and the
-# three files it includes; any other, tracked or only staged, fails, named.
+# of part 7's pass mark (docs/plans/archived/2026-12-03-bazel.md), "no CMake
+# file of ours left but DuckDB's step's project and OpenBLAS's build", and
+# since part 5 of the build loop, which removed DuckDB's step, none but the
+# pins. Of what git lists outside the submodules (a submodule is one gitlink
+# in the listing, so OpenBLAS's own CMake is never seen), the files named
+# CMakeLists.txt, CMakePresets.json or *.cmake are exactly
+# engine/cmake/pins.cmake, which the build identity, the pins test and
+# OpenBLAS's step read; any other, tracked or only staged, fails, named.
 #
 #   cmake_files_test.sh <git> <pins.cmake> [<repository root>]
 #
@@ -27,10 +29,7 @@ fi
 GIT_OPTIONAL_LOCKS=0
 export GIT_OPTIONAL_LOCKS
 
-expected="engine/bazel/duckdb/CMakeLists.txt
-engine/cmake/ccache.cmake
-engine/cmake/pins.cmake
-engine/cmake/tools.cmake"
+expected="engine/cmake/pins.cmake"
 
 if ! listed=$("$git" -C "$root" ls-files -- ':(glob)**/CMakeLists.txt' ':(glob)**/CMakePresets.json' ':(glob)**/*.cmake'); then
     echo "git ls-files failed in $root." >&2
@@ -42,20 +41,20 @@ listed=$(printf '%s\n' "$listed" | sed '/^$/d' | LC_ALL=C sort)
 failed=0
 for file in $listed; do
     if ! printf '%s\n' "$expected" | grep -q -x -F -e "$file"; then
-        echo "$file is a CMake file of ours: CMake builds nothing of ours but DuckDB's step." >&2
-        echo "Fix: build it with Bazel and git rm $file, or, if DuckDB's step's project must include it, name it in engine/bazel/tests/cmake_files_test.sh with its reason" >&2
+        echo "$file is a CMake file of ours: CMake builds nothing of ours." >&2
+        echo "Fix: build it with Bazel and git rm $file, or, if it must stay, name it in engine/bazel/tests/cmake_files_test.sh with its reason" >&2
         failed=1
     fi
 done
 for file in $expected; do
     if ! printf '%s\n' "$listed" | grep -q -x -F -e "$file"; then
-        echo "$file, a file of DuckDB's step's project, is not in git's listing." >&2
-        echo "Fix: restore it (git checkout -- $file), or take it out of engine/bazel/tests/cmake_files_test.sh in the commit that moves the step's project" >&2
+        echo "$file, the pins, is not in git's listing." >&2
+        echo "Fix: restore it (git checkout -- $file), or take it out of engine/bazel/tests/cmake_files_test.sh in the commit that moves the pins" >&2
         failed=1
     fi
 done
 if [ "$failed" -eq 0 ]; then
-    echo "The CMake files of ours are DuckDB's step's project and its three includes:"
+    echo "The one CMake file of ours is the pins:"
     printf '%s\n' "$listed" | sed 's/^/  /'
 fi
 exit "$failed"

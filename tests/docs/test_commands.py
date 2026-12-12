@@ -19,7 +19,6 @@ CURRENT = (
     "docs/architecture/*.md",
     ".github/**/*.yml",
     ".githooks/*",
-    "engine/bazel/duckdb/CMakeLists.txt",
     "engine/cmake/*.cmake",
     "pyproject.toml",
     "validation/*.py",

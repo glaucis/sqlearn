@@ -33,24 +33,6 @@ py_test(
     legacy_create_init = 0,
 )
 
-# The ccache repos.bzl asks on Windows (_WINDOWS_CCACHE) is the version
-# `just runner tools` pins (just/tools.just): written twice, held equal.
-py_test(
-    name = "windows_ccache_pin_test",
-    size = "small",
-    srcs = ["windows_ccache_pin_test.py"],
-    args = [
-        "$(rootpath //engine/bazel/toolchain:repos.bzl)",
-        "$(rootpaths //:justfiles)",
-    ],
-    data = [
-        "//:justfiles",
-        "//engine/bazel/toolchain:repos.bzl",
-    ],
-    # No __init__.py is made: the test imports nothing of this package.
-    legacy_create_init = 0,
-)
-
 # The locked check tools as labels (repos.bzl): each runs, prints the version
 # text below whole, and is a link to the lock's environment; the mappings
 # include-what-you-use ships are there too. The versions are literals, not

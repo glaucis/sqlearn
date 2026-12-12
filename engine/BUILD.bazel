@@ -16,15 +16,9 @@ load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(default_visibility = ["//visibility:public"])
 
-# The pins, read by the build identity (engine/bazel/identity.bzl) and the
-# pins test (engine/bazel/tests); the pins and the two files of engine/cmake/
-# beside them that DuckDB's step includes (ccache.cmake's compiler check,
-# tools.cmake's locked tools), its inputs (engine/bazel/duckdb/).
-exports_files([
-    "cmake/ccache.cmake",
-    "cmake/pins.cmake",
-    "cmake/tools.cmake",
-])
+# The pins, read by the build identity (engine/bazel/identity.bzl), the pins
+# test (engine/bazel/tests) and OpenBLAS's step (engine/bazel/blas).
+exports_files(["cmake/pins.cmake"])
 
 # Mull's settings: an input of every compile of ours in mutate
 # (engine/bazel/flags.bzl, SQ_COMPILER_INPUTS), which the plugin reads
@@ -57,30 +51,19 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# DuckDB's step's CMake files of engine/cmake/ (the pins, ccache.cmake and
-# tools.cmake), the definitions gersemi formats the step's project by
-# (//:gersemi_settings), and what the tests of the docs' commands and of the
-# tools by path read (tests/docs, tests/checks): the commands they name, the
-# tools they take. CMake builds nothing else of ours
+# The one CMake file of ours, the pins (engine/cmake/pins.cmake): the
+# definitions gersemi formats by (//:gersemi_settings), and what the test of
+# the docs' commands reads (tests/docs). CMake builds nothing of ours
 # (//engine/bazel/tests:cmake_files_test).
 filegroup(
     name = "cmake_definitions",
-    srcs = [
-        "cmake/ccache.cmake",
-        "cmake/pins.cmake",
-        "cmake/tools.cmake",
-    ],
+    srcs = ["cmake/pins.cmake"],
     visibility = ["//:__pkg__"],
 )
 
 filegroup(
     name = "cmake_files",
-    srcs = [
-        "cmake/ccache.cmake",
-        "cmake/pins.cmake",
-        "cmake/tools.cmake",
-        "//engine/bazel/duckdb:CMakeLists.txt",
-    ],
+    srcs = ["cmake/pins.cmake"],
     visibility = ["//tests:__subpackages__"],
 )
 
@@ -189,7 +172,7 @@ selects.config_setting_group(
 # release recipe (part 7) passes setuptools-scm's:
 #   tools/bin/bazel build --//engine:version=<version> //engine/wheel:wheel
 # No transition sets it: a transition that changes a Starlark setting builds
-# in a folder of its own, where DuckDB's step would run a second time
+# in a folder of its own, where DuckDB would compile a second time
 # (engine/bazel/release.bzl).
 string_flag(
     name = "version",

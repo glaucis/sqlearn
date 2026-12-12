@@ -1307,10 +1307,9 @@ sh_test(
     ],
 )
 
-# No CMake file of ours but DuckDB's step's project
-# (engine/bazel/duckdb/CMakeLists.txt) and the three files of engine/cmake/
-# it includes: the first line of part 7's pass mark, read from git's listing
-# outside the submodules (OpenBLAS's own CMake is its submodule's). It reads
+# No CMake file of ours but the pins (engine/cmake/pins.cmake), since part 5
+# of the build loop removed DuckDB's step: read from git's listing outside
+# the submodules (OpenBLAS's own CMake is its submodule's). It reads
 # git's state, which Bazel does not see, so it runs every time.
 sh_test(
     name = "cmake_files_test",

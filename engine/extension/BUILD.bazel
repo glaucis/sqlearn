@@ -1,6 +1,6 @@
 # The sqlearn DuckDB extension: its SQL
 # functions and its load-time settings, compiled by Bazel file by file
-# against the submodules' headers, outside DuckDB's step, so an edit of a
+# against the submodules' headers, apart from DuckDB's libraries, so an edit of a
 # sqlearn_* function compiles one file. It is linked into the module and the
 # SQL tests' program, never made a loadable .duckdb_extension. Its tests:
 #   tools/bin/bazel test //engine/extension:all

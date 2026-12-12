@@ -178,12 +178,10 @@ sq_pytest_files(
         },
         "test__queue.py": {},
         "test__remote.py": {"data": ["//:justfiles"]},
-        # The repository rule that gives DuckDB's step its ccache folder.
         "test__stores.py": {
             "data": [
                 "//:justfiles",
                 "//:stores",
-                "//engine/bazel/toolchain:repos.bzl",
             ],
         },
         # It proves the checkout's installed tools, every file of tools/.pixi.

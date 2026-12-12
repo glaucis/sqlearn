@@ -42,7 +42,7 @@ as the build environment's `site-packages`.
 
 | Library | Version | Licence | Licence text | Compiled from | Licence text's SHA-256 |
 | --- | --- | --- | --- | --- | --- |
-| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `engine/duckdb-python/external/duckdb/tools` `<build>/engine/duckdb-python` `<build>/engine/extension/sqlearn_describe.c` `<build>/engine/module/registration_loader.c` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
+| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `<build>/engine/duckdb-python/duckdb_core_*` `<build>/engine/duckdb-python/core_functions_*` `<build>/engine/duckdb-python/json_*` `<build>/engine/duckdb-python/parquet_*` `<build>/engine/duckdb-python/icu_*` `<build>/engine/extension/sqlearn_describe.c` `<build>/engine/module/registration_loader.c` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Unicode CLDR 48 and UCD 17.0.0 data, Unicode's time zone data (IANA 2026f), in DuckDB's icu extension | DuckDB 2.0.1's | Unicode-3.0 | [Unicode License v3](https://www.unicode.org/license.txt) | `engine/duckdb-python/external/duckdb/extension/icu/collation/generated` `engine/duckdb-python/external/duckdb/extension/icu/datetime/generated` | — |
 | duckdb-python | 2.0.1 (`de8eed7`) | MIT | [LICENSE](engine/duckdb-python/LICENSE) | `engine/duckdb-python/src` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Brotli | 1.1.0 | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/brotli/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/brotli` | 3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94 |
@@ -91,7 +91,9 @@ Notes:
   `<build>/engine/module/registration_loader.c`. DuckDB itself is compiled
   by Bazel: what Bazel generates for it in duckdb-python's repository (its
   unity wrappers, its extensions' describe files and version headers, from
-  DuckDB's sources and templates) is `<build>/engine/duckdb-python`, and
+  DuckDB's sources and templates) is under `<build>/engine/duckdb-python`,
+  one folder or file a library, named for it (`duckdb_core_*`,
+  `core_functions_*`, `json_*`, `parquet_*`, `icu_*`), and
   cpptrace's generated version header `<build>/engine/third_party/cpptrace`.
   CPython's headers come from
   rules_python's interpreter, whose include root

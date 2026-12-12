@@ -112,7 +112,7 @@ engine`. A type is one of three kinds, and each recipe's `[metadata]` says which
 | `check headers` | each header compiled twice in a unit of its own (`<group>_headers_twice_test`) |
 | `check lockfile`, `secrets`, `commits`, `attribution`, `leftovers`, `files`, `vulnerabilities` | plain: `uv lock --check`, gitleaks, commitlint over the commits `origin/main` lacks, their attribution lines, the debugging logs, conflict markers and stray whitespace, `uv audit` (the network's) |
 | `test python` | every test of `//tests/...` on Python 3.12, by change, less the coverage gate and the checks of its own files (`PYTHON_EXCLUDED`, each with its reason); `python=` adds other versions' twins |
-| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's step): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
+| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's own package, its unity groups' tests back): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
 | `test sql` | `//engine/extension/...`: each SQL test file of `engine/extension/test/sql/` on DuckDB's runner, built in `release` |
 | `test sanitize` | rows `llvm-dev`, `tsan`, `lsan`, `tysan` and `sanitized-sql` on macOS; `tsan` and `lsan` on Linux |
 | `test leaks` | the `release` row's `leaks_<group>` tests alone (`LEAKS`), macOS |
@@ -146,7 +146,7 @@ no check runs on Windows).
   ("would run: every test of it, afresh"), and a build type is still asked.
 - **`flavor=`** names a config of `.bazelrc` for the command's C++ (`dev` by
   default): `just flavor=tsan test local engine`. A command's Bazel types share
-  its one flavour; the module, the SQL tests' program and DuckDB's step are
+  its one flavour; the module, the SQL tests' program and DuckDB are
   built in `release` whatever it names. `preset=` is refused with
   `Fix: just flavor=<value> ...`.
 - **`python=`** (`test python`): `3.12` by default, another version, a list
@@ -166,8 +166,8 @@ of git's common directory, the ten newest.
 it there), then one `bazel query` and one
 `bazel test --config=dev --test_tag_filters=-full,-push //...`, each type's row
 read from the events and a row "by change, of no type" for the tests no type
-selects (the module's, DuckDB's step's, the SQL runner's, the root's), with the
-plain checks and `build module` in threads beside it. The row types and
+selects (the module's, DuckDB's own package's, the SQL runner's, the root's),
+with the plain checks and `build module` in threads beside it. The row types and
 `build package` are left out, "the full tier's". `just verify local deep` runs
 every `full.sh` row afresh, one table line a row, with the plain checks,
 `build module` and `build package`. `verify` takes no type and no option, and
@@ -178,8 +178,8 @@ tree's tests come from the cache, so a second `verify` after a fast-forward runs
 only the `external` tests, with `check commits` beside them (measured
 2026-12-10: a median 10.6 s at load 8 to 13; after `check commits` linted in
 parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's `mds_stores`
-the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at
-load 19 to 23: the 10 s mark met).
+the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at load
+19 to 23: the 10 s mark met).
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page
@@ -208,9 +208,11 @@ runs one, `--cached` takes Bazel's cached results (`fast`'s), `--check` is
 
 A sanitizer's row runs our C++ alone (`CXX`): the SQL tests, the module, the
 wheel and the Python tests read the release module in every flavour, programs
-the `dev` and `release` rows already ran. DuckDB's steps' own tests are left out
-of them too: under `--config=llvm` the sanitized step's folder is another, and
-its tests there built a second sanitized DuckDB, about 7 minutes cold. `debug`
+the `dev` and `release` rows already ran. DuckDB's own package is left out of
+them too (its unity groups' tests come back, compiling their one group in
+release whatever the flavour): under `--config=llvm` its CMake step's tests,
+before part 5 of the build loop, built a second sanitized DuckDB, about 7
+minutes cold. `debug`
 and `profile` have no row on macOS or Linux (their flags tests run by change),
 nor `profile` on Windows. On Windows no check runs, so every row filters them,
 `dev`'s too, and the Python tests run twice, in `dev` and in `release`, on the
@@ -367,15 +369,15 @@ GitHub stays the clean check, as for the Linux machine.
 **The SQL tests.** Each SQL function of the `sqlearn` extension has its
 sqllogictest file in `engine/extension/test/sql/` (ADR 0065), run by DuckDB's
 own runner, which exists only in its `unittest` program:
-`//engine/sqllogic:unittest`, linked by Bazel from DuckDB's step's archives with
-sqlearn's extension, built in `release` whatever the flavour. Each file is a
-test of its own, `//engine/extension:sql_<file>` (`engine/bazel/sql_test.bzl`),
-so an edit to one file reruns that file alone; it runs
-`unittest --require sqlearn test/sql/<file>`, and fails when the runner fails,
-when it prints "No tests ran", and on a file without the line `require sqlearn`
-(DuckDB's runner exits 0 for a file with no assertion, and for one wholly
-skipped). The default of `autoinstall_known_extensions` is not checked there:
-the runner presets it, so it is tested on the module
+`//engine/sqllogic:unittest`, linked by Bazel from the DuckDB libraries Bazel
+builds with sqlearn's extension, built in `release` whatever the flavour. Each
+file is a test of its own, `//engine/extension:sql_<file>`
+(`engine/bazel/sql_test.bzl`), so an edit to one file reruns that file alone; it
+runs `unittest --require sqlearn test/sql/<file>`, and fails when the runner
+fails, when it prints "No tests ran", and on a file without the line
+`require sqlearn` (DuckDB's runner exits 0 for a file with no assertion, and for
+one wholly skipped). The default of `autoinstall_known_extensions` is not
+checked there: the runner presets it, so it is tested on the module
 (`tests/engine/test_extension.py`).
 
 **An extension the user installs.** sqlearn's DuckDB downloads none, but one

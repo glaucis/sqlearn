@@ -28,16 +28,6 @@ _NOT_SOURCES = [
     "**/*.pyc",
 ]
 
-# Every file of duckdb-python and of DuckDB under it: DuckDB's step's input,
-# opaque to Bazel, so any change in either reruns it.
-filegroup(
-    name = "sources",
-    srcs = glob(
-        ["**"],
-        exclude = _NOT_SOURCES,
-    ),
-)
-
 _DUCKDB = "external/duckdb/"
 
 # DuckDB's headers, from the seven include folders duckdb-python's

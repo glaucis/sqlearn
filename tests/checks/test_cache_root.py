@@ -123,7 +123,7 @@ def test_a_drive_path_is_whole_in_gits_bash_on_windows(
 ) -> None:
     """Under Git for Windows' bash (``uname -s`` says MINGW64_NT-...), a path
     from a drive is whole: the runners name the root in Windows' spelling,
-    which Bazel, ccache and actions/cache all read."""
+    which Bazel and actions/cache read."""
     fake = tmp_path / "bin"
     fake.mkdir()
     uname = fake / "uname"

@@ -234,7 +234,7 @@ def test_a_type_of_no_test_is_found_empty(stand_in):
         (_bazel.SELECTIONS["test", "engine"], "//engine/extension:x", [], False),
         (
             _bazel.SELECTIONS["test", "engine"],
-            "//engine/bazel/duckdb:step_key_test",
+            "//engine/bazel/duckdb:x",
             [],
             False,
         ),

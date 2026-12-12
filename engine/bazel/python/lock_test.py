@@ -2,8 +2,8 @@
 
 The lock test (//engine/bazel/python:lock_test): Bazel's Python is its own
 3.12, never .venv's, and the nanobind and numpy it holds are the versions
-uv.lock names, so DuckDB's step and the bindings compile against what the
-wheel's CMake build takes from the same lock.
+uv.lock names, so DuckDB's binding objects and the bindings compile against
+the lock's packages.
 
     lock_test.py <uv.lock>
 """
@@ -15,10 +15,12 @@ import tomllib
 from pathlib import Path
 
 PACKAGES = ("nanobind", "numpy")
-"""The packages the step and the bindings take from Bazel's Python."""
+"""The packages DuckDB's binding objects and the bindings take from Bazel's
+Python."""
 
-NANOBIND_FILES = ("cmake/nanobind-config.cmake", "cmake/darwin-ld-cpython.sym")
-"""What DuckDB's step reads of nanobind's package, from its folder."""
+NANOBIND_FILES = ("cmake/darwin-ld-cpython.sym",)
+"""What the module's link reads of nanobind's package, from its folder
+(//engine/bazel/python:nanobind_cpython_symbols)."""
 
 
 def locked(lock: Path) -> dict[str, str]:

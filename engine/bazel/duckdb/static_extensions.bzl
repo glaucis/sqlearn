@@ -1,7 +1,7 @@
 """DuckDB's static-extension contract, rendered by Bazel from DuckDB's own
 templates (external/duckdb/extension/loader/, exported by @duckdb_python), as
 DuckDB's extension_build_tools.cmake renders them: what lets sqlearn's
-extension be compiled outside DuckDB's step (docs/specs/bazel.md §6.5).
+extension be compiled apart from DuckDB's own (docs/specs/bazel.md §6.5).
 
 - `sq_extension_describe(name, extension)`: `<name>.c`, from
   extension_describe.c.in, the function duckdb_extension_<extension>_describe

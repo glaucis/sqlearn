@@ -15,10 +15,10 @@
 #   when set: the Windows machine's D:/sqb (validation/_windows_vm.py), which
 #   GitHub's runners never set;
 # - the stores bazel.yml saves are in the cache root (SQ_CACHE, which
-#   bazel.yml sets and tools/bazel_cache_rc.sh writes into .bazelrc.cache):
-#   the root is of Windows' spelling, C:/Users/..., since Bazel, ccache
-#   (DuckDB's, which engine/bazel/toolchain/repos.bzl puts in the root) and
-#   actions/cache all read it, where Git's /c/Users/... would put the stores
+#   bazel.yml sets and tools/bazel_cache_rc.sh writes the stores' paths
+#   from into .bazelrc.cache): the root is of Windows' spelling,
+#   C:/Users/..., since Bazel and actions/cache both read it, where Git's
+#   /c/Users/... would put the stores
 #   where no native program and no save finds them, and every run would be
 #   cold while green; the repository cache (bazel info repository_cache,
 #   SQ_REPOSITORY_CACHE) is the root's bazel-repo, and the disk cache, made
@@ -107,7 +107,7 @@ case "$stores" in
     *) stores= ;;
 esac
 if [ -z "$stores" ]; then
-    fail "the cache root SQ_CACHE is '${SQ_CACHE:-}', not a path of Windows' spelling, so DuckDB's ccache and the saves would not find the stores" \
+    fail "the cache root SQ_CACHE is '${SQ_CACHE:-}', not a path of Windows' spelling, so Bazel and the saves would not find the stores" \
         "let bazel.yml's step 'The cache root, SQ_CACHE' write it from cygpath -m \"\$USERPROFILE\""
 else
     echo "the cache root: $stores"

@@ -86,7 +86,7 @@ platform(
 )
 
 # Which compiler builds on macOS (//engine/bazel/toolchain:compiler; .bazelrc's
-# --config=llvm sets it to llvm): Xcode's clang, which DuckDB's step, the
+# --config=llvm sets it to llvm): Xcode's clang, which DuckDB, the
 # extension and the module are built by, or the locked LLVM, under which they
 # are skipped (sq_with_the_step), and which the probe's allow-list adds to.
 config_setting(
@@ -102,7 +102,7 @@ config_setting(
 )
 
 # sanitize where its configuration puts it (engine/bazel/sanitize.bzl): the
-# locked LLVM on macOS, the sanitized DuckDB's step, extension and runner
+# locked LLVM on macOS, the sanitized DuckDB, extension and runner
 # compatible there alone (sq_with_the_step). A setting of its own, not a
 # group: it refines llvm_on_macos, under which the release's are skipped,
 # so the one select may name both.

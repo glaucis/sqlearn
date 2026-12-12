@@ -2,7 +2,7 @@
 type: guide
 tags: [setup, tooling, bazel, hooks, onboarding]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, Bazel, the just recipes and flavours, the git hooks, and the editor tools."
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
+related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, pyproject.toml, commitlint.config.mjs]
 mdindex: [type=83ca68, tags=33016d]
 ---
 # Setting up
@@ -44,10 +44,7 @@ each command first proves that they are the locked ones
 (`python -m validation._tools`, a third of a second) and refuses to start when
 they are not, with `Fix: bash tools/fetch.sh deep`; a command typed `deep` or
 `sweep` hashes every file. Never activate pixi's environment: it would put its
-linker before Apple's. DuckDB's step, a CMake project of its own
-(`engine/bazel/duckdb/`), goes on with the tools it was made with, or refuses
-(`engine/cmake/tools.cmake`): CMake remembers the Ninja, ccache and archiver it
-first found. On Linux the locked Clang compiles everything too
+linker before Apple's. On Linux the locked Clang compiles everything too
 ([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)). Windows keeps its
 own tools.
 
@@ -130,16 +127,17 @@ the wheel is Bazel's (`just build local package`).
 
 ### The cache root
 
-The caches every checkout and worktree of the machine shares are in one
-folder, the cache root: `sqlearn_cache`, beside the main checkout (`SQ_CACHE`
-names another place, a whole path; `tools/cache_root.sh` finds it and refuses
-any other): `bazel/` (an output base each, and the install bases),
-`bazel-disk/`, `bazel-repo/`, `uv/` (`UV_CACHE_DIR`), `pixi/` and DuckDB's two
-ccaches. What is each checkout's own stays in it: `tools/.pixi/` and
-`tools/.pixi-bin/`, `.venv/`, `build/`, the linters' caches and the others of
-[the stores](stores.md)' Mac table. Each is a row of that table, with its bound
-and what cleans it. Every `just` command, even `just --list`, creates the root
-if it is missing.
+The caches every checkout and worktree of the machine shares are in one folder,
+the cache root: `sqlearn_cache`, beside the main checkout (`SQ_CACHE` names
+another place, a whole path; `tools/cache_root.sh` finds it and refuses any
+other): `bazel/` (an output base each, and the install bases), `bazel-disk/`,
+`bazel-repo/`, `uv/` (`UV_CACHE_DIR`) and `pixi/` (DuckDB's two ccaches went
+with its CMake step in part 5 of the build loop, removed from a root that still
+has them by its daily clean). What is each checkout's own stays in it:
+`tools/.pixi/` and `tools/.pixi-bin/`, `.venv/`, `build/`, the linters' caches
+and the others of [the stores](stores.md)' Mac table. Each is a row of that
+table, with its bound and what cleans it. Every `just` command, even
+`just --list`, creates the root if it is missing.
 
 A clean runs at the end of a command once a day (`.trimmed`): it keeps each
 bounded folder within its bound (`BOUNDS` in `validation/_stores.py`), removes
@@ -411,23 +409,29 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   MSYS2 `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under
   emulation.
 
-- **Three more, found by the first runs** (2026-12-11, on Tomas's word; part
-  4's probe, the build loop's index plan, "Measured"): Visual Studio's C++
-  CMake tools, for DuckDB's step, which stays a CMake build that Bazel
-  starts until part 5 (`setup.exe modify --installPath <BuildTools>
-  --add Microsoft.VisualStudio.Component.VC.CMake.Project --quiet
-  --norestart --nocache`, 0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja
-  1.13.2); its AddressSanitizer, whose runtime the dev test programs link
-  (`--add Microsoft.VisualStudio.Component.VC.ASAN`, the same way, 0.6
-  minutes, 999 MB, `clang_rt.asan_static_runtime_thunk-aarch64.lib` in
+- **Three more, found by the first runs** (2026-12-11, on Tomas's word; part 4's
+  probe, the build loop's index plan, "Measured"): Visual Studio's C++ CMake
+  tools, for DuckDB's step, which stayed a CMake build that Bazel started until
+  part 5
+  (`setup.exe modify --installPath <BuildTools>`, then
+  `--add Microsoft.VisualStudio.Component.VC.CMake.Project` and
+  `--quiet --norestart --nocache`,
+  0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja 1.13.2); its AddressSanitizer,
+  whose runtime the dev test programs link
+  (`--add Microsoft.VisualStudio.Component.VC.ASAN`, the same way, 0.6 minutes,
+  999 MB, `clang_rt.asan_static_runtime_thunk-aarch64.lib` in
   `VC\Tools\MSVC\14.52.37025\lib\arm64`); and ccache 4.14.3, the pin of
   `just/tools.just`, from ccache's release on GitHub:
   `ccache-4.14.3-windows-aarch64.zip`, 1,317,256 bytes, SHA-256
-  `4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4`,
-  unpacked into `C:\Users\tomas\.local\ccache` (3.4 MB), its folder added to
-  the user's `Path`. A component added after Bazel first fetched `@sq_msvc`
-  is not seen until `tools\bin\bazel fetch --config=dev --force
-  --repo=@sq_msvc` runs in the clone.
+  `4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4`, unpacked
+  into `C:\Users\tomas\.local\ccache` (3.4 MB), its folder added to the user's
+  `Path`. ccache left with DuckDB's step (part 5 of the build loop): on
+  2026-12-12, over SSH, its folder (9 files, 3,520,493 bytes) was removed and
+  its entry taken out of the user's `Path`, on Tomas's word for the VM's
+  clean-ups; the CMake tools stay, unused by our build. A component added after
+  Bazel first fetched `@sq_msvc` is not seen until
+  `tools\bin\bazel fetch --config=dev --force --repo=@sq_msvc` runs in the
+  clone.
 - **The clone**, made by hand once, empty, for the first run's push to fill:
   `mkdir D:\src` and `git init --quiet D:\src\sqlearn`, over SSH. The
   push brings the history; the clone's submodules come from their upstreams.
@@ -538,7 +542,7 @@ identity stands for them: the repository `@sq_tools_identity`
 of `tools/pixi.lock` (each package's URL and SHA-256), of the packages installed
 under `tools/.pixi` (one line a package, from the files of
 `tools/.pixi/envs/default/conda-meta`), of `tools/expected.toml` and of
-`xcodebuild -version`. Every C++ tool and DuckDB's step have it among their
+`xcodebuild -version`. Every C++ tool and OpenBLAS's step have it among their
 inputs, so a tool that moves reruns them. The tools that run are those
 installed: a package installed and not locked, or locked and not installed (the
 same name and version of another build among them), fails every build with
@@ -563,25 +567,24 @@ on (`//engine/bazel/toolchain/tests:toolchain_failures_test`).
 tests that must fail to compile, the canaries and Bazel's own rules' tests, in
 `dev` (the default) or the flavour `flavor=` names, the checks and the full tier
 left out (`validation/_bazel.py`'s `CXX`). `tools/bin/bazel test //engine/...`
-runs every test under `engine/`: under `--config=llvm` those of DuckDB's step,
-the extension, the module and the SQL tests are skipped, and on macOS the four
-that run on Linux alone (`conda_config_test`, `sandbox_test`,
+runs every test under `engine/`: under `--config=llvm` those of DuckDB's
+libraries, the extension, the module and the SQL tests are skipped, and on macOS
+the four that run on Linux alone (`conda_config_test`, `sandbox_test`,
 `openblas_records_test`, `module_linux_test`; on Linux, macOS's alone are
 skipped in their turn). A bare `tools/bin/bazel build //engine/...` builds the
 sanitized DuckDB too on macOS, minutes cold; `just build local engine` builds
-what `test local engine` tests, and never it.
-DuckDB's step (`//engine/bazel/duckdb:step`) builds DuckDB, its extensions,
-duckdb-python's objects, nanobind and DuckDB's test runner from the submodules
-with the locked CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes
-to its store, outside the action's folders), in the release flavour whatever the
-command names, with Xcode's clang alone (skipped under `--config=llvm`, so
-DuckDB is never compiled by a second compiler). It hands Bazel DuckDB's archives
-and CMake's own records; it reruns when a pin, a flag it is given, its tools or
-its CMake project change, and never for an edit of ours. Its ccache is a store
-of its own, `duckdb-ccache/` in the cache root (2 GiB): measured on 2026-12-04
-under load, the first build took 3.8 minutes, a rerun after a change to its
-CMake project 8.5 seconds, all from ccache. A fresh clone's first build compiles
-DuckDB once.
+what `test local engine` tests, and never it. Bazel builds DuckDB, its
+extensions, duckdb-python's objects, nanobind and DuckDB's test runner from the
+submodules (`//engine/bazel/duckdb`, `@duckdb_python`, part 5 of
+[the build loop](../plans/2026-12-10-build-loop.md)), one unity group a compile,
+in its sandbox, in the release flavour whatever the command names, with Xcode's
+clang alone on macOS (incompatible under `--config=llvm`, so DuckDB is never
+compiled by a second compiler; the sanitized DuckDB, macOS's full tier, is the
+locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
+Bazel's caches as ours are; a compile reruns when its sources, a pin or its
+flags change, never for an edit of ours. A fresh clone's first build compiles
+DuckDB once. DuckDB's CMake step and its ccache, which did this before, are
+gone.
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension
@@ -598,13 +601,13 @@ into `build/module/` for `.venv`. Each SQL test file of
 an extension's source,
 `tools/bin/bazel test //engine/extension:sql_sqlearn_gram` compiles that file,
 relinks the runner and runs the file, in about 9 seconds (2026-12-04, under
-load), DuckDB's step untouched.
+load), DuckDB untouched.
 
 A flavour is the output folder's
 suffix (`--platform_suffix`, set by `--config=dev`, `--config=release` and the
 others of `.bazelrc` alone), so each flavour builds in a folder of its own,
 `bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must come from the
-release whatever the flavour (DuckDB's step, the module, the site and the SQL
+release whatever the flavour (DuckDB, the module, the site and the SQL
 tests' runner) goes through the transition of `engine/bazel/release.bzl`, which
 lands in that same `…-release` folder. Never pass `--platform_suffix` yourself:
 an unknown flavour fails the build with a `Fix:` line. A command that names no
@@ -631,7 +634,7 @@ metadata, an install with our own installer and the smoke test,
 what Bazel compiled and linked), then copies the wheel Bazel packed,
 `sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl`, into `dist/`;
 `--//engine:version=<version>` stamps it, rebuilding the few actions that read
-the version and never DuckDB's step, which only the release does.
+the version and never DuckDB, which no version reaches.
 
 On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
 GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
@@ -656,15 +659,15 @@ the artifact `lock-<place>`. The runner fetches the locked tools as the Mac does
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no
 sandbox), and holds uv at 0.13.13, so a new uv does not rerun every Python test.
-Bazel's disk cache, its downloads and DuckDB's ccache travel between runs as one
+Bazel's disk cache and its downloads travel between runs as one
 Actions cache entry a place ([the stores](stores.md)), so a run is by change.
 Its build events and test logs are the artifact `bazel-<place>-<run>`, and the
 wheel and the module's map `wheel-<place>-<run>`;
 `just runner bazel tested <bep.json>` lists each test of a run, run or cached.
 On Linux the locked Clang compiles everything, its settings file adding the
 lock's sysroot and linker alone
-(`//engine/bazel/toolchain/probe:conda_config_test`); DuckDB's step and
-OpenBLAS's (`//engine/bazel/blas:step`) build outside the sandbox, as on macOS.
+(`//engine/bazel/toolchain/probe:conda_config_test`); OpenBLAS's step
+(`//engine/bazel/blas:step`) builds outside the sandbox.
 
 uv is the only package tool
 ([ADR 0001](../adr/0001-uv-for-python-packaging.md)); `just` runs the recipes
@@ -709,9 +712,10 @@ rows do; by hand, name both (`--config=llvm --config=lsan`). A command's Bazel
 types share its one flavour; `preset=`, the old option, is refused with
 `Fix: just flavor=<value> ...`. The flavour gives our sources their optimisation
 and debug levels, hardening and sanitizers (`engine/bazel/flags.bzl`, the one
-place our flags are written); DuckDB's step keeps CMake's Release defaults and
-DuckDB's own flags, none of ours. `just compilers` prints which C++26 features
-each compiler here has; rerun it after an Xcode or compiler update.
+place our flags are written); DuckDB keeps CMake's Release defaults and DuckDB's
+own flags (flags.bzl's `SQ_DUCKDB_*`), none of ours. `just compilers` prints
+which C++26 features each compiler here has; rerun it after an Xcode or compiler
+update.
 
 `just dry=yes bench local all` lists the benchmarks out of date and runs none.
 `just bench local <name> deep` runs one and records its time, cores, memory and

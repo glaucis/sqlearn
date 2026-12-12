@@ -101,7 +101,7 @@ def test_bazels_folders_are_those_the_cache_rc_names() -> None:
 def test_the_stores_of_the_cache_root_are_under_sq_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With no folder given, Bazel's and DuckDB's stores are in the cache
+    """With no folder given, Bazel's stores are in the cache
     root ``SQ_CACHE`` names, as ``just`` exports it: the output base is the
     output root ``bazel/``, the disk and repository caches beside it."""
     root = tmp_path / "cache root"
@@ -111,8 +111,6 @@ def test_the_stores_of_the_cache_root_are_under_sq_cache(
         "bazel_output_root": None,
         "bazel_disk_cache": None,
         "bazel_repository_cache": None,
-        "duckdb_ccache": None,
-        "duckdb_sanitize_ccache": None,
         "cache_root": None,
     }
     found = {s.name: s.path for s in _stores.stores(tmp_path, **caches)}
@@ -120,8 +118,6 @@ def test_the_stores_of_the_cache_root_are_under_sq_cache(
     assert found["bazel/"] == root / "bazel"
     assert found["bazel-disk/"] == root / "bazel-disk"
     assert found["bazel-repo/"] == root / "bazel-repo"
-    assert found["DuckDB's ccache"] == root / "duckdb-ccache"
-    assert found["the sanitized DuckDB's ccache"] == root / "duckdb-sanitize-ccache"
 
 
 def test_without_sq_cache_the_root_is_the_scripts(
@@ -146,50 +142,6 @@ def test_no_cache_root_is_refused(
     monkeypatch.delenv("SQ_CACHE", raising=False)
     with pytest.raises(ValueError, match="Fix:"):
         _stores.cache_root_of(tmp_path)
-
-
-def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
-    """DuckDB's step keeps its own ccache: a row of the page, at the folder
-    the step's repository rule gives ccache."""
-    store = _store(tmp_path, "DuckDB's ccache")
-    assert store.path == tmp_path / "duckdb-ccache"
-    default = _stores.stores(tmp_path, **{**_caches(tmp_path), "duckdb_ccache": None})
-    found = next(s for s in default if s.name == "DuckDB's ccache")
-    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_CCACHE
-    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
-    assert f'"{_stores.DUCKDB_CCACHE}"' in repos
-
-
-def test_duckdbs_ccaches_take_the_root_bazelrc_cache_gives() -> None:
-    """``repos.bzl`` reads the root as ``.bazelrc.cache``'s ``--repo_env``
-    gives it, named in the rule's ``environ`` so a change refetches, and
-    refuses with a Fix: line when it is missing, never guessing the old
-    folder under the home. Bazel itself is not started here: a scratch
-    workspace would fetch every repository afresh."""
-    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
-    assert 'rctx.getenv("SQ_CACHE", "")' in repos
-    assert 'environ = ["SQ_CACHE"]' in repos
-    assert "SQ_CACHE is not set for Bazel's repository rules" in repos
-    assert '"~/' not in repos
-    assert 'rctx.getenv("HOME"' not in repos
-    script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
-    line = '\'common --repo_env=SQ_CACHE=%s\\n\' "$(quoted "$root")"'
-    assert line in script
-
-
-def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
-    """The sanitized DuckDB's step keeps a ccache of its own, apart from the
-    release's: a row of the page, at the folder the step's repository rule
-    gives it."""
-    store = _store(tmp_path, "the sanitized DuckDB's ccache")
-    assert store.path == tmp_path / "duckdb-sanitize-ccache"
-    default = _stores.stores(
-        tmp_path, **{**_caches(tmp_path), "duckdb_sanitize_ccache": None}
-    )
-    found = next(s for s in default if s.name == "the sanitized DuckDB's ccache")
-    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_SANITIZE_CCACHE
-    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
-    assert f'"{_stores.DUCKDB_SANITIZE_CCACHE}"' in repos
 
 
 def test_a_missing_store_has_size_zero(tmp_path: Path) -> None:
@@ -390,7 +342,7 @@ def _never_the_real_uv(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _never_the_real_caches(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail any test that would ask the real ``uv`` or ``ccache`` for its
+    """Fail any test that would ask the real ``uv`` or ``pixi`` for its
     folder: sizing the machine's shared caches is slow and differs by
     machine."""
 
@@ -417,8 +369,6 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "bazel_output_root": tmp_path / "bazel-output-root",
         "bazel_disk_cache": tmp_path / "bazel-disk-cache",
         "bazel_repository_cache": tmp_path / "bazel-repository-cache",
-        "duckdb_ccache": tmp_path / "duckdb-ccache",
-        "duckdb_sanitize_ccache": tmp_path / "duckdb-sanitize-ccache",
         "temp": tmp_path / "temp",
         "cache_root": tmp_path / "cache-root",
     }
@@ -899,7 +849,7 @@ def test_trim_keeps_what_was_read_within_an_hour(tmp_path: Path) -> None:
 
 def test_trim_leaves_a_folder_it_has_no_bound_for(tmp_path: Path) -> None:
     """A folder not in the bounds is not touched."""
-    kept = _file(tmp_path / "duckdb-ccache" / "a", 100, 9 * DAY)
+    kept = _file(tmp_path / "another" / "a", 100, 9 * DAY)
     _file(tmp_path / "uv" / "archive-v0" / "x" / "a", 100, 9 * DAY)
     _stores.trim_root(tmp_path, NOW, {"pixi": 0})
     assert kept.exists()
@@ -1072,6 +1022,26 @@ def test_trim_stamps_the_root(tmp_path: Path) -> None:
     """The stamp's time is the time of the trim."""
     _stores.trim_root(tmp_path, NOW, {})
     assert (tmp_path / ".trimmed").stat().st_mtime == NOW
+
+
+def test_no_ccache_store_is_left(tmp_path: Path) -> None:
+    """Bazel builds DuckDB (part 5 of the build loop), so no ccache is a
+    store: the page names no ccache row, and the daily clean removes the two
+    ccaches DuckDB's CMake step kept from a cache root that still has them,
+    used this hour or not, once, and nothing else of the root."""
+    assert [name for name in _page_names() if "ccache" in name] == []
+    _file(tmp_path / "duckdb-ccache" / "0" / "1" / "object", 100, 9 * DAY)
+    _file(tmp_path / "duckdb-sanitize-ccache" / "stats", 100, 0)
+    kept = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 0)
+    removed = _stores.trim_root(tmp_path, NOW, {})
+    assert sorted(removed) == [
+        tmp_path / "duckdb-ccache",
+        tmp_path / "duckdb-sanitize-ccache",
+    ]
+    assert not (tmp_path / "duckdb-ccache").exists()
+    assert not (tmp_path / "duckdb-sanitize-ccache").exists()
+    assert kept.exists()
+    assert _stores.trim_root(tmp_path, NOW + DAY, {}) == []
 
 
 def test_due_once_a_day(tmp_path: Path) -> None:

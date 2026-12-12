@@ -25,17 +25,6 @@ load(":msvc.bzl", "sq_msvc_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 
-# The repository rules of the tools, whose ccache folder the stores' Python
-# test reads (tests/validation:test__stores), and whose Windows ccache
-# version tests:windows_ccache_pin_test holds to just/tools.just's.
-exports_files(
-    ["repos.bzl"],
-    visibility = [
-        "//engine/bazel/toolchain/tests:__pkg__",
-        "//tests/validation:__pkg__",
-    ],
-)
-
 # The wrapper every tool of the two toolchains is run through, which repos.bzl
 # fills in for each tool; tests/:wrapper_test runs it.
 exports_files(
@@ -191,7 +180,7 @@ cc_args(
 # that root (SQ_COMPILER_INPUTS makes it an input of each compile of ours).
 # An environment entry of the toolchain's (env_set), not --action_env in
 # .bazelrc: that would reach every action of the command, the release
-# folder's that the transition builds (DuckDB's step) among them, and give
+# folder's that the transition builds (DuckDB) among them, and give
 # each a key of its own. It carries no argument; third-party compiles carry
 # no plugin, so they read nothing of it.
 cc_args(

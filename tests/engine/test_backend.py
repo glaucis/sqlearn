@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[2]
 VERSION = "1.2.3.dev4+gabcdef0"
 FIX = "Fix: just build local package (the wheel is Bazel's)"
 # What a build of the module would start: each a stand-in that fails.
-TOOLS = ("cc", "c++", "clang", "clang++", "cmake", "ninja", "ccache")
+TOOLS = ("cc", "c++", "clang", "clang++", "cmake", "ninja")
 
 
 def _backend():
@@ -172,8 +172,8 @@ def _site_packages(environment: Path) -> Path:
 @pytest.mark.slow
 def test_uv_sync_runs_the_backend_and_compiles_nothing(tmp_path):
     """With an empty cache, so uv must build sqlearn, `uv sync --locked`
-    passes, the backend having run, and no compiler, CMake, Ninja or ccache
-    is started: each is a stand-in on PATH that fails and leaves a file."""
+    passes, the backend having run, and no compiler, CMake or Ninja is
+    started: each is a stand-in on PATH that fails and leaves a file."""
     tools = tmp_path / "tools"
     called = tmp_path / "called"
     tools.mkdir()

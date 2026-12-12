@@ -51,10 +51,10 @@ sqlearn/
                          with: an editable install that compiles
                          nothing
     bazel/               our Bazel rules, the toolchains, the flags,
-                         DuckDB's step (duckdb/, a small CMake project
-                         of its own) and full.sh, the full tier
-    cmake/               the pins, ccache's and the tools' settings
-                         DuckDB's step reads
+                         DuckDB's libraries (duckdb/), OpenBLAS's step
+                         (blas/) and full.sh, the full tier
+    cmake/               the pins (pins.cmake), which the build's
+                         identity, the pins test and OpenBLAS read
     duckdb-python/       submodule: DuckDB's Python package at v2.0.1,
                          DuckDB itself in external/duckdb; never edited
     third_party/         submodules: Catch2, RapidCheck, nanobench,

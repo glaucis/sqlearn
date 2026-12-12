@@ -3,7 +3,7 @@
 #
 #   SQ_CACHE            the root, when set: a whole path (in Git for Windows'
 #                       bash also one from a drive, C:/... or C:\..., the
-#                       spelling Bazel, ccache and actions/cache read there)
+#                       spelling Bazel and actions/cache read there)
 #   otherwise           sqlearn_cache beside the main checkout, whichever
 #                       worktree asks (the parent of git's common directory)
 #

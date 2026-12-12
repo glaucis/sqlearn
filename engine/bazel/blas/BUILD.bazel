@@ -18,6 +18,7 @@
 #   tools/bin/bazel test //engine/bazel/blas:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -132,7 +133,27 @@ py_test(
     legacy_create_init = 0,
     target_compatible_with = _LINUX_ALONE,
     toolchains = ["@rules_cc//cc:current_cc_toolchain"],
-    deps = ["//engine/bazel/duckdb:step_records"],
+    deps = [":step_records"],
+)
+
+# The step's records' reader (step_records.py): the places the step may
+# read and the tools it must use, read from its CMake cache.
+py_library(
+    name = "step_records",
+    srcs = ["step_records.py"],
+)
+
+# The reader of paths held to made-up cache lines: each shape a value gives
+# a path (glued to a flag, after one, a definition's value, a relative
+# escape, a list) is refused outside the places the step may read.
+py_test(
+    name = "records_cases_test",
+    size = "small",
+    srcs = ["records_cases_test.py"],
+    legacy_create_init = 0,
+    # Its made-up paths are macOS's and Linux's, as the step's are.
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
+    deps = [":step_records"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

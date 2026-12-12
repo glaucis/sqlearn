@@ -62,31 +62,27 @@ _CompiledInfo = provider(
 _COMPILE_MNEMONICS = ["CppCompile", "ObjcCompile", "ObjcppCompile"]
 
 # The flags whose value is a folder the compile reads headers from, and
-# those whose value is a file it reads; licence_facts.py's own lists, which
-# read DuckDB's step's compile database, are the same.
+# those whose value is a file it reads.
 _FOLDER_FLAGS = ["-I", "-isystem", "-iquote", "-idirafter", "-F", "-iframework", "-isysroot", "--sysroot"]
 _FILE_FLAGS = ["-include", "-imacros"]
 
 # Clang's flags whose names begin with one of those: clang reads the longest
-# name, so these are no include flag with a value. The facts refuse them;
-# licence_facts.py's LONGER_FLAGS.
+# name, so these are no include flag with a value. The facts refuse them.
 _LONGER_FLAGS = ["-isystem-after", "-iframeworkwithsysroot", "-include-pch"]
 
-# The flags whose joined value is no path read, a macro's definition;
-# licence_facts.py's NOT_PATHS.
+# The flags whose joined value is no path read, a macro's definition.
 _NOT_PATHS = ["-D", "-U"]
 
 # Bazel's own arguments of the layering check, taken by name: a module's name
 # (`-fmodule-name=//engine/src/core:core`, which reads as a path from its
 # `//`) and the module maps Bazel writes and the toolchain gives, which name
-# a target's headers and add no folder to search. licence_facts.py's
-# MODULE_NAME takes the first alone: the step's CMake gives neither.
+# a target's headers and add no folder to search.
 _LAYERING_CHECK = ["-fmodule-name=", "-fmodule-map-file="]
 
 def _absolute(argument):
     """Return the absolute path an argument names, alone or joined to a flag, or None.
 
-    licence_facts.py's _absolute: a flag joined to a path (`-cxx-isystem/x`,
+    A flag joined to a path (`-cxx-isystem/x`,
     `--include-directory=/x`) is read as a path from its first `/`, when no
     `=` comes before it but one right before the `/`; it errs on the side of
     refusing.
@@ -127,8 +123,7 @@ def _flagged(argv, label):
     argument on, read as an argument. A flag of _LONGER_FLAGS fails the
     analysis, naming `label`; so does any other absolute path, alone or
     joined to another flag, that no include flag consumes (but
-    _LAYERING_CHECK's arguments), as licence_facts.py refuses one in the
-    step's compile database: what it names would be read unseen. The
+    _LAYERING_CHECK's arguments): what it names would be read unseen. The
     first element, the tool, is not read.
     """
     folders = []
@@ -147,8 +142,8 @@ def _flagged(argv, label):
                 fail(("{}'s compile names {}, a longer flag the licence facts do not read: " +
                       "clang reads it as no include flag with a value, and what it names would " +
                       "go unchecked.\nFix: use -isystem, -iframework or -include in the " +
-                      "library's copts, or read the flag in engine/bazel/licences.bzl and " +
-                      "licence_facts.py").format(label, argument))
+                      "library's copts, or read the flag in " +
+                      "engine/bazel/licences.bzl").format(label, argument))
         consumed = False
         for flag in _FILE_FLAGS + _FOLDER_FLAGS:
             value = _flag_value(argument, flag)
@@ -167,7 +162,7 @@ def _flagged(argv, label):
         fail(("{}'s compile names {}, a path no include flag consumed: clang reads it, and the " +
               "licence facts would not.\nFix: give it through -I, -isystem, -iquote, -idirafter, " +
               "-F, -iframework or -include in the library's copts, or read its flag in " +
-              "engine/bazel/licences.bzl and licence_facts.py").format(label, ", ".join(unconsumed)))
+              "engine/bazel/licences.bzl").format(label, ", ".join(unconsumed)))
     return folders, files
 
 # The attributes a C or C++ library reaches the libraries under it through:

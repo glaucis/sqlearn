@@ -6,9 +6,8 @@ whatever flavour the command names (part 5 of the build loop).
 
 - Its transition, `_to_duckdb`, is sq_release_transition's
   (engine/bazel/release.bzl) with the compiler set back to the value it has,
-  which adds no folder of its own (the step's transition did the same:
-  release.bzl's tests hold the folder, //engine/bazel/duckdb/tests:
-  duckdb_folder_test this one's); from the sanitized DuckDB's configuration
+  which adds no folder of its own (//engine/bazel/duckdb/tests:
+  duckdb_folder_test holds the folder); from the sanitized DuckDB's configuration
   (engine/bazel/sanitize.bzl, the flavour `sanitize`) it keeps that one's
   settings, so the sanitized SQL tests' program links DuckDB compiled under
   the sanitizers. DuckDB is so compiled once a flavour: release, and
@@ -18,8 +17,8 @@ whatever flavour the command names (part 5 of the build loop).
   files. Its one attribute is `deps`, so the licence facts' aspect
   (engine/bazel/licences.bzl) walks through it to the compiles under it.
 - Under --config=llvm on macOS DuckDB's libraries are incompatible
-  (sq_with_the_step, engine/bazel/platforms.bzl), and so is this target, as
-  the step was: DuckDB is never compiled by a second compiler.
+  (sq_with_the_step, engine/bazel/platforms.bzl), and so is this target:
+  DuckDB is never compiled by a second compiler.
 """
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")

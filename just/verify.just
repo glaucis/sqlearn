@@ -23,7 +23,7 @@
 # type but those a hand asks for (they write a committed file, or one of
 # yours); never `fmt`, since a proof changes no file, nor `bench` (ADR 0072).
 # The by-change tier is every test less those tagged full, so the tests of no
-# type (the module's, DuckDB's step's, the SQL runner's, the root's, the
+# type (the module's, DuckDB's own package's, the SQL runner's, the root's, the
 # runners') run too, in a row of their own. A type whose every target is the
 # full tier's (test sanitize, leaks, fuzz, mutate, coverage: full.sh's rows;
 # build package) runs at deep alone. The plain checks (lockfile, secrets,

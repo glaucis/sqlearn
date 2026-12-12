@@ -1,8 +1,8 @@
-"""Bazel's own Python and the files of the lock's packages, for DuckDB's step
-and the bindings (docs/specs/bazel.md, §6.5).
+"""Bazel's own Python and the files of the lock's packages, for DuckDB's
+binding objects and the bindings (docs/specs/bazel.md, §6.5).
 
 rules_python gives a package as a Python library, and the interpreter through
-its toolchain; the step and the bindings want files and paths. These rules
+its toolchain; the compiles and the link want files and paths. These rules
 take them from there, so nothing is read from .venv.
 
 - `sq_python_interpreter`: the interpreter of the Python toolchain in force,

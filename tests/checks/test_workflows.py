@@ -566,14 +566,6 @@ def test_bazel_on_windows_analyses_everything_first_and_fails_on_an_error():
         assert "continue-on-error" not in _bazel_step(name)
 
 
-def test_duckdbs_ccache_size_says_why_it_reads_none():
-    """ccache missing from PATH is not an empty cache: each has its line."""
-    run = _bazel_step("DuckDB's ccache, its size")["run"]
-    assert "ccache is not on PATH" in run
-    assert "no DuckDB ccache restored" in run
-    assert 'd="$SQ_CACHE/duckdb-ccache"' in run
-
-
 def test_bazel_builds_and_tests_the_chosen_targets_alone():
     """The tests' build and the tests read the one file of targets the step
     before wrote, //... or the named types' labels; an explicit label this
@@ -648,10 +640,9 @@ def test_bazels_caches_are_saved_as_they_are_restored():
 CACHE_ROOT = "The cache root, SQ_CACHE"
 """The step that names the cache root for every later step of its job."""
 
-STORES = ("bazel-disk", "bazel-repo/content_addressable", "duckdb-ccache")
-"""The Actions cache entry's three stores in the cache root: Bazel's disk
-cache, its downloads (never the unpacked ``contents/``) and DuckDB's step's
-ccache."""
+STORES = ("bazel-disk", "bazel-repo/content_addressable")
+"""The Actions cache entry's two stores in the cache root: Bazel's disk
+cache and its downloads (never the unpacked ``contents/``)."""
 
 
 def _stores_under_the_root() -> list[str]:
@@ -687,7 +678,7 @@ def _bazel_jobs() -> list[tuple[str, list[dict[str, Any]]]]:
 def test_every_bazel_job_names_the_cache_root():
     """Each job that runs Bazel names the cache root first, by one step
     alike, and its Actions cache's paths lie under it: the runner's stores
-    are where Bazel and DuckDB's step put them."""
+    are where Bazel puts them."""
     jobs = _bazel_jobs()
     assert [name for name, _ in jobs] == ["bazel.yml:bazel", "site.yml:build"]
     named = _bazel_step(CACHE_ROOT)
@@ -714,8 +705,8 @@ def test_every_bazel_job_names_the_cache_root():
 )
 def test_the_cache_root_is_the_homes_cache_folder(tmp_path, system, expected):
     """The home's ``.cache/sqlearn``, whole: on Windows in Windows' spelling
-    of the user's profile (``cygpath -m``), which Bazel, ccache and
-    actions/cache all read, never Git's ``/c/Users/...``."""
+    of the user's profile (``cygpath -m``), which Bazel and actions/cache
+    read, never Git's ``/c/Users/...``."""
     home = tmp_path / "home"
     (tmp_path / "env").touch()
     bin_ = tmp_path / "bin"
@@ -1436,17 +1427,15 @@ def _cold_step(tmp_path: Path, cold: str, version: str) -> tuple[int, str, Path]
     return code, summary, home
 
 
-def test_a_cold_run_turns_off_bazels_disk_cache_and_duckdbs_ccache(tmp_path):
+def test_a_cold_run_turns_off_bazels_disk_cache(tmp_path):
     """Read after the workspace's .bazelrc, the home's turns the disk cache
-    off; each of DuckDB's ccache stores is told to compile through, and
-    every later step's environment says CCACHE_DISABLE=1."""
+    off; no store of the cache root is made, and no later step's
+    environment changes (no ccache is left since part 5 of the build loop)."""
     code, summary, home = _cold_step(tmp_path, "true", "")
     assert code == 0
     assert (home / ".bazelrc").read_text() == "common --disk_cache=\n"
-    for store in ("duckdb-ccache", "duckdb-sanitize-ccache"):
-        conf = tmp_path / "root" / store / "ccache.conf"
-        assert conf.read_text() == "disable = true\n", store
-    assert (tmp_path / "env").read_text() == "CCACHE_DISABLE=1\n"
+    assert not (tmp_path / "root").exists()
+    assert (tmp_path / "env").read_text() == ""
     assert "cold" in summary
 
 

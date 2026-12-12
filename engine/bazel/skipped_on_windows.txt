@@ -21,8 +21,7 @@
 [change]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
-//engine/bazel/duckdb:step_paths_cases_test the paths test's reader of macOS's and Linux's paths, held to made-up records; the paths test is not Windows' (rulings 3 and 16)
-//engine/bazel/duckdb:step_paths_test the step's paths test; its allowed folders are the lock's and Xcode's, where Windows' step reads the image's Visual Studio and Windows SDK, unlocked (rulings 3 and 16); its subject, the licence check, is stage 3's of #89
+//engine/bazel/blas:records_cases_test the reader of OpenBLAS's records, held to made-up macOS and Linux paths; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10)
 //engine/bazel/tests/checks:check_main_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:checks_cover_cases_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:macro_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -476,11 +475,7 @@
 [dev]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
-//engine/bazel/duckdb:step_paths_cases_test the paths test's reader of macOS's and Linux's paths, held to made-up records; the paths test is not Windows' (rulings 3 and 16)
-//engine/bazel/duckdb:step_paths_test the step's paths test; its allowed folders are the lock's and Xcode's, where Windows' step reads the image's Visual Studio and Windows SDK, unlocked (rulings 3 and 16); its subject, the licence check, is stage 3's of #89
-//engine/bazel/duckdb:step_sanitized_flags_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
-//engine/bazel/duckdb:step_sanitized_folder_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
-//engine/bazel/duckdb:step_sanitized_paths_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
+//engine/bazel/blas:records_cases_test the reader of OpenBLAS's records, held to made-up macOS and Linux paths; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10)
 //engine/bazel/tests/checks:check_main_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:checks_cover_cases_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:macro_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -1080,6 +1075,7 @@
 
 [debug]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
+//engine/bazel/blas:records_cases_test the reader of OpenBLAS's records, held to made-up macOS and Linux paths; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10)
 //engine/bazel/tests/checks:check_main_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:checks_cover_cases_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:macro_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -1488,11 +1484,7 @@
 
 [release]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
-//engine/bazel/duckdb:step_paths_cases_test the paths test's reader of macOS's and Linux's paths, held to made-up records; the paths test is not Windows' (rulings 3 and 16)
-//engine/bazel/duckdb:step_paths_test the step's paths test; its allowed folders are the lock's and Xcode's, where Windows' step reads the image's Visual Studio and Windows SDK, unlocked (rulings 3 and 16); its subject, the licence check, is stage 3's of #89
-//engine/bazel/duckdb:step_sanitized_flags_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
-//engine/bazel/duckdb:step_sanitized_folder_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
-//engine/bazel/duckdb:step_sanitized_paths_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
+//engine/bazel/blas:records_cases_test the reader of OpenBLAS's records, held to made-up macOS and Linux paths; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10)
 //engine/bazel/tests/checks:check_main_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:checks_cover_cases_test the checks' own machinery; no check runs on Windows (ruling 9)
 //engine/bazel/tests/checks:macro_test the checks' own machinery; no check runs on Windows (ruling 9)

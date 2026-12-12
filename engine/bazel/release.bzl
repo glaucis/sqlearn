@@ -1,5 +1,5 @@
 """The transition to the release flavour (docs/specs/bazel.md, §6.3): what the
-module, the SQL tests' program and DuckDB's step need is built in `release`,
+module, the SQL tests' program and DuckDB need is built in `release`,
 whatever flavour the command names, so one command builds both and DuckDB is
 compiled once, not once a flavour.
 
@@ -19,7 +19,7 @@ and release_folder_py313_test and release_folder_py314_test hold it).
   `SQ_DEFAULT_PYTHON`, the value the command line leaves it. A test on 3.13
   or 3.14 (engine/bazel/pytest.bzl, python_versions) has py_test's
   transition set that Starlark setting; without the reset the module and
-  DuckDB's step under it would land in `…-release-ST-<hash>` and be built a
+  DuckDB under it would land in `…-release-ST-<hash>` and be built a
   second time (measured, docs/plans/2026-12-03-bazel.md, "Measured"). Set
   to its top-level value, it adds no folder of its own. The module is built
   against 3.12's stable ABI and serves every version. A test of what is

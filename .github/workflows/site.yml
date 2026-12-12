@@ -37,10 +37,10 @@ jobs:
           # The version comes from git's history and tags.
           fetch-depth: 0
       # The cache root (tools/cache_root.sh), the home's .cache/sqlearn, for
-      # every later step: Bazel's stores and DuckDB's ccache are in it, and the
-      # Actions cache saves them from it. On Windows in Windows' spelling of
-      # the user's profile (C:/Users/...), which Bazel, ccache and
-      # actions/cache all read; Git's /c/Users/... none of them would. Before
+      # every later step: Bazel's stores are in it, and the Actions cache
+      # saves them from it. On Windows in Windows' spelling of the user's
+      # profile (C:/Users/...), which Bazel and actions/cache read; Git's
+      # /c/Users/... neither would. Before
       # any step that runs just or Bazel.
       - name: The cache root, SQ_CACHE
         run: >-
@@ -55,7 +55,7 @@ jobs:
       # throwaway runner alone, as bazel.yml does.
       - name: Linux's sandbox allowed its user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # bazel.yml's newest Linux x64 entry, its three stores, so DuckDB is
+      # bazel.yml's newest Linux x64 entry, its two stores, so DuckDB is
       # not compiled afresh at each push; nothing is saved.
       - name: Bazel's caches, read alone
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -63,7 +63,6 @@ jobs:
           path: |
             ${{ env.SQ_CACHE }}/bazel-disk
             ${{ env.SQ_CACHE }}/bazel-repo/content_addressable
-            ${{ env.SQ_CACHE }}/duckdb-ccache
           key: site-${{ github.run_id }}
           restore-keys: |
             bazel-linux-x64-

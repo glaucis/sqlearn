@@ -137,8 +137,8 @@ extension's, in Bazel's output folder of any configuration
 (``…/engine/src/core/_objs/core_module/error.o``)."""
 
 DUCKDBS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:bazel/duckdb|module)/")
-"""An object of DuckDB's: the libraries DuckDB's step builds
-(``engine/bazel/duckdb/lib/``, nanobind's among them, owned before this is
+"""An object of DuckDB's: the libraries Bazel builds of it
+(``engine/bazel/duckdb/``, nanobind's among them, owned before this is
 read), and the module's registration of DuckDB's static extensions
 (``engine/module/libregistration.lo``, duckdb-python's loader files)."""
 

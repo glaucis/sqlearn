@@ -2,11 +2,11 @@
 cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang,
 @sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084), and
 @sq_msvc, Visual Studio's MSVC on Windows (part 8a's ruling 4); and
-@sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
-(engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
-resource_set) and the step's ccache store, and the locked include-what-you-use
-(with the mappings it ships), actionlint and zizmor that the checks run, and
-buildifier, a pinned release binary (tools/checksums.txt).
+@sq_build_tools, the locked CMake and Ninja that OpenBLAS's step runs
+(engine/bazel/blas/step.bzl), with this machine's cores (for the step's
+resource_set), and the locked include-what-you-use (with the mappings it
+ships), actionlint and zizmor that the checks run, and buildifier, a pinned
+release binary (tools/checksums.txt).
 @sq_locked_llvm also links the same LLVM's clang-tidy and clang-format.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
@@ -316,17 +316,6 @@ def _locked_llvm_impl(rctx):
         rctx.watch(tool)
         rctx.symlink(tool, "bin/" + name)
 
-    # The environment's records of its packages, beside the wrappers, as
-    # they are beside the locked clang: engine/cmake/ccache.cmake finds them
-    # from the compiler's folder, and checks the compiler by its packages
-    # there (sq_compiler_packages), never by --version alone, which a
-    # package built again need not move. DuckDB's step compiles through
-    # these wrappers on Linux, and the sanitized DuckDB's on macOS
-    # (//engine/bazel/duckdb:step_sanitized). The link is no input of either
-    # step: a moved package still reruns it, through the tools' identity
-    # (@sq_tools_identity) its tools carry.
-    rctx.symlink(root.get_child("conda-meta"), "conda-meta")
-
     # The lock's sysroot on Linux, which conda's settings file names
     # (probe:conda_config_test); none on macOS.
     sysroot = ""
@@ -583,36 +572,13 @@ _LINUX_BINUTILS = [
 # Of those, what the steps name: the archiver and its index.
 _LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
 
-# The store of DuckDB's step's ccache (docs/architecture/stores.md), a folder
-# of the cache root, bounded by ccache itself (step.sh); validation/_stores.py's
-# DUCKDB_CCACHE names it.
-_DUCKDB_CCACHE = "duckdb-ccache"
-
-# The sanitized DuckDB's (//engine/bazel/duckdb:step_sanitized, macOS alone),
-# a store of its own with its own bound, so neither step's objects evict the
-# other's; validation/_stores.py's DUCKDB_SANITIZE_CCACHE names it.
-_DUCKDB_SANITIZE_CCACHE = "duckdb-sanitize-ccache"
-
-def _cache_root(rctx):
-    """Return the cache root, SQ_CACHE as .bazelrc.cache gives it (--repo_env).
-
-    Read from the rc file, never the caller's environment, so a bare
-    tools/bin/bazel and a just command give the same value and nothing is
-    fetched again at a switch; read through getenv, so a change refetches.
-    With none, refused: no guess at the old folder under the home.
-    """
-    root = rctx.getenv("SQ_CACHE", "").replace("\\", "/").rstrip("/")
-    if not root:
-        fail("SQ_CACHE is not set for Bazel's repository rules, so DuckDB's ccache ({}) has no place: .bazelrc.cache, which gives it, is missing or old.\nFix: run Bazel as tools/bin/bazel, which writes it (on Windows: bash tools/bazel_cache_rc.sh \"$PWD\" first)".format(_DUCKDB_CCACHE))
-    return root
-
-# The locked tools of @sq_build_tools, each a label of its own: CMake, Ninja
-# and ccache, which DuckDB's step runs, the tools' identity among each one's
+# The locked tools of @sq_build_tools, each a label of its own: CMake and
+# Ninja, which OpenBLAS's step runs, the tools' identity among each one's
 # files; include-what-you-use, actionlint and zizmor, which the checks' tests
 # run, one file each (for $(rootpath)), the identity in its runfiles; and
 # buildifier, a pinned release binary of tools/.pixi-bin (tools/checksums.txt),
 # not the lock's, the same form.
-_STEP_TOOLS = ["cmake", "ninja", "ccache"]
+_STEP_TOOLS = ["cmake", "ninja"]
 _CHECK_TOOLS = ["include-what-you-use", "actionlint", "zizmor"]
 _PINNED_TOOLS = ["buildifier"]
 
@@ -621,102 +587,32 @@ _PINNED_TOOLS = ["buildifier"]
 _IWYU_MAPPINGS = "share/include-what-you-use"
 
 # @sq_build_tools' labels on Windows, where tools/pixi.lock locks nothing
-# (ADR 0084): the checks' tools are names with no file, so the packages that
-# name one load there, as @sq_locked_llvm's are (_LLVM_ON_WINDOWS); no check
-# runs on Windows (part 8a's ruling 9), nor BLAS (ruling 10). DuckDB's step's
-# CMake, Ninja and ccache are the image's, written by _windows_build_tools.
-_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: Visual Studio's CMake and Ninja, the PATH's ccache.
+# (ADR 0084): every tool is a name with no file, so the packages that name
+# one load there, as @sq_locked_llvm's are (_LLVM_ON_WINDOWS); no check runs
+# on Windows (part 8a's ruling 9), nor BLAS (ruling 10), so nothing runs one
+# there. DuckDB's CMake step took the image's CMake and Ninja and the PATH's
+# ccache until Bazel built DuckDB (part 5 of the build loop).
+_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: no tool on Windows.
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["defs.bzl"])
 """ + "".join(["""
 filegroup(name = "{}")
-""".format(name) for name in _CHECK_TOOLS + _PINNED_TOOLS + [
+""".format(name) for name in _STEP_TOOLS + _CHECK_TOOLS + _PINNED_TOOLS + [
     "binutils",
     "iwyu_mappings",
-]]) + "".join(["""
-filegroup(
-    name = "{name}",
-    srcs = [
-        "{name}/bin/{name}.exe",
-        "@sq_tools_identity//:identity",
-    ],
-)
-""".format(name = name) for name in _STEP_TOOLS])
-
-# The ccache of `just runner tools` (just/tools.just), the one DuckDB's step
-# takes on Windows: its version, as `ccache --version` prints it first.
-_WINDOWS_CCACHE = "4.14.3"
-
-# Where Visual Studio keeps the CMake and Ninja it ships, under its folder
-# (part 8a's ruling 3): each linked whole, so cmake.exe finds its share/
-# beside its bin/.
-_WINDOWS_CMAKE = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake"
-_WINDOWS_NINJA = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\Ninja"
+]])
 
 def _windows_build_tools(rctx):
-    """Write @sq_build_tools on Windows: Visual Studio's CMake and Ninja, the PATH's ccache.
+    """Write @sq_build_tools on Windows: labels with no file, and one core.
 
-    The step's tools, each a folder linked as <tool>/bin, so its labels end as
-    elsewhere (bin/<tool>.exe): CMake and Ninja of the Visual Studio vswhere
-    finds with the processor's C++ tools, as @sq_msvc's; ccache from the PATH,
-    `just runner tools`' pinned zip, refused at any other version. The cores
-    from NUMBER_OF_PROCESSORS, the store in the cache root (SQ_CACHE, in
-    Windows' spelling), which actions/cache saves (stores.md), and what the step's shell needs on
-    its PATH: Git's own tools beside the bash Bazel runs (BAZEL_SH), and the
-    system's. The checks' tools are labels with no file: no check runs on
-    Windows (part 8a's ruling 9).
+    Nothing of OpenBLAS's or of the checks runs on Windows (part 8a's
+    rulings 9 and 10), so no tool is linked; CORES is there for the step's
+    rule, which loads on every place.
     """
-    processor = _msvc_processor(rctx)
-    install = _msvc_install(rctx, processor).install
-    for name, folder, program in [
-        ("cmake", install + _WINDOWS_CMAKE, "bin\\cmake.exe"),
-        ("ninja", install + _WINDOWS_NINJA, "ninja.exe"),
-    ]:
-        if not rctx.path(folder + "\\" + program).exists:
-            fail("Visual Studio at {} has no {} ({}).\nFix: {}, with its C++ CMake tools".format(install, name, folder + "\\" + program, _msvc_fix(processor.registry)))
-        rctx.watch(folder + "\\" + program)
-        rctx.symlink(folder, name if name == "cmake" else name + "/bin")
-    ccache = rctx.which("ccache")
-    if ccache == None:
-        fail("ccache is not on the PATH Bazel sees, and DuckDB's step compiles through it.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it on the PATH".format(_WINDOWS_CCACHE))
-    done = rctx.execute([str(ccache), "--version"], timeout = 60)
-    first = done.stdout.strip().splitlines()[0].strip() if done.stdout.strip() else ""
-    if done.return_code != 0 or first != "ccache version " + _WINDOWS_CCACHE:
-        fail("The ccache at {} says '{}', not ccache version {}.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it first on the PATH".format(ccache, first or done.stderr.strip(), _WINDOWS_CCACHE, _WINDOWS_CCACHE))
-    rctx.watch(ccache)
-    rctx.symlink(ccache.dirname, "ccache/bin")
-    cores = rctx.getenv("NUMBER_OF_PROCESSORS", "")
-    if not cores.isdigit() or int(cores) < 1:
-        fail("NUMBER_OF_PROCESSORS is '{}', so this machine's cores are not known.\nFix: run Bazel with the system's NUMBER_OF_PROCESSORS, which Windows sets; {}".format(cores, _msvc_fix(processor.registry)))
-    profile = rctx.getenv("USERPROFILE", "").replace("\\", "/")
-    if not profile:
-        fail("USERPROFILE is not set, without which DuckDB's step's compiler cache refuses to run.\nFix: run Bazel with the system's USERPROFILE, which Windows sets; {}".format(_msvc_fix(processor.registry)))
-    cache_root = _cache_root(rctx)
-    shell = rctx.getenv("BAZEL_SH", "").replace("/", "\\")
-    if not shell.lower().endswith("\\bin\\bash.exe"):
-        fail("BAZEL_SH is {}, not Git for Windows' bin\\bash.exe, beside whose usr\\bin DuckDB's step finds its shell's tools.\nFix: set BAZEL_SH to Git's bash, as bazel.yml does; {}".format(shell, _msvc_fix(processor.registry)))
-    git_tools = shell.rpartition("\\bin\\")[0] + "\\usr\\bin"
-    root = _msvc_env(rctx, "SystemRoot", processor.registry)
-    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl on Windows.
-# The step's resource_set alone, never its command line or environment.
-CORES = {cores}
-CCACHE_STORE = "{store}"
-CCACHE_SANITIZE_STORE = ""
-# What DuckDB's step adds to MSVC's environment (engine/bazel/duckdb/step.bzl):
-# its shell's tools and the system's after MSVC's PATH, the processor, which
-# CMake reads as CMAKE_SYSTEM_PROCESSOR, and the user's profile, which ccache
-# refuses to run without (run 47660765041); the same on every runner.
-STEP_ENV = {env}
-""".format(
-        cores = int(cores),
-        store = cache_root + "/" + _DUCKDB_CCACHE,
-        env = repr({
-            "PATH": ";".join([git_tools, root + "\\System32", root]),
-            "PROCESSOR_ARCHITECTURE": processor.registry,
-            "USERPROFILE": profile.replace("/", "\\"),
-        }),
-    ))
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl on Windows, where no step runs.
+CORES = 1
+""")
     rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
 
 def _build_tools_impl(rctx):
@@ -731,8 +627,7 @@ def _build_tools_impl(rctx):
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
         rctx.watch(tool)
 
-        # A link, so the tool finds its own files by its real path, and
-        # engine/cmake/tools.cmake knows it for the locked one.
+        # A link, so the tool finds its own files by its real path.
         rctx.symlink(tool, "bin/" + name)
 
     pinned = rctx.workspace_root.get_child("tools").get_child(".pixi-bin")
@@ -744,9 +639,9 @@ def _build_tools_impl(rctx):
         rctx.symlink(tool, "bin/" + name)
 
     # On Linux the locked LLVM's archiver and binary tools too, which CMake
-    # found beside the locked Clang outside Bazel: the steps give the archiver and its index
-    # by name, and DuckDB's finds the rest on its PATH, where this folder comes
-    # first. None on macOS, whose steps take Xcode's.
+    # found beside the locked Clang outside Bazel: the step gives the archiver
+    # and its index by name, and finds the rest on its PATH, where this folder
+    # comes first. None on macOS, which builds no OpenBLAS.
     binutils = []
     if rctx.os.name == "linux":
         for name in _LINUX_BINUTILS:
@@ -755,10 +650,10 @@ def _build_tools_impl(rctx):
                 fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
 
             # Another the lock lacks is left out: CMake then finds the
-            # system's, which the steps' paths tests refuse unless the step's
-            # list of the system's tools names it (step_records.py's
-            # DUCKDB_SYSTEM_TOOLS and OPENBLAS_SYSTEM_TOOLS name /usr/bin/nm,
-            # objdump and strip, found and never run).
+            # system's, which the step's records test refuses unless the
+            # step's list of the system's tools names it
+            # (engine/bazel/blas/step_records.py's OPENBLAS_SYSTEM_TOOLS
+            # names /usr/bin/nm, objdump and strip, found and never run).
             if tool.exists:
                 rctx.watch(tool)
                 rctx.symlink(tool, "bin/" + name)
@@ -780,7 +675,6 @@ def _build_tools_impl(rctx):
 
     # The lock names the tools' packages: a moved lock makes this again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
-    cache_root = _cache_root(rctx)
     done = rctx.execute(["getconf", "_NPROCESSORS_ONLN"], timeout = 60)
     if done.return_code != 0 or not done.stdout.strip().isdigit():
         fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}\nFix: run Bazel with a PATH that holds getconf, the system's own (/usr/bin/getconf)".format(done.stderr.strip()))
@@ -789,17 +683,9 @@ def _build_tools_impl(rctx):
 # The step's resource_set alone, never its command line: step.sh counts the
 # cores itself, so the action's key is the same on any machine.
 CORES = {cores}
-CCACHE_STORE = "{store}"
-CCACHE_SANITIZE_STORE = "{sanitize_store}"
-# Windows' alone (engine/bazel/duckdb/step.bzl).
-STEP_ENV = {{}}
-""".format(
-        cores = cores,
-        store = cache_root + "/" + _DUCKDB_CCACHE,
-        sanitize_store = cache_root + "/" + _DUCKDB_SANITIZE_CCACHE,
-    ))
-    rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
-# ccache (tools/.pixi/envs/default/bin), for DuckDB's step; include-what-you-use,
+""".format(cores = cores))
+    rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake and Ninja
+# (tools/.pixi/envs/default/bin), for OpenBLAS's step; include-what-you-use,
 # its mappings, actionlint, zizmor and buildifier, for the checks. Each carries the tools'
 # identity, so a tool that moves reruns what runs it.
 package(default_visibility = ["//visibility:public"])
@@ -835,7 +721,6 @@ filegroup(
 
 sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
-    environ = ["SQ_CACHE"],
     local = True,
-    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; include-what-you-use, its mappings, actionlint, zizmor and buildifier, for the checks; the cores and ccache's two stores.",
+    doc = "The locked CMake and Ninja, for OpenBLAS's step; include-what-you-use, its mappings, actionlint, zizmor and buildifier, for the checks; the cores.",
 )

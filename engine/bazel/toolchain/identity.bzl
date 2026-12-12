@@ -21,9 +21,8 @@ On Windows, which tools/pixi.lock does not name (ADR 0084), the tools are the
 image's and unlocked, and the identity holds their versions instead (part
 8a's ruling 3): Visual Studio's version, cl's banner and the environment
 vcvarsall.bat gave the toolchain (@sq_msvc//:material), and what
-`cmake --version`, `ninja --version` (Visual Studio's, on that PATH) and
-`ccache --version` (the PATH's, `just runner tools`' pinned zip) print. A
-moved image reruns every action of the tools.
+`cmake --version` and `ninja --version` (Visual Studio's, on that PATH)
+print. A moved image reruns every action of the tools.
 """
 
 load(":installed.bzl", "sq_installed_problems")
@@ -117,7 +116,7 @@ _WINDOWS = {
 }
 
 def _windows_material(rctx):
-    """Return Windows' material: MSVC's, then the versions of CMake, Ninja and ccache."""
+    """Return Windows' material: MSVC's, then the versions of CMake and Ninja."""
     place = _WINDOWS.get(rctx.os.arch)
     if place == None:
         fail("No tools are known for {} on {}.\nFix: build on Windows x64 or arm64, with Visual Studio's C++ tools for the processor".format(rctx.os.name, rctx.os.arch))
@@ -135,10 +134,6 @@ def _windows_material(rctx):
         if not found:
             fail("No folder of MSVC's PATH holds {}.exe: {}.\nFix: {}".format(name, path, fix))
         material.append(_version(rctx, found[0] + "\\" + name + ".exe", fix))
-    ccache = rctx.which("ccache")
-    if ccache == None:
-        fail("ccache is not on the PATH Bazel sees.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache and puts it on the PATH")
-    material.append(_version(rctx, str(ccache), "just runner tools <X64|ARM64>, which installs the pinned ccache"))
     return material
 
 def _version(rctx, program, fix):

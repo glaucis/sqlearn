@@ -1,8 +1,8 @@
 # Bazel's own Python and the lock's packages (docs/specs/bazel.md, §6.5): the
 # interpreter rules_python pins (3.12, MODULE.bazel), and nanobind and numpy
 # at the versions uv.lock names, read by pip.parse into the hub @sqlearn_pypi.
-# DuckDB's step and the bindings take Python's headers, numpy's headers and
-# nanobind from here, never from .venv. lock_test holds the versions:
+# DuckDB's binding objects and the bindings take Python's headers, numpy's
+# headers and nanobind from here, never from .venv. lock_test holds the versions:
 #   tools/bin/bazel test //engine/bazel/python:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -59,8 +59,8 @@ sq_stable_abi_test(
     target = ":stable_abi_library",
 )
 
-# The interpreter's executable, its runtime the runfiles: CMake's
-# Python_EXECUTABLE in DuckDB's step.
+# The interpreter's executable, its runtime the runfiles: what the wheel,
+# the site and the licence facts run.
 sq_python_interpreter(name = "interpreter")
 
 # nanobind's headers, its own and those of the robin_map it carries, for the
@@ -84,14 +84,6 @@ cc_library(
         ":headers",
         ":nanobind_include_folders",
     ],
-)
-
-# Every file of nanobind's package (cmake/, src/, include/, ext/ and its Python
-# files), for DuckDB's step, whose CMake finds nanobind through its config.
-sq_package_files(
-    name = "nanobind_files",
-    srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
-    prefix = "nanobind/",
 )
 
 # The CPython symbols a macOS module leaves for the interpreter to resolve,

@@ -406,7 +406,7 @@ for part in bin/node lib/node_modules/@commitlint/cli/cli.js; do
         fail "The environment holds no $part." "remove tools/.pixi, then $again"
 done
 mkdir "$work/bin"
-for tool in cmake ctest ninja ccache actionlint zizmor include-what-you-use iwyu_tool.py; do
+for tool in cmake ctest ninja actionlint zizmor include-what-you-use iwyu_tool.py; do
     [ -x "$environment/bin/$tool" ] ||
         fail "The environment holds no $tool." "remove tools/.pixi, then $again"
     ln -s "../.pixi/envs/default/bin/$tool" "$work/bin/$tool"

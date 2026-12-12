@@ -240,7 +240,7 @@ commit both of these into it, without being asked:
   locked tools (`bash tools/fetch.sh`, ADR 0084) and proves them
   (`just doctor`), fetches the submodules and Bazel's repositories, syncs the
   environment, which compiles nothing, and builds the module with Bazel into
-  `build/module/` (`just build local module`; DuckDB's step takes minutes the
+  `build/module/` (`just build local module`; DuckDB's compile takes minutes the
   first time). Run `just build local module` again after a C++ change, or
   `.venv` imports the old binary. Homebrew gives just and uv alone; every other
   tool is the lock's, and Xcode's build is `tools/expected.toml`'s. How a tool's

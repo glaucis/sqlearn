@@ -58,7 +58,7 @@ if [ ! -d "$tools_bin" ]; then
 fi
 case $(uname -s) in
 MINGW* | MSYS*) locked="bazel.exe" ;;
-*) locked="cmake ccache gitleaks" ;;
+*) locked="cmake gitleaks" ;;
 esac
 for tool in $locked; do
     [ -x "$tools_bin/$tool" ] || fail "tools_bin holds no $tool"
