@@ -62,9 +62,10 @@ EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # is DuckDB's own package, whose checks alone are tests since its CMake
 # step went (part 5 of the build loop; under --config=llvm the step's tests
 # built a second sanitized DuckDB, 7 minutes cold on this Mac, part 5 of the
-# move to Bazel, task 11). The tests of DuckDB's unity groups come back
-# (engine/bazel/duckdb/tests):
-# they compile their one group in release whatever the flavour, once.
+# move to Bazel, task 11). DuckDB's tests come back
+# (engine/bazel/duckdb/tests): they build the release DuckDB and its SQL
+# runner whatever the flavour, once, and read the sanitized DuckDB's
+# configuration without building it.
 CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/... //engine/bazel/duckdb/tests/..."
 # The patterns of the release row: the engine, the SQL tests, the module,
 # the wheel, but the sanitized SQL tests, which have a row of their own.

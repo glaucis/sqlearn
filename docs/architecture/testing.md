@@ -112,7 +112,7 @@ engine`. A type is one of three kinds, and each recipe's `[metadata]` says which
 | `check headers` | each header compiled twice in a unit of its own (`<group>_headers_twice_test`) |
 | `check lockfile`, `secrets`, `commits`, `attribution`, `leftovers`, `files`, `vulnerabilities` | plain: `uv lock --check`, gitleaks, commitlint over the commits `origin/main` lacks, their attribution lines, the debugging logs, conflict markers and stray whitespace, `uv audit` (the network's) |
 | `test python` | every test of `//tests/...` on Python 3.12, by change, less the coverage gate and the checks of its own files (`PYTHON_EXCLUDED`, each with its reason); `python=` adds other versions' twins |
-| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's own package, its unity groups' tests back): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
+| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's own package, its tests back): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
 | `test sql` | `//engine/extension/...`: each SQL test file of `engine/extension/test/sql/` on DuckDB's runner, built in `release` |
 | `test sanitize` | rows `llvm-dev`, `tsan`, `lsan`, `tysan` and `sanitized-sql` on macOS; `tsan` and `lsan` on Linux |
 | `test leaks` | the `release` row's `leaks_<group>` tests alone (`LEAKS`), macOS |
@@ -166,7 +166,7 @@ of git's common directory, the ten newest.
 it there), then one `bazel query` and one
 `bazel test --config=dev --test_tag_filters=-full,-push //...`, each type's row
 read from the events and a row "by change, of no type" for the tests no type
-selects (the module's, DuckDB's own package's, the SQL runner's, the root's),
+selects (the module's, the SQL runner's, the root's),
 with the plain checks and `build module` in threads beside it. The row types and
 `build package` are left out, "the full tier's". `just verify local deep` runs
 every `full.sh` row afresh, one table line a row, with the plain checks,
@@ -209,8 +209,9 @@ runs one, `--cached` takes Bazel's cached results (`fast`'s), `--check` is
 A sanitizer's row runs our C++ alone (`CXX`): the SQL tests, the module, the
 wheel and the Python tests read the release module in every flavour, programs
 the `dev` and `release` rows already ran. DuckDB's own package is left out of
-them too (its unity groups' tests come back, compiling their one group in
-release whatever the flavour): under `--config=llvm` its CMake step's tests,
+them too (its tests in `engine/bazel/duckdb/tests` come back, building the
+release DuckDB and its SQL runner whatever the flavour, once): under
+`--config=llvm` its CMake step's tests,
 before part 5 of the build loop, built a second sanitized DuckDB, about 7
 minutes cold. `debug`
 and `profile` have no row on macOS or Linux (their flags tests run by change),
