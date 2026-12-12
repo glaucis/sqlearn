@@ -1072,6 +1072,11 @@
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [debug]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -1481,6 +1486,11 @@
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -2082,3 +2092,8 @@
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

@@ -502,6 +502,11 @@
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
 //engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl), on Linux too (task 6 of part 5 of the build loop measured the runner's -Wl,-rpath there)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -707,6 +712,11 @@
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
 //engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl), on Linux too (task 6 of part 5 of the build loop measured the runner's -Wl,-rpath there)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [tsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -908,6 +918,11 @@
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
 //engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl), on Linux too (task 6 of part 5 of the build loop measured the runner's -Wl,-rpath there)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [lsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1109,3 +1124,8 @@
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
 //engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl), on Linux too (task 6 of part 5 of the build loop measured the runner's -Wl,-rpath there)
+//engine/bazel/duckdb/tests:duckdb_sanitized_flags_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_core_functions_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

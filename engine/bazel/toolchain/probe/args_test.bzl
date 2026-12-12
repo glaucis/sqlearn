@@ -37,6 +37,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//engine/bazel:actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line", "sq_analysis_test_rule")
 load("//engine/bazel:platforms.bzl", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_release_transition")
+load("//engine/bazel:sanitize.bzl", "sq_sanitize_transition")
 
 # How a compile spells a definition at each place: Clang's -D, MSVC's /D.
 _DEFINE = sq_by_place(
@@ -169,6 +170,11 @@ _args_test = analysistest.make(_impl, attrs = _ATTRS)
 # (engine/bazel/actions.bzl, sq_analysis_test_rule).
 _release_args_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_release_transition)
 
+# The same check in the sanitized DuckDB's configuration (engine/bazel/
+# sanitize.bzl), whatever the command names, as sq_in_sanitize builds it for
+# the sanitized SQL tests: for DuckDB's compiles there (macOS alone).
+_sanitize_args_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_sanitize_transition)
+
 # The same check on the target built for the exec configuration, as a tool
 # another action runs, which analysistest.make cannot configure: made by
 # hand too.
@@ -220,7 +226,7 @@ def sq_exec_args_test(name, target, tools, compile = None, link = None, **kwargs
         **kwargs
     )
 
-def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], in_release = False, must = [], never = [], **kwargs):
+def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], in_release = False, in_sanitize = False, must = [], never = [], **kwargs):
     """Fail when a compile, archive or link of `target` carries an argument outside its own list.
 
     Args:
@@ -234,6 +240,10 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         in_release: Read `target`, and resolve the lists, in the release
             flavour, whatever flavour the command names: for a target built
             in release alone. False, the command's flavour.
+        in_sanitize: Read `target`, and resolve the lists, in the
+            sanitized DuckDB's configuration (sq_sanitize_transition),
+            whatever the command names: for DuckDB's compiles there, macOS
+            alone. Not with in_release.
         must: What every compile must carry, exact or a pattern with one
             `*`; needs a compile list.
         never: What no compile may carry, exact or a pattern with one `*`;
@@ -242,7 +252,9 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
     """
     if (must or never) and compile == None:
         fail("sq_args_test(name = \"{}\"): must and never hold a compile, and no compile list is given.\nFix: give compile, or leave must and never out".format(name))
-    rule = _release_args_test if in_release else _args_test
+    if in_release and in_sanitize:
+        fail("sq_args_test(name = \"{}\"): in_release and in_sanitize are two configurations.\nFix: give one of them".format(name))
+    rule = _release_args_test if in_release else _sanitize_args_test if in_sanitize else _args_test
     rule(
         name = name,
         target_under_test = target,

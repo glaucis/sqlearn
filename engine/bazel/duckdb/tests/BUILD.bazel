@@ -17,10 +17,12 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/third_party:duckdb_targets.bzl", "sq_duckdb_lists")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":action_lines.bzl", "sq_action_lines")
 load(":duckdb_args.bzl", "PLACES", "sq_duckdb_args_test", "sq_flags_and", "sq_on_linux")
 load(":edit_test.bzl", "sq_unrelated_edit_test")
-load(":folder_test.bzl", "sq_duckdb_folder_test")
+load(":folder_test.bzl", "sq_duckdb_folder_test", "sq_duckdb_sanitized_folder_test")
 load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
 # src/common/types's sources, as DuckDB's group of that folder includes them
@@ -946,6 +948,48 @@ _RUNNER_LIBRARIES = [
 test_suite(
     name = "duckdb_folder_test",
     tests = [":duckdb_folder_{}_test".format(library) for library in _LIBRARIES],
+)
+
+# The sanitized DuckDB (engine/bazel/sanitize.bzl), as the sanitized SQL
+# tests' runner links it (//engine/sqllogic:unittest_sanitized, through
+# sq_in_sanitize): each library the runner takes compiled in the sanitized
+# configuration's own folder, never the release's nor a second one; and
+# each compile of src/ carries dev's sanitizers after DuckDB's macOS flags,
+# as DuckDB's CMake step gave every object of the sanitized build. macOS
+# alone, the full tier, as the sanitized SQL tests are.
+_SANITIZED_LIBRARIES = [
+    "duckdb",
+    "core_functions",
+    "runner_objects",
+    "test_helpers",
+]
+
+[
+    sq_duckdb_sanitized_folder_test(
+        name = "duckdb_sanitized_folder_{}_test".format(library),
+        size = "small",
+        tags = ["full"],
+        target_compatible_with = ["@platforms//os:macos"],
+        target_under_test = "//engine/bazel/duckdb:" + library,
+    )
+    for library in _SANITIZED_LIBRARIES
+]
+
+_SANITIZERS = [
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+]
+
+sq_args_test(
+    name = "duckdb_sanitized_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _DUCKDB_FLAGS["macos_arm64"] + _SANITIZERS + _DUCKDB_INCLUDES,
+    defines = _SRC_DEFINES["macos_arm64"],
+    in_sanitize = True,
+    must = _DUCKDB_FLAGS["macos_arm64"] + _SANITIZERS,
+    tags = ["full"],
+    target = "@duckdb_python//:duckdb_core",
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # An edit outside DuckDB rebuilds nothing of it (review focus 1 of part 5's
