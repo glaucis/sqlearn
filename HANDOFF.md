@@ -22,28 +22,27 @@ testing page's table "When each tier runs")
 
 **The build loop and its caches: all seven parts built and merged into `main`;
 nothing of it is in progress.** Part 7, merged at `e427680` (2026-12-12,
-subagent-driven on his word "All good
-use subagents", its GitHub runs on "Do those GitHub runs if needed"):
-`push.yml` runs `bazel.yml` by change on the five places on every branch push,
-then one cleaning; `weekly.yml` adds the full tier on the five, warm; the
-cleaner keeps `main`'s entries for good, a branch's 30 days or until the branch
-is deleted, within 45 GB; the prune became a 6 GB trim. Read: ADR 0095, the
-archived plan `docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, the
-archived index plan's "Measured", part 7 (warm by change Linux x64 6.8 to 7.0
-minutes against 10; a by-change run after the full tier restored its entries,
-744 of 838 tests cached on Linux). The first runs found three gaps of parts 1
-to 6, fixed: a test's `just` creating the cache root in Bazel's sandbox, and two
-skip lists. The budget is $5 a month since 2026-12-12 (his change). The spec and
-the index plan are archived with it. Part 6,
-merged at `51de88a` on his word ("Yes") (2026-12-12, subagent-driven on his word
-"6 subagent driven. start"): `just loop` runs the Mac's nine stages, then the
-Linux machine's six, then Windows' three, stops at the first failure, and
-records each platform that passed the working tree's content in
-`.git/sqlearn-checks/passes/<tree>.json` (`validation/_passes.py`,
-`validation/_loop.py`, `just/loop.just`); the pre-commit hook trusts a macOS
-pass of the staged tree and runs the secrets scan alone; the pre-push hook
-refuses a push unless each pushed tip passed on all three. Read: ADR 0094, the
-archived plan
+subagent-driven on his word "All good use subagents", its GitHub runs on "Do
+those GitHub runs if needed"): `push.yml` runs `bazel.yml` by change on the five
+places on every branch push, then one cleaning; `weekly.yml` adds the full tier
+on the five, warm; the cleaner keeps `main`'s entries for good, a branch's 30
+days or until the branch is deleted, within 45 GB; the prune became a 6 GB trim.
+Read: ADR 0095, the archived plan
+`docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, the archived index
+plan's "Measured", part 7 (warm by change Linux x64 6.8 to 7.0 minutes against
+10; a by-change run after the full tier restored its entries, 744 of 838 tests
+cached on Linux). The first runs found three gaps of parts 1 to 6, fixed: a
+test's `just` creating the cache root in Bazel's sandbox, and two skip lists.
+The budget is $5 a month since 2026-12-12 (his change). The spec and the index
+plan are archived with it. Part 6, merged at `51de88a` on his word ("Yes")
+(2026-12-12, subagent-driven on his word "6 subagent driven. start"):
+`just loop` runs the Mac's nine stages, then the Linux machine's six, then
+Windows' three, stops at the first failure, and records each platform that
+passed the working tree's content in `.git/sqlearn-checks/passes/<tree>.json`
+(`validation/_passes.py`, `validation/_loop.py`, `just/loop.just`); the
+pre-commit hook trusts a macOS pass of the staged tree and runs the secrets scan
+alone; the pre-push hook refuses a push unless each pushed tip passed on all
+three. Read: ADR 0094, the archived plan
 `docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, the index
 plan's "Measured", part 6 (warm 92 s end to end, 267 s after one live line of
 `error.cpp`, both under load 6 to 11). The pass mark met: a planted C++ test
@@ -53,7 +52,8 @@ accepted for a recorded one. Every task reviewed, the branch reviewed whole (one
 Important: the loop now says whether its record is HEAD's content), the fix wave
 re-reviewed clean. **A push of `main` now needs `just loop` to pass on `main`'s
 tip on all three first** (the new pre-push hook). The merged branches
-`build-loop-part-1` to `build-loop-part-6` are still here, deletable.
+`build-loop-part-1` to `build-loop-part-7` were deleted on his word
+(2026-12-12).
 
 Part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12): Bazel compiles
 DuckDB, its four extensions, duckdb-python, nanobind and the SQL runner in
