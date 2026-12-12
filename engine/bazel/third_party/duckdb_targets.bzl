@@ -87,6 +87,12 @@ its third-party libraries, each with DuckDB's own flags
   `_ROOT_DIRECTORY` and `_BUILD_DIRECTORY`, fixed relative values, so no
   object names a checkout (//engine/bazel/duckdb/tests:runner_paths_test).
   Not on Windows, where no SQL test runs.
+- `sq_duckdb_lists(name)`: `<name>.json`, what the targets above build
+  DuckDB from, for the check of DuckDB's lists at a version bump
+  (validation/_duckdb_lists.py): each group's and each one-source unit's
+  sources from their providers, as analysed at the place, and the lists and
+  definitions of this file and of flags.bzl's SQ_DUCKDB_* through the
+  filegroups and constants the targets themselves take, never a copy.
 
 The version numbers DuckDB's CMake gives every compile
 (DUCKDB_MAJOR_VERSION, DUCKDB_MINOR_VERSION, DUCKDB_PATCH_VERSION) are not
@@ -101,6 +107,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(
     "//engine/bazel:flags.bzl",
+    "SQ_DUCKDB_ARCHITECTURE",
     "SQ_DUCKDB_COPTS",
     "SQ_DUCKDB_C_COPTS",
     "SQ_DUCKDB_C_DEFINES",
@@ -118,13 +125,14 @@ load(
     "SQ_DUCKDB_RE2_DEFINES",
     "SQ_DUCKDB_RUNNER_COPTS",
     "SQ_DUCKDB_RUNNER_DEFINES",
+    "SQ_DUCKDB_SRC_DEFINES",
     "SQ_DUCKDB_THIRD_PARTY_COPTS",
     "SQ_DUCKDB_THIRD_PARTY_DEFINES",
     "SQ_DUCKDB_UNITTEST_COPTS",
 )
 load("//engine/bazel:identity.bzl", "SQ_DUCKDB_PINS")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
-load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_groups", "sq_duckdb_unity")
+load("//engine/bazel/duckdb:unity.bzl", "SqDuckdbGroupsInfo", "SqDuckdbUnityInfo", "sq_duckdb_groups", "sq_duckdb_unity")
 
 # DuckDB, under duckdb-python's repository.
 _DUCKDB = "external/duckdb/"
@@ -174,8 +182,9 @@ _PER_FILE = [
 ]
 
 # The group whose definitions come from the pins, by sq_duckdb_version's
-# header.
+# header, and the definitions that header gives (_VERSION writes them).
 _VERSION_GROUP = "src/function/table/version"
+_VERSION_DEFINES = ["DUCKDB_SOURCE_ID", "DUCKDB_VERSION"]
 
 def _group_name(folder):
     """Return a folder's group name: duckdb_ and the folder under src/, near add_library_unity's, not always the same."""
@@ -541,6 +550,12 @@ def sq_duckdb_third_party(includes):
     libraries = []
     for library, entry in _THIRD_PARTY.items():
         folder = _DUCKDB + "third_party/" + entry.folder + "/"
+
+        # Its sources, for the check of DuckDB's lists (sq_duckdb_lists).
+        native.filegroup(
+            name = "duckdb_{}_sources".format(library),
+            srcs = [folder + s for s in entry.srcs],
+        )
         copts = SQ_DUCKDB_THIRD_PARTY_COPTS
         if entry.quiet:
             copts = copts + SQ_DUCKDB_NO_WARNINGS
@@ -562,9 +577,13 @@ def sq_duckdb_third_party(includes):
         )
         libraries.append(":duckdb_{}_compiled".format(library))
 
+    native.filegroup(
+        name = "duckdb_jemalloc_sources",
+        srcs = [_DUCKDB + "third_party/jemalloc/src/" + s for s in _JEMALLOC],
+    )
     cc_library(
         name = "duckdb_jemalloc",
-        srcs = [_DUCKDB + "third_party/jemalloc/src/" + s for s in _JEMALLOC],
+        srcs = [":duckdb_jemalloc_sources"],
         copts = SQ_DUCKDB_C_COPTS,
         local_defines = SQ_DUCKDB_C_DEFINES,
         implementation_deps = [includes],
@@ -935,6 +954,10 @@ def _extension(name, entry, core, includes, exclude):
         name = name + "_sources",
         srcs = sources,
     )
+    native.filegroup(
+        name = name + "_third_party_sources",
+        srcs = [_DUCKDB + "third_party/" + s for s in entry.third_party],
+    )
     _compile_includes(
         name = name + "_includes",
         hdrs = native.glob(
@@ -1040,7 +1063,7 @@ def _extension(name, entry, core, includes, exclude):
 
     cc_library(
         name = name,
-        srcs = units + [_DUCKDB + "third_party/" + s for s in entry.third_party] + [":{}_compiled".format(o) for o in objects],
+        srcs = units + [":" + name + "_third_party_sources"] + [":{}_compiled".format(o) for o in objects],
         copts = SQ_DUCKDB_EXTENSION_COPTS + quiet,
         local_defines = SQ_DUCKDB_EXTENSION_DEFINES,
         implementation_deps = units + implementation,
@@ -1074,9 +1097,13 @@ def sq_duckdb_extensions(core, includes, exclude):
     for name, entry in _EXTENSIONS.items():
         _extension(name, entry, core, includes, exclude)
     for name, folder in [("httplib", "src/main/http"), ("loadable_extensions", "src/main/extension")]:
+        native.filegroup(
+            name = name + "_sources",
+            srcs = [_DUCKDB + folder + "/" + s for s in _SPLIT[folder]],
+        )
         cc_library(
             name = name,
-            srcs = [_DUCKDB + folder + "/" + s for s in _SPLIT[folder]],
+            srcs = [":" + name + "_sources"],
             copts = SQ_DUCKDB_COPTS,
             local_defines = SQ_DUCKDB_DEFINES,
             implementation_deps = [includes],
@@ -1141,6 +1168,13 @@ def sq_duckdb_python(name, nanobind, core, exclude):
     )
 
     sources = native.glob(["src/**/*.cpp"], exclude = exclude)
+
+    # Every source of the objects, for the check of DuckDB's lists
+    # (sq_duckdb_lists).
+    native.filegroup(
+        name = name + "_sources",
+        srcs = sources,
+    )
     numpy = [s for s in sources if s.startswith(_NUMPY)]
     if not numpy:
         fail("sq_duckdb_python: duckdb-python has no source under {}, whose objects take numpy's headers.\nFix: read src/numpy/CMakeLists.txt at this duckdb-python".format(_NUMPY))
@@ -1250,9 +1284,22 @@ def sq_duckdb_runner(core, includes, exclude):
         tags = ["manual"],
         template = test + "helpers/extension_test_paths.cpp.in",
     )
+
+    # The runner's sources compiled a source a unit, each part's, by name:
+    # its parts take them, and so does the check of DuckDB's lists
+    # (sq_duckdb_lists).
+    for part, pattern in [
+        ("test_helpers", "helpers/*.cpp"),
+        ("runner_debug_fs", "extension/debug_fs/*.cpp"),
+        ("runner_unittest", "unittest.cpp"),
+    ]:
+        native.filegroup(
+            name = part + "_sources",
+            srcs = sorted(native.glob([test + pattern], exclude = exclude)),
+        )
     cc_library(
         name = "test_helpers",
-        srcs = sorted(native.glob([test + "helpers/*.cpp"], exclude = exclude)) + [":extension_test_paths"],
+        srcs = [":test_helpers_sources", ":extension_test_paths"],
         copts = SQ_DUCKDB_RUNNER_COPTS,
         local_defines = SQ_DUCKDB_RUNNER_DEFINES + [_ROOT_DIRECTORY, _BUILD_DIRECTORY],
         implementation_deps = implementation,
@@ -1280,7 +1327,7 @@ def sq_duckdb_runner(core, includes, exclude):
             defines = [_ROOT_DIRECTORY, _BUILD_DIRECTORY],
         ),
         "runner_debug_fs": struct(
-            srcs = sorted(native.glob([test + "extension/debug_fs/*.cpp"], exclude = exclude)),
+            srcs = [":runner_debug_fs_sources"],
             deps = [],
             defines = [_BUILD_DIRECTORY],
         ),
@@ -1304,7 +1351,7 @@ def sq_duckdb_runner(core, includes, exclude):
 
     cc_library(
         name = "runner_objects",
-        srcs = [test + "unittest.cpp"] + [":{}_compiled".format(part) for part in parts],
+        srcs = [":runner_unittest_sources"] + [":{}_compiled".format(part) for part in parts],
         copts = SQ_DUCKDB_UNITTEST_COPTS,
         # unittest's: its root folder, and its stack traces on a fatal
         # signal, which test/CMakeLists.txt gives on Linux (but musl's) and
@@ -1323,4 +1370,123 @@ def sq_duckdb_runner(core, includes, exclude):
         # Nothing calls into them by name: a plain archive would give the
         # link none of them.
         alwayslink = True,
+    )
+
+def _relative(file):
+    """Return a file's path in duckdb-python's repository, less DuckDB's folder for DuckDB's own."""
+    path = file.short_path
+    if path.startswith("../"):
+        path = path.split("/", 2)[2]
+    return path.removeprefix(_DUCKDB)
+
+def _lists_impl(ctx):
+    lists = {}
+
+    def add(key, paths):
+        lists.setdefault(key, [])
+        lists[key] += paths
+
+    def unit_of(info, kind):
+        sources = [_relative(source) for source in info.sources]
+        folder = paths.dirname(sources[0])
+        add("{}:{}".format(kind, folder), sources)
+        if kind == "unity":
+            lists["name:" + folder] = [info.group]
+
+    for target in ctx.attr.groups:
+        if SqDuckdbGroupsInfo in target:
+            for info in target[SqDuckdbGroupsInfo].groups:
+                unit_of(info, "unity")
+            for info in target[SqDuckdbGroupsInfo].per_file:
+                for source in info.sources:
+                    add("file:" + paths.dirname(_relative(source)), [_relative(source)])
+        else:
+            unit_of(target[SqDuckdbUnityInfo], "unity")
+    for target, key in ctx.attr.files.items():
+        for file in target[DefaultInfo].files.to_list():
+            path = _relative(file)
+            if key in ["file", "python"]:
+                add("{}:{}".format(key, paths.dirname(path)), [path])
+            else:
+                add(key, [path])
+    for key, values in ctx.attr.values.items():
+        add(key, values)
+
+    out = ctx.actions.declare_file(ctx.label.name + ".json")
+    ctx.actions.write(out, json.encode_indent(lists, indent = "  ") + "\n")
+    return [DefaultInfo(files = depset([out]))]
+
+_lists = rule(
+    implementation = _lists_impl,
+    doc = "`<name>.json`: what DuckDB's targets are built from, a list of paths or names a key.",
+    attrs = {
+        "files": attr.label_keyed_string_dict(
+            doc = "Filegroups of sources and their key: `file` and `python` by folder, any other as given.",
+            allow_files = True,
+        ),
+        "groups": attr.label_list(
+            doc = "sq_duckdb_groups and sq_duckdb_unity targets: `unity:<folder>`, `name:<folder>` and `file:<folder>`.",
+            providers = [[SqDuckdbGroupsInfo], [SqDuckdbUnityInfo]],
+        ),
+        "values": attr.string_list_dict(
+            doc = "Keys whose lists are names or paths given as they are.",
+        ),
+    },
+)
+
+def sq_duckdb_lists(name, visibility = None):
+    """`<name>.json`: what DuckDB's targets build it from, for the check of its lists at a version bump.
+
+    Its keys, each a list (validation/_duckdb_lists.py reads them):
+    `unity:<folder>` a unity group's sources and `name:<folder>` its name;
+    `file:<folder>` the sources compiled a source a unit; `chosen:<folder>`
+    the sources a place chooses (the allocator's, all places');
+    `archive:<name>` src/'s archives of their own; `third_party:<library>`;
+    `extension:<name>` an extension's third-party sources; `extensions`;
+    `python:<folder>` duckdb-python's objects; `define:<folder>` the
+    definitions a folder of src/ adds (`define:src`, src/'s own); and
+    `architecture:<place>`, DuckDB's architecture flags there. Paths are
+    DuckDB's, from its root, but duckdb-python's, from its own.
+
+    Args:
+        name: The target's name.
+        visibility: Who may read it.
+    """
+    repository = "@duckdb_python//:"
+    files = {
+        repository + "duckdb_{}_sources".format(library): "third_party:" + library
+        for library in list(_THIRD_PARTY) + ["jemalloc"]
+    }
+    files.update({
+        repository + "{}_third_party_sources".format(extension): "extension:" + extension
+        for extension in _EXTENSIONS
+    })
+    files.update({
+        repository + "{}_sources".format(archive): "archive:" + archive
+        for archive in ["httplib", "loadable_extensions"]
+    })
+    files.update({
+        repository + part + "_sources": "file"
+        for part in ["test_helpers", "runner_debug_fs", "runner_unittest"]
+    })
+    files[repository + "duckdb_python_objects_sources"] = "python"
+    values = {
+        "chosen:" + _ALLOCATOR: [_ALLOCATOR + "/" + s for s in [_JEMALLOC_ALLOCATOR, _STANDARD_ALLOCATOR]],
+        "define:" + _VERSION_GROUP: _VERSION_DEFINES,
+        "define:src": SQ_DUCKDB_SRC_DEFINES,
+        "extensions": list(_EXTENSIONS),
+    }
+    for folder, defines in _DEFINES.items():
+        values["define:" + folder] = list(defines)
+    for place, flags in SQ_DUCKDB_ARCHITECTURE.items():
+        values["architecture:" + place] = flags
+    _lists(
+        name = name,
+        files = files,
+        groups = [repository + "duckdb_core_groups", repository + "runner_sqlite_group"] + [
+            repository + extension + "_groups"
+            for extension in _EXTENSIONS
+        ],
+        values = values,
+        visibility = visibility,
     )

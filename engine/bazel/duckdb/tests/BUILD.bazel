@@ -17,6 +17,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
+load("//engine/bazel/third_party:duckdb_targets.bzl", "sq_duckdb_lists")
 load(":action_lines.bzl", "sq_action_lines")
 load(":duckdb_args.bzl", "PLACES", "sq_duckdb_args_test", "sq_flags_and", "sq_on_linux")
 load(":folder_test.bzl", "sq_duckdb_folder_test")
@@ -1078,6 +1079,16 @@ py_test(
     ],
     legacy_create_init = 0,
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+# What Bazel builds DuckDB from (duckdb_lists.json): every group's and
+# one-source unit's sources as analysed at this place, the lists, definitions
+# and architecture flags DuckDB's targets take. The check of DuckDB's lists at
+# a version bump (//tests/validation:test__duckdb_lists, by change) reads it
+# beside DuckDB's CMake files, so a bump of the pins reruns it by itself.
+sq_duckdb_lists(
+    name = "duckdb_lists",
+    visibility = ["//tests/validation:__pkg__"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

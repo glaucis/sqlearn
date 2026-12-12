@@ -952,6 +952,11 @@ _DUCKDB_ARCH = {
     "macos_arm64": _APPLE_CPU,
 }
 
+# The same, public, for the check of DuckDB's lists at a version bump
+# (//engine/bazel/duckdb/tests:duckdb_lists, validation/_duckdb_lists.py): each place's
+# flags must be a set scripts/architecture_flags.cmake gives.
+SQ_DUCKDB_ARCHITECTURE = _DUCKDB_ARCH
+
 # MSVC's: CMake's own flags and Release's levels, DuckDB's sections (`/Gy
 # /Gw`), the static C runtime (CMAKE_MSVC_RUNTIME_LIBRARY), no debug
 # information (DuckDB's step's CMAKE_MSVC_DEBUG_INFORMATION_FORMAT), the
@@ -1136,13 +1141,17 @@ _DUCKDB_JEMALLOC = sq_by_place(
     windows_aarch64 = [],
 )
 
-# src/'s definitions, for `local_defines`: DuckDB's src/CMakeLists.txt's and
-# extension_build_tools.cmake's DUCKDB_BUILD_LIBRARY.
-SQ_DUCKDB_DEFINES = [
+# src/'s definitions on every place: DuckDB's src/CMakeLists.txt's and
+# extension_build_tools.cmake's DUCKDB_BUILD_LIBRARY; public for the check of
+# DuckDB's lists at a version bump (validation/_duckdb_lists.py).
+SQ_DUCKDB_SRC_DEFINES = [
     "DUCKDB",
     "DUCKDB_BUILD_LIBRARY",
     "DUCKDB_MAIN_LIBRARY",
-] + _DUCKDB_FDATASYNC + _DUCKDB_JEMALLOC
+]
+
+# src/'s definitions, for `local_defines`: those, and Linux's.
+SQ_DUCKDB_DEFINES = SQ_DUCKDB_SRC_DEFINES + _DUCKDB_FDATASYNC + _DUCKDB_JEMALLOC
 
 # Its third-party C++ libraries', for `local_defines`.
 SQ_DUCKDB_THIRD_PARTY_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_FDATASYNC + _DUCKDB_JEMALLOC

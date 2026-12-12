@@ -265,6 +265,29 @@ filegroup(
     ),
 )
 
+# The CMake files the check of DuckDB's lists at a version bump reads
+# (//tests/validation:test__duckdb_lists): duckdb-python's, and DuckDB's of
+# src/, its extensions, its third-party libraries and its tests, its
+# CMakeLists.txt and its scripts' .cmake files.
+filegroup(
+    name = "cmake_lists",
+    srcs = glob(
+        [
+            "CMakeLists.txt",
+            "cmake/*.cmake",
+            "src/**/CMakeLists.txt",
+            _DUCKDB + "CMakeLists.txt",
+            _DUCKDB + "extension/*.cmake",
+            _DUCKDB + "extension/**/CMakeLists.txt",
+            _DUCKDB + "scripts/*.cmake",
+            _DUCKDB + "src/**/CMakeLists.txt",
+            _DUCKDB + "test/**/CMakeLists.txt",
+            _DUCKDB + "third_party/*/CMakeLists.txt",
+        ],
+        exclude = _NOT_SOURCES,
+    ),
+)
+
 # What a user's own extension is built with (tests/engine/test_extension.py):
 # DuckDB's headers, and the files of its metadata footer's CMake script.
 filegroup(
