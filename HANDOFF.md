@@ -189,15 +189,9 @@ distributions, is next and not started.
   in the image, as GitHub's runner has; the cache volume at the Mac's cache root
   path instead of the spec's `/opt/sqlearn_cache`; `just build linux-vm` only
   for `engine`, `module` and `docs`. (since 2026-12-11)
-- **The new code has never run on GitHub** (the budget is $0): the part 1 to 3
-  tests on GitHub's macOS and Linux runners, and the Windows skip list's new
-  lines. (since 2026-12-11)
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)
-- **Raise the organisation's Actions budget** to about $5 a month in GitHub's
-  billing settings: still $0 with further use prevented (read 2026-12-10).
-  Only the plan's GitHub part waits on it. (since 2026-12-10)
 - **The move to Bazel's rulings and findings, built, his to overrule**: every
   part's, one line each, in the archived index plan
   `docs/plans/archived/2026-12-03-bazel.md`, "Waiting on Tomas". The ones that
@@ -387,10 +381,17 @@ and what is only planned. Do not reopen what he has ruled.
   hook on it (`43bd01f`, never pushed). (2026-12-07)
 - **A `continue-on-error` hides a failure on one place**: read every place's
   log, and make a step a gate as soon as it can be. (2026-12-07)
-- **Each place keeps one Actions entry**: a by-change run prunes the full
-  rows' files from it, so the next full run recompiles them; and a failed
-  `bazel.yml` run still saves its entry (`always()`), so a later run's
-  "cached" results may come from a failed run. (2026-12-07)
+- **Each place keeps one Actions entry a ref**: since part 7 of the build loop
+  no prune, a 6 GB trim, least recently used first, so both tiers' files stay;
+  a failed `bazel.yml` run still saves its entry (safe: the disk cache holds
+  only successful actions), a cancelled one saves nothing (ADR 0095).
+  (2026-12-07, 2026-12-12)
+- **A test that runs `just` passes on the Mac and fails on a fresh runner**
+  when it writes where the Mac already has the folder: Bazel's sandbox makes
+  the checkout's parent read-only (part 7's first push; `312d085` gives each
+  test its own `SQ_CACHE`). And a skip list is checked on GitHub's runners
+  alone: a new test skipped on a place must join that place's list in the
+  same commit (`8f5b321`, `9ee10e7`). (2026-12-12)
 - **Windows' actions run unsandboxed**, so a tool looks above its folder up to
   the execroot: give such a tool its own config (`03cdbdd`). Git's bash turns
   `/W4`-style arguments into paths: `MSYS2_ARG_CONV_EXCL` (`b8c7f73`). A
