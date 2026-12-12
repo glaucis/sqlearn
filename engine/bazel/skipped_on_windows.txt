@@ -464,39 +464,13 @@
 //tests/validation:test_duckdb_builds the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test_gram_benchmark the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test_linalg_benchmark the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
-//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_objects_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
-//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 
 [dev]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -1092,39 +1066,13 @@
 //tests:test_environment_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests:test_environment_slow_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests:test_environment_slow_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_objects_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
-//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 
 [debug]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -1526,39 +1474,13 @@
 //engine/tests/tysan:expect_gap_without_report_test expect_gap.sh's no-report branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
-//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_objects_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
-//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 
 [release]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -2154,36 +2076,10 @@
 //tests:test_environment_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests:test_environment_slow_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests:test_environment_slow_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB's libraries are still the CMake step's archives under MSVC on Windows (:step_msvc) until task 6 of part 5 of the build loop
-//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:httplib_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:icu_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:json_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test the SQL runner's libraries; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:runner_objects_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
 //engine/bazel/duckdb/tests:runner_paths_test the SQL runner's paths; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
-//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
-//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB's flags as macOS's reference gives them (DuckDB's CMake step's compile database); task 6 of part 5 of the build loop writes this place's cases where they run
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)
+//engine/bazel/duckdb/tests:test_helpers_flags_test the SQL runner's flags; no SQL runner is built on Windows (decision 1 of part 5 of the build loop)

@@ -8,14 +8,14 @@
 # (engine/bazel/sanitize.bzl): macOS alone, the full tier. Part 5 of the
 # build loop moves DuckDB into Bazel: the module and the SQL tests' program
 # (its runner too, task 5) now link the libraries Bazel builds, below, and
-# the step stays until task 8 removes it. On Windows the step is
-# :step_msvc (part 8b's task 8, #89): the same project under MSVC, its
-# archives `<target>.lib` under msvc/, with no test runner (no SQL test runs
-# there). Its tests:
+# the step stays until task 8 removes it; on Windows too, since task 6, where
+# the step is :step_msvc (part 8b's task 8, #89): the same project under
+# MSVC, its archives `<target>.lib` under msvc/, with no test runner (no SQL
+# test runs there), which nothing links any more and its records' tests
+# still read. Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb:all
 #   tools/bin/bazel test --test_tag_filters=full //engine/bazel/duckdb:all
 
-load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -23,7 +23,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_STEP_FLAGS")
-load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step", "sq_with_windows")
+load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:sanitize.bzl", "sq_sanitize_folder_test", "sq_sanitized_toolchain")
 load(":library.bzl", "sq_duckdb_library")
@@ -57,25 +57,18 @@ _MODULE = [
     "lib/libnanobind-static-abi3.a",
 ]
 
-# DuckDB's core and its zstd, among them: on Windows the step's still.
-_CORE = [
-    "libduckdb_static.a",
-    "libduckdb_zstd.a",
+# The other libraries the module links, by the name of the library Bazel
+# builds, @duckdb_python's: each forwarded through sq_duckdb_library.
+_FORWARDED = [
+    "httplib",
+    "loadable_extensions",
+    "core_functions",
+    "json",
+    "parquet",
+    "icu",
+    "nanobind",
+    "duckdb_python_objects",
 ]
-
-# The step's archives of the other libraries, by the name of the library
-# Bazel builds in their place, @duckdb_python's: each forwarded through
-# sq_duckdb_library, the step's MSVC archive's name on Windows.
-_FORWARDED = {
-    "httplib": "duckdb_httplib",
-    "loadable_extensions": "duckdb_loadable_extensions",
-    "core_functions": "core_functions_extension",
-    "json": "json_extension",
-    "parquet": "parquet_extension",
-    "icu": "icu_extension",
-    "nanobind": "nanobind-static-abi3",
-    "duckdb_python_objects": "sq_duckdb_python",
-}
 
 # Every output of a step, the module's archives first: lib/<archive>.a and
 # report/<record>, the sanitized step's under sanitized/.
@@ -119,8 +112,10 @@ sq_duckdb_step(
 # release flavour (part 8a's ruling 16): the image's CMake and Ninja,
 # `just runner tools`' ccache, the static C runtime, no debug information, no
 # flag of ours, and no unittest. Output attributes take no select, so MSVC's
-# names (`<target>.lib`, under msvc/) are a target of their own; its
-# archives reach the libraries below as `<name>_msvc`.
+# names (`<target>.lib`, under msvc/) are a target of their own. Nothing
+# links its archives since task 6 of part 5: the libraries below are
+# Bazel's on Windows too; its records' tests still read it, until task 8
+# removes it.
 sq_duckdb_step(
     name = "step_msvc",
     outs = _MSVC_OUTS,
@@ -161,11 +156,11 @@ sq_sanitized_toolchain(
 # them all, each now the library Bazel builds (@duckdb_python,
 # engine/bazel/third_party/duckdb_targets.bzl), compiled in DuckDB's own
 # configuration whatever flavour the command names (sq_duckdb_library: the
-# release's, or the sanitized DuckDB's): `<name>_bazel`. On Windows each is
-# still the step's archive under MSVC (:step_msvc), `<name>_msvc`, until
-# task 6 of part 5. One target an archive, so each reaches a link once: an
-# archive given twice, once plainly, loses its alwayslink (the prototype's
-# finding). Each depends on what it calls, so it comes before it on a link.
+# release's, or the sanitized DuckDB's), on every place, Windows' too (task
+# 6 of part 5 of the build loop; MSVC names each archive `<name>.lib`).
+# One target an archive, so each reaches a link once: an archive given
+# twice, once plainly, loses its alwayslink (the prototype's finding). Each
+# depends on what it calls, so it comes before it on a link.
 
 # DuckDB itself, with the zstd it calls (duckdb_core links duckdb_zstd and
 # DuckDB's other third-party libraries), and on Linux the libdl its loader
@@ -182,11 +177,6 @@ sq_duckdb_library(
 
 cc_library(
     name = "duckdb",
-    srcs = select(sq_with_windows(
-        {"//conditions:default": []},
-        [":msvc/lib/" + sq_msvc_archive(a) for a in _CORE],
-        [":msvc/lib/" + sq_msvc_archive(a) for a in _CORE],
-    )),
     linkopts = SQ_LIBDL_LINK + sq_by_place(
         "the system's libraries DuckDB links",
         linux_aarch64 = [],
@@ -204,11 +194,7 @@ cc_library(
         ],
     ),
     tags = ["manual"],
-    deps = select(sq_with_windows(
-        {"//conditions:default": [":duckdb_bazel"]},
-        [],
-        [],
-    )),
+    deps = [":duckdb_bazel"],
 )
 
 # DuckDB's two archives of src/ beside its core (httplib's client, the
@@ -220,44 +206,9 @@ cc_library(
 # in (engine/module/BUILD.bazel).
 [
     sq_duckdb_library(
-        name = name + "_bazel",
+        name = name,
         tags = ["manual"],
         deps = ["@duckdb_python//:" + name],
-    )
-    for name in _FORWARDED
-]
-
-[
-    cc_import(
-        name = name + "_msvc",
-        static_library = ":msvc/lib/" + sq_msvc_archive("lib{}.a".format(archive)),
-        tags = ["manual"],
-        target_compatible_with = ["@platforms//os:windows"],
-        # nanobind calls nothing of DuckDB's; the objects call both.
-        deps = {
-            "duckdb_python_objects": [
-                ":duckdb",
-                ":nanobind",
-            ],
-            "nanobind": [],
-        }.get(
-            name,
-            [":duckdb"],
-        ),
-        alwayslink = name == "duckdb_python_objects",
-    )
-    for name, archive in _FORWARDED.items()
-]
-
-[
-    alias(
-        name = name,
-        actual = select(sq_with_windows(
-            {"//conditions:default": ":{}_bazel".format(name)},
-            ":{}_msvc".format(name),
-            ":{}_msvc".format(name),
-        )),
-        tags = ["manual"],
     )
     for name in _FORWARDED
 ]

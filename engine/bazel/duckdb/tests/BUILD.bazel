@@ -17,9 +17,8 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
-load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED")
-load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":action_lines.bzl", "sq_action_lines")
+load(":duckdb_args.bzl", "PLACES", "sq_duckdb_args_test", "sq_flags_and", "sq_on_linux")
 load(":folder_test.bzl", "sq_duckdb_folder_test")
 load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
@@ -221,17 +220,25 @@ sq_duckdb_groups_test(
     ),
 )
 
-# DuckDB's flags on macOS, written here from the reference, the compile
-# database of DuckDB's CMake step
-# (bazel-out/darwin_arm64-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json),
-# not read from engine/bazel/flags.bzl, which they hold: CMake's Release
-# levels, the sections, C++17, position-independent code, Clang's
+# DuckDB's flags at each place, written here from the place's reference, the
+# compile database of DuckDB's CMake step there
+# (bazel-out/<platform>-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json,
+# under msvc/report/ on Windows; duckdb_args.bzl says which were read), not
+# read from engine/bazel/flags.bzl, which they hold. With Clang: CMake's
+# Release levels, the sections, C++17, position-independent code, Clang's
 # thread-safety warning (DuckDB's CMakeLists.txt gives it to Clang) and the
-# architecture profile, apple-m1. The version numbers CMake gives every
-# compile (DUCKDB_MAJOR_VERSION and the others) are not among them: no
-# source reads them, only version.rc, the Windows resource of DuckDB's
-# shared library, which is not built.
-_DUCKDB_MACOS = [
+# architecture profile: apple-m1 on macOS, armv8-a on Linux arm64 and
+# x86-64-v3 on Linux x86-64, each tuned generic. Under MSVC: CMake's own
+# (`/DWIN32 /D_WINDOWS /EHsc`), the warnings DuckDB turns off and its
+# definitions (CMAKE_CXX_WINDOWS_FLAGS: the five /wd, the CRT's deprecation
+# warnings, UTF-8 sources), Release's levels with DuckDB's sections (`/Gy
+# /Gw`), C++17, the static C runtime, /bigobj (duckdb-python's
+# add_compile_options, on every compile of the tree) and DuckDB's
+# `_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS` (WIN32's add_definitions). The
+# version numbers CMake gives every compile (DUCKDB_MAJOR_VERSION and the
+# others) are not among them: no source reads them, only version.rc, the
+# Windows resource of DuckDB's shared library, which is not built.
+_CLANG = [
     "-O3",
     "-DNDEBUG",
     "-ffunction-sections",
@@ -239,8 +246,86 @@ _DUCKDB_MACOS = [
     "-std=c++17",
     "-fPIC",
     "-Wthread-safety",
-    "-mcpu=apple-m1",
 ]
+
+_PROFILE = {
+    "linux_aarch64": [
+        "-march=armv8-a",
+        "-mtune=generic",
+    ],
+    "linux_x86_64": [
+        "-march=x86-64-v3",
+        "-mtune=generic",
+    ],
+    "macos_arm64": ["-mcpu=apple-m1"],
+}
+
+# The places Clang compiles DuckDB at.
+_CLANG_PLACES = [p for p in PLACES if p != "windows"]
+
+_MSVC = [
+    "/DWIN32",
+    "/D_WINDOWS",
+    "/EHsc",
+    "/wd4244",
+    "/wd4267",
+    "/wd4200",
+    "/wd26451",
+    "/wd26495",
+    "/D_CRT_SECURE_NO_WARNINGS",
+    "/utf-8",
+    "/O2",
+    "/Ob2",
+    "/DNDEBUG",
+    "/Gy",
+    "/Gw",
+    "-std:c++17",
+    "-MT",
+    "/bigobj",
+    "/D_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS=1",
+]
+
+_DUCKDB_FLAGS = {p: _CLANG + _PROFILE[p] for p in _CLANG_PLACES} | {"windows": _MSVC}
+
+# A third-party library's or an extension's warnings off: -w, MSVC's /W0.
+_QUIET = {p: ["-w"] for p in _CLANG_PLACES} | {"windows": ["/W0"]}
+
+# DuckDB's definitions, by what a compile is: src/'s DUCKDB and
+# DUCKDB_MAIN_LIBRARY beside every target's DUCKDB_BUILD_LIBRARY. On Linux
+# every compile of the tree carries DUCKDB_HAVE_FDATASYNC (its
+# CMakeLists.txt finds fdatasync in unistd.h there, and add_definitions gives
+# it), and every C++ compile configured after jemalloc is enabled carries
+# DUCKDB_ENABLE_JEMALLOC (added to CMAKE_CXX_FLAGS): src/, its third-party
+# libraries and the test runner, never the extensions (configured before)
+# nor C.
+_FDATASYNC = "DUCKDB_HAVE_FDATASYNC=1"
+
+_JEMALLOC = "DUCKDB_ENABLE_JEMALLOC"
+
+_SRC_DEFINES = sq_on_linux(
+    [
+        "DUCKDB",
+        "DUCKDB_BUILD_LIBRARY",
+        "DUCKDB_MAIN_LIBRARY",
+    ],
+    [
+        _FDATASYNC,
+        _JEMALLOC,
+    ],
+)
+
+_THIRD_PARTY_DEFINES = sq_on_linux(
+    ["DUCKDB_BUILD_LIBRARY"],
+    [
+        _FDATASYNC,
+        _JEMALLOC,
+    ],
+)
+
+_EXTENSION_DEFINES = sq_on_linux(
+    ["DUCKDB_BUILD_LIBRARY"],
+    [_FDATASYNC],
+)
 
 # DuckDB's own include folders (its CMakeLists.txt's include_directories),
 # each under the repository's folder.
@@ -253,7 +338,7 @@ _DUCKDB_FOLDERS = [
     "third_party/zstd/include",
 ]
 
-# Each given as -I, as DuckDB's CMake gives them.
+# Each given as -I (MSVC's /I), as DuckDB's CMake gives them.
 _DUCKDB_INCLUDES = ["-I*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
 
 # What none of DuckDB's compiles carries: sqlearn's warnings, its language
@@ -261,74 +346,74 @@ _DUCKDB_INCLUDES = ["-I*/external/duckdb/" + folder for folder in _DUCKDB_FOLDER
 # of -isystem or -iquote (Bazel's own -isystem of the repository's roots,
 # the external_include_paths feature, is not DuckDB's folder), and an
 # output folder as -I (the version group's generated header is beside its
-# wrapper, included as "...": no -I of it reaches the other compiles).
-_NOT_DUCKDB = [
+# wrapper, included as "...": no -I of it reaches the other compiles). Under
+# MSVC sqlearn's own warnings, its language, its standard's rules and its
+# floating-point model.
+_NOT_OURS = {p: [
     "-Wall",
     "-Wextra",
     "-Werror",
     "-std=c++23",
     "-ffp-contract=off",
-    "-Ibazel-out/*",
-] + ["external/*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
+] for p in _CLANG_PLACES} | {"windows": [
+    "/W4",
+    "/WX",
+    "-std:c++23",
+    "/permissive-",
+    "/Zc:__cplusplus",
+    "/fp:precise",
+]}
+
+_NOT_DUCKDB = sq_flags_and(
+    _NOT_OURS,
+    {p: ["-Ibazel-out/*"] + [
+        "external/*/external/duckdb/" + folder
+        for folder in _DUCKDB_FOLDERS
+    ] for p in PLACES},
+)
 
 # The release compile of each of DuckDB's src/ groups carries exactly its
 # flags, none missing and none beyond the toolchain's own; its third-party
-# code the same with its own definitions and -w (zstd's, whose CMakeLists.txt
-# turns its warnings off), never src/'s DUCKDB and DUCKDB_MAIN_LIBRARY. Read
-# in release, the flavour DuckDB is built in. macOS's alone, where the
-# reference is: Linux arm64, Linux x86-64 and Windows have their branches in
-# flags.bzl, written from DuckDB's CMake, and task 6 of part 5 adds and
-# proves their cases where they run (a test that cannot run where it is
-# written asserts nothing).
-sq_args_test(
+# code the same with its own definitions and its warnings off (zstd's,
+# whose CMakeLists.txt turns them off), never src/'s DUCKDB and
+# DUCKDB_MAIN_LIBRARY. Read in release, the flavour DuckDB is built in.
+sq_duckdb_args_test(
     name = "duckdb_flags_test",
-    size = "small",
-    compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
-    defines = [
-        "DUCKDB",
-        "DUCKDB_BUILD_LIBRARY",
-        "DUCKDB_MAIN_LIBRARY",
-    ],
-    in_release = True,
-    must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
-        "-DDUCKDB",
-        "-DDUCKDB_BUILD_LIBRARY",
-        "-DDUCKDB_MAIN_LIBRARY",
-    ],
+    defines = _SRC_DEFINES,
+    flags = _DUCKDB_FLAGS,
+    includes = _DUCKDB_INCLUDES,
     never = _NOT_DUCKDB,
     target = "@duckdb_python//:duckdb_core",
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
-sq_args_test(
+sq_duckdb_args_test(
     name = "duckdb_third_party_flags_test",
-    size = "small",
-    compile = COMPILE_ALLOWED + _DUCKDB_MACOS + ["-w"],
-    defines = ["DUCKDB_BUILD_LIBRARY"],
-    in_release = True,
-    must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
-        "-w",
-        "-DDUCKDB_BUILD_LIBRARY",
-    ],
+    defines = _THIRD_PARTY_DEFINES,
+    flags = sq_flags_and(_DUCKDB_FLAGS, _QUIET),
+    includes = _DUCKDB_INCLUDES,
     never = _NOT_DUCKDB,
     target = "@duckdb_python//:duckdb_zstd",
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # DuckDB's four built-in extensions and src/'s two archives of their own
 # (engine/bazel/third_party/duckdb_targets.bzl), each compile's flags as the
-# reference gives them on macOS (the compile database above). An extension's
-# own sources, each compiled by its archive (build_extension_library), carry
-# third-party code's definitions, its include folders and its symbols hidden
-# (CXX_VISIBILITY_PRESET hidden), icu's its warnings off too (NO_WARNINGS);
-# its unity groups, OBJECT libraries, the same without the visibility; its
-# describe file, C, Release's levels, PIC and the profile alone. httplib and
-# the loadable-extension objects carry src/'s flags, never hidden. None
-# carries src/'s DUCKDB and DUCKDB_MAIN_LIBRARY but those two. Each
-# extension's EXT_VERSION_<NAME> is no argument: its version source takes it
-# from a header the pins give (extension_version_test, below), as the
-# version group does.
+# reference gives them at each place. An extension's own sources, each
+# compiled by its archive (build_extension_library), carry third-party
+# code's definitions (but on Linux jemalloc's: the extensions are
+# configured before it is enabled), its include folders and with Clang its
+# symbols hidden (CXX_VISIBILITY_PRESET hidden), icu's its warnings off too
+# (NO_WARNINGS); its unity groups, OBJECT libraries, the same without the
+# visibility; its describe file, C, Release's levels, PIC and the profile
+# alone (under MSVC CMake's C flags, Release's levels with the sections, the
+# static runtime, /bigobj and the deprecation definition). httplib and the
+# loadable-extension objects carry src/'s flags, never hidden. None carries
+# src/'s DUCKDB and DUCKDB_MAIN_LIBRARY but those two. Each extension's
+# EXT_VERSION_<NAME> is no argument: its version source takes it from a
+# header the pins give (extension_version_test, below), as the version group
+# does.
 _HIDDEN = "-fvisibility=hidden"
+
+_HIDE = {p: [_HIDDEN] for p in _CLANG_PLACES}
 
 _EXTENSION_FOLDERS = {
     "core_functions": ["extension/core_functions/include"],
@@ -348,26 +433,28 @@ _EXTENSION_FOLDERS = {
     ],
 }
 
-# src/'s own definitions, which no extension compile carries.
-_NOT_EXTENSION = _NOT_DUCKDB + [
-    "-DDUCKDB",
-    "-DDUCKDB_MAIN_LIBRARY",
-]
+# src/'s own definitions, and on Linux jemalloc's, which no extension
+# compile carries.
+_NOT_EXTENSION = sq_flags_and(
+    _NOT_DUCKDB,
+    {p: [
+        "-DDUCKDB",
+        "-DDUCKDB_MAIN_LIBRARY",
+        "-D" + _JEMALLOC,
+    ] for p in PLACES},
+)
 
 [
-    sq_args_test(
+    sq_duckdb_args_test(
         name = extension + "_flags_test",
-        size = "small",
-        compile = COMPILE_ALLOWED + _DUCKDB_MACOS + [_HIDDEN] + (["-w"] if extension == "icu" else []),
-        defines = ["DUCKDB_BUILD_LIBRARY"],
-        in_release = True,
-        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
-            _HIDDEN,
-            "-DDUCKDB_BUILD_LIBRARY",
-        ] + ["-I*/external/duckdb/" + folder for folder in folders] + (["-w"] if extension == "icu" else []),
+        defines = _EXTENSION_DEFINES,
+        flags = sq_flags_and(
+            sq_flags_and(_DUCKDB_FLAGS, _HIDE),
+            _QUIET if extension == "icu" else {},
+        ),
+        includes = _DUCKDB_INCLUDES + ["-I*/external/duckdb/" + folder for folder in folders],
         never = _NOT_EXTENSION,
         target = "@duckdb_python//:" + extension,
-        target_compatible_with = ["@platforms//os:macos"],
     )
     for extension, folders in _EXTENSION_FOLDERS.items()
 ]
@@ -375,19 +462,19 @@ _NOT_EXTENSION = _NOT_DUCKDB + [
 # The extensions with unity groups (core_functions' 21, parquet's 5): their
 # OBJECT libraries take no visibility preset.
 [
-    sq_args_test(
+    sq_duckdb_args_test(
         name = extension + "_groups_flags_test",
-        size = "small",
-        compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
-        defines = ["DUCKDB_BUILD_LIBRARY"],
-        in_release = True,
-        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + ["-DDUCKDB_BUILD_LIBRARY"] + [
+        defines = _EXTENSION_DEFINES,
+        flags = _DUCKDB_FLAGS,
+        includes = _DUCKDB_INCLUDES + [
             "-I*/external/duckdb/" + folder
             for folder in _EXTENSION_FOLDERS[extension]
         ],
-        never = _NOT_EXTENSION + [_HIDDEN],
+        never = sq_flags_and(
+            _NOT_EXTENSION,
+            {p: [_HIDDEN] for p in PLACES},
+        ),
         target = "@duckdb_python//:{}_unity".format(extension),
-        target_compatible_with = ["@platforms//os:macos"],
     )
     for extension in [
         "core_functions",
@@ -396,54 +483,65 @@ _NOT_EXTENSION = _NOT_DUCKDB + [
 ]
 
 # The describe files: C, so no C++ standard, no thread-safety warning and
-# no visibility preset; icu's with its warnings off, as its whole archive.
-_DUCKDB_MACOS_C = [
+# no visibility preset (nor, under MSVC, /EHsc and the C++ warnings DuckDB
+# turns off); icu's with its warnings off, as its whole archive.
+_DESCRIBE_FLAGS = {p: [
     "-O3",
     "-DNDEBUG",
     "-ffunction-sections",
     "-fdata-sections",
     "-fPIC",
-    "-mcpu=apple-m1",
-]
+] + _PROFILE[p] for p in _CLANG_PLACES} | {"windows": [
+    "/DWIN32",
+    "/D_WINDOWS",
+    "/O2",
+    "/Ob2",
+    "/DNDEBUG",
+    "/Gy",
+    "/Gw",
+    "-MT",
+    "/bigobj",
+    "/D_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS=1",
+]}
+
+_NOT_DESCRIBE = sq_flags_and(
+    _NOT_EXTENSION,
+    {p: [
+        _HIDDEN,
+        "-std=*",
+        "-Wthread-safety",
+    ] for p in _CLANG_PLACES} | {"windows": [
+        "/EHsc",
+        "-std:*",
+        "/wd*",
+    ]},
+)
 
 [
-    sq_args_test(
+    sq_duckdb_args_test(
         name = extension + "_describe_flags_test",
-        size = "small",
-        compile = COMPILE_ALLOWED + _DUCKDB_MACOS_C + (["-w"] if extension == "icu" else []),
-        defines = ["DUCKDB_BUILD_LIBRARY"],
-        in_release = True,
-        must = _DUCKDB_MACOS_C + ["-DDUCKDB_BUILD_LIBRARY"] + (["-w"] if extension == "icu" else []),
-        never = _NOT_EXTENSION + [
-            _HIDDEN,
-            "-std=*",
-            "-Wthread-safety",
-        ],
+        defines = _EXTENSION_DEFINES,
+        flags = sq_flags_and(
+            _DESCRIBE_FLAGS,
+            _QUIET if extension == "icu" else {},
+        ),
+        never = _NOT_DESCRIBE,
         target = "@duckdb_python//:{}_describe_objects".format(extension),
-        target_compatible_with = ["@platforms//os:macos"],
     )
     for extension in _EXTENSION_FOLDERS
 ]
 
 [
-    sq_args_test(
+    sq_duckdb_args_test(
         name = archive + "_flags_test",
-        size = "small",
-        compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
-        defines = [
-            "DUCKDB",
-            "DUCKDB_BUILD_LIBRARY",
-            "DUCKDB_MAIN_LIBRARY",
-        ],
-        in_release = True,
-        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
-            "-DDUCKDB",
-            "-DDUCKDB_BUILD_LIBRARY",
-            "-DDUCKDB_MAIN_LIBRARY",
-        ],
-        never = _NOT_DUCKDB + [_HIDDEN],
+        defines = _SRC_DEFINES,
+        flags = _DUCKDB_FLAGS,
+        includes = _DUCKDB_INCLUDES,
+        never = sq_flags_and(
+            _NOT_DUCKDB,
+            {p: [_HIDDEN] for p in PLACES},
+        ),
         target = "@duckdb_python//:" + archive,
-        target_compatible_with = ["@platforms//os:macos"],
     )
     for archive in [
         "httplib",
@@ -606,26 +704,66 @@ sh_test(
 
 # duckdb-python's binding objects and the nanobind they link
 # (engine/bazel/third_party/duckdb_targets.bzl, sq_duckdb_python), each
-# compile's flags as the reference gives them on macOS (the compile database
-# above): the objects C++17, PIC, Release's levels and DuckDB's profile,
-# duckdb-python's definitions, its own include folder and DuckDB's seven,
-# nanobind's, and numpy's for src/numpy's seven alone; nanobind its own
-# definitions, its include folder plain and robin_map's a system one, its
-# symbols hidden, type punning, no stack protector. Never DuckDB's own
-# flags (its sections, its thread-safety warning) nor its definitions.
-_PYTHON_MACOS = [
-    "-O3",
-    "-DNDEBUG",
-    "-std=c++17",
-    "-fPIC",
-    "-mcpu=apple-m1",
+# compile's flags as the reference gives them at each place: the objects
+# C++17, PIC, Release's levels and DuckDB's profile, on Linux nanobind's
+# sections (a PUBLIC option of its static library), duckdb-python's
+# definitions, its own include folder and DuckDB's seven, nanobind's, and
+# numpy's for src/numpy's seven alone; under MSVC CMake's own, Release's
+# levels, C++17, the static runtime, /bigobj, and the warnings
+# _duckdb_dependencies turns off for whatever links it
+# (cmake/duckdb_loader.cmake); nanobind its own definitions, its include
+# folder plain and robin_map's a system one, its symbols hidden, type
+# punning, no stack protector, on Linux its sections, on Linux x86-64 the
+# TLSDESC model (its probe's, written from nanobind's CMake: no machine here
+# builds it); under MSVC no stack protector (/GS-). Both, under MSVC,
+# Python's library left to the link (Py_NO_LINK_LIB, Python::SABIModule's).
+# Never DuckDB's own flags (its sections with Clang but Linux's, its
+# thread-safety warning) nor its definitions.
+_PYTHON_SECTIONS = {p: [
+    "-ffunction-sections",
+    "-fdata-sections",
+] for p in _CLANG_PLACES if p.startswith("linux_")}
+
+_PYTHON_MSVC = [
+    "/DWIN32",
+    "/D_WINDOWS",
+    "/EHsc",
+    "/O2",
+    "/Ob2",
+    "/DNDEBUG",
+    "-std:c++17",
+    "-MT",
+    "/bigobj",
 ]
 
-_PYTHON_DEFINES = [
-    "DUCKDB_STATIC_BUILD",
-    "NB_DOMAIN=duckdb",
-    "Py_LIMITED_API=0x030C0000",
-]
+_PYTHON_FLAGS = sq_flags_and(
+    {p: [
+        "-O3",
+        "-DNDEBUG",
+        "-std=c++17",
+        "-fPIC",
+    ] + _PROFILE[p] for p in _CLANG_PLACES} | {"windows": _PYTHON_MSVC + [
+        "/wd4244",
+        "/wd4267",
+        "/wd4200",
+        "/wd26451",
+        "/wd26495",
+        "/D_CRT_SECURE_NO_WARNINGS",
+        "/utf-8",
+    ]},
+    _PYTHON_SECTIONS,
+)
+
+_NO_LINK_LIB = {"windows": ["Py_NO_LINK_LIB"]}
+
+_PYTHON_DEFINES = sq_flags_and(
+    {p: [
+        "DUCKDB_STATIC_BUILD",
+        "NB_DOMAIN=duckdb",
+        "Py_LIMITED_API=0x030C0000",
+    ] for p in PLACES},
+    _NO_LINK_LIB,
+)
 
 _PYTHON_INCLUDES = [
     "-I*duckdb_python/src/include",
@@ -640,100 +778,124 @@ _PYTHON_INCLUDES = [
     "third_party/fmt/include",
 ]]
 
-_NOT_PYTHON = [
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    "-std=c++23",
-    "-ffp-contract=off",
-    "-ffunction-sections",
-    "-fdata-sections",
-    "-Wthread-safety",
-    "-DDUCKDB",
-    "-DDUCKDB_BUILD_LIBRARY",
-    "-DDUCKDB_MAIN_LIBRARY",
-    "-Ibazel-out/*",
-]
+# Where DuckDB's sections are not duckdb-python's: macOS's, and MSVC's.
+_NOT_SECTIONS = {
+    "macos_arm64": [
+        "-ffunction-sections",
+        "-fdata-sections",
+    ],
+    "windows": [
+        "/Gy",
+        "/Gw",
+    ],
+}
 
-sq_args_test(
+_NOT_PYTHON = sq_flags_and(
+    sq_flags_and(
+        _NOT_OURS,
+        {p: [
+            "-Wthread-safety",
+            "-DDUCKDB",
+            "-DDUCKDB_BUILD_LIBRARY",
+            "-DDUCKDB_MAIN_LIBRARY",
+            "-Ibazel-out/*",
+        ] for p in PLACES},
+    ),
+    _NOT_SECTIONS,
+)
+
+sq_duckdb_args_test(
     name = "duckdb_python_flags_test",
-    size = "small",
-    compile = COMPILE_ALLOWED + _PYTHON_MACOS,
     defines = _PYTHON_DEFINES,
-    in_release = True,
-    must = _PYTHON_MACOS + _PYTHON_INCLUDES + ["-D" + d for d in _PYTHON_DEFINES],
-    never = _NOT_PYTHON + [
-        "-fvisibility=hidden",
-        "-I*/numpy/_core/include",
-    ],
+    flags = _PYTHON_FLAGS,
+    includes = _PYTHON_INCLUDES,
+    never = sq_flags_and(
+        _NOT_PYTHON,
+        {p: [
+            "-fvisibility=hidden",
+            "-I*/numpy/_core/include",
+        ] for p in PLACES},
+    ),
     target = "@duckdb_python//:duckdb_python_objects",
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
-sq_args_test(
+sq_duckdb_args_test(
     name = "duckdb_python_numpy_flags_test",
-    size = "small",
-    compile = COMPILE_ALLOWED + _PYTHON_MACOS,
     defines = _PYTHON_DEFINES,
-    in_release = True,
-    must = _PYTHON_MACOS + _PYTHON_INCLUDES + ["-I*/site-packages/numpy/_core/include"] + [
-        "-D" + d
-        for d in _PYTHON_DEFINES
-    ],
-    never = _NOT_PYTHON + ["-fvisibility=hidden"],
+    flags = _PYTHON_FLAGS,
+    includes = _PYTHON_INCLUDES + ["-I*/site-packages/numpy/_core/include"],
+    never = sq_flags_and(
+        _NOT_PYTHON,
+        {p: ["-fvisibility=hidden"] for p in PLACES},
+    ),
     target = "@duckdb_python//:duckdb_python_objects_numpy",
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
-_NANOBIND_MACOS = _PYTHON_MACOS + [
-    "-fvisibility=hidden",
-    "-fno-strict-aliasing",
-    "-fno-stack-protector",
-]
+_NANOBIND_FLAGS = sq_flags_and(
+    {p: [
+        "-O3",
+        "-DNDEBUG",
+        "-std=c++17",
+        "-fPIC",
+        "-fvisibility=hidden",
+        "-fno-strict-aliasing",
+        "-fno-stack-protector",
+    ] + _PROFILE[p] for p in _CLANG_PLACES} | {"windows": _PYTHON_MSVC + ["/GS-"]},
+    _PYTHON_SECTIONS | {
+        "linux_x86_64": _PYTHON_SECTIONS["linux_x86_64"] + ["-mtls-dialect=gnu2"],
+    },
+)
 
-_NANOBIND_DEFINES = [
-    "NB_BUILD",
-    "NB_COMPACT_ASSERTIONS",
-    "Py_LIMITED_API=0x030C0000",
-]
+_NANOBIND_DEFINES = sq_flags_and(
+    {p: [
+        "NB_BUILD",
+        "NB_COMPACT_ASSERTIONS",
+        "Py_LIMITED_API=0x030C0000",
+    ] for p in PLACES},
+    {"windows": [
+        "Py_NO_LINK_LIB",
+        "_CRT_SECURE_NO_WARNINGS",
+    ]},
+)
 
-sq_args_test(
+sq_duckdb_args_test(
     name = "nanobind_flags_test",
-    size = "small",
-    compile = COMPILE_ALLOWED + _NANOBIND_MACOS,
     defines = _NANOBIND_DEFINES,
-    in_release = True,
-    must = _NANOBIND_MACOS + [
-        "-I*/site-packages/nanobind/include",
+    flags = _NANOBIND_FLAGS,
+    includes = [
         "*/site-packages/nanobind/ext/robin_map/include",
-    ] + ["-D" + d for d in _NANOBIND_DEFINES],
-    never = _NOT_PYTHON + [
-        "-DNB_DOMAIN=duckdb",
-        "-DDUCKDB_STATIC_BUILD",
-        "-I*/robin_map/include",
+        "-I*/site-packages/nanobind/include",
     ],
+    never = sq_flags_and(
+        _NOT_PYTHON,
+        {p: [
+            "-DNB_DOMAIN=duckdb",
+            "-DDUCKDB_STATIC_BUILD",
+            "-I*/robin_map/include",
+        ] + (["/wd*"] if p == "windows" else []) for p in PLACES},
+    ),
     target = "@duckdb_python//:nanobind",
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # DuckDB's SQL test runner (engine/bazel/third_party/duckdb_targets.bzl,
 # sq_duckdb_runner), each compile's flags as the reference gives them on
-# macOS (the compile database above): DuckDB's include folders and then the
-# tests' (Catch's, SQLite's, test/include, debug_fs's), third-party code's
-# flags and DUCKDB_BUILD_LIBRARY; unittest.cpp a program's source (-fPIE,
-# not -fPIC), with tools/cpp's folder, its root folder and its stack traces;
-# test/sqlite's group and the helpers both folders, debug_fs the build
-# folder alone. The folders are "." (relative, never a checkout's path:
-# runner_paths_test, above). Never src/'s DUCKDB and DUCKDB_MAIN_LIBRARY.
-_RUNNER_MACOS = [
+# macOS and Linux: DuckDB's include folders and then the tests' (Catch's,
+# SQLite's, test/include, debug_fs's), third-party code's flags and
+# definitions (on Linux jemalloc's too: the runner is configured after it is
+# enabled); unittest.cpp a program's source (-fPIE, not -fPIC), with
+# tools/cpp's folder, its root folder and its stack traces; test/sqlite's
+# group and the helpers both folders, debug_fs the build folder alone. The
+# folders are "." (relative, never a checkout's path: runner_paths_test,
+# below). Never src/'s DUCKDB and DUCKDB_MAIN_LIBRARY. Not on Windows, where
+# no SQL runner is built (decision 1 of part 5 of the build loop).
+_RUNNER_FLAGS = {p: [
     "-O3",
     "-DNDEBUG",
     "-ffunction-sections",
     "-fdata-sections",
     "-std=c++17",
     "-Wthread-safety",
-    "-mcpu=apple-m1",
-]
+] + _PROFILE[p] for p in _CLANG_PLACES} | {"windows": []}
 
 _RUNNER_INCLUDES = _DUCKDB_INCLUDES + ["-I*/external/duckdb/" + folder for folder in [
     "third_party/catch",
@@ -749,30 +911,38 @@ _BUILD = "DUCKDB_BUILD_DIRECTORY=\".\""
 _STACKTRACE = "DUCKDB_UNITTEST_CRASH_STACKTRACE"
 
 [
-    sq_args_test(
+    sq_duckdb_args_test(
         name = name + "_flags_test",
-        size = "small",
-        compile = COMPILE_ALLOWED + _RUNNER_MACOS + [pic],
-        defines = ["DUCKDB_BUILD_LIBRARY"] + defines,
-        in_release = True,
-        must = _RUNNER_MACOS + _RUNNER_INCLUDES + [pic] + includes + [
-            "-D" + d
-            for d in ["DUCKDB_BUILD_LIBRARY"] + defines
-        ],
-        never = _NOT_EXTENSION + [_HIDDEN] + [
-            "-D" + d
-            for d in [
-                _ROOT,
-                _BUILD,
-                _STACKTRACE,
-            ]
-            if d not in defines
-        ] + [p for p in [
-            "-fPIC",
-            "-fPIE",
-        ] if p != pic],
+        defines = sq_flags_and(
+            _THIRD_PARTY_DEFINES,
+            {p: defines for p in _CLANG_PLACES},
+        ),
+        flags = sq_flags_and(
+            _RUNNER_FLAGS,
+            {p: [pic] for p in _CLANG_PLACES},
+        ),
+        includes = _RUNNER_INCLUDES + includes,
+        never = sq_flags_and(
+            _NOT_DUCKDB,
+            {p: [
+                "-DDUCKDB",
+                "-DDUCKDB_MAIN_LIBRARY",
+                _HIDDEN,
+            ] + [
+                "-D" + d
+                for d in [
+                    _ROOT,
+                    _BUILD,
+                    _STACKTRACE,
+                ]
+                if d not in defines
+            ] + [o for o in [
+                "-fPIC",
+                "-fPIE",
+            ] if o != pic] for p in PLACES},
+        ),
         target = "@duckdb_python//:" + name,
-        target_compatible_with = ["@platforms//os:macos"],
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
     )
     for name, pic, includes, defines in [
         (
@@ -825,8 +995,8 @@ test_suite(
 # program, each library under its name there: compiled by Bazel, every
 # object and archive in the release configuration's folder, whatever flavour
 # the command names (dev, fastbuild): never a second DuckDB (review focus 2
-# of part 5's plan). Not Windows' yet: there the names still give DuckDB's
-# CMake step's archives under MSVC (:step_msvc) until task 6 of part 5.
+# of part 5's plan). On every place, Windows' too, where the runner's two
+# are not built (no SQL test runs there).
 _LIBRARIES = [
     "duckdb",
     "core_functions",
@@ -845,7 +1015,10 @@ _LIBRARIES = [
     sq_duckdb_folder_test(
         name = "duckdb_folder_{}_test".format(library),
         size = "small",
-        target_compatible_with = SQ_NOT_ON_WINDOWS,
+        target_compatible_with = SQ_NOT_ON_WINDOWS if library in [
+            "runner_objects",
+            "test_helpers",
+        ] else [],
         target_under_test = "//engine/bazel/duckdb:" + library,
     )
     for library in _LIBRARIES
@@ -871,8 +1044,10 @@ test_suite(
 # objects name the checkout through libc++'s headers and its links through
 # the run path of its standard library and sanitizers
 # (engine/bazel/toolchain/llvm.bzl, standard_library_run_path), for our
-# objects as for DuckDB's. Task 6 of part 5 measures Linux's run path and
-# whether its action keys are the same in two checkouts.
+# objects as for DuckDB's. Task 6 of part 5 measured both: the runner's link
+# on Linux carries -Wl,-rpath,<checkout>/tools/.pixi/envs/default/lib, and
+# no compile of DuckDB's under the locked LLVM shares its action key between
+# two checkouts (its wrapper, an input, names the checkout).
 sq_in_release(
     name = "runner_release",
     srcs = ["//engine/sqllogic:unittest"],

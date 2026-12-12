@@ -107,6 +107,7 @@ load(
     "SQ_DUCKDB_DEFINES",
     "SQ_DUCKDB_DESCRIBE_COPTS",
     "SQ_DUCKDB_EXTENSION_COPTS",
+    "SQ_DUCKDB_EXTENSION_DEFINES",
     "SQ_DUCKDB_HIDDEN",
     "SQ_DUCKDB_NANOBIND_COPTS",
     "SQ_DUCKDB_NANOBIND_DEFINES",
@@ -187,7 +188,8 @@ def sq_duckdb_core(name, version, includes, third_party):
         name: The library's name.
         version: The sq_duckdb_version target the version group includes.
         includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
-        third_party: The third-party libraries src/ links.
+        third_party: The objects of the third-party libraries src/ links
+            (sq_duckdb_third_party), taken into its archive.
     """
     by_folder = {}
     for source in native.glob([_DUCKDB + "src/**/*.cpp"]):
@@ -254,9 +256,15 @@ def sq_duckdb_core(name, version, includes, third_party):
         per_file = units,
     )
 
+    # One archive, src/'s objects and its third-party libraries', as CMake's
+    # duckdb_static holds them: mbedtls_wrapper calls back into src/
+    # (duckdb::MD5Context), so GNU ld, which reads an archive until nothing
+    # more resolves but never goes back to an earlier one, needs them in the
+    # same archive (the Linux machine's module failed to load with
+    # MD5Context undefined while they were archives of their own).
     cc_library(
         name = name,
-        srcs = groups + units,
+        srcs = groups + units + third_party,
         copts = SQ_DUCKDB_COPTS,
         local_defines = SQ_DUCKDB_DEFINES,
         implementation_deps = groups + units + [includes],
@@ -264,7 +272,6 @@ def sq_duckdb_core(name, version, includes, third_party):
         # by a wildcard in the command's flavour.
         tags = ["manual"],
         target_compatible_with = sq_with_the_step("DuckDB's src/", on_windows = True),
-        deps = third_party,
     )
 
 # Each compiled third-party library of DuckDB's, from its CMakeLists.txt:
@@ -526,8 +533,10 @@ def sq_duckdb_third_party(includes):
         includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
 
     Returns:
-        The labels of the libraries src/ links, as CMake's DUCKDB_LINK_LIBS
-        lists them, jemalloc's on Linux alone.
+        The labels of the objects of the libraries src/ links
+        (`duckdb_<library>_compiled`, each library's compilation outputs),
+        as CMake's DUCKDB_LINK_LIBS lists them, jemalloc's on Linux alone:
+        src/'s archive takes them, as CMake's duckdb_static does.
     """
     libraries = []
     for library, entry in _THIRD_PARTY.items():
@@ -551,7 +560,7 @@ def sq_duckdb_third_party(includes):
             tags = ["manual"],
             target_compatible_with = sq_with_the_step("DuckDB's " + library, on_windows = True),
         )
-        libraries.append(":duckdb_" + library)
+        libraries.append(":duckdb_{}_compiled".format(library))
 
     cc_library(
         name = "duckdb_jemalloc",
@@ -562,11 +571,18 @@ def sq_duckdb_third_party(includes):
         tags = ["manual"],
         target_compatible_with = _ON_LINUX,
     )
+    for library in list(_THIRD_PARTY) + ["jemalloc"]:
+        native.filegroup(
+            name = "duckdb_{}_compiled".format(library),
+            srcs = [":duckdb_" + library],
+            output_group = "compilation_outputs",
+            tags = ["manual"],
+        )
     return libraries + sq_by_place(
         "the libraries DuckDB's src/ links",
         macos_arm64 = [],
-        linux_x86_64 = [":duckdb_jemalloc"],
-        linux_aarch64 = [":duckdb_jemalloc"],
+        linux_x86_64 = [":duckdb_jemalloc_compiled"],
+        linux_aarch64 = [":duckdb_jemalloc_compiled"],
         windows_x86_64 = [],
         windows_aarch64 = [],
     )
@@ -998,7 +1014,7 @@ def _extension(name, entry, core, includes, exclude):
             name = name + "_unity",
             srcs = groups,
             copts = SQ_DUCKDB_COPTS,
-            local_defines = SQ_DUCKDB_THIRD_PARTY_DEFINES,
+            local_defines = SQ_DUCKDB_EXTENSION_DEFINES,
             implementation_deps = groups + implementation,
             tags = ["manual"],
             target_compatible_with = compatible,
@@ -1026,7 +1042,7 @@ def _extension(name, entry, core, includes, exclude):
         name = name,
         srcs = units + [_DUCKDB + "third_party/" + s for s in entry.third_party] + [":{}_compiled".format(o) for o in objects],
         copts = SQ_DUCKDB_EXTENSION_COPTS + quiet,
-        local_defines = SQ_DUCKDB_THIRD_PARTY_DEFINES,
+        local_defines = SQ_DUCKDB_EXTENSION_DEFINES,
         implementation_deps = units + implementation,
         # Built in release (and sanitize) alone, through a transition.
         tags = ["manual"],

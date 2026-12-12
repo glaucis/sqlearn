@@ -136,7 +136,7 @@ sq_site(
 # build of the wheel (build/bazel, tests/validation/BUILD.bazel).
 # DuckDB's compiles among them, Bazel's own (part 5 of the build loop). Not
 # on Windows: the licence check is stage 3's of #89 (ruling 10 of part 8a's
-# plan), and DuckDB there is still :step_msvc's archives.
+# plan).
 sq_licence_facts(
     name = "licence_facts",
     module = ":_duckdb",

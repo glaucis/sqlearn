@@ -400,6 +400,15 @@ def sq_msvc_toolchain(name, args, **kwargs):
         feature_name = "windows_quoting_for_param_files",
     )
 
+    # An archive's objects in a param file too, as a link's: lib's command
+    # line is held to CreateProcessW's 32,767 characters, which DuckDB's
+    # core archive, src/'s and its third-party objects together, passes
+    # (part 5 of the build loop, task 6).
+    cc_feature(
+        name = prefix + "archive_param_file",
+        feature_name = "archive_param_file",
+    )
+
     # Another repository's include folders as external ones, their warnings
     # off: the same as CMake's SYSTEM on the third-party targets, as the
     # Clang toolchains' -isystem.
@@ -456,6 +465,7 @@ def sq_msvc_toolchain(name, args, **kwargs):
         ":" + prefix + "no_stripping",
         ":" + prefix + "generate_pdb_file",
         ":" + prefix + "windows_quoting_for_param_files",
+        ":" + prefix + "archive_param_file",
         ":" + prefix + "external_include_paths",
     ]
     cc_toolchain(
