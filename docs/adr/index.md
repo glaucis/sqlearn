@@ -33,6 +33,10 @@ How sqlearn is built, licensed and checked.
 - [0094: A recorded pass lets the hooks skip](0094-a-recorded-pass-lets-the-hooks-skip.md):
   `just loop` records what passed on all three platforms; the hooks trust it,
   amending ADR 0090.
+- [0095: GitHub runs Bazel on each push](0095-github-runs-bazel-on-each-push.md):
+  five places by change on every branch push, the full tier weekly, `main`'s
+  caches kept, a trim in place of the prune, superseding ADR 0083's "started by
+  hand".
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)
@@ -71,7 +75,8 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0071: Fused multiply-add only on purpose](0071-fused-multiply-add-only-on-purpose.md)
 - [0072: Benchmarks run on Tomas's go-ahead](0072-benchmarks-run-on-tomass-go-ahead.md)
 - [0081: One go-ahead runs the queue on an idle machine](0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)
-- [0083: Linux and Windows on GitHub alone](0083-linux-and-windows-on-github-alone.md)
+- [0083: Linux and Windows on GitHub alone](0083-linux-and-windows-on-github-alone.md):
+  its "started by hand" superseded by ADR 0095.
 - [0073: The old Python moves to `old_python/`](0073-the-old-python-moves-to-old-python.md)
 - [0088: `sqlearn_gram` is an aggregate of one argument per column](0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md)
 - [0089: The linear algebra functions](0089-the-linear-algebra-functions.md)

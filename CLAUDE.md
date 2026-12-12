@@ -148,7 +148,8 @@ Rules from the ADRs:
 - The C++ follows the safety rules from its first commit: RAII, no raw
   `new` or `delete`, one thin layer for raw memory, warnings as errors,
   clang-tidy and the static analyser, sanitizers and fuzzing in
-  `just verify local deep` and in workflows started by hand, a hardened standard
+  `just verify local deep`, in the weekly workflow and in workflows started by
+  hand (0095), a hardened standard
   library, and no crash reaching the user (0065).
 - The library is rewritten from scratch in C++ one inventory group at a
   time, with `main` green, each group designed for C++, not translated
@@ -295,10 +296,12 @@ commit both of these into it, without being asked:
   fails; when `just loop` passed exactly the staged content on macOS, it runs
   the secrets scan alone. The pre-push hook refuses a push unless each pushed
   tip's content passed `just loop` on macOS, Linux arm64 and Windows arm64, then
-  runs `pins_test`. The commit-msg hook runs commitlint. Never `--no-verify`.
-  Run `just fmt local all` before you commit: it wraps the Markdown at 80
-  columns and formats the Python, the C++, the CMake and the Bazel files, and
-  nothing else reformats your files.
+  runs `pins_test`. On GitHub each branch push then runs `bazel.yml` by change
+  on the five places at once (`push.yml`), and each Monday the full tier runs
+  there (`weekly.yml`, ADR 0095). The commit-msg hook runs commitlint. Never
+  `--no-verify`. Run `just fmt local all` before you commit: it wraps the
+  Markdown at 80 columns and formats the Python, the C++, the CMake and the
+  Bazel files, and nothing else reformats your files.
 - **The committed validation results** under `validation/` are written by `just
   build local results` (the runners in `.venv`); `just validate local <area>`
   is the gate and writes nothing.

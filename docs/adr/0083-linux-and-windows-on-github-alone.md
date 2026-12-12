@@ -13,7 +13,11 @@ arm64 is also built and tested on the Mac, in a machine of Apple's
 `container`; GitHub's runner stays the place that proves it. Amended by
 [ADR 0092](0092-windows-arm64-is-built-on-the-mac-too.md) (2026-12-11): Windows
 arm64 is also built and tested on the Mac, in the Parallels VM "Windows 11"
-driven over SSH; GitHub's runner stays the place that proves it.
+driven over SSH; GitHub's runner stays the place that proves it. Superseded
+in its "workflows started by hand" alone by
+[ADR 0095](0095-github-runs-bazel-on-each-push.md) (2026-12-12): `bazel.yml`
+runs on every branch push, on the five places at once, and the full tier each
+week.
 
 ## Context
 

@@ -136,21 +136,21 @@ Tomas's word**, asked once with what they start and cost. And these:
   `UNREAD` goes); `plan(...)` keeps a `bazel-<place>-…` entry on `MAIN`
   whatever its age.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_a_main_entry_never_goes_for_age` (an entry on `MAIN` unread 400 days
   stays), `test_a_branch_entry_unread_for_30_days_goes` (and one of 29 days
   stays), `test_45_gb_passes_and_one_byte_more_fails` (replacing
   `test_exactly_the_limit_passes_and_one_byte_more_fails`'s 8),
   `test_the_newest_bazel_entry_of_a_place_and_ref_stays` unchanged; rewrite
   `test_a_bazel_entry_unread_for_a_week_goes` as the branch case.
-- [ ] **Step 2: Run them** (`tools/bin/bazel test --test_tag_filters=-full
+- [x] **Step 2: Run them** (`tools/bin/bazel test --test_tag_filters=-full
   //tests/validation:test__github_caches`), see them fail on the old 7 days
   and 8 GB.
-- [ ] **Step 3: Implement**; the old layers' rule (an old layer stays on
+- [x] **Step 3: Implement**; the old layers' rule (an old layer stays on
   `main` until `main` has the place's Bazel entry) unchanged.
-- [ ] **Step 4: See them pass**; the stores page's Actions row says the new
+- [x] **Step 4: See them pass**; the stores page's Actions row says the new
   bounds and that `main`'s entries go only when replaced.
-- [ ] **Step 5: Commit**: `feat: the actions cleaner keeps main's entries`.
+- [x] **Step 5: Commit**: `feat: the actions cleaner keeps main's entries`.
 
 ### Task 2: One cleaning a caller
 
@@ -164,17 +164,17 @@ Tomas's word**, asked once with what they start and cost. And these:
   `workflow_dispatch` and `workflow_call`); its `clean` job runs only when
   `inputs.clean`.
 
-- [ ] **Step 1: Write the failing tests** reading the workflows as YAML:
+- [x] **Step 1: Write the failing tests** reading the workflows as YAML:
   `test_bazel_cleans_unless_told_not_to` (the input exists in both triggers,
   default `true`; the `clean` job's `if` reads it),
   `test_a_caller_cleans_once_after_every_place` (for each workflow that calls
   `bazel.yml`: every call passes `clean: false`, and one job uses `clean.yml`
   with `needs` naming the `bazel` job and `if: always()`).
-- [ ] **Step 2: Run them, see them fail** (no input; `release.yml` lets each
+- [x] **Step 2: Run them, see them fail** (no input; `release.yml` lets each
   place clean).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: See them pass**; `just check local workflows`.
-- [ ] **Step 5: Commit**: `feat: a caller of bazel.yml cleans once`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: See them pass**; `just check local workflows`.
+- [x] **Step 5: Commit**: `feat: a caller of bazel.yml cleans once`.
 
 ### Task 3: The prune becomes a size bound
 
@@ -194,7 +194,7 @@ Tomas's word**, asked once with what they start and cost. And these:
   `just runner bazel trim` (no listing argument: it reads the store from the
   cache root as `prune` did).
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_the_trim_keeps_the_newest_read_under_the_bound` (files with set
   mtimes, a bound below their sum: the oldest go until the rest fit, the
   newest stay), `test_a_store_under_its_bound_is_left_whole`,
@@ -204,11 +204,11 @@ Tomas's word**, asked once with what they start and cost. And these:
   `test_every_tier_trims_before_saving` (the trim step runs for `change` and
   `full`, before the save) and `test_a_cancelled_run_saves_no_entry` (the
   save's `if` holds `!cancelled()`).
-- [ ] **Step 2: Run them, see them fail.**
-- [ ] **Step 3: Implement**; delete `prune`, its marker step if nothing else
+- [x] **Step 2: Run them, see them fail.**
+- [x] **Step 3: Implement**; delete `prune`, its marker step if nothing else
   reads it, and their tests; `changed` (whether a run added a file) stays.
-- [ ] **Step 4: See them pass**; `just check local workflows`.
-- [ ] **Step 5: Commit**: `feat: bazel's disk cache on github keeps a size
+- [x] **Step 4: See them pass**; `just check local workflows`.
+- [x] **Step 5: Commit**: `feat: bazel's disk cache on github keeps a size
   bound, not a prune`.
 
 ### Task 4: `push.yml`, five places on each push
@@ -229,17 +229,17 @@ Tomas's word**, asked once with what they start and cost. And these:
   `wheel: false`, `clean: false`; a `clean` job (`needs: bazel`,
   `if: always()`, `uses: ./.github/workflows/clean.yml`).
 
-- [ ] **Step 1: Write the failing tests**: `test_push_runs_on_branches_alone`
+- [x] **Step 1: Write the failing tests**: `test_push_runs_on_branches_alone`
   (the trigger is `push` with `branches`, no `tags`, no other trigger),
   `test_push_runs_every_place_by_change` (the matrix is `_places.BAZEL`'s five
   places, read from that table, not copied; tier `change`; types `//...`;
   `wheel: false`), `test_a_newer_push_cancels_a_branch_run_not_main`,
   `test_push_asks_only_what_its_calls_need` (permissions).
-- [ ] **Step 2: Run them, see them fail** (no file).
-- [ ] **Step 3: Write `push.yml`**, its header comment in the house style
+- [x] **Step 2: Run them, see them fail** (no file).
+- [x] **Step 3: Write `push.yml`**, its header comment in the house style
   (what starts it, what it runs, the spec and ADR 0095).
-- [ ] **Step 4: See them pass**; `just check local workflows`.
-- [ ] **Step 5: Commit**: `feat: every push runs bazel on the five places`.
+- [x] **Step 4: See them pass**; `just check local workflows`.
+- [x] **Step 5: Commit**: `feat: every push runs bazel on the five places`.
 
 ### Task 5: The weekly full tier
 
@@ -254,16 +254,16 @@ Tomas's word**, asked once with what they start and cost. And these:
   `clean: false`; `clean` job after it, `if: always()`; permissions as
   `release.yml`'s calls.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_weekly_runs_the_full_tier_on_every_place_warm` (the five places of
   `_places.BAZEL`, `tier: full`, `cold` false or absent),
   `test_weekly_builds_and_tries_the_wheel` (macOS and Linux reach
   `bazel.yml`'s wheel, auditwheel and manylinux steps in tier `full`: assert
   those steps' `if` do not exclude `full`), `test_weekly_cleans_once`.
-- [ ] **Step 2: Run them, see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: See them pass**; `just check local workflows`.
-- [ ] **Step 5: Commit**: `feat: the weekly run takes the full tier on the
+- [x] **Step 2: Run them, see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: See them pass**; `just check local workflows`.
+- [x] **Step 5: Commit**: `feat: the weekly run takes the full tier on the
   five places`.
 
 ### Task 6: ADR 0095, the docs, and the pass mark (on Tomas's word)
@@ -278,7 +278,7 @@ Tomas's word**, asked once with what they start and cost. And these:
   `docs/plans/2026-12-10-build-loop.md` ("Measured", part 7; its row),
   `CLAUDE.md` (the Checks bullets naming GitHub's runs)
 
-- [ ] **Step 1: ADR 0095 and the docs**; `just fmt local all`,
+- [x] **Step 1: ADR 0095 and the docs**; `just fmt local all`,
   `just check local all`, `just verify local`. Commit: `docs: github runs
   bazel on each push`.
 - [ ] **Step 2: Ask Tomas** (once, with what it starts and costs): the budget

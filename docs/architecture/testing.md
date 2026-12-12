@@ -79,7 +79,7 @@ This table is the rule; `CLAUDE.md`, the spec and the other pages link it.
 | When | Command |
 |---|---|
 | A commit | the pre-commit hook ([setup](setup.md)): when `just loop` recorded a macOS pass of the staged content, the secrets scan alone; otherwise `just pre-commit` over the files committed (ADR 0094). And, unless `just loop` passed that content, the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, `just check local <type>` for a check's own files, the Bazel targets of a Bazel file; a commit touching a package no type of `just test local` selects (`//engine/module`, `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, the root's `//:`, `//validation`) runs `tools/bin/bazel test --test_tag_filters=-full <its package>/...` (`//:all` for the root's), or `just verify local`, whose row "by change, of no type" runs them. A docs-only commit needs the hook alone |
-| A push | `just loop` first: the pre-push hook refuses a push unless each pushed tip's content passed it on macOS, Linux arm64 and Windows arm64, then runs `pins_test` (ADR 0094, [setup](setup.md)); on GitHub, `checks.yml` runs the checks that need no build on GitHub's Linux runner, and `push.yml` runs `bazel.yml` by change over `//...`, no wheel, on all five places at once (`macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-arm64`), then one cleaning; a newer push to a branch cancels its older run, never on `main` (ADR 0095) |
+| A push | `just loop` first: the pre-push hook refuses a push unless each pushed tip's content passed it on macOS, Linux arm64 and Windows arm64, then runs `pins_test` (ADR 0094, [setup](setup.md)); on GitHub, `checks.yml` runs the checks that need no build on GitHub's Linux runner, and `push.yml` runs `bazel.yml` by change over `//...`, no wheel, on all five places at once (`macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-arm64`), then one cleaning; a newer push to a branch cancels its older run, never on `main` ([ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)) |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs |
 | Work is done | `just check local all`, every test type the work touches, and the validation runner of an area whose numbers it touches (`just validate local <area>`, ADR 0016), each command that ran and passed named; `just verify local`, the whole by-change tier, under 45 s after one changed line of a C++ test file (the move's pass mark, raised by Tomas from 30 s on 2026-12-08; what it measured is in the [index plan](../plans/archived/2026-12-03-bazel.md)) |
 | A full run, on Tomas's word | `just verify local deep`: every row of `full.sh` afresh. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
@@ -304,18 +304,19 @@ objects', the benchmark programs').
 
 ## On GitHub's places
 
-`bazel.yml` runs Bazel on one place a run. It runs on each branch's push
-through `push.yml`, never a tag's: once a place of `BAZEL` in
-`validation/_places.py`, the five at once, by change over `//...` with no
-wheel, Windows gating as the others do, then one cleaning after every place
-(ADR 0095). Each Monday `weekly.yml` runs it in the full tier on the same
-five places at once, warm, `wheel` on (read as false on Windows), then one
-cleaning. It is also started by `just <task> <where> ...`
-(`validation/_remote.py`) and by hand ([setup](setup.md), "Bazel"). A run
-uploads its table, `bazel-<place>-tested`, which `just` prints. A target
-incompatible with a place is skipped there and counted so, and each place's
-list of them is checked (`engine/bazel/skipped_on_macos.txt`,
-`skipped_on_linux.txt` and `skipped_on_windows.txt`, a section a tier and row;
+`bazel.yml` runs Bazel on one place a run. It runs on each branch's push through
+`push.yml`, never a tag's: once a place of `BAZEL` in `validation/_places.py`,
+the five at once, by change over `//...` with no wheel, Windows gating as the
+others do, then one cleaning after every place
+([ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)). Each Monday
+`weekly.yml` runs it in the full tier on the same five places at once, warm,
+`wheel` on (read as false on Windows), then one cleaning. It is also started by
+`just <task> <where> ...` (`validation/_remote.py`) and by hand
+([setup](setup.md), "Bazel"). A run uploads its table, `bazel-<place>-tested`,
+which `just` prints. A target incompatible with a place is skipped there and
+counted so, and each place's list of them is checked
+(`engine/bazel/skipped_on_macos.txt`, `skipped_on_linux.txt` and
+`skipped_on_windows.txt`, a section a tier and row;
 `just runner bazel skipped --place <place>` reads the place's).
 
 **macOS** (`macos-arm64`, GitHub's `xcode-27`): by change, the full tier's macOS

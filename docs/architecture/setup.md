@@ -639,9 +639,10 @@ On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
 GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
 tested on GitHub alone, ADR 0083) and Windows (`windows-x64`, `windows-arm64`),
 on each branch's push through `push.yml` (the five places at once, by change, no
-wheel; ADR 0095), each Monday through `weekly.yml` (the five places at once, the
-full tier, warm, macOS and Linux with the wheel), started by
-`just <task> <where> ...` (one run a place, its table printed here) or by hand:
+wheel; [ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)), each Monday
+through `weekly.yml` (the five places at once, the full tier, warm, macOS and
+Linux with the wheel), started by `just <task> <where> ...` (one run a place,
+its table printed here) or by hand:
 `gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and the run's id
 from `gh run list --workflow bazel.yml`, never from that command's answer. With
 its default inputs it runs the by-change tier of `//...` under `--config=ci`,

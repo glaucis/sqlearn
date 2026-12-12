@@ -1,9 +1,10 @@
 # Bazel's build and tests on one place (docs/specs/bazel.md, parts 4, 7 and 8
-# of docs/plans/2026-12-03-bazel.md), started by `just <task> macos | linux |
-# windows ...` (validation/_remote.py) or by hand, or called by another
-# workflow with the same inputs. `types` names what to test: `//...`, every test, or the
-# types of a command by name (`test:python check:format`), which the runner
-# resolves on its own checkout (`just runner bazel select`, part 7b's ruling
+# of docs/plans/2026-12-03-bazel.md), called on each branch push by push.yml
+# and each week by weekly.yml (docs/adr/0095-github-runs-bazel-on-each-push.md),
+# by release.yml, started by `just <task> macos | linux | windows ...`
+# (validation/_remote.py) or by hand, with the same inputs. `types` names
+# what to test: `//...`, every test, or the types of a command by name
+# (`test:python check:format`), which the runner resolves on its own checkout (`just runner bazel select`, part 7b's ruling
 # 15), never a list of labels. The by-change tier runs under --config=ci,
 # then the wheel's tests, the wheel copied out, on Linux shown by auditwheel
 # and tried in the manylinux image. macOS runs on GitHub's
@@ -16,9 +17,8 @@
 # (docs/architecture/stores.md), restored as the newest of the place, the
 # disk cache trimmed to its bound (DISK_BOUND_GB, least recently used first)
 # in every tier, saved however the run ended but cancelled when it added a
-# file. By hand alone, on a branch too (ADR 0086); the caches' cleaning ends
-# every run (input clean), but where a caller of every place cleans once
-# after them.
+# file. Never for a pull request or a tag; the caches' cleaning ends every run
+# (input clean), but where a caller of every place cleans once after them.
 # With tier full, the tests are the full tier's rows of the place's system
 # (engine/bazel/full.sh --place macos, linux or windows): every test
 # of each row run afresh, `types` not read; its entry is trimmed and saved

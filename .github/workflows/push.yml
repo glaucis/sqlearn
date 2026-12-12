@@ -1,5 +1,6 @@
 # Bazel on each push (docs/specs/build-loop.md, "GitHub on each push, by
-# change, all five places in parallel"; ADR 0095): every branch's push, never
+# change, all five places in parallel";
+# docs/adr/0095-github-runs-bazel-on-each-push.md): every branch's push, never
 # a tag's, runs bazel.yml once a place of validation/_places.py's BAZEL, the
 # five at once, each by change over `//...` with no wheel; Windows gates as
 # the others do. Then one cleaning, however the places ended, so five never

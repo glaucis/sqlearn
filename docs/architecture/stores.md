@@ -66,8 +66,11 @@ Actions budget is $0 with further use prevented (re-read 2026-12-08, `gh api
 organizations/glaucis/settings/billing/budgets`), so the cache turns read-only
 once storage passes 10 GB: runs still restore, and save nothing, until the next
 billing cycle. Under the 50 GB limit GitHub evicts nothing for size; past it, it
-evicts the least recently used caches. Raising the budget would make the 50 GB
-usable, at a cost; nothing here asks for it.
+evicts the least recently used caches. Raising the budget to about $5 a month
+makes the 50 GB usable (the whole of it costs about $2.80): part 7 of the build
+loop asks for it, since five of `main`'s entries at their 6 GB bound pass the
+free 10 GB, and it is Tomas's step, in GitHub's billing settings
+([ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)).
 
 A run restores caches saved on its own ref or on the default branch, `main`; a
 run started by a pull request also its base branch's. Never a sibling's, nor the
