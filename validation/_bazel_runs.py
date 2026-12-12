@@ -393,29 +393,41 @@ def trim(store: Path, bound: int) -> tuple[int, int]:
     tuple of (int, int)
         The files deleted, the oldest time first (Bazel refreshes an
         entry's time when it reads it), and their bytes. The folders they
-        leave empty go too, never the entries' folders themselves.
+        leave empty go too, never the entries' folders themselves. Bazel's
+        own collection (.bazelrc) may delete a file or a folder while the
+        trim runs: what is gone before its turn is skipped, its bytes freed
+        but not counted as the trim's.
     """
-    entries = sorted(
-        (info.st_mtime, path.as_posix(), path, info.st_size)
-        for part in PRUNED
-        for path in _files(store / part)
-        for info in (path.lstat(),)
-    )
+    entries: list[tuple[float, str, Path, int]] = []
+    for part in PRUNED:
+        for path in _files(store / part):
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            entries.append((info.st_mtime, path.as_posix(), path, info.st_size))
+    entries.sort()
     held = sum(size for *_, size in entries)
     files = size = 0
     for _, _, path, bytes_ in entries:
         if held <= bound:
             break
-        path.unlink()
         held -= bytes_
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            continue
         files += 1
         size += bytes_
     for part in PRUNED:
         top = store / part
         for folder, _, _ in sorted(os.walk(top), reverse=True):
             here = Path(folder)
-            if here != top and not any(here.iterdir()):
-                here.rmdir()
+            try:
+                if here != top and not any(here.iterdir()):
+                    here.rmdir()
+            except FileNotFoundError:
+                continue
     return files, size
 
 

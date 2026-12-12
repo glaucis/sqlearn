@@ -220,6 +220,37 @@ def test_the_trim_keeps_the_newest_read_under_the_bound(tmp_path: Path) -> None:
     assert newest.exists()
 
 
+def test_a_file_gone_before_its_turn_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bazel's own collection (.bazelrc) may delete a file while the trim
+    runs: one gone before its ``lstat`` is not counted, one gone between its
+    ``lstat`` and its ``unlink`` frees its bytes without being counted as
+    the trim's, and the trim goes on to the next."""
+    disk = _root(tmp_path)["disk"]
+    now = time.time()
+    raced = _file(disk / "cas" / "aa" / "raced", 7, now - 30)
+    older = _file(disk / "ac" / "bb" / "older", 5, now - 28)
+    stolen = _file(disk / "cas" / "cc" / "stolen", 6, now - 25)
+    newer = _file(disk / "cas" / "dd" / "newer", 3, now - 10)
+    newest = _file(disk / "ac" / "bb" / "newest", 4, now)
+    real = Path.lstat
+
+    def lstat(self: Path) -> os.stat_result:
+        if self == stolen:
+            self.unlink()
+        info = real(self)
+        if self == raced:
+            self.unlink()
+        return info
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    assert br.trim(disk, 10) == (1, 5)
+    assert not older.exists()
+    assert newer.exists()
+    assert newest.exists()
+
+
 def test_a_store_under_its_bound_is_left_whole(tmp_path: Path) -> None:
     """A store that fits, to the byte, loses nothing, however old."""
     disk = _root(tmp_path)["disk"]
