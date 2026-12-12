@@ -599,3 +599,165 @@ def test_a_platform_not_this_machines_is_refused(
     assert _loop.cli(words) == _command.REFUSED
     assert calls(repo) == []
     assert "Fix:" in capfd.readouterr().err
+
+
+@pytest.fixture
+def machines(monkeypatch):
+    """The two machines stand in: each logs its run into ``calls.log`` as
+    ``<platform> <words>`` and returns the code ``codes`` gives it (0 by
+    default); Windows logs the tree of the snapshot it was given, and a
+    machine named in ``edits`` appends a line to that file while it runs."""
+    codes = {"linux-arm64": 0, "windows-arm64": 0}
+    edits: dict[str, Path] = {}
+    seen: dict[str, object] = {}
+
+    def fake(platform):
+        def run_words(root, words, *, options=(), dry=False, snapshot=None):
+            with (root / "calls.log").open("a") as log:
+                log.write(f"{platform}{' dry' if dry else ''} {' '.join(words)}\n")
+            if dry:
+                return 0
+            if snapshot is not None:
+                seen["snapshot"] = _passes.commit_tree(root, snapshot)
+            if platform in edits:
+                with edits[platform].open("a") as edited:
+                    edited.write("# edited\n")
+            return codes[platform]
+
+        return run_words
+
+    monkeypatch.setattr(_linux_vm, "run_words", fake("linux-arm64"))
+    monkeypatch.setattr(_windows_vm, "run_words", fake("windows-arm64"))
+    return {"codes": codes, "edits": edits, "seen": seen}
+
+
+def ran_machines(root):
+    """Return the machines' runs, in order, among what ran."""
+    return [c for c in calls(root) if c.startswith(("linux-arm64", "windows-arm64"))]
+
+
+def test_linux_runs_after_the_mac_and_records(repo, machines, capfd):
+    """Every Mac stage passed and macOS is recorded: then the Linux machine
+    runs its platform's stages (``machine_words``), and its pass is recorded
+    for the same content."""
+    assert _loop.drive(repo, dry=False) == 0
+    ran = calls(repo)
+    first = ran.index("linux-arm64 loop --platform linux-arm64")
+    assert ran[first - 1].startswith("bazel test //:docs_test")
+    tree = _passes.working_tree(repo)
+    assert "linux-arm64" in _passes.passed(repo, tree)
+    assert f"recorded: {tree} passed on linux-arm64" in capfd.readouterr().out
+
+
+def test_windows_runs_after_linux_and_records(repo, machines):
+    """Windows runs after Linux, carrying the snapshot of the content the
+    Mac keyed, and the tree is recorded as passed on all three."""
+    assert _loop.drive(repo, dry=False) == 0
+    assert ran_machines(repo) == [
+        "linux-arm64 loop --platform linux-arm64",
+        "windows-arm64 loop --platform windows-arm64",
+    ]
+    tree = _passes.working_tree(repo)
+    assert machines["seen"]["snapshot"] == tree
+    assert _passes.passed(repo, tree) == {"macos", "linux-arm64", "windows-arm64"}
+
+
+@pytest.mark.parametrize(
+    ("down", "code", "kept", "missing"),
+    [
+        ("linux-arm64", 125, {"macos"}, ["linux-arm64", "windows-arm64"]),
+        ("windows-arm64", 255, {"macos", "linux-arm64"}, ["windows-arm64"]),
+    ],
+)
+def test_a_machine_down_fails_the_loop_and_names_it(
+    repo, machines, capfd, down, code, kept, missing
+):
+    """A machine down (125, 255) is not passed: nothing is recorded for it,
+    the platforms that passed stay recorded, the loop stops there and fails
+    with the machine's code, naming each platform not passed, with a Fix:
+    line (decision 2)."""
+    machines["codes"][down] = code
+    assert _loop.drive(repo, dry=False) == code
+    tree = _passes.working_tree(repo)
+    assert _passes.passed(repo, tree) == kept
+    if down == "linux-arm64":
+        assert ran_machines(repo) == ["linux-arm64 loop --platform linux-arm64"]
+    err = capfd.readouterr().err
+    assert f"not passed: {', '.join(missing)}" in err
+    assert "Fix:" in err
+
+
+def test_a_mac_failure_starts_no_machine(repo, machines, capfd):
+    """A Mac stage fails: no machine is started, nothing is recorded, and
+    the loop's code is the stage's."""
+    (repo.parent / "stand-in" / "test-fails").write_text("//tests/a:test_a\n")
+    assert _loop.drive(repo, dry=False) == 3
+    assert ran_machines(repo) == []
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+    err = capfd.readouterr().err
+    assert "not passed: macos, linux-arm64, windows-arm64" in err
+
+
+def test_an_edit_during_the_linux_run_records_nothing_for_it(repo, machines, capfd):
+    """The Linux machine reads the working files live: a file edited while
+    it ran means its pass is not the keyed content's, so nothing is recorded
+    for it, Windows does not run, and the loop fails saying why."""
+    machines["edits"]["linux-arm64"] = repo / "notes.md"
+    before = _passes.working_tree(repo)
+    assert _loop.drive(repo, dry=False) == 1
+    assert _passes.passed(repo, before) == {"macos"}
+    assert ran_machines(repo) == ["linux-arm64 loop --platform linux-arm64"]
+    err = capfd.readouterr().err
+    assert "changed while linux-arm64 ran" in err
+    assert "Fix: just loop" in err
+
+
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_the_loop_inside_a_machine_refuses(repo, machines, capfd, monkeypatch, system):
+    """``just loop`` without --platform inside a machine (or on any system
+    but the Mac's) runs nothing and starts no machine: the Mac drives them.
+    It refuses with a Fix: line."""
+    monkeypatch.setattr(_command, "system", lambda: system)
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.chdir(repo)
+    assert _loop.cli([]) == _command.REFUSED
+    assert calls(repo) == []
+    assert "Fix:" in capfd.readouterr().err
+
+
+def test_a_dry_loop_lists_every_platforms_stages(repo, machines, capfd, monkeypatch):
+    """dry=yes lists the Mac's stages, then each machine's and what the
+    machine would run, and starts nothing."""
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.chdir(repo)
+    assert _loop.cli([]) == 0
+    assert calls(repo) == [
+        "linux-arm64 dry loop --platform linux-arm64",
+        "windows-arm64 dry loop --platform windows-arm64",
+    ]
+    out = capfd.readouterr().out
+    for title in ("just loop", "just loop --platform linux-arm64"):
+        assert title in out
+    assert "just loop --platform windows-arm64" in out
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+
+
+def test_the_loop_imports_where_fcntl_is_missing():
+    """Windows has no ``fcntl``, which the Linux machine's lock uses: the
+    loop's module imports there all the same, so ``just loop --platform
+    windows-arm64`` runs (the machines' modules are the Mac's alone)."""
+    code = (
+        "import sys; sys.modules['fcntl'] = None; "
+        "from validation import _loop; "
+        "assert 'validation._linux_vm' not in sys.modules"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=HOME,
+        env={**os.environ, "PYTHONPATH": str(HOME)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr

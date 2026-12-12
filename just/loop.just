@@ -1,9 +1,11 @@
 # loop: the day-to-day loop (docs/specs/build-loop.md, "The day-to-day flow";
 # diagram docs/workflows/16-proposed-day-to-day.drawio), its stages on this Mac
-# in order, the first that fails stopping it (validation/_loop.py):
+# in order, then in the Linux machine, then in Windows, the first that fails
+# stopping it (validation/_loop.py):
 #
 #   just loop           run every stage
-#   just dry=yes loop   list the stages and what each would run; runs nothing
+#   just dry=yes loop   list every platform's stages and what each would run;
+#                       runs and starts nothing
 #   just loop --platform linux-arm64    inside a machine, its stages alone
 #   just loop --platform windows-arm64  (what the Mac runs there; no record)
 #
@@ -40,8 +42,18 @@
 # end: when they differ (an edit, or the docs tagger, during the run) nothing is
 # recorded and the loop fails. A submodule with working files its HEAD does not
 # hold refuses the loop before any stage, and fails it at the end.
+#
+# Then the Mac drives the machines, one at a time under their lock: the Linux
+# machine (just loop --platform linux-arm64 in it), then Windows (carried the
+# snapshot of the content the Mac recorded), each recorded for that content when
+# it passed. The Linux machine reads the working files live, so the key is taken
+# again after it: a change records nothing for it. A Mac failure starts no
+# machine; a machine failing or down (125, 255) records nothing for itself,
+# keeps the records before it, and fails the loop naming every platform not
+# passed, with a Fix: line: no override (a push needs all three). just loop
+# without --platform on a system other than the Mac's is refused.
 
-# Run the day-to-day loop's stages on this Mac, stopping at the first that fails
+# Run the day-to-day loop on this Mac, then Linux, then Windows, stopping at the first failure
 [group('plain')]
 [positional-arguments]
 loop *words:

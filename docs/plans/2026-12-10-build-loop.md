@@ -511,6 +511,34 @@ drives. GitHub last: it waits on the budget's raise.
     run path. Apple clang's DuckDB on macOS names no checkout
     (`runner_paths_test`). Left for Tomas (ADR 0093).
 
+- **Part 6, `just loop` on all three (task 5, 2026-12-12, this Mac).** The
+  load is `uptime`'s one-minute average before and after each run (8 cores);
+  none ran on an idle machine. Each run is the whole `just loop`: the Mac's nine
+  stages, then the Linux machine's six (started and stopped), then Windows'
+  three (resumed and suspended), each platform recorded for the same tree.
+  - **The first real run found a bug** (load 13.0 to 10.0): the Mac (194.2 s)
+    and Linux (175.2 s) passed and were recorded, and Windows failed at once,
+    `_loop` importing `_linux_vm`, whose lock needs `fcntl`, which Windows
+    lacks. The loop said `not passed: windows-arm64` with its `Fix:` line and
+    kept the two records, as decision 2 asks. Fixed before the measured runs
+    (the machines' modules imported only where the Mac drives them,
+    `test_the_loop_imports_where_fcntl_is_missing`); the run after the fix
+    passed on all three in 707 s (load 4.1 to 11.1; the Python tests rerun
+    everywhere, `_loop.py` having changed).
+  - **Warm, nothing changed** (load 10.5 to 11.5): **92 s** end to end; macOS
+    22.3 s (every stage from the caches, the slowest the rest of the tier 4.8
+    s), Linux arm64 28.3 s (its compile stage 13.5 s, a new Bazel server in a
+    machine just started loading 292 packages), Windows arm64 41.0 s (resume
+    and carry included, its three stages 21.6 s).
+  - **One live line of `engine/src/core/error.cpp`** (line 18's
+    `find_last_of("/\\")` written `"\\/"`, as in part 4; put back after,
+    `git status` clean of it; load 10.1 to 6.4): **267 s** end to end; macOS
+    39.9 s (compile 5.9 s, 10 engine tests ran, 2 Python tests); Linux arm64
+    46.2 s (2 engine tests ran, 7 SQL tests, 2 Python tests); Windows arm64
+    180.0 s, of it the Python tests 146.0 s, 5 ran (the module's tests, each 3
+    to 9 s); the rest most likely their test trees copied one file a process in
+    Git's bash, as part 4 and part 5 found, not measured here.
+
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
 minutes after a merge, 10 warm (2026-12-08).

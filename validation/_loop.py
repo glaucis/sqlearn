@@ -24,6 +24,12 @@ stage (the only stage that writes) and again at the end. Nothing is recorded
 when the two differ (a file edited during the run), when a submodule has
 working files its HEAD does not hold (the tree names its HEAD alone), nor
 for a dry, failing or stopped loop.
+
+Then the Mac drives the machines (``drive``): the Linux machine runs its
+stages (``LINUX_STAGES``), then Windows (``WINDOWS_STAGES``), each recorded
+for the content the Mac recorded when it passed, the first that does not
+pass stopping the loop. ``just loop`` refuses to run on any system but the
+Mac's: inside a machine, ``just loop --platform`` runs its stages alone.
 """
 
 import functools
@@ -470,7 +476,15 @@ def loop(
     root: Path, stages: Sequence[Stage], *, dry: bool, platform: str = "macos"
 ) -> int:
     """Run `stages` and, when every one passed, record the content they
-    passed as passed on `platform`.
+    passed as passed on `platform` (``keyed_loop``, its code alone)."""
+    return keyed_loop(root, stages, dry=dry, platform=platform)[0]
+
+
+def keyed_loop(
+    root: Path, stages: Sequence[Stage], *, dry: bool, platform: str = "macos"
+) -> tuple[int, str | None]:
+    """Run `stages` and, when every one passed, record the content they
+    passed as passed on `platform`; return the code and the key recorded.
 
     The key, the working tree's content (``_passes.working_tree``), is taken
     after the last stage that writes (before the first stage when none does)
@@ -490,13 +504,14 @@ def loop(
 
     Returns
     -------
-    int
-        ``_command.REFUSED`` when a submodule is dirty before any stage
-        runs; the failing stage's code; 1 when the content changed during
-        the run, a submodule became dirty, or the record failed; else 0.
+    tuple of int and str or None
+        The code: ``_command.REFUSED`` when a submodule is dirty before any
+        stage runs; the failing stage's code; 1 when the content changed
+        during the run, a submodule became dirty, or the record failed;
+        else 0. Then the tree recorded, None when none was.
     """
     if dry:
-        return run_stages(root, stages, dry=True)
+        return run_stages(root, stages, dry=True), None
     keys: list[str] = []
     errors: list[str] = []
 
@@ -512,23 +527,23 @@ def loop(
         refused = _dirty(root)
     except _passes.PassesError as error:
         _say(str(error), error=True)
-        return _command.REFUSED
+        return _command.REFUSED, None
     if refused is not None:
         _say(refused, error=True)
-        return _command.REFUSED
+        return _command.REFUSED, None
     if not any(stage.writes for stage in stages):
         take(None)
     code = run_stages(root, stages, dry=False, after=take)
     if code:
         _say("nothing recorded: a stage did not pass")
-        return code
+        return code, None
     try:
         if errors:
             raise _passes.PassesError(errors[0])
         refused = _dirty(root)
         if refused is not None:
             _say(f"nothing recorded: {refused}", error=True)
-            return 1
+            return 1, None
         tree = _passes.working_tree(root)
         if [tree] != keys:
             _say(
@@ -538,14 +553,168 @@ def loop(
                 "else is writing the files",
                 error=True,
             )
-            return 1
+            return 1, None
         _passes.record(root, tree, platform)
         _passes.trim(root)
     except _passes.PassesError as error:
         _say(f"nothing recorded: {error}", error=True)
-        return 1
+        return 1, None
     _say(f"recorded: {tree} passed on {platform}")
+    return 0, tree
+
+
+MACHINES = ("linux-arm64", "windows-arm64")
+"""The machines the Mac drives after its own stages, in their order: Linux,
+then Windows (the spec, "Windows arm64 in every loop, after Linux"). Their
+modules are imported by the functions that drive them, on the Mac alone:
+``_linux_vm`` needs ``fcntl``, which Windows lacks, and this module runs
+there too (``--platform windows-arm64``)."""
+
+
+def _why(platform: str, code: int) -> str:
+    """Return what a machine's `code` says of its run, for the platforms'
+    table."""
+    from validation import _linux_vm, _windows_vm
+
+    if code == _linux_vm.MACHINE_DOWN:
+        return f"failed (exit {code}): the machine was down"
+    if platform == "windows-arm64" and code == _windows_vm.SSH_FAILED:
+        return f"failed (exit {code}): ssh could not reach the machine"
+    if code == _command.STOPPED:
+        return "stopped"
+    if code == _command.REFUSED:
+        return f"failed (exit {code}): the machine could not run"
+    return f"failed (exit {code})"
+
+
+def _on_machine(root: Path, platform: str, tree: str) -> tuple[int, str]:
+    """Run `platform`'s stages in its machine on the content `tree` the Mac
+    keyed, and record its pass; return the code and the table's words.
+
+    The Linux machine reads the working files live, so the key is taken
+    again after it ran (and a submodule checked); Windows is carried the
+    snapshot of `tree` itself, checked to be it before the run.
+    """
+    from validation import _linux_vm, _windows_vm
+
+    words = machine_words(platform)
+    try:
+        if platform == "linux-arm64":
+            code = _linux_vm.run_words(root, words, dry=False)
+        else:
+            snap = _windows_vm.snapshot(root)
+            if _passes.commit_tree(root, snap) != tree:
+                _say(
+                    "nothing recorded for windows-arm64: the working files "
+                    "changed since the Mac's stages passed, so the snapshot "
+                    "is not the content that passed.\nFix: just loop, once "
+                    "nothing else is writing the files",
+                    error=True,
+                )
+                return 1, "failed: the working files changed"
+            code = _windows_vm.run_words(root, words, dry=False, snapshot=snap)
+        if code:
+            return code, _why(platform, code)
+        if platform == "linux-arm64":
+            refused = _dirty(root)
+            if refused is not None:
+                _say(f"nothing recorded for {platform}: {refused}", error=True)
+                return 1, "failed: a submodule changed"
+            if _passes.working_tree(root) != tree:
+                _say(
+                    f"nothing recorded for {platform}: the working files "
+                    f"changed while {platform} ran, which reads them live, so "
+                    "what it passed is not the content the Mac passed.\nFix: "
+                    "just loop, once nothing else is writing the files",
+                    error=True,
+                )
+                return 1, "failed: the working files changed"
+        _passes.record(root, tree, platform)
+    except (_passes.PassesError, _windows_vm.CarryError) as error:
+        _say(f"nothing recorded for {platform}: {error}", error=True)
+        return 1, "failed: nothing recorded"
+    _say(f"recorded: {tree} passed on {platform}")
+    return 0, "passed"
+
+
+def _dry_drive(root: Path) -> int:
+    """List every platform's stages and what each machine would run; run,
+    start and record nothing."""
+    from validation import _linux_vm, _windows_vm
+
+    run_stages(root, MAC_STAGES, dry=True)
+    for platform in MACHINES:
+        _say("")
+        done = [
+            _command.Done(stage.name, f"would run: {stage.what}")
+            for stage in MACHINE_STAGES[platform]
+        ]
+        _say(_command.table(" ".join(machine_words(platform)), done))
+        words = machine_words(platform)
+        if platform == "linux-arm64":
+            _linux_vm.run_words(root, words, dry=True)
+        else:
+            _windows_vm.run_words(root, words, dry=True)
     return 0
+
+
+def drive(root: Path, *, dry: bool) -> int:
+    """Run ``just loop``: the Mac's stages, recording macOS (``keyed_loop``),
+    then the Linux machine's, then Windows', each recorded for the same
+    content when it passed; stop at the first platform that did not pass.
+
+    A Mac failure starts no machine. A machine failing, down (its 125 or
+    255) or unable to run records nothing for itself, keeps the records of
+    the platforms before it, and fails the loop naming every platform not
+    passed, with a ``Fix:`` line (decision 2: no override). One machine runs
+    at a time, under the machines' lock (``_linux_vm.lock_path``).
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    dry : bool
+        List every platform's stages and what each machine would run; run,
+        start and record nothing.
+
+    Returns
+    -------
+    int
+        0 when every platform passed and was recorded; else the code of the
+        first that did not (``keyed_loop``'s, the machine's, or 1 when the
+        content changed while a machine ran or its record failed).
+    """
+    if dry:
+        return _dry_drive(root)
+    start = time.monotonic()
+    code, tree = keyed_loop(root, MAC_STAGES, dry=False)
+    done = [
+        _command.Done(
+            "macos",
+            "passed" if not code else f"failed (exit {code})",
+            code,
+            time.monotonic() - start,
+        )
+    ]
+    for platform in MACHINES:
+        if code or tree is None:
+            done.append(_command.Done(platform, "not run: a platform before failed"))
+            continue
+        _say(f"\n== {platform}: its stages in the machine")
+        start = time.monotonic()
+        code, said = _on_machine(root, platform, tree)
+        done.append(_command.Done(platform, said, code, time.monotonic() - start))
+    _say(f"\n{_command.table('loop, every platform', done)}")
+    missing = [d.name for d in done if d.said != "passed"]
+    if not missing:
+        return 0
+    _say(
+        f"not passed: {', '.join(missing)}; a push stays refused until its "
+        "tip passed on all three.\nFix: correct what the first of them "
+        "says above (a machine down: its own Fix: line), then just loop",
+        error=True,
+    )
+    return code or 1
 
 
 def _platform(argv: Sequence[str]) -> tuple[str | None, str | None]:
@@ -597,6 +766,13 @@ def cli(argv: Sequence[str]) -> int:
         not the locked ones.
     """
     platform, refused = _platform(argv)
+    if refused is None and platform is None and _command.system() != "macos":
+        refused = (
+            f"just loop runs on the Mac, which drives the machines, and this is "
+            f"{_command.system()}: a loop here would start a machine from "
+            "inside one.\nFix: just loop on the Mac; inside a machine, just "
+            "loop --platform linux-arm64 (or windows-arm64) runs its stages"
+        )
     if refused is not None:
         _say(refused, error=True)
         return _command.REFUSED
@@ -610,7 +786,7 @@ def cli(argv: Sequence[str]) -> int:
             return _command.REFUSED
         if platform is not None:
             return run_stages(root, MACHINE_STAGES[platform], dry=dry == "yes")
-        return loop(root, MAC_STAGES, dry=dry == "yes")
+        return drive(root, dry=dry == "yes")
     except KeyboardInterrupt:
         return _command.STOPPED
 
