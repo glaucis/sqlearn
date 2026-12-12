@@ -114,16 +114,16 @@ def test_every_old_layer_goes_once_main_has_every_places_bazel_entry() -> None:
     assert unowned == []
 
 
-def test_an_unread_bazel_entry_on_main_frees_no_old_layer() -> None:
-    """One that goes itself stands for nothing."""
+def test_an_unread_bazel_entry_on_main_still_frees_the_old_layers() -> None:
+    """It stays whatever its age, so it stands for its place."""
     unread = _cache(
         900,
         "bazel-linux-x64-900-1",
-        created="2026-11-20T00:00:00Z",
-        accessed="2026-11-20T00:00:00Z",
+        created="2025-11-20T00:00:00Z",
+        accessed="2025-11-20T00:00:00Z",
     )
     layer = _cache(1, f"{DUCKDB}-{H1}")
-    assert gc.plan([layer, unread], now=NOW) == ([unread], [])
+    assert gc.plan([layer, unread], now=NOW) == ([layer], [])
 
 
 def test_an_old_layer_of_no_place_is_deleted() -> None:
@@ -320,7 +320,7 @@ def test_a_failed_deletion_fails_and_the_others_still_happen(
     assert gh.deleted() == [1, 2]
     captured = capsys.readouterr()
     assert "codeql-trap-a" in captured.err
-    assert "storage left: 1.0 GB of 8 GB" in captured.out.splitlines()
+    assert "storage left: 1.0 GB of 45 GB" in captured.out.splitlines()
 
 
 def test_a_cache_another_cleaning_deleted_first_is_no_failure() -> None:
@@ -349,8 +349,9 @@ def test_a_deletion_that_fails_where_the_list_fails_too_is_a_failure() -> None:
     assert gc.run("o/r", gh=breaks) == 1
 
 
-def test_exactly_the_limit_passes_and_one_byte_more_fails() -> None:
-    """The limit itself is allowed."""
+def test_45_gb_passes_and_one_byte_more_fails() -> None:
+    """The limit itself, 45 GB, is allowed."""
+    assert gc.LIMIT_GB == 45
     limit = gc.LIMIT_GB * 10**9
     assert gc.run("o/r", gh=_Gh([_record(1, f"build-{SLOT}-{H1}", size=limit)])) == 0
     over = _Gh([_record(1, f"build-{SLOT}-{H1}", size=limit + 1)])
@@ -364,7 +365,7 @@ def test_storage_above_the_limit_after_cleaning_fails(
     gh = _Gh([_record(1, f"build-{SLOT}-{H1}", size=(gc.LIMIT_GB + 1) * 10**9)])
     assert gc.run("o/r", gh=gh) != 0
     err = capsys.readouterr().err
-    assert "9.0 GB" in err
+    assert "46.0 GB" in err
     assert "Fix:" in err
 
 
@@ -467,15 +468,15 @@ def test_a_windows_bazel_entry_is_cleaned_by_bazels_rule(place: str) -> None:
 
 def test_a_macos_bazel_entry_is_cleaned_by_bazels_rule() -> None:
     """bazel.yml saves macOS's entries as Linux's (part 7b's task 11): the
-    newest of the place on its ref stays, an older one goes, one unread for
-    7 days goes, and an Intel Mac's goes, a place the table does not have
-    (no Intel Macs, ADR 0062)."""
+    newest of the place on its ref stays, an older one goes, a branch's unread
+    for 30 days goes, and an Intel Mac's goes, a place the table does not
+    have (no Intel Macs, ADR 0062)."""
     old = _bazel(1, "macos-arm64", created="2026-12-04T09:00:00Z")
     new = _bazel(2, "macos-arm64", created="2026-12-04T11:00:00Z")
     linux = _bazel(3, created="2026-12-04T08:00:00Z")
     for order in ([old, new, linux], [linux, new, old]):
         assert gc.plan(order, now=NOW) == ([old], [])
-    unread = _bazel(4, "macos-arm64", ref=gc.MAIN, accessed="2026-11-27T12:00:00Z")
+    unread = _bazel(4, "macos-arm64", accessed="2026-11-04T12:00:00Z")
     assert gc.plan([unread], now=NOW) == ([unread], [])
     intel = _bazel(5, "macos-x64")
     assert gc.plan([intel], now=NOW) == ([intel], [])
@@ -491,15 +492,25 @@ def test_a_bazel_entry_of_an_unknown_place_goes(
     assert _ids(gc.plan(caches, now=NOW)[0]) == [2]
 
 
-def test_a_bazel_entry_unread_for_a_week_goes() -> None:
-    """Wherever it is, so a merged branch's entry does not stay for good.
-    ASSUMPTION: read exactly 7 days before is unread for 7 days."""
-    week = "2026-11-27T12:00:00Z"
-    just_within = "2026-11-27T12:00:01Z"
-    for ref in (BRANCH, gc.MAIN):
-        assert _ids(gc.plan([_bazel(1, ref=ref, accessed=week)], now=NOW)[0]) == [1]
-        kept = _bazel(2, ref=ref, accessed=just_within)
-        assert gc.plan([kept], now=NOW) == ([], [])
+def test_a_branch_entry_unread_for_30_days_goes() -> None:
+    """A merged branch's entry does not stay for good.
+    ASSUMPTION: read exactly 30 days before is unread for 30 days."""
+    month = "2026-11-04T12:00:00Z"
+    just_within = "2026-11-04T12:00:01Z"
+    gone = _bazel(1, accessed=month)
+    assert _ids(gc.plan([gone], now=NOW)[0]) == [1]
+    kept = _bazel(2, accessed=just_within)
+    assert gc.plan([kept], now=NOW) == ([], [])
+    nine = _bazel(3, accessed="2026-11-25T12:00:00Z")
+    assert gc.plan([nine], now=NOW) == ([], [])
+
+
+def test_a_main_entry_never_goes_for_age() -> None:
+    """`main`'s entry unread for 400 days stays: only a newer one replaces it."""
+    old = _bazel(1, ref=gc.MAIN, accessed="2025-11-04T12:00:00Z")
+    assert gc.plan([old], now=NOW) == ([], [])
+    newer = _bazel(2, ref=gc.MAIN, created="2026-12-04T11:00:00Z")
+    assert _ids(gc.plan([old, newer], now=NOW)[0]) == [1]
 
 
 def test_a_bazel_entry_of_no_known_form_is_left_and_reported() -> None:

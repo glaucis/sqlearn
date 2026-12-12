@@ -22,7 +22,7 @@ from validation import _places
 MAIN = "refs/heads/main"
 """The one ref whose caches are kept."""
 
-LIMIT_GB = 8
+LIMIT_GB = 45
 """The storage left above this many GB (10**9 bytes) fails the run."""
 
 _PLACE = r"(?P<place>(?:macos|linux|windows)-(?:arm64|x64))"
@@ -51,8 +51,9 @@ BAZEL = re.compile(rf"^bazel-{_PLACE}-\d+-\d+$")
 of its place, on this ref else the default branch's. Linux's places, Windows'
 (part 8 of the move to Bazel) and macOS's (part 7b's task 11)."""
 
-UNREAD = timedelta(days=7)
-"""A Bazel entry not read for this long goes, wherever it is."""
+UNREAD_BRANCH = timedelta(days=30)
+"""A Bazel entry of a branch not read for this long goes; `MAIN`'s never goes
+for age."""
 
 RETIRED: tuple[str, ...] = ("codeql-trap-", "setup-uv-", "tools-")
 """Key prefixes of kinds no longer created.
@@ -112,13 +113,14 @@ def plan(
     tuple of (list of Cache, list of Cache)
         What to delete, and what no rule owns (left alone). Bazel's entries
         (`BAZEL`): on each ref the newest saved of each place stays, a place
-        the table does not have goes, and one not read for `UNREAD` goes
-        wherever it is, so a merged branch's does not stay for good. A key
+        the table does not have goes, and one of a branch not read for
+        `UNREAD_BRANCH` goes, so a merged branch's does not stay for good.
+        `MAIN`'s never goes for age, only when a newer one replaces it. A key
         with a `RETIRED` prefix goes, and every other cache of another ref.
         The old workflows' layers (`OURS`, `DUCKDB`, `LEGACY`) are kinds it
         deletes: one of a place the table does not have at once, and on
         `MAIN` each once `MAIN` holds a Bazel entry of its place (a
-        `bazel-<place>-…` key on `MAIN`, read within `UNREAD`). That alone is
+        `bazel-<place>-…` key on `MAIN`). That alone is
         checked: not which run saved the entry, nor whether a workflow on
         `MAIN` still reads the layers.
     """
@@ -134,7 +136,10 @@ def plan(
             OURS.match(cache.key) or DUCKDB.match(cache.key) or LEGACY.match(cache.key)
         )
         if bazel:
-            unread = now - datetime.fromisoformat(cache.accessed) >= UNREAD
+            unread = (
+                cache.ref != MAIN
+                and now - datetime.fromisoformat(cache.accessed) >= UNREAD_BRANCH
+            )
             if bazel["place"] not in _places.PLACES or unread:
                 delete.append(cache)
                 continue
