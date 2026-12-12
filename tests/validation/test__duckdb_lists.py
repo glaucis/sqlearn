@@ -11,6 +11,7 @@ look for the line that names it.
 """
 
 import json
+import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -72,6 +73,17 @@ def _edit(root: Path, path: str, old: str, new: str) -> None:
     file.write_text(text.replace(old, new, 1))
 
 
+def _prepend(root: Path, path: str, text: str) -> None:
+    """Add ``text`` at the start of the file ``path`` under ``root``."""
+    file = root / path
+    file.write_text(text + "\n" + file.read_text())
+
+
+def _remove(root: Path, path: str) -> None:
+    """Remove the file ``path`` under ``root``, which must be there."""
+    (root / path).unlink()
+
+
 def _append(root: Path, path: str, text: str) -> None:
     """Add ``text`` at the end of the file ``path`` under ``root``."""
     file = root / path
@@ -94,9 +106,15 @@ def test_the_pin_has_no_difference() -> None:
     targets = _targets()
     found = _duckdb_lists.differences(DUCKDB_ROOT, targets)
     assert found == [], "\n".join([*found, FIX])
+    told = _duckdb_lists.information(DUCKDB_ROOT, targets)
+    # Kept beside the test's log: Bazel's undeclared outputs.
+    outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+    if outputs:
+        written = _duckdb_lists.write_information(Path(outputs), told)
+        assert written == Path(outputs) / "duckdb_lists.txt"
+        assert written.read_text() == "".join(line + "\n" for line in told)
     # What differs and fails nothing (the order Bazel gives a group's
     # sources, its names) is told one line each.
-    told = _duckdb_lists.information(DUCKDB_ROOT, targets)
     assert all(line and "\n" not in line for line in told)
 
 
@@ -222,6 +240,58 @@ PLANTED = {
         ),
         "src/numpy/planted.cpp in duckdb-python's objects of src/numpy",
     ),
+    "a source by a variable's path": (
+        lambda root: _edit(
+            root,
+            "src/common/types/CMakeLists.txt",
+            "  bit.cpp\n",
+            "  ${CMAKE_CURRENT_SOURCE_DIR}/bit.cpp\n",
+        ),
+        "src/common/types: CMake's duckdb_common_types names the source "
+        "${CMAKE_CURRENT_SOURCE_DIR}/bit.cpp, which the check cannot follow",
+        "src/common/types/bit.cpp in Bazel's group src/common/types, in no CMake list",
+    ),
+    "a source by target_sources": (
+        lambda root: _append(
+            root,
+            "src/common/types/CMakeLists.txt",
+            "target_sources(duckdb_common_types PRIVATE planted.cpp)",
+        ),
+        "src/common/types: target_sources(duckdb_common_types ...) adds planted.cpp, "
+        "which the check cannot follow",
+    ),
+    "sources by a pattern": (
+        lambda root: _append(
+            root, "third_party/zstd/CMakeLists.txt", "file(GLOB PLANTED *.cpp)"
+        ),
+        "third_party/zstd: file(GLOB PLANTED ...) finds files by a pattern, "
+        "which the check cannot follow",
+    ),
+    "a third-party library's define": (
+        lambda root: _append(
+            root, "third_party/zstd/CMakeLists.txt", "add_definitions(-DPLANTED)"
+        ),
+        "third_party/zstd: CMake defines PLANTED for duckdb_zstd, Bazel does not",
+    ),
+    "a source's properties": (
+        lambda root: _append(
+            root,
+            "src/common/types/CMakeLists.txt",
+            "set_source_files_properties(bit.cpp PROPERTIES COMPILE_OPTIONS -O0)",
+        ),
+        "src/common/types/CMakeLists.txt sets a source's properties "
+        "(set_source_files_properties), which Bazel does not follow",
+    ),
+    "the else of a compound condition": (
+        lambda root: _append(
+            root,
+            "src/common/types/CMakeLists.txt",
+            "if(NOT CLANG_TIDY AND FORCE_QUERY_LOG)\nelse()\n"
+            "  target_compile_definitions(duckdb_common_types PRIVATE PLANTED)\n"
+            "endif()",
+        ),
+        "src/common/types: CMake defines PLANTED, Bazel does not",
+    ),
     "an extension": (
         lambda root: _append(
             root, "extension/extension_config.cmake", "duckdb_extension_load(planted)"
@@ -240,6 +310,40 @@ def test_a_planted_difference_is_named(tmp_path: Path, case: str) -> None:
     assert len(new) == len(lines), "\n".join(new)
     for line in lines:
         assert any(line in found for found in new), "\n".join(new)
+
+
+def test_a_folders_define_reaches_its_subfolders(tmp_path: Path) -> None:
+    """add_definitions in src/main/ is named for src/main/ and each folder below."""
+    before, after = _planted(
+        tmp_path,
+        lambda root: _prepend(
+            root, "src/main/CMakeLists.txt", "add_definitions(-DPLANTED)"
+        ),
+    )
+    new = [found for found in after if found not in before]
+    assert new, "nothing named"
+    assert all(
+        found.endswith(": CMake defines PLANTED, Bazel does not") for found in new
+    ), "\n".join(new)
+    folders = {found.split(":", 1)[0] for found in new}
+    assert {
+        "src/main",
+        "src/main/http",
+        "src/main/extension",
+        "src/main/capi/v1",
+    } <= folders
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["src/common/types/CMakeLists.txt", "scripts/architecture_flags.cmake"],
+)
+def test_a_missing_file_is_named(tmp_path: Path, path: str) -> None:
+    """A CMake file the check reads and cannot find is named, with a Fix: line."""
+    _, after = _planted(tmp_path, lambda root: _remove(root, path))
+    named = [found for found in after if path in found and "is missing" in found]
+    assert len(named) == 1, "\n".join(after)
+    assert "\nFix: " in named[0]
 
 
 # Each case: what it plants in the allocator's folder, whose sources
@@ -284,12 +388,12 @@ def test_a_source_under_an_unknown_condition_is_named(tmp_path: Path) -> None:
         lambda root: _append(
             root,
             "src/common/types/CMakeLists.txt",
-            "if(WIN32)\n"
-            "  add_library_unity(duckdb_common_types_windows OBJECT planted.cpp)\n"
+            "if(ZOS)\n"
+            "  add_library_unity(duckdb_common_types_zos OBJECT planted.cpp)\n"
             "endif()",
         ),
     )
     new = [found for found in after if found not in before]
     assert len(new) == 1, "\n".join(new)
-    assert "if(WIN32)" in new[0]
+    assert "if(ZOS)" in new[0]
     assert "src/common/types" in new[0]

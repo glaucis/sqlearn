@@ -123,6 +123,7 @@ load(
     "SQ_DUCKDB_PYTHON_DEFINES",
     "SQ_DUCKDB_RE2_COPTS",
     "SQ_DUCKDB_RE2_DEFINES",
+    "SQ_DUCKDB_RE2_OWN_DEFINES",
     "SQ_DUCKDB_RUNNER_COPTS",
     "SQ_DUCKDB_RUNNER_DEFINES",
     "SQ_DUCKDB_SRC_DEFINES",
@@ -182,7 +183,8 @@ _PER_FILE = [
 ]
 
 # The group whose definitions come from the pins, by sq_duckdb_version's
-# header, and the definitions that header gives (_VERSION writes them).
+# header, and the definitions that header gives (_VERSION writes them, from
+# this one list: the source id's, then the version's).
 _VERSION_GROUP = "src/function/table/version"
 _VERSION_DEFINES = ["DUCKDB_SOURCE_ID", "DUCKDB_VERSION"]
 
@@ -732,12 +734,12 @@ case "$tag" in
 esac
 """
 
-# $1 pins.cmake, $2 the header.
+# $1 pins.cmake, $2 the header: _VERSION_DEFINES, the commit's and the tag's.
 _VERSION = r"""
 set -eu
 pins=$1 out=$2
 """ + _PINNED + r"""
-printf '#define DUCKDB_SOURCE_ID "%s"\n#define DUCKDB_VERSION "%s"\n' "$source_id" "$tag" > "$out"
+printf '#define """ + _VERSION_DEFINES[0] + r""" "%s"\n#define """ + _VERSION_DEFINES[1] + r""" "%s"\n' "$source_id" "$tag" > "$out"
 """
 
 def _version_impl(ctx):
@@ -1474,6 +1476,8 @@ def sq_duckdb_lists(name, visibility = None):
         "chosen:" + _ALLOCATOR: [_ALLOCATOR + "/" + s for s in [_JEMALLOC_ALLOCATOR, _STANDARD_ALLOCATOR]],
         "define:" + _VERSION_GROUP: _VERSION_DEFINES,
         "define:src": SQ_DUCKDB_SRC_DEFINES,
+        "define:third_party/re2": SQ_DUCKDB_RE2_OWN_DEFINES[""],
+        "define:third_party/re2 if WIN32": SQ_DUCKDB_RE2_OWN_DEFINES["WIN32"],
         "extensions": list(_EXTENSIONS),
     }
     for folder, defines in _DEFINES.items():

@@ -1165,13 +1165,13 @@ SQ_DUCKDB_EXTENSION_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_FDATASYNC
 # `local_defines`: no C++ flag reaches C.
 SQ_DUCKDB_C_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_FDATASYNC
 
-# re2's own definitions: RE2_ON_VALGRIND everywhere, and on Windows its
-# windows.h and CRT definitions.
-SQ_DUCKDB_RE2_DEFINES = ["RE2_ON_VALGRIND"] + sq_by_compiler(
-    "re2's own definitions",
-    apple = [],
-    llvm = [],
-    msvc = [
+# re2's own definitions (third_party/re2/CMakeLists.txt's add_definitions):
+# RE2_ON_VALGRIND everywhere, and on Windows (its `if(WIN32)`) its windows.h
+# and CRT definitions; public, by condition, for the check of DuckDB's lists
+# at a version bump (validation/_duckdb_lists.py).
+SQ_DUCKDB_RE2_OWN_DEFINES = {
+    "": ["RE2_ON_VALGRIND"],
+    "WIN32": [
         "UNICODE",
         "_UNICODE",
         "STRICT",
@@ -1179,6 +1179,13 @@ SQ_DUCKDB_RE2_DEFINES = ["RE2_ON_VALGRIND"] + sq_by_compiler(
         "_CRT_SECURE_NO_WARNINGS",
         "_SCL_SECURE_NO_WARNINGS",
     ],
+}
+
+SQ_DUCKDB_RE2_DEFINES = SQ_DUCKDB_RE2_OWN_DEFINES[""] + sq_by_compiler(
+    "re2's own definitions",
+    apple = [],
+    llvm = [],
+    msvc = SQ_DUCKDB_RE2_OWN_DEFINES["WIN32"],
 )
 
 # DuckDB's SQL test runner (@duckdb_python//:runner_objects and

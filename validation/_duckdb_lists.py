@@ -51,20 +51,37 @@ CONDITIONS: Mapping[str, bool] = {
     "DEBUG_STACKTRACE": False,
     "${DISABLE_THREADS}": False,
     "${ENABLE_UNITTEST_CPP_TESTS}": False,
-    "${ENABLE_UNITTEST_CPP_TESTS} AND NOT (${ENABLE_THREAD_SANITIZER})": False,
 }
 """The conditions of DuckDB's CMake our build decides one way on every
 place, as duckdb-python's cmake/duckdb_loader.cmake and DuckDB's own
 defaults set them: no clang-tidy run, extensions loadable and httplib built
 in, new and delete not overridden, no forced query log, no generated
 extension entries, no debug stack traces, threads, and no C++ unit tests (the
-SQL runner alone)."""
+SQL runner alone). A condition of several, joined by ``NOT``, ``AND``,
+``OR`` and parentheses, is decided from these where they decide it."""
 
 PLACE_CONDITIONS: Mapping[str, str] = {
     "JEMALLOC_ENABLED": "jemalloc, DuckDB's allocator on Linux alone",
+    "WIN32": "Windows (re2's definitions there)",
 }
 """The conditions a place decides: their sources are chosen by place, as
-Bazel's ``chosen:<folder>`` must say."""
+Bazel's ``chosen:<folder>`` must say, and a third-party library's definitions
+under one are Bazel's ``define:<folder> if <condition>``."""
+
+GENERATED: Mapping[str, str] = {
+    "local_extension_repository.cpp": "src/main/extension's, not built by Bazel",
+    "extension_test_paths.cpp": "test/helpers', from its template",
+}
+"""The sources CMake generates into its build folder, named through a
+variable, that the check knows; any other source named through a variable
+is a difference, since the check cannot follow it."""
+
+SOURCE_PROPERTIES: Mapping[str, int] = {
+    "extension/core_functions/scalar/date/CMakeLists.txt": 1,
+}
+"""The files that set a source's properties (``set_source_files_properties``),
+and how many times: today the one /Ob1 for core_functions' date group under
+MSVC on arm64. Bazel follows none, so any other is a difference."""
 
 FROM_THE_ROOT: Mapping[str, str] = {
     "DUCKDB_BUILD_LIBRARY": "extension/extension_build_tools.cmake",
@@ -101,6 +118,10 @@ _BLOCKS = {
 }
 _LIBRARY_KINDS = {"STATIC", "SHARED", "OBJECT", "INTERFACE", "MODULE"}
 
+# The scope's entry that holds the folder's add_definitions, a name no CMake
+# variable can have.
+_DIRECTORY = "\0definitions"
+
 
 @dataclass(frozen=True)
 class _Item:
@@ -121,7 +142,6 @@ class _Library:
     file: str
     items: list[_Item]
     conditions: tuple[str, ...]
-    generated: bool = False
 
     @property
     def unity(self) -> bool:
@@ -143,13 +163,22 @@ class _Library:
         """Return the names of the libraries whose objects it takes."""
         return [m.group(1) for item in self.items if (m := _OBJECTS.match(item.text))]
 
+    def generated(self) -> list[str]:
+        """Return the sources it names through a variable, as written."""
+        return [
+            item.text
+            for item in self.items
+            if _SOURCE.search(item.text) and "$" in item.text
+        ]
+
 
 @dataclass
 class _Define:
-    """The definitions one command of a CMake file adds."""
+    """The definitions one target_compile_definitions gives a target."""
 
     folder: str
     file: str
+    target: str
     names: list[str]
     conditions: tuple[str, ...]
 
@@ -160,6 +189,13 @@ class _Read:
 
     libraries: list[_Library] = field(default_factory=list)
     defines: list[_Define] = field(default_factory=list)
+    directory: dict[str, list[_Item]] = field(default_factory=dict)
+    """Each folder's add_definitions, its parent's before it was added among
+    them, as CMake gives every target of the folder: each name an item."""
+    unfollowed: list[str] = field(default_factory=list)
+    """What the check cannot follow, one line each."""
+    missing: list[Path] = field(default_factory=list)
+    properties: dict[str, int] = field(default_factory=dict)
 
     def library(self, name: str) -> "_Library | None":
         """Return the library of that name, the first made."""
@@ -255,6 +291,74 @@ def _condition(arguments: Sequence[str]) -> str:
     return " ".join(arguments)
 
 
+_TOKEN = re.compile(r"\(|\)|[^\s()]+")
+_ONE = re.compile(r"[^\s()]+")
+_BINARY = {
+    "STREQUAL",
+    "STRLESS",
+    "STRGREATER",
+    "MATCHES",
+    "EQUAL",
+    "LESS",
+    "GREATER",
+    "LESS_EQUAL",
+    "GREATER_EQUAL",
+    "IN_LIST",
+    "VERSION_EQUAL",
+    "VERSION_LESS",
+    "VERSION_GREATER",
+    "VERSION_LESS_EQUAL",
+    "VERSION_GREATER_EQUAL",
+}
+_UNARY = {"DEFINED", "TARGET", "EXISTS", "COMMAND", "POLICY", "IS_DIRECTORY"}
+
+
+def _both(left: "bool | None", right: "bool | None") -> "bool | None":
+    """Return AND of two decided-or-not values."""
+    if left is False or right is False:
+        return False
+    return True if left and right else None
+
+
+def _either(left: "bool | None", right: "bool | None") -> "bool | None":
+    """Return OR of two decided-or-not values."""
+    if left is True or right is True:
+        return True
+    return False if left is False and right is False else None
+
+
+def _evaluate(tokens: list[str], i: int) -> "tuple[bool | None, int]":
+    """Read an OR of ANDs from ``tokens[i:]``; return its value and where it ends."""
+
+    def unary(i: int) -> "tuple[bool | None, int]":
+        if tokens[i] == "NOT":
+            value, i = unary(i + 1)
+            return (None if value is None else not value), i
+        if tokens[i] == "(":
+            value, i = _evaluate(tokens, i + 1)
+            if tokens[i] != ")":
+                raise IndexError(i)
+            return value, i + 1
+        if tokens[i] in _UNARY:
+            return None, i + 2
+        if i + 1 < len(tokens) and tokens[i + 1] in _BINARY:
+            return None, i + 3
+        return CONDITIONS.get(tokens[i]), i + 1
+
+    def conjunction(i: int) -> "tuple[bool | None, int]":
+        value, i = unary(i)
+        while i < len(tokens) and tokens[i] == "AND":
+            right, i = unary(i + 1)
+            value = _both(value, right)
+        return value, i
+
+    value, i = conjunction(i)
+    while i < len(tokens) and tokens[i] == "OR":
+        right, i = conjunction(i + 1)
+        value = _either(value, right)
+    return value, i
+
+
 def _taken(condition: str) -> "bool | None":
     """Return whether our build takes a condition; None when a place decides it.
 
@@ -262,19 +366,21 @@ def _taken(condition: str) -> "bool | None":
     """
     if condition in CONDITIONS:
         return CONDITIONS[condition]
-    if condition.startswith("NOT "):
-        inner = _taken(condition.removeprefix("NOT ").strip())
-        return None if inner is None else not inner
-    return None
+    tokens = _TOKEN.findall(condition)
+    try:
+        value, end = _evaluate(tokens, 0)
+    except IndexError:
+        return None
+    return value if end == len(tokens) else None
 
 
 def _not(condition: str) -> str:
-    """Return a condition's negation."""
-    return (
-        condition.removeprefix("NOT ")
-        if condition.startswith("NOT ")
-        else "NOT " + condition
-    )
+    """Return a condition's negation: of one word, NOT and it; of more, NOT (...)."""
+    if condition.startswith("NOT ") and _ONE.fullmatch(condition.removeprefix("NOT ")):
+        return condition.removeprefix("NOT ")
+    if _ONE.fullmatch(condition):
+        return "NOT " + condition
+    return f"NOT ({condition})"
 
 
 def _place_of(condition: str) -> "str | None":
@@ -290,11 +396,9 @@ class _Reader:
         self.root = root
         self.read = _Read()
 
-    def file(
-        self, folder: str, variables: dict[str, list[_Item]] | None = None
-    ) -> dict[str, list[_Item]]:
+    def file(self, folder: str) -> dict[str, list[_Item]]:
         """Read ``<folder>/CMakeLists.txt``; return its scope's variables."""
-        scope: dict[str, list[_Item]] = dict(variables or {})
+        scope: dict[str, list[_Item]] = {}
         self._read(folder, "CMakeLists.txt", scope, (), None)
         return scope
 
@@ -308,6 +412,9 @@ class _Reader:
     ) -> None:
         path = self.root / folder / name
         relative = _join(folder, name)
+        if not path.is_file():
+            self.read.missing.append(path)
+            return
         commands = _commands(path.read_text(encoding="utf-8"))
         # Each frame: the conditions before this branch, and its own.
         frames: list[tuple[list[str], str | None]] = []
@@ -357,6 +464,9 @@ class _Reader:
                 tuple(dict.fromkeys(here)),
                 parent,
             )
+        # add_definitions reaches every target of the folder, made before it
+        # or after: the folder's whole list, once it is read.
+        self.read.directory[folder] = list(scope.get(_DIRECTORY, []))
 
     def _items(
         self,
@@ -388,6 +498,7 @@ class _Reader:
         parent: dict[str, list[_Item]] | None,
     ) -> None:
         if command == "add_subdirectory" and arguments and "$" not in arguments[0]:
+            # A folder added takes its parent's definitions as they are now.
             child = dict(scope)
             self._read(
                 _join(folder, arguments[0]), "CMakeLists.txt", child, conditions, scope
@@ -425,48 +536,43 @@ class _Reader:
                 kind = rest[0] if rest[0] in _LIBRARY_KINDS else kind
                 rest = rest[1:]
             items = self._items(rest, scope, conditions)
-            generated = any(
-                "$" in i.text and not _OBJECTS.match(i.text) and _SOURCE.search(i.text)
-                for i in items
+            library = _Library(
+                arguments[0], command, kind, folder, file, items, conditions
             )
-            self.read.libraries.append(
-                _Library(
-                    arguments[0],
-                    command,
-                    kind,
-                    folder,
-                    file,
-                    items,
-                    conditions,
-                    generated,
-                )
-            )
+            self.read.libraries.append(library)
+            for text in library.generated():
+                if PurePosixPath(text).name not in GENERATED:
+                    self.read.unfollowed.append(
+                        f"{folder}: CMake's {library.name} names the source {text}, "
+                        "which the check cannot follow"
+                    )
         elif command == "add_definitions":
-            self.read.defines.append(
-                _Define(folder, file, _DEFINE.findall(raw), conditions)
-            )
+            names = [_Item(name, conditions) for name in _DEFINE.findall(raw)]
+            scope[_DIRECTORY] = scope.get(_DIRECTORY, []) + names
         elif command == "target_compile_definitions" and len(arguments) >= 2:
             names = [
                 m.group(1)
                 for a in arguments[1:]
                 if a not in ("PRIVATE", "PUBLIC", "INTERFACE") and (m := _NAME.match(a))
             ]
-            self.read.defines.append(_Define(folder, file, names, conditions))
-
-
-def _read(
-    root: Path, folders: Iterable[str]
-) -> tuple[_Read, dict[str, dict[str, list[_Item]]]]:
-    """Read each folder's CMakeLists.txt under ``root``.
-
-    Returns
-    -------
-    tuple of _Read and dict
-        What was found, and each folder's variables.
-    """
-    reader = _Reader(root)
-    scopes = {folder: reader.file(folder) for folder in folders}
-    return reader.read, scopes
+            self.read.defines.append(
+                _Define(folder, file, arguments[0], names, conditions)
+            )
+        elif command == "target_sources" and arguments:
+            sources = [a for a in arguments[1:] if _SOURCE.search(a)]
+            if sources:
+                self.read.unfollowed.append(
+                    f"{folder}: target_sources({arguments[0]} ...) adds "
+                    f"{', '.join(sources)}, which the check cannot follow"
+                )
+        elif command == "file" and arguments and arguments[0].startswith("GLOB"):
+            variable = arguments[1] if len(arguments) > 1 else ""
+            self.read.unfollowed.append(
+                f"{folder}: file({arguments[0]} {variable} ...) finds files by a "
+                "pattern, which the check cannot follow"
+            )
+        elif command == "set_source_files_properties":
+            self.read.properties[file] = self.read.properties.get(file, 0) + 1
 
 
 def _unknown(conditions: Iterable[str]) -> list[str]:
@@ -519,6 +625,44 @@ class _Compare:
         self.seen: set[str] = set()
         self.order_differs: list[str] = []
         self.names_differ: list[str] = []
+        self.reads: list[_Read] = []
+
+    def read_folders(
+        self, folders: Iterable[str], root: "Path | None" = None
+    ) -> tuple[_Read, dict[str, dict[str, list[_Item]]]]:
+        """Read each folder's CMakeLists.txt under ``root``, DuckDB's by default.
+
+        Returns
+        -------
+        tuple of _Read and dict
+            What was found, and each folder's variables.
+        """
+        reader = _Reader(root or self.root)
+        scopes = {folder: reader.file(folder) for folder in folders}
+        self.reads.append(reader.read)
+        return reader.read, scopes
+
+    def shown(self, path: Path) -> str:
+        """Return a path as a line names it: from DuckDB's root, or duckdb-python's."""
+        if path.is_relative_to(self.root):
+            return path.relative_to(self.root).as_posix()
+        return "duckdb-python's " + path.relative_to(self.root.parents[1]).as_posix()
+
+    def missing(self, path: Path) -> None:
+        """Name a file the check reads and cannot find."""
+        self.failing.append(
+            f"{self.shown(path)} is missing, and the check reads it\n"
+            "Fix: read where this DuckDB moved it, and declare it in "
+            "@duckdb_python//:cmake_lists (engine/bazel/third_party/"
+            "duckdb_python.BUILD)"
+        )
+
+    def text(self, path: Path) -> str:
+        """Return a file's text, or name it missing and return none."""
+        if not path.is_file():
+            self.missing(path)
+            return ""
+        return path.read_text(encoding="utf-8")
 
     def target(self, key: str) -> list[str]:
         """Return a key's list, and mark it read."""
@@ -527,7 +671,7 @@ class _Compare:
 
     def run(self) -> None:
         """Compare everything."""
-        src, scopes = _read(self.root, ["src"])
+        src, scopes = self.read_folders(["src"])
         self.src(src)
         self.defines(src)
         self.third_party(scopes["src"])
@@ -536,6 +680,26 @@ class _Compare:
         self.python()
         self.architecture()
         self.unread()
+        properties: dict[str, int] = {}
+        for read in self.reads:
+            for path in read.missing:
+                self.missing(path)
+            self.failing += read.unfollowed
+            for file, count in read.properties.items():
+                properties[file] = properties.get(file, 0) + count
+        for file in sorted(set(properties) | set(SOURCE_PROPERTIES)):
+            found, known = properties.get(file, 0), SOURCE_PROPERTIES.get(file, 0)
+            if found != known and not known:
+                self.failing.append(
+                    f"{file} sets a source's properties (set_source_files_properties), "
+                    "which Bazel does not follow"
+                )
+            elif found != known:
+                self.failing.append(
+                    f"{file} sets a source's properties {found} times "
+                    f"(set_source_files_properties), where the check knows {known}"
+                )
+        self.failing = list(dict.fromkeys(self.failing))
         if self.order_differs:
             self.information.append(
                 f"{len(self.order_differs)} groups list their sources by name in "
@@ -651,7 +815,7 @@ class _Compare:
         ]
         groups = [lib for lib in read.libraries if lib.kind == "OBJECT"]
         for library in read.libraries:
-            if library.generated and not library.sources():
+            if library.generated() and not library.sources():
                 self.information.append(
                     f"{library.folder}: CMake's {library.name} compiles only a "
                     "generated source, which Bazel does not build"
@@ -700,40 +864,101 @@ class _Compare:
             if path not in cmake:
                 self.failing.append(f"{path} in {bazel_what}, in no CMake list")
 
+    @staticmethod
+    def defined(read: _Read, library: _Library) -> list[_Item]:
+        """Return the definitions CMake gives a library: its folder's, and its own."""
+        own = [
+            _Item(name, define.conditions)
+            for define in read.defines
+            if define.target == library.name
+            for name in define.names
+        ]
+        return read.directory.get(library.folder, []) + own
+
     def defines(self, read: _Read) -> None:
-        """Compare the definitions each folder of src/ adds."""
-        cmake: dict[str, list[str]] = {}
-        for define in read.defines:
-            unknown = _unknown(define.conditions)
-            places = [c for c in define.conditions if _place_of(c)]
-            for condition in unknown + places:
-                self.failing.append(
-                    f"{define.folder}: CMake defines {', '.join(define.names)} "
-                    f"({define.file}) under if({condition}), "
-                    "which Bazel's definitions of src/ do not follow"
-                )
-            if not unknown and not places:
-                cmake.setdefault(define.folder, []).extend(define.names)
-        for name, file in FROM_THE_ROOT.items():
-            if f"add_definitions(-D{name})" in (self.root / file).read_text(
-                encoding="utf-8"
-            ):
-                cmake.setdefault("src", []).append(name)
-        folders = sorted(
-            set(cmake)
-            | {k.split(":", 1)[1] for k in self.targets if k.startswith("define:")}
-        )
-        for folder in folders:
-            bazel = self.target("define:" + folder)
-            for name in dict.fromkeys(cmake.get(folder, [])):
+        """Compare the definitions of each library of src/ with Bazel's.
+
+        Bazel gives each group and unit ``define:src`` and its folder's
+        ``define:<folder>``, and src/'s own archives ``define:src`` alone.
+        """
+        root = [
+            name
+            for name, file in FROM_THE_ROOT.items()
+            if f"add_definitions(-D{name})" in self.text(self.root / file)
+        ]
+        base = self.target("define:src")
+        for library in read.libraries:
+            if library.kind not in ("OBJECT", "STATIC") or not library.sources():
+                continue
+            cmake = list(root)
+            for item in self.defined(read, library):
+                odd = _unknown(item.conditions) + [
+                    c for c in item.conditions if _place_of(c)
+                ]
+                for condition in odd:
+                    self.failing.append(
+                        f"{library.folder}: CMake defines {item.text} ({library.file}) "
+                        f"under if({condition}), which Bazel's definitions of src/ "
+                        "do not follow"
+                    )
+                if not odd:
+                    cmake.append(item.text)
+            own = (
+                self.target("define:" + library.folder)
+                if library.kind == "OBJECT"
+                else []
+            )
+            bazel = base + own
+            for name in dict.fromkeys(cmake):
                 if name not in bazel:
                     self.failing.append(
-                        f"{folder}: CMake defines {name}, Bazel does not"
+                        f"{library.folder}: CMake defines {name}, Bazel does not"
                     )
             for name in bazel:
-                if name not in cmake.get(folder, []):
+                if name not in cmake:
                     self.failing.append(
-                        f"{folder}: Bazel defines {name}, CMake does not"
+                        f"{library.folder}: Bazel defines {name}, CMake does not"
+                    )
+
+    def library_defines(self, read: _Read, library: _Library) -> None:
+        """Compare a third-party library's own definitions with Bazel's.
+
+        Bazel's are ``define:<folder>`` on every place and ``define:<folder> if
+        <condition>`` where a place condition holds.
+        """
+        cmake: dict[str, list[str]] = {}
+        for item in self.defined(read, library):
+            unknown = _unknown(item.conditions)
+            for condition in unknown:
+                self.failing.append(
+                    f"{library.folder}: CMake defines {item.text} for {library.name} "
+                    f"under if({condition}), a condition the check does not know"
+                )
+            if not unknown:
+                places = " AND ".join(item.conditions)
+                key = f"define:{library.folder}" + (f" if {places}" if places else "")
+                cmake.setdefault(key, []).append(item.text)
+        keys = [
+            k
+            for k in self.targets
+            if k == f"define:{library.folder}"
+            or k.startswith(f"define:{library.folder} if ")
+        ]
+        for key in sorted(set(cmake) | set(keys)):
+            bazel = self.target(key)
+            under = key.partition(" if ")[2]
+            where = f" under if({under})" if under else ""
+            for name in dict.fromkeys(cmake.get(key, [])):
+                if name not in bazel:
+                    self.failing.append(
+                        f"{library.folder}: CMake defines {name} for "
+                        f"{library.name}{where}, Bazel does not"
+                    )
+            for name in bazel:
+                if name not in cmake.get(key, []):
+                    self.failing.append(
+                        f"{library.folder}: Bazel defines {name} for "
+                        f"{library.name}{where}, CMake does not"
                     )
 
     def third_party(self, src_scope: Mapping[str, list[_Item]]) -> None:
@@ -741,7 +966,7 @@ class _Compare:
         folders = sorted(
             p.parent.name for p in (self.root / "third_party").glob("*/CMakeLists.txt")
         )
-        read, _ = _read(self.root, [f"third_party/{f}" for f in folders])
+        read, _ = self.read_folders([f"third_party/{f}" for f in folders])
         linked = src_scope.get("DUCKDB_LINK_LIBS", [])
         names = []
         for item in linked:
@@ -777,6 +1002,7 @@ class _Compare:
                 f"CMake's library {name}",
                 f"Bazel's library {short}",
             )
+            self.library_defines(read, library)
         for key in sorted(self.targets):
             if key.startswith("third_party:") and key not in self.seen:
                 self.seen.add(key)
@@ -787,11 +1013,9 @@ class _Compare:
 
     def extensions(self) -> None:
         """Compare the extensions, and each one's groups and sources."""
-        config = (self.root / "extension" / "extension_config.cmake").read_text(
-            encoding="utf-8"
-        )
+        config = self.text(self.root / "extension" / "extension_config.cmake")
         loader_path = self.root.parents[1] / "cmake" / "duckdb_loader.cmake"
-        loader = _BUILD_EXTENSIONS.search(loader_path.read_text(encoding="utf-8"))
+        loader = _BUILD_EXTENSIONS.search(self.text(loader_path))
         cmake = dict.fromkeys(_EXTENSION_LOAD.findall(config))
         python = loader.group(1).split(";") if loader else []
         bazel = self.target("extensions")
@@ -827,7 +1051,7 @@ class _Compare:
     def extension(self, name: str) -> None:
         """Compare one extension: its groups, its units and its third-party sources."""
         top = f"extension/{name}"
-        read, _ = _read(self.root, [top])
+        read, _ = self.read_folders([top])
         archive = next(
             (
                 lib
@@ -884,7 +1108,7 @@ class _Compare:
 
     def runner(self) -> None:
         """Compare the SQL runner: unittest's sources, its objects, test_helpers."""
-        read, _ = _read(self.root, ["test"])
+        read, _ = self.read_folders(["test"])
         unittest = read.library("unittest")
         helpers = read.library("test_helpers")
         if unittest is None or helpers is None:
@@ -922,11 +1146,9 @@ class _Compare:
 
     def python(self) -> None:
         """Compare duckdb-python's objects, each compiled a source a unit."""
-        python_root = self.root.parents[1]
-        reader = _Reader(python_root)
-        reader.file("src")
+        read, _ = self.read_folders(["src"], self.root.parents[1])
         objects: dict[str, list[str]] = {}
-        for library in reader.read.libraries:
+        for library in read.libraries:
             sources = library.sources()
             if not self.conditions_of(library, sources):
                 continue
@@ -948,14 +1170,12 @@ class _Compare:
 
     def architecture(self) -> None:
         """Compare DuckDB's architecture flags with flags.bzl's at each place."""
-        text = (self.root / "scripts" / "architecture_flags.cmake").read_text(
-            encoding="utf-8"
-        )
+        text = self.text(self.root / "scripts" / "architecture_flags.cmake")
         sets = [
             tuple(f for f in m.split(";") if f) for m in _ARCHITECTURE.findall(text)
         ]
         sets = [s for s in sets if s]
-        root = (self.root / "CMakeLists.txt").read_text(encoding="utf-8")
+        root = self.text(self.root / "CMakeLists.txt")
         profile = _PROFILE.search(root)
         if not profile or profile.group(1) != "CLI":
             found = profile.group(1) if profile else "none"
@@ -1018,3 +1238,19 @@ def information(duckdb_root: Path, targets: Mapping[str, Sequence[str]]) -> list
     The groups' source order, their names, and the groups no archive takes.
     """
     return _compare(duckdb_root, targets).information
+
+
+def write_information(folder: Path, lines: Sequence[str]) -> Path:
+    """Write the information lines to ``<folder>/duckdb_lists.txt``, one a line.
+
+    The test writes them into Bazel's undeclared outputs, beside its log,
+    where they are read when the check passes too.
+
+    Returns
+    -------
+    Path
+        The file written.
+    """
+    path = folder / "duckdb_lists.txt"
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    return path
