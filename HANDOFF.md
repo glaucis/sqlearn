@@ -3,9 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-12 · Branch: `build-loop-part-7` (part 7 built and pushed to
-GitHub, not merged; `main` holds parts 1 to 6, not pushed; `origin/main` is
-behind both) · Checks: on `build-loop-part-7` at the fix wave's `3e38f2c`,
+Updated: 2026-12-12 · Branch: `main` (every part of the build loop merged, part
+7 at `e427680`; pushed on his word "Yes merge all") · Checks: on
+`build-loop-part-7` at the fix wave's `3e38f2c`,
 `just check local all`, `just verify local` and the Bazel tests of
 `//tests/validation/...`, `//tests/checks/...` and `//tests/githooks/...`
 passed; `just loop` passed on all three at `91c083b`; on GitHub at `91c083b`,
@@ -20,9 +20,9 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: all seven parts built; parts 1 to 6 merged
-into `main`, part 7 on `build-loop-part-7`, pushed and run on GitHub, waiting on
-his word to merge.** Part 7 (2026-12-12, subagent-driven on his word "All good
+**The build loop and its caches: all seven parts built and merged into `main`;
+nothing of it is in progress.** Part 7, merged at `e427680` (2026-12-12,
+subagent-driven on his word "All good
 use subagents", its GitHub runs on "Do those GitHub runs if needed"):
 `push.yml` runs `bazel.yml` by change on the five places on every branch push,
 then one cleaning; `weekly.yml` adds the full tier on the five, warm; the
@@ -288,11 +288,9 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **Merge part 7 of the build loop** (`build-loop-part-7`, ADR 0095) into
-   `main` on his word, then `just loop` on `main`'s tip and a push of `main`
-   (its first since 2026-12-08; it starts `push.yml` and makes `main`'s
-   entries); the next Monday's weekly run shows macOS's full tier with the
-   fixed skip list. Every part of the build loop is then merged (spec and index
+1. **Read the next Monday's weekly run** (the first by schedule): macOS's full
+   tier with its fixed skip list (`9ee10e7`), and `main`'s entries after a
+   week. Every part of the build loop is merged (spec and index
    plan archived).
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
@@ -405,6 +403,15 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Part 7 of the build loop, GitHub on each push** (2026-12-12, merged at
+  `e427680`, plan archived, ADR 0095): `push.yml` on the five places on every
+  branch push, the weekly full tier on the five, one cleaning a caller, the
+  cleaner's new rules, the prune become a 6 GB trim; run on GitHub (warm Linux
+  x64 about 7 to 8 minutes against 10; a by-change run after the full tier
+  warm); three gaps of parts 1 to 6 found and fixed. With it the build loop is
+  done: spec and index plan archived. Subagent-driven; every task reviewed, the
+  branch reviewed whole, its fix wave re-reviewed.
 
 - **Part 6 of the build loop, `just loop` and the hooks** (2026-12-12, on
   `build-loop-part-6`, merged at `51de88a`, plan archived, ADR

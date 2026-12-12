@@ -91,8 +91,8 @@ built.
      (`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, ADR
      0094), is built and merged (2026-12-12); part 7, GitHub on each push
      (`docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, ADR 0095),
-     is built and run on GitHub on `build-loop-part-7` (2026-12-12), not yet
-     merged. **Next:** Phase 3b (#81), the distribution functions;
+     is built, run on GitHub and merged (2026-12-12). **Next:** Phase 3b
+     (#81), the distribution functions;
      the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next

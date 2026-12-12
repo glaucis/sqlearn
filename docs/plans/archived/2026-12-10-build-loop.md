@@ -582,6 +582,13 @@ drives. GitHub last: it waits on the budget's raise.
   - Once, `just loop` failed with Windows down (SSH timed out in its Python
     tests, exit 125) and the pre-push hook refused the push; the loop run
     again passed (476 s).
+  - **Warm, a docs commit** (`f7f26e0`, run 48979769863; a comment in
+    `validation/_loop.py` reran the tooling's Python tests): all five passed;
+    Linux x64 7.7 minutes (103 ran, 735 cached), Linux arm64 7.7, Windows x64
+    7.4 (12 ran, 196 cached), Windows arm64 15.8, macOS 22.5 (102 ran, 920
+    cached); the run 23 minutes. The spec's hope of 3 to 5 minutes a place warm
+    is not met: most of each job is the runner's preparing, the restore and the
+    save, not the tests.
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
