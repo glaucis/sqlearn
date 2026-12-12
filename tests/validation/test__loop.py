@@ -118,7 +118,8 @@ RECIPES = {
 def justfile() -> str:
     """Return the scratch justfile: each recipe a stage runs logs its run;
     a recipe named in the file ``fails`` fails, one named in ``stops`` exits
-    as a Ctrl-C does (130)."""
+    as a Ctrl-C does (130), and a line ``<recipe> <path>`` of the file
+    ``edits`` makes that recipe append a line to the file at `path`."""
     text = ['set shell := ["bash", "-euo", "pipefail", "-c"]\n']
     for task, kinds in RECIPES.items():
         for kind, metadata in kinds.items():
@@ -129,6 +130,8 @@ def justfile() -> str:
                 f"    @echo {task}-{kind} >> calls.log\n"
                 f"    @if grep -qx {task}-{kind} fails 2>/dev/null; then exit 4; fi\n"
                 f"    @if grep -qx {task}-{kind} stops 2>/dev/null; then exit 130; fi\n"
+                f"    @for f in $(sed -n 's/^{task}-{kind} //p' edits 2>/dev/null); "
+                "do echo '# edited' >> \"$f\"; done\n"
             )
     text.append(
         "# The stand-in fast checks\n[private]\n[positional-arguments]\n"
@@ -164,7 +167,7 @@ def repo(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "justfile").write_text(justfile())
-    (root / ".gitignore").write_text("calls.log\nfails\nstops\n")
+    (root / ".gitignore").write_text("calls.log\nfails\nstops\nedits\n")
     (root / "kept.py").write_text("one = 1\n")
     (root / "notes.md").write_text("# Notes\n")
     git(root, "init", "-b", "main")
@@ -368,3 +371,101 @@ def test_the_rest_of_the_tier_covers_verify_locals_rows():
     assert len(covered) == len(set(covered)), covered
     never = {f"check {name}" for name in _loop.NEVER_RECORDED}
     assert set(covered) == rows - never
+
+
+def test_a_passing_loop_records_macos(repo, capfd):
+    """Every stage passed: the working tree's content is recorded as passed
+    on macOS, an edit the formatters made included, and the loop says so."""
+    (repo / "edits").write_text("fmt-python kept.py\n")
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
+    tree = _passes.working_tree(repo)
+    assert (repo / "kept.py").read_text().endswith("# edited\n")
+    assert _passes.passed(repo, tree) == {"macos"}
+    assert f"recorded: {tree} passed on macos" in capfd.readouterr().out
+
+
+def test_an_edit_during_the_run_records_nothing(repo, capfd):
+    """A file changes after the formatters (an edit, the docs tagger): the
+    content that passed is not the content as it stands, so nothing is
+    recorded, and the loop fails, saying why, with a Fix: line."""
+    before = _passes.working_tree(repo)
+    (repo / "edits").write_text("check-files notes.md\n")
+    code = _loop.loop(repo, _loop.MAC_STAGES, dry=False)
+    assert code == 1
+    after = _passes.working_tree(repo)
+    assert after != before
+    assert _passes.passed(repo, before) == frozenset()
+    assert _passes.passed(repo, after) == frozenset()
+    err = capfd.readouterr().err
+    assert "changed during the loop" in err
+    assert "Fix: just loop" in err
+
+
+def with_submodule(root):
+    """Add the submodule ``third_party/up`` to the scratch repository."""
+    upstream = root.parent / "upstream"
+    upstream.mkdir()
+    git(upstream, "init", "-q", "-b", "main")
+    (upstream / "a.txt").write_text("a\n")
+    git(upstream, "add", "a.txt")
+    git(upstream, "commit", "-qm", "first")
+    git(
+        root,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        str(upstream),
+        "third_party/up",
+    )
+    git(root, "commit", "-qm", "the submodule")
+
+
+def test_a_dirty_submodule_refuses_the_record(repo, capfd):
+    """An edit inside a submodule: its tree records its HEAD alone, so a
+    pass would name what was not tested. The loop refuses before any stage
+    runs, naming the submodule in a Fix: line, and records nothing."""
+    with_submodule(repo)
+    (repo / "third_party" / "up" / "a.txt").write_text("b\n")
+    code = _loop.loop(repo, _loop.MAC_STAGES, dry=False)
+    assert code == _command.REFUSED
+    assert calls(repo) == []
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+    err = capfd.readouterr().err
+    assert re.search(r"Fix: .*third_party/up", err), err
+
+
+def test_a_submodule_made_dirty_during_the_run_records_nothing(repo, capfd):
+    """A file appears inside a submodule while the stages run: the top
+    tree is unchanged, but the end's check finds the submodule dirty."""
+    with_submodule(repo)
+    (repo / "edits").write_text("check-files third_party/up/new.txt\n")
+    code = _loop.loop(repo, _loop.MAC_STAGES, dry=False)
+    assert code == 1
+    assert "check-files" in calls(repo)
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+    err = capfd.readouterr().err
+    assert re.search(r"Fix: .*third_party/up", err), err
+
+
+def test_a_failing_loop_records_nothing(repo):
+    """A stage fails: its code is the loop's, and nothing is recorded."""
+    (repo.parent / "stand-in" / "test-fails").write_text("//tests/a:test_a\n")
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 3
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+
+
+def test_a_dry_loop_records_nothing(repo):
+    """A dry loop lists the stages, and records nothing."""
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=True) == 0
+    assert calls(repo) == []
+    assert _passes.passed(repo, _passes.working_tree(repo)) == frozenset()
+
+
+def test_a_passing_loop_trims_the_record(repo, monkeypatch):
+    """The loop trims the record after writing it."""
+    trimmed = []
+    monkeypatch.setattr(_passes, "trim", lambda root: trimmed.append(root) or [])
+    assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
+    assert trimmed == [repo]

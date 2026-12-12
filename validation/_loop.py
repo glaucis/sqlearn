@@ -17,6 +17,13 @@ recipes, every one even when one failed. The first stage that fails stops
 the loop: nothing after it runs, and the closing table names it and each
 stage not run. ``dry=yes`` lists the stages and what each would run, and
 runs nothing.
+
+A loop whose every stage passed records the content it passed, as macOS
+(``_passes.record``): the working tree's key, taken once after the format
+stage (the only stage that writes) and again at the end. Nothing is recorded
+when the two differ (a file edited during the run), when a submodule has
+working files its HEAD does not hold (the tree names its HEAD alone), nor
+for a dry, failing or stopped loop.
 """
 
 import functools
@@ -65,6 +72,9 @@ class Stage:
         ``_command.UNTYPED``, from the same lists its run reads.
     what : str
         What it runs, as a dry loop says it.
+    writes : bool
+        It writes the working files (the formatters): the loop's key is
+        taken after it.
     """
 
     name: str
@@ -72,6 +82,7 @@ class Stage:
     where: frozenset[str]
     covers: tuple[str, ...] = ()
     what: str = ""
+    writes: bool = False
 
 
 class MissingError(Exception):
@@ -310,7 +321,13 @@ def _types(task: str, *names: str) -> tuple[tuple[str, str], ...]:
 
 
 MAC_STAGES: tuple[Stage, ...] = (
-    Stage("format", _format, MAC, what="fmt python markdown engine bazel (writes)"),
+    Stage(
+        "format",
+        _format,
+        MAC,
+        what="fmt python markdown engine bazel (writes)",
+        writes=True,
+    ),
     Stage(
         "fast checks",
         _fast_checks,
@@ -343,7 +360,13 @@ MAC_STAGES: tuple[Stage, ...] = (
 """The Mac's stages, in diagram 16's order."""
 
 
-def run_stages(root: Path, stages: Sequence[Stage], *, dry: bool) -> int:
+def run_stages(
+    root: Path,
+    stages: Sequence[Stage],
+    *,
+    dry: bool,
+    after: Callable[[Stage], None] | None = None,
+) -> int:
     """Run `stages` in order, stopping at the first that fails.
 
     Parameters
@@ -354,6 +377,8 @@ def run_stages(root: Path, stages: Sequence[Stage], *, dry: bool) -> int:
         The stages, in order.
     dry : bool
         List the stages and what each would run, and run nothing.
+    after : callable, optional
+        Called with each stage that passed, before the next starts.
 
     Returns
     -------
@@ -389,12 +414,112 @@ def run_stages(root: Path, stages: Sequence[Stage], *, dry: bool) -> int:
         done.append(_command.Done(stage.name, said, code, seconds))
         if code:
             failed = stage.name
+        elif after is not None:
+            after(stage)
     if dry:
         # A dry loop runs nothing: no log is kept, no store trimmed.
         _say(f"\n{_command.table('loop', done)}")
         return 0
     _command.close("loop", done, root)
     return code
+
+
+def _dirty(root: Path) -> str | None:
+    """Return why the content of `root` cannot be recorded because of its
+    submodules, ending in a ``Fix:`` line, or None when it can."""
+    dirty = _passes.dirty_submodules(root)
+    if not dirty:
+        return None
+    named = ", ".join(dirty)
+    return (
+        f"the submodule{'s' if len(dirty) > 1 else ''} {named} "
+        f"{'have' if len(dirty) > 1 else 'has'} working files "
+        "its HEAD does not hold, and a pass records a submodule's HEAD alone: "
+        "no pass can be recorded.\n"
+        f"Fix: commit or undo the changes inside {named}, then just loop"
+    )
+
+
+def loop(
+    root: Path, stages: Sequence[Stage], *, dry: bool, platform: str = "macos"
+) -> int:
+    """Run `stages` and, when every one passed, record the content they
+    passed as passed on `platform`.
+
+    The key, the working tree's content (``_passes.working_tree``), is taken
+    after the last stage that writes (before the first stage when none does)
+    and again at the end; it is recorded only when the two are the same and
+    no submodule is dirty, then the record is trimmed.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    stages : sequence of Stage
+        The stages, in order.
+    dry : bool
+        List the stages and what each would run; run and record nothing.
+    platform : str
+        The platform the pass is recorded for (``_passes.PLATFORMS``).
+
+    Returns
+    -------
+    int
+        ``_command.REFUSED`` when a submodule is dirty before any stage
+        runs; the failing stage's code; 1 when the content changed during
+        the run, a submodule became dirty, or the record failed; else 0.
+    """
+    if dry:
+        return run_stages(root, stages, dry=True)
+    keys: list[str] = []
+    errors: list[str] = []
+
+    def take(stage: Stage | None) -> None:
+        if stage is not None and not stage.writes:
+            return
+        try:
+            keys[:] = [_passes.working_tree(root)]
+        except _passes.PassesError as error:
+            errors.append(str(error))
+
+    try:
+        refused = _dirty(root)
+    except _passes.PassesError as error:
+        _say(str(error), error=True)
+        return _command.REFUSED
+    if refused is not None:
+        _say(refused, error=True)
+        return _command.REFUSED
+    if not any(stage.writes for stage in stages):
+        take(None)
+    code = run_stages(root, stages, dry=False, after=take)
+    if code:
+        _say("nothing recorded: a stage did not pass")
+        return code
+    try:
+        if errors:
+            raise _passes.PassesError(errors[0])
+        refused = _dirty(root)
+        if refused is not None:
+            _say(f"nothing recorded: {refused}", error=True)
+            return 1
+        tree = _passes.working_tree(root)
+        if [tree] != keys:
+            _say(
+                "nothing recorded: the working files changed during the loop "
+                "(an edit, or the docs tagger), so the content that passed is "
+                "not the content as it stands.\nFix: just loop, once nothing "
+                "else is writing the files",
+                error=True,
+            )
+            return 1
+        _passes.record(root, tree, platform)
+        _passes.trim(root)
+    except _passes.PassesError as error:
+        _say(f"nothing recorded: {error}", error=True)
+        return 1
+    _say(f"recorded: {tree} passed on {platform}")
+    return 0
 
 
 def cli(argv: Sequence[str]) -> int:
@@ -409,7 +534,7 @@ def cli(argv: Sequence[str]) -> int:
     Returns
     -------
     int
-        ``run_stages``'s code; ``_command.REFUSED`` for a word, a ``dry=``
+        ``loop``'s code; ``_command.REFUSED`` for a word, a ``dry=``
         that is neither yes nor no, or tools that are not the locked ones.
     """
     if argv:
@@ -427,7 +552,7 @@ def cli(argv: Sequence[str]) -> int:
         root = _command.toplevel()
         if not _command.proved("loop", "fast"):
             return _command.REFUSED
-        return run_stages(root, MAC_STAGES, dry=dry == "yes")
+        return loop(root, MAC_STAGES, dry=dry == "yes")
     except KeyboardInterrupt:
         return _command.STOPPED
 

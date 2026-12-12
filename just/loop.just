@@ -24,6 +24,13 @@
 # type or depth, and reads dry= alone. just verify local is unchanged beside it;
 # the commit messages, the attribution and the vulnerabilities, which depend on
 # more than the files, are verify's alone.
+#
+# A loop whose every stage passed records the working tree's content as passed
+# on macOS (.git/sqlearn-checks/passes/, validation/_passes.py), then trims the
+# record. The content's key is taken after the format stage and again at the
+# end: when they differ (an edit, or the docs tagger, during the run) nothing is
+# recorded and the loop fails. A submodule with working files its HEAD does not
+# hold refuses the loop before any stage, and fails it at the end.
 
 # Run the day-to-day loop's stages on this Mac, stopping at the first that fails
 [group('plain')]
