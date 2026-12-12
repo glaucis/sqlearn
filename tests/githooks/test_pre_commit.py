@@ -1,14 +1,41 @@
 """Tests of .githooks/pre-commit: real commits in scratch repositories."""
 
+import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-HOOK = REPO / ".githooks" / "pre-commit"
+HOOKS = REPO / ".githooks"
+HOOK = HOOKS / "pre-commit"
+PASSES = REPO / "validation" / "_passes.py"
+"""The record of passes' module, which the hook runs with ``.venv``'s
+Python and the tests use to record a pass."""
+
+
+def _load_passes():
+    """Import ``validation/_passes.py`` by its path."""
+    spec = importlib.util.spec_from_file_location("_passes_under_test", PASSES)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+passes = _load_passes()
+
+
+def give_environment(repo: Path) -> None:
+    """Give `repo` a ``.venv`` whose Python is this test's interpreter."""
+    python = repo / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+
 
 STAND_IN = """#!/usr/bin/env bash
 {
@@ -72,7 +99,12 @@ def make_repo(base: Path, tmp_path: Path):
     (repo / ".githooks").mkdir()
     shutil.copy(HOOK, repo / ".githooks" / "pre-commit")
     (repo / ".githooks" / "pre-commit").chmod(0o755)
-    (repo / ".venv").mkdir()
+    shutil.copy(HOOKS / "pre-merge-commit", repo / ".githooks" / "pre-merge-commit")
+    (repo / ".githooks" / "pre-merge-commit").chmod(0o755)
+    give_environment(repo)
+    (repo / "validation").mkdir()
+    shutil.copy(PASSES, repo / "validation" / "_passes.py")
+    (repo / ".gitignore").write_text(".venv/\n")
     (repo / "a.txt").write_text("a-head\n")
     (repo / "b.txt").write_text("b-head\n")
     git(repo, "add", "-A", env=env)
@@ -102,8 +134,13 @@ def test_a_passing_recipe_lets_the_commit_land(scratch):
     assert "args=pre-commit" in log.read_text()
 
 
-def test_a_passing_commit_prints_nothing(scratch):
-    """A passing commit shows nothing of the hook, whatever the recipe prints."""
+NO_PASS = "pre-commit: no pass of `just loop` is recorded for the staged content"
+"""The one line a commit without a recorded pass prints before it lands."""
+
+
+def test_a_passing_commit_prints_only_the_no_pass_line(scratch):
+    """A passing commit shows nothing of the recipe, whatever it prints: the
+    hook's one line saying no pass is recorded alone."""
     repo, env, _ = scratch
     (repo / "a.txt").write_text("a-new\n")
     git(repo, "add", "a.txt", env=env)
@@ -118,7 +155,190 @@ def test_a_passing_commit_prints_nothing(scratch):
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout == ""
-    assert done.stderr == ""
+    assert done.stderr.splitlines() == [f"{NO_PASS}: its checks ran and passed."]
+
+
+def record_macos(repo, env, tree=None):
+    """Record that macOS passed `tree`, the index's tree when None; return it."""
+    if tree is None:
+        tree = git(repo, "write-tree", env=env).stdout.strip()
+    tree = tree.strip()
+    passes.record(repo, tree, "macos")
+    return tree
+
+
+def just_args(log):
+    """Return the recipes the stand-in `just` was asked for, in order."""
+    if not log.exists():
+        return []
+    return [
+        line.removeprefix("args=")
+        for line in log.read_text().splitlines()
+        if line.startswith("args=")
+    ]
+
+
+def test_a_recorded_tree_commits_with_the_secrets_scan_alone(scratch):
+    """Staged content macOS passed in `just loop` commits with `just
+    _secrets` alone, run on the export of the index, the hook saying so with
+    the tree."""
+    repo, env, log = scratch
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    tree = record_macos(repo, env)
+    check = 'grep -qx a-new a.txt && [ ! -e .git ] && echo "assert=ok"'
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "chore: edit",
+        env={**env, "FAKE_JUST_ASSERT": check},
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert just_args(log) == ["_secrets"]
+    assert "assert=ok" in log.read_text()
+    assert git(repo, "rev-parse", "HEAD^{tree}", env=env).stdout.strip() == tree
+    assert done.stderr.splitlines() == [
+        f"pre-commit: the staged content (tree {tree}) passed `just loop` on "
+        "macOS; only its secrets scan ran, and passed."
+    ]
+
+
+def test_a_recorded_tree_whose_secrets_scan_fails_is_refused(scratch):
+    """A recorded tree whose `just _secrets` fails is refused with the
+    recipe's output and today's cure text."""
+    repo, env, log = scratch
+    before = head(repo, env)
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    record_macos(repo, env)
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "chore: edit",
+        env={**env, "FAKE_JUST_EXIT": "1", "FAKE_JUST_NOISE": "1"},
+        check=False,
+    )
+    assert done.returncode != 0
+    assert head(repo, env) == before
+    assert just_args(log) == ["_secrets"]
+    assert "noise on stderr" in done.stderr
+    assert "the commit is refused" in done.stderr
+    assert "stage your fix before committing again" in done.stderr
+
+
+def test_a_tree_passed_on_another_platform_alone_runs_todays_checks(scratch):
+    """A record naming Linux arm64 but not macOS is no pass for the hook."""
+    repo, env, log = scratch
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    passes.record(repo, git(repo, "write-tree", env=env).stdout.strip(), "linux-arm64")
+    done = git(repo, "commit", "-m", "chore: edit", env=env, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "args=pre-commit" in log.read_text()
+
+
+def test_an_unrecorded_tree_runs_todays_checks_and_says_so(scratch):
+    """Staged content with no pass recorded runs `just pre-commit` over the
+    export, then lands with one line saying no pass is recorded; a failing
+    recipe still refuses it."""
+    repo, env, log = scratch
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    record_macos(repo, env, git(repo, "rev-parse", "HEAD^{tree}", env=env).stdout)
+    done = git(repo, "commit", "-m", "chore: edit", env=env, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "args=pre-commit" in log.read_text()
+    assert NO_PASS in done.stderr
+
+    (repo / "a.txt").write_text("a-newer\n")
+    git(repo, "add", "a.txt", env=env)
+    before = head(repo, env)
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "chore: edit",
+        env={**env, "FAKE_JUST_EXIT": "1"},
+        check=False,
+    )
+    assert done.returncode != 0
+    assert head(repo, env) == before
+    assert "the commit is refused" in done.stderr
+
+
+def test_a_partial_commit_takes_todays_path(scratch):
+    """A partial commit holds its own tree, not the index's: the index's
+    recorded pass does not cover it, and today's checks run."""
+    repo, env, log = scratch
+    (repo / "a.txt").write_text("a-new\n")
+    (repo / "b.txt").write_text("b-new\n")
+    git(repo, "add", "a.txt", "b.txt", env=env)
+    record_macos(repo, env)
+    done = git(
+        repo, "commit", "-m", "chore: edit a", "--", "a.txt", env=env, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert "args=pre-commit" in log.read_text()
+    assert NO_PASS in done.stderr
+
+
+def test_a_merge_through_pre_merge_commit_trusts_the_record(scratch):
+    """A merge without conflicts, whose result macOS passed, lands through
+    pre-merge-commit with the secrets scan alone."""
+    repo, env, log = scratch
+    git(repo, "switch", "-c", "side", env=env)
+    (repo / "b.txt").write_text("b-side\n")
+    git(repo, "commit", "-am", "chore: side", env=env)
+    git(repo, "switch", "main", env=env)
+    (repo / "a.txt").write_text("a-main\n")
+    git(repo, "commit", "-am", "chore: main", env=env)
+    log.unlink(missing_ok=True)
+    tree = git(repo, "merge-tree", "--write-tree", "main", "side", env=env)
+    record_macos(repo, env, tree.stdout.strip())
+    done = git(
+        repo,
+        "merge",
+        "--no-edit",
+        "side",
+        env=env,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert just_args(log) == ["_secrets"]
+    assert "passed `just loop` on macOS" in done.stderr
+    assert git(repo, "rev-parse", "HEAD^2", env=env).returncode == 0
+
+
+def test_an_unreadable_record_runs_todays_checks(scratch):
+    """When the record cannot be read (here, the module is missing), the
+    hook says so and runs today's checks: the record never blocks a commit."""
+    repo, env, log = scratch
+    (repo / "validation" / "_passes.py").unlink()
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    done = git(repo, "commit", "-m", "chore: edit", env=env, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "args=pre-commit" in log.read_text()
+    assert "the record of passes could not be read" in done.stderr
+
+
+def test_a_record_that_fails_names_its_fix_and_runs_todays_checks(scratch):
+    """When asking the record fails, the hook's one line carries the
+    module's ``Fix:`` line, and today's checks run."""
+    repo, env, log = scratch
+    python = repo / ".venv" / "bin" / "python"
+    python.write_text('#!/bin/sh\necho "Fix: mend the record" >&2\nexit 2\n')
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    done = git(repo, "commit", "-m", "chore: edit", env=env, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "args=pre-commit" in log.read_text()
+    assert (
+        "the record of passes could not be read (Fix: mend the record)" in done.stderr
+    )
 
 
 def test_a_failing_recipe_refuses_the_commit(scratch):
@@ -225,7 +445,7 @@ def test_the_hook_runs_in_a_linked_worktree(scratch, tmp_path):
     linked = tmp_path / "linked"
     git(repo, "worktree", "add", "-b", "side", str(linked), env=env)
     log.unlink(missing_ok=True)
-    (linked / ".venv").mkdir()
+    give_environment(linked)
     (linked / "a.txt").write_text("a-side\n")
     git(linked, "add", "a.txt", env=env)
     done = git(linked, "commit", "-m", "chore: edit", env=env, check=False)
@@ -269,17 +489,20 @@ def test_no_just_refuses_with_the_cure(scratch, tmp_path):
     assert "brew install just uv" in done.stderr
 
 
-def test_a_checkout_without_an_environment_is_refused_with_the_cure(scratch):
-    """With no .venv the commit is refused, naming `just setup`, and just is not run."""
+def test_a_missing_venv_refuses_with_a_fix_line(scratch):
+    """With no .venv the commit is refused, its last line a `Fix:` naming
+    `just setup`, and just is not run, whatever the record holds."""
     repo, env, log = scratch
-    (repo / ".venv").rmdir()
+    shutil.rmtree(repo / ".venv")
     before = head(repo, env)
     (repo / "a.txt").write_text("a-new\n")
     git(repo, "add", "a.txt", env=env)
+    record_macos(repo, env)
     done = git(repo, "commit", "-m", "chore: edit", env=env, check=False)
     assert done.returncode != 0
     assert head(repo, env) == before
     assert "just setup" in done.stderr
+    assert done.stderr.strip().splitlines()[-1] == "Fix: just setup, then commit again"
     assert not log.exists()
 
 

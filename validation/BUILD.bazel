@@ -27,8 +27,13 @@ py_library(
     imports = [".."],
 )
 
-# Read by test___main__.py: every runner of __main__.RUNNERS has its target.
-exports_files(["BUILD.bazel"])
+# BUILD.bazel is read by test___main__.py: every runner of __main__.RUNNERS has
+# its target. _passes.py is run by the pre-commit hook, whose tests
+# (//tests/githooks) declare it alone, not every module.
+exports_files([
+    "BUILD.bazel",
+    "_passes.py",
+])
 
 sq_validate_test(
     name = "validate_gram_test",

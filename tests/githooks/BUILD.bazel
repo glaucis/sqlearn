@@ -36,6 +36,8 @@ sq_pytest_files(
             "data": [
                 "//:githooks",
                 "//:justfiles",
+                # The record of passes, which the hook asks first.
+                "//validation:_passes.py",
             ],
         },
         # The hook meets the justfile's _secrets recipe, run by the real just
@@ -44,10 +46,17 @@ sq_pytest_files(
             "data": [
                 "//:githooks",
                 "//:justfiles",
+                "//validation:_passes.py",
             ],
         },
         "test_pre_merge_commit.py": _ON | {"data": ["//:githooks"]},
-        "test_pre_push.py": _ON | {"data": ["//:githooks"]},
+        # The hook asks the record of passes of each pushed tip.
+        "test_pre_push.py": _ON | {
+            "data": [
+                "//:githooks",
+                "//validation:_passes.py",
+            ],
+        },
     },
 )
 

@@ -85,10 +85,11 @@ built.
      built and merged (2026-12-11); part 5, DuckDB built by Bazel in its unity
      groups, ccache gone
      (`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR
-     0093), is built and merged (2026-12-12). **Next:** part 6, its plan
-     `docs/plans/2026-12-12-build-loop-part-6-loop-and-hooks.md` waiting on
-     Tomas's review, the loop and
-     the hooks, then part 7; then Phase 3b (#81), the distribution functions;
+     0093), is built and merged (2026-12-12); part 6, `just loop`, the record
+     of passes and the hooks trusting it
+     (`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, ADR
+     0094), is built on `build-loop-part-6` (2026-12-12), not yet merged.
+     **Next:** part 7; then Phase 3b (#81), the distribution functions;
      the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
@@ -274,19 +275,30 @@ commit both of these into it, without being asked:
   0016), and `just verify local`, the by-change tier; `just verify local deep`,
   the full tier, only on Tomas's word, asked for with its cost. Name each
   command that ran and passed; a reviewer's verdict says which ran.
-- **Bazel's caches are the only memory**: `fast`, the default, takes a test's
-  cached result when nothing it reads changed; `deep` reruns every test, with
-  compiles and links from the cache; `sweep` proves the skipping. A test that
-  reads a file it does not declare is not rerun when that file changes.
-  `just dry=yes verify local` shows what would run, and runs nothing. How it
-  works: `docs/architecture/testing.md`.
-- **The hook**: the pre-commit hook runs `just pre-commit` (lint, ty, the
+- **Bazel's caches are the only memory of results**: `fast`, the default, takes
+  a test's cached result when nothing it reads changed; `deep` reruns every
+  test, with compiles and links from the cache; `sweep` proves the skipping. A
+  test that reads a file it does not declare is not rerun when that file
+  changes. `just dry=yes verify local` shows what would run, and runs nothing.
+  How it works: `docs/architecture/testing.md`.
+- **`just loop` before a push**: the Mac's stages in order, then the Linux
+  arm64 machine's, then Windows arm64's, stopping at the first failure; each
+  platform that passed is recorded for the working tree's content in
+  `.git/sqlearn-checks/passes/`, a record the hooks alone read, never to skip a
+  test (ADR 0094). A dirty submodule refuses it; a machine down fails it, with
+  no override. `just dry=yes loop` lists the stages and starts nothing. It adds
+  to `just verify local`, which keeps its meaning. How it works:
+  `docs/architecture/testing.md`, "The loop".
+- **The hooks**: the pre-commit hook runs `just pre-commit` (lint, ty, the
   spelling, the docstrings' signatures, the lockfile, buildifier's format,
-  gitleaks) over the files going into the commit and refuses the commit when
-  it fails; the commit-msg hook runs commitlint. Never `--no-verify`. Run `just
-  fmt local all` before you commit: it wraps the Markdown at 80 columns and
-  formats the Python, the C++, the CMake and the Bazel files, and nothing else
-  reformats your files.
+  gitleaks) over the files going into the commit and refuses the commit when it
+  fails; when `just loop` passed exactly the staged content on macOS, it runs
+  the secrets scan alone. The pre-push hook refuses a push unless each pushed
+  tip's content passed `just loop` on macOS, Linux arm64 and Windows arm64, then
+  runs `pins_test`. The commit-msg hook runs commitlint. Never `--no-verify`.
+  Run `just fmt local all` before you commit: it wraps the Markdown at 80
+  columns and formats the Python, the C++, the CMake and the Bazel files, and
+  nothing else reformats your files.
 - **The committed validation results** under `validation/` are written by `just
   build local results` (the runners in `.venv`); `just validate local <area>`
   is the gate and writes nothing.

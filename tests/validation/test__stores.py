@@ -743,6 +743,46 @@ def test_clean_stale_removes_the_retired_and_keeps_what_is_made_now(
     assert _stores.stale(root) == []
 
 
+def test_the_cleaner_keeps_the_passes(tmp_path: Path) -> None:
+    """The record of passes (``validation/_passes.py``) is made still:
+    ``stale`` never lists it, and ``clean local stale`` keeps its records,
+    trimming only those past its bound (90 days)."""
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    passes = root / ".git" / "sqlearn-checks" / "passes"
+    passes.mkdir(parents=True)
+    fresh = passes / f"{1:040x}.json"
+    fresh.write_text('{"platforms": ["macos"]}')
+    old = passes / f"{2:040x}.json"
+    old.write_text('{"platforms": ["macos"]}')
+    long_ago = time.time() - 91 * 24 * 3600
+    os.utime(old, (long_ago, long_ago))
+    assert _stores.stale(root) == []
+    assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
+    assert fresh.exists()
+    assert not old.exists()
+
+
+def test_the_passes_have_a_row_of_their_own(tmp_path: Path) -> None:
+    """The record of passes is its own row, and the benchmarks' row does not
+    count it again."""
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    passes = root / ".git" / "sqlearn-checks" / "passes"
+    passes.mkdir(parents=True)
+    (passes / f"{1:040x}.json").write_bytes(b"p" * 8192)
+    store = _store(root, "the record of passes")
+    assert store.path == passes
+    assert "500" in store.bound
+    assert "90 days" in store.bound
+    records = _store(root, "the benchmarks' records and the logs")
+    assert _stores.store_size(records) == _stores.size(records.path) - _stores.size(
+        passes
+    )
+
+
 def test_a_record_being_written_is_never_stale(tmp_path: Path) -> None:
     """``_bench.save_record`` writes a ``tmp*.tmp`` into the records' folder
     before it replaces the record: a clean from another worktree meanwhile

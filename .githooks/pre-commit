@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Refuse a commit whose files fail `just pre-commit`.
-# The checks run on an export of the index (what the commit will hold), not on
-# the working tree, against this repository's own environment.
+# Refuse a commit whose files fail `just pre-commit`; when `just loop` passed
+# exactly the staged content on macOS, only its secrets scan runs.
+# The record of passes (validation/_passes.py) is asked first: a staged tree it
+# names as passed on macOS is scanned for secrets alone (`just _secrets`), since
+# the loop scans its checkout's index but records its working files, untracked
+# ones too. Otherwise all the checks run. Either way they run on an export of
+# the index (what the commit will hold), not on the working tree,
+# against this repository's own environment. The record never refuses a commit:
+# one it cannot read takes the checks' path.
 set -u
 
 if ! command -v just >/dev/null 2>&1; then
@@ -22,13 +28,45 @@ root=$(git rev-parse --show-toplevel) || exit 1
 if [ ! -d "$root/.venv" ]; then
   {
     echo "pre-commit: this checkout has no environment ($root/.venv)."
-    echo "Run 'just setup' in it, then commit again."
+    echo "Fix: just setup, then commit again"
   } >&2
   exit 1
 fi
 
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
+
+# The record, asked with .venv's Python in isolated mode (-I: no PYTHON*
+# variable, no user site, neither the working folder nor the script's folder on
+# the import path), running the module as a script: it imports the standard
+# library alone. Exit 0: macOS passed the staged tree (printed); 1: no pass; 2
+# or anything else: the record could not be read. git sets GIT_INDEX_FILE for a
+# partial commit, so its own tree is the one asked of.
+python="$root/.venv/bin/python"
+[ -x "$python" ] || python="$root/.venv/Scripts/python.exe"
+passes="$root/validation/_passes.py"
+if [ -x "$python" ] && [ -f "$passes" ]; then
+  tree=$(cd "$root" && "$python" -I "$passes" check-index 2>"$work/passes.err")
+  status=$?
+else
+  status=2
+fi
+case $status in
+  0)
+    recipe=_secrets
+    note="pre-commit: the staged content (tree $tree) passed \`just loop\` on macOS; only its secrets scan ran, and passed."
+    ;;
+  1)
+    note="pre-commit: no pass of \`just loop\` is recorded for the staged content: its checks ran and passed."
+    recipe=pre-commit
+    ;;
+  *)
+    why=$(tail -n 1 "$work/passes.err" 2>/dev/null)
+    note="pre-commit: the record of passes could not be read${why:+ ($why)}: its checks ran and passed."
+    recipe=pre-commit
+    ;;
+esac
+
 tmp="$work/tree"
 
 # git sets GIT_INDEX_FILE for a partial commit; checkout-index reads it.
@@ -37,9 +75,9 @@ if ! (cd "$root" && git checkout-index -a --prefix="$tmp/"); then
   exit 1
 fi
 
-# A passing commit prints nothing: keep the recipe's output until it fails.
+# A passing commit prints the one note: keep the recipe's output until it fails.
 out="$work/just.out"
-if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just pre-commit) >"$out" 2>&1; then
+if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just "$recipe") >"$out" 2>&1; then
   {
     cat "$out"
     echo
@@ -57,4 +95,5 @@ if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMEN
   } >&2
   exit 1
 fi
+echo "$note" >&2
 exit 0

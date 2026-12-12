@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from validation import _linux_vm, _places, _stores
+from validation import _linux_vm, _loop, _places, _stores
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -483,6 +483,39 @@ def test_linux_vm_runs_the_same_command_inside(tmp_path: Path, machine: Path) ->
         "deep",
     ]
     assert ("-e", f"SQ_CACHE={tmp_path / 'cache'}") in list(itertools.pairwise(just))
+
+
+def test_the_linux_machine_runs_the_loops_platform_stages(
+    tmp_path: Path, machine: Path
+) -> None:
+    """The loop's words run in the machine as they are given, the options
+    first: ``just loop --platform linux-arm64``, its code the run's."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "just").write_text("3")
+    words = _loop.machine_words("linux-arm64")
+    assert _linux_vm.run_words(root, words, options=["flavor=dev"]) == 3
+    (just,) = [w for w in _execs(machine) if "just" in w]
+    assert just[just.index("--workdir") + 1] == str(root)
+    assert just[just.index("sqlearn-linux") :] == [
+        "sqlearn-linux",
+        *("just", "flavor=dev", "loop", "--platform", "linux-arm64"),
+    ]
+
+
+def test_the_old_task_form_still_runs(tmp_path: Path, machine: Path) -> None:
+    """``run(task, types, depth)`` runs the words ``<task> local <types>
+    <depth>``: the same command as ``run_words`` given them."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast", options=["a=b"]) == 0
+    assert (
+        _linux_vm.run_words(root, ["test", "local", "engine", "fast"], options=["a=b"])
+        == 0
+    )
+    first, second = [w for w in _execs(machine) if "just" in w]
+    assert first == second
+    assert first[-6:] == ["just", "a=b", "test", "local", "engine", "fast"]
 
 
 def test_the_cache_root_is_passed_only_when_named(

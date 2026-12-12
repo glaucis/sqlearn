@@ -55,12 +55,13 @@ which nothing writes or reads since part 7."""
 RECORDS = "sqlearn-checks"
 """The records' folder in git's common directory."""
 
-KEPT_RECORDS = ("bench-*", "profile-*", "logs", "*.tmp")
+KEPT_RECORDS = ("bench-*", "profile-*", "logs", "passes", "*.tmp")
 """What of ``RECORDS`` is made still: the benchmarks' and profiles' records
-(``validation/_bench.py``), a record being written (``save_record``'s
-``tmp*.tmp``, which another worktree's clean must not cut from under it) and
-the commands' closing tables (``validation/_command.py``'s ``logs``). Every
-other entry is an old check's record, stale."""
+(``validation/_bench.py``), the record of passes (``validation/_passes.py``,
+which ``trim_passes`` holds to its bound), a record being written
+(``save_record``'s ``tmp*.tmp``, which another worktree's clean must not cut
+from under it) and the commands' closing tables (``validation/_command.py``'s
+``logs``). Every other entry is an old check's record, stale."""
 
 BAZEL_OUTPUT_ROOT = "bazel"
 """Bazel's output root in the cache root, as ``.bazelrc.cache``'s ``startup
@@ -409,6 +410,14 @@ def stores(
             "bench local (bench-*, profile-*), every command (logs/)",
             "each benchmark's newest few, the ten newest logs",
             "the benchmarks and the commands; clean local stale (the rest)",
+            exclude=(git / RECORDS / "passes",),
+        ),
+        Store(
+            "the record of passes",
+            git / RECORDS / "passes",
+            "just loop (validation/_passes.py): one <tree>.json a tree passed",
+            "the 500 newest records, none older than 90 days",
+            "the loop; the daily clean and clean local stale (trim_passes)",
         ),
         Store(
             f"{COPY_PREFIX}*",
@@ -1012,13 +1021,40 @@ def trim_root(
     return removed
 
 
+def trim_passes(root: Path) -> list[Path]:
+    """Trim the record of passes of the checkout at `root` to its bound
+    (``validation/_passes.py``'s ``trim``: the 500 newest, none older than
+    90 days), printing each record removed.
+
+    It never fails its caller: a git that fails is a line saying so.
+
+    Returns
+    -------
+    list of Path
+        The records removed.
+    """
+    from validation import _passes
+
+    if not (_git_dir(root) / RECORDS / _passes.PASSES).is_dir():
+        return []
+    try:
+        removed = _passes.trim(root)
+    except _passes.PassesError as error:
+        print(f"The record of passes was not trimmed: {error}")  # noqa: T201
+        return []
+    for path in removed:
+        print(f"removed {shown(path, root)}")  # noqa: T201
+    return removed
+
+
 def clean_stale(
     root: Path,
     uv_cache: Path | None = None,
     temp: Path | None = None,
 ) -> list[Path]:
-    """Remove what ``stale`` lists, then all but the newest of uv's
-    cached sqlearn builds (``trim``).
+    """Remove what ``stale`` lists, then trim the record of passes
+    (``trim_passes``), then all but the newest of uv's cached sqlearn builds
+    (``trim``).
 
     No ``uv cache`` command that changes the cache or waits for its lock
     runs: one waits for the lock that the ``uv run`` starting the recipe
@@ -1057,6 +1093,7 @@ def clean_stale(
         freed += nbytes
         print(f"removed {shown(folder, root)}  {_human(nbytes)}")  # noqa: T201
     print(f"freed {_human(freed)}")  # noqa: T201
+    trim_passes(root)
     copies = trim(1, uv_cache)
     wheels = _wheels(uv_cache or _uv_cache())
     count = _wheel_count(wheels)

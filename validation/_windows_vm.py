@@ -24,12 +24,13 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from validation import _passes
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -337,10 +338,11 @@ def snapshot(root: Path) -> str:
     unstaged and untracked files, ignored ones left out, each submodule at
     its own HEAD; HEAD itself when nothing differs.
 
-    The commit is built through a copy of the index, never the real one, so
-    the index, the stash, the refs and the working files are left as they
-    were; only its objects are written into the object store, reachable from
-    no ref. (``git stash create`` would miss untracked files.)
+    Its tree is the record of passes' key, ``_passes.working_tree``, built
+    through a copy of the index, never the real one, so the index, the
+    stash, the refs and the working files are left as they were; only its
+    objects are written into the object store, reachable from no ref. (``git
+    stash create`` would miss untracked files.)
 
     Raises
     ------
@@ -349,14 +351,10 @@ def snapshot(root: Path) -> str:
     """
     fix = f"Fix: check that {root} is a git checkout with a commit"
     head = _git(root, ["rev-parse", "--verify", "HEAD"], fix=fix)
-    index = root / _git(root, ["rev-parse", "--git-path", "index"], fix=fix)
-    with tempfile.TemporaryDirectory(prefix="sqlearn-snapshot-") as scratch:
-        temporary = Path(scratch) / "index"
-        if index.is_file():
-            shutil.copyfile(index, temporary)
-        env = {"GIT_INDEX_FILE": str(temporary)}
-        _git(root, ["add", "--all"], fix=fix, env=env)
-        tree = _git(root, ["write-tree"], fix=fix, env=env)
+    try:
+        tree = _passes.working_tree(root)
+    except _passes.PassesError as error:
+        raise CarryError(str(error)) from None
     if tree == _git(root, ["rev-parse", "HEAD^{tree}"], fix=fix):
         return head
     return _git(
@@ -840,10 +838,16 @@ def _lost(spec: VmSpec, what: str) -> int:
 
 
 def _in_the_machine(
-    base: VmSpec, root: Path, words: Sequence[str], rc: str, woke: dict[str, object]
+    base: VmSpec,
+    root: Path,
+    words: Sequence[str],
+    rc: str,
+    woke: dict[str, object],
+    commit: str | None,
 ) -> int:
     """Wake the machine, wait until it answers, end what an earlier run left
-    running, carry the working files of the checkout at `root`, write the
+    running, carry `commit` (when None, a snapshot of the working files of
+    the checkout at `root`), write the
     home ``.bazelrc`` `rc` when it differs, bring its tools to the lock and
     run `words`.
 
@@ -857,7 +861,7 @@ def _in_the_machine(
     if code := _ended(spec):
         return _lost(spec, "taskkill") if code == SSH_FAILED else code
     try:
-        carry(spec, snapshot(root), root=root)
+        carry(spec, snapshot(root) if commit is None else commit, root=root)
     except CarryError as error:
         _say(str(error))
         return 1
@@ -909,18 +913,8 @@ def run(
     options: Sequence[str] = (),
     dry: bool = False,
 ) -> int:
-    """Run ``just <options> <task> local <types> <depth>`` in the machine.
-
-    Under the machines' one lock (the Linux machine's ``lock_path``), the
-    Linux machine is stopped if it runs, the Windows machine resumed (or
-    started when stopped) and waited for until it answers over ssh
-    (``READY_SECONDS``), the working files carried into its clone
-    (``snapshot``, ``carry``), its tools brought to the lock
-    (``tools/fetch.sh``), the command run with its output streamed here
-    (``remote_command``), and the machine suspended whatever happened,
-    Ctrl-C, SIGTERM and SIGHUP included, as the Linux machine is stopped.
-    The suspend itself is deaf to them. A command ssh started in the machine
-    may outlive a Ctrl-C there, and is suspended with it.
+    """Run ``just <options> <task> local <types> <depth>`` in the machine
+    (``run_words``), the working files carried as they are.
 
     Parameters
     ----------
@@ -940,6 +934,52 @@ def run(
     Returns
     -------
     int
+        ``run_words``'s code.
+    """
+    return run_words(root, [task, "local", *types, depth], options=options, dry=dry)
+
+
+def run_words(
+    root: Path,
+    words: Sequence[str],
+    *,
+    options: Sequence[str] = (),
+    dry: bool = False,
+    snapshot: str | None = None,
+) -> int:
+    """Run ``just <options> <words>`` in the machine: a task's
+    ``<task> local <types> <depth>``, or the loop's platform stages
+    (``_loop.machine_words``).
+
+    Under the machines' one lock (the Linux machine's ``lock_path``), the
+    Linux machine is stopped if it runs, the Windows machine resumed (or
+    started when stopped) and waited for until it answers over ssh
+    (``READY_SECONDS``), the working files carried into its clone
+    (``snapshot``, ``carry``; the commit `snapshot` when given), its tools
+    brought to the lock (``tools/fetch.sh``), the command run with its
+    output streamed here (``remote_command``), and the machine suspended
+    whatever happened, Ctrl-C, SIGTERM and SIGHUP included, as the Linux
+    machine is stopped.
+    The suspend itself is deaf to them. A command ssh started in the machine
+    may outlive a Ctrl-C there, and is suspended with it.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout, the main one or a worktree.
+    words : sequence of str
+        The words after ``just`` and the options.
+    options : sequence of str
+        The options given, each ``name=value``.
+    dry : bool
+        Say what would run, and call no ``prlctl`` and no ``ssh``.
+    snapshot : str, optional
+        The commit to carry (the loop's, of the content the Mac keyed);
+        a new ``snapshot`` of the working files when None.
+
+    Returns
+    -------
+    int
         The command's exit code; ``REFUSED`` when ``prlctl`` is missing or
         cannot say the machine's state, said with a ``Fix:`` line;
         ``MACHINE_DOWN`` when the machine did not resume, did not answer, or
@@ -949,7 +989,7 @@ def run(
         step's code.
     """
     root = root.resolve()
-    words = ["just", *options, task, "local", *types, depth]
+    words = ["just", *options, *words]
     shown = vm_spec("<its address>")
     try:
         fetch = remote_command(shown, *FETCH)
@@ -959,10 +999,11 @@ def run(
         _say(str(error))
         return REFUSED
     if dry:
+        carried = "the working files" if snapshot is None else f"the commit {snapshot}"
         print(  # noqa: T201
             "would stop the Linux machine if it runs, resume "
-            f"{VM_NAME!r}, end a {LEFTOVER} left running there, carry the "
-            f"working files into {CLONE}, write {HOME_BAZELRC} with "
+            f"{VM_NAME!r}, end a {LEFTOVER} left running there, carry "
+            f"{carried} into {CLONE}, write {HOME_BAZELRC} with "
             f"{OUTPUT_ROOT!r} where it differs, run over ssh\n"
             f"  {fetch}\n  {command}\nand suspend it if this run woke it",
             flush=True,
@@ -985,7 +1026,7 @@ def run(
             try:
                 if not _linux_vm.stop_if_running():
                     return REFUSED
-                return _in_the_machine(base, root, words, rc, woke)
+                return _in_the_machine(base, root, words, rc, woke, snapshot)
             except ValueError as error:
                 _say(str(error))
                 return REFUSED

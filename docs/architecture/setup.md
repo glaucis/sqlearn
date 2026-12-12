@@ -752,11 +752,44 @@ refused with the cure, `brew install just uv`. A checkout with no `.venv` is
 refused too, since the hook would have nothing to run the checks with; the cure
 is `just setup` in that checkout.
 
+Before those checks, the hook asks `just loop`'s record of passes
+(`validation/_passes.py check-index`, run by `.venv`'s Python with `-I`) for the
+staged content's tree, the index git hands it, so a partial commit or a merge is
+asked of its own tree (ADR 0094). When the loop passed exactly that content on
+macOS, only the secrets scan runs (`just _secrets` over the exported index), and
+one line says so:
+``pre-commit: the staged content (tree <tree>) passed `just loop` on macOS; only
+its secrets scan ran, and passed.`` The scan stays because the loop scans its
+checkout's index while the record keys the working files, untracked ones too.
+With no pass recorded, the checks above run and, when they pass, one line says
+no pass is recorded: such a commit is allowed, and the push waits for the loop.
+A record the hook cannot read never refuses a commit: the checks run, and the
+line says why.
+
 A merge that completes without conflicts runs git's `pre-merge-commit` hook
 instead of `pre-commit`. `.githooks/pre-merge-commit` hands over to
 `.githooks/pre-commit`, so a merge commit gets the same checks on the merge's
 result. A merge that stops on a conflict is committed with `git commit`, which
 runs `pre-commit` itself.
+
+## The pre-push hook
+
+`.githooks/pre-push` reads git's lines of what is being pushed and refuses the
+push unless each pushed ref's tip, a tag peeled to its commit, has content that
+passed `just loop` on macOS, Linux arm64 and Windows arm64
+(`validation/_passes.py check-push`, ADR 0094). Only the tips are asked: the
+commits before a tip need nothing more than the pre-commit hook, and GitHub
+checks every push. A deleted ref needs nothing. A refusal names the ref, the
+commit, its tree and the platforms missing, and ends with
+`Fix: just loop with that commit checked out, with a clean working tree`; a
+record it cannot read refuses too. The loop records the working tree's content,
+so its last line says whether that is HEAD's: when uncommitted or formatted
+files make it differ, commit them (the pre-commit hook trusts the pass), then
+push. There is no override: a machine that is down fails the loop, and the push
+waits until it runs. Then it runs `//engine/bazel/tests:pins_test`, refusing the
+push when a pin has moved. A checkout without `tools/bin/bazel`, `.venv`'s
+Python or `validation/_passes.py` is refused with a `Fix: just setup` line. The
+push into the Windows machine's own clone skips it (ADR 0092).
 
 ## The commit-message hook
 
@@ -773,7 +806,7 @@ commitlint is not found, the commit is refused with the cure,
 other. A `fixup!` or `squash!` subject is refused by design, since the rules
 ignore nothing; reword it, or fold it in before committing.
 
-Never skip either hook with `--no-verify`.
+Never skip a hook with `--no-verify`.
 
 ## The editor tools
 

@@ -72,7 +72,7 @@ drives. GitHub last: it waits on the budget's raise.
 | [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](archived/2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
 | [x] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](archived/2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | built on `build-loop-part-4` (not merged): pass mark met 2026-12-11, `just test windows-vm engine python sql` 155 passed, 29 min 7 s cold, 53.5 s warm under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s; see "Measured", part 4 |
 | [x] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | [part 5](archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md) | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | built on `build-loop-part-5` (not merged): pass mark met 2026-12-12, the SQL, Python and engine tests on macOS and Linux arm64, engine and Python on Windows arm64 (decision 1); a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action; the module cold 228 s on the Mac against the step's 6.5 min, Windows 20 min 12 s against 29 min 7 s, warm 2.6 to 25 s; the version-bump check names each planted difference; ccache and its stores gone; ADR 0093; see "Measured", part 5 |
-| [ ] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | [part 6](2026-12-12-build-loop-part-6-loop-and-hooks.md) | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | not started |
+| [x] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | [part 6](archived/2026-12-12-build-loop-part-6-loop-and-hooks.md) | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | built 2026-12-12 on `build-loop-part-6` (tasks 1 to 8, `037d9ac` to the closing commit, ADR 0094), **met, every line** ("Measured", part 6, the pass mark): a C++ test failure planted in stage 4 stopped the loop there in 14.4 s, no machine started, nothing recorded; the task's own commit, its content passed by `just loop` on all three, ran the secrets scan alone; a push of an unrecorded tip to a scratch remote was refused naming macOS, Linux arm64 and Windows arm64, and the closing commit's tip, recorded on all three, was accepted with `pins_test` run (task 8's report). Warm 92 s end to end, 267 s after one live line of core's `error.cpp` |
 | [ ] | 7 GitHub: `bazel.yml` on each push, five places by change; the full tier, the wheel and manylinux before a release and weekly; the cleaner's new rules; the prune gone | written when part 6 is done; waits on the budget's raise | a push runs the five places by change in parallel; warm, each place's time measured against 2026-12-08's; `main`'s entries kept past 7 days; a full-tier run after a by-change one stays warm | not started |
 
 ## Measured
@@ -510,6 +510,46 @@ drives. GitHub last: it waits on the budget's raise.
     wrapper the checkout's lock writes, and its links carry the checkout's
     run path. Apple clang's DuckDB on macOS names no checkout
     (`runner_paths_test`). Left for Tomas (ADR 0093).
+
+- **Part 6, `just loop` on all three (task 5, 2026-12-12, this Mac).** The
+  load is `uptime`'s one-minute average before and after each run (8 cores);
+  none ran on an idle machine. Each run is the whole `just loop`: the Mac's nine
+  stages, then the Linux machine's six (started and stopped), then Windows'
+  three (resumed and suspended), each platform recorded for the same tree.
+  - **The first real run found a bug** (load 13.0 to 10.0): the Mac (194.2 s)
+    and Linux (175.2 s) passed and were recorded, and Windows failed at once,
+    `_loop` importing `_linux_vm`, whose lock needs `fcntl`, which Windows
+    lacks. The loop said `not passed: windows-arm64` with its `Fix:` line and
+    kept the two records, as decision 2 asks. Fixed before the measured runs
+    (the machines' modules imported only where the Mac drives them,
+    `test_the_loop_imports_where_fcntl_is_missing`); the run after the fix
+    passed on all three in 707 s (load 4.1 to 11.1; the Python tests rerun
+    everywhere, `_loop.py` having changed).
+  - **Warm, nothing changed** (load 10.5 to 11.5): **92 s** end to end; macOS
+    22.3 s (every stage from the caches, the slowest the rest of the tier 4.8
+    s), Linux arm64 28.3 s (its compile stage 13.5 s, a new Bazel server in a
+    machine just started loading 292 packages), Windows arm64 41.0 s (resume
+    and carry included, its three stages 21.6 s).
+  - **One live line of `engine/src/core/error.cpp`** (line 18's
+    `find_last_of("/\\")` written `"\\/"`, as in part 4; put back after,
+    `git status` clean of it; load 10.1 to 6.4): **267 s** end to end; macOS
+    39.9 s (compile 5.9 s, 10 engine tests ran, 2 Python tests); Linux arm64
+    46.2 s (2 engine tests ran, 7 SQL tests, 2 Python tests); Windows arm64
+    180.0 s, of it the Python tests 146.0 s, 5 ran (the module's tests, each 3
+    to 9 s); the rest most likely their test trees copied one file a process in
+    Git's bash, as part 4 and part 5 found, not measured here.
+  - **The pass mark** (task 8, 2026-12-12): `just loop` with a failing
+    `CHECK` planted in `engine/tests/core/test_version.cpp` stopped at stage 4,
+    the C++ tests (`//engine/src/core:core_test` failed, exit 3): macOS failed
+    in 14.4 s (format 1.5 s, fast checks 0.8 s, compile 5.6 s, C++ tests 6.2
+    s), the five stages after it not run, Linux arm64 and Windows arm64 not
+    started (the Linux machine left stopped, Windows suspended), nothing
+    recorded; the file put back from a copy, `git status` clean (load 3.4 to
+    6.1). A push of an earlier tip of the branch (`4ef9603`, no record) to a
+    scratch bare remote was refused in 0.4 s, naming its commit, its tree and
+    `macos, linux-arm64, windows-arm64`, nothing pushed (load 3.6). The commit
+    of this task, after `just loop` passed its content on all three, and the
+    push of that tip: task 8's report.
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24

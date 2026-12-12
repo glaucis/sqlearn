@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from validation import _linux_vm, _windows_vm
+from validation import _linux_vm, _loop, _windows_vm
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -223,6 +223,26 @@ def test_the_snapshot_holds_staged_unstaged_and_untracked_files(
     assert not (clone / "untracked.txt").exists()
     assert not (clone / "stray.txt").exists()
     assert (clone / "bazel-out").read_text() == "Bazel's link\n"
+
+
+def test_the_snapshot_is_unchanged(
+    tmp_path: Path, gitenv: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The snapshot's tree is the record of passes' key of the working files
+    (``_passes.working_tree``), so what crosses is what a pass names."""
+    from validation import _passes
+
+    root = mac(tmp_path)
+    (root / "untracked.txt").write_text("new\n")
+    keys: list[str] = []
+    real = _passes.working_tree
+    monkeypatch.setattr(
+        _passes, "working_tree", lambda r: keys.append(real(r)) or keys[-1]
+    )
+
+    commit = _windows_vm.snapshot(root)
+
+    assert keys == [git(root, "rev-parse", f"{commit}^{{tree}}")]
 
 
 def test_the_snapshot_leaves_the_mac_alone(tmp_path: Path, gitenv: None) -> None:
@@ -594,6 +614,62 @@ def test_windows_vm_runs_the_same_command_inside(tmp_path: Path, vm: Path) -> No
     assert carried == ["carry", "abc123", "10.211.55.5", str(root.resolve())]
     assert "exec" not in [w[1] for w in calls(vm) if w[0] == "prlctl"]
     assert programs[-1] == "prlctl"
+
+
+def test_windows_runs_the_loops_platform_stages(tmp_path: Path, vm: Path) -> None:
+    """The loop's words run in the clone as they are given, under the script
+    that gives just Bazel's answers: ``just loop --platform windows-arm64``,
+    its code the run's."""
+    (vm / "just").write_text("3")
+    words = _loop.machine_words("windows-arm64")
+    assert _windows_vm.run_words(tmp_path, words, options=["flavor=dev"]) == 3
+    _, just = remote(vm)
+    spec = _windows_vm.vm_spec("10.211.55.5")
+    assert just == _windows_vm.remote_command(
+        spec,
+        [
+            "bash",
+            "tools/bazel_info_env.sh",
+            *("just", "flavor=dev", "loop", "--platform", "windows-arm64"),
+        ],
+    )
+
+
+def test_windows_carries_the_loops_snapshot(tmp_path: Path, vm: Path) -> None:
+    """A snapshot given is the commit carried, and no new one is taken: the
+    machine tests exactly the content the Mac keyed."""
+    words = _loop.machine_words("windows-arm64")
+    assert _windows_vm.run_words(tmp_path, words, snapshot="def456") == 0
+    assert not (vm / "snapshot-root").exists()
+    (carried,) = [w for w in calls(vm) if w[0] == "carry"]
+    assert carried[:2] == ["carry", "def456"]
+
+
+def test_a_dry_run_names_the_snapshot_given(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry=yes with a snapshot says it would carry that commit."""
+    (vm / "forbid").touch()
+    words = _loop.machine_words("windows-arm64")
+    assert _windows_vm.run_words(tmp_path, words, snapshot="def456", dry=True) == 0
+    assert calls(vm) == []
+    out = capfd.readouterr().out
+    assert "carry the commit def456" in out
+    assert "bazel_info_env.sh just loop --platform windows-arm64" in out
+
+
+def test_the_old_task_form_still_runs(tmp_path: Path, vm: Path) -> None:
+    """``run(task, types, depth)`` runs the words ``<task> local <types>
+    <depth>`` and takes its own snapshot: the same as ``run_words`` given
+    them."""
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast", options=["a=b"]) == 0
+    first = remote(vm)
+    (vm / "calls").unlink()
+    words = ["test", "local", "engine", "fast"]
+    assert _windows_vm.run_words(tmp_path, words, options=["a=b"]) == 0
+    assert remote(vm) == first
+    assert first[-1].endswith(" just a=b test local engine fast")
+    assert (vm / "snapshot-root").exists()
 
 
 def test_windows_stops_the_linux_machine_first(tmp_path: Path, vm: Path) -> None:

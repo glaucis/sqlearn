@@ -1,6 +1,6 @@
 # The plain commands: each does one fixed thing, so it has no place, type or
 # depth to choose. `setup` and `doctor` are in setup.just, `stores` in
-# stores.just, `pre-commit` in verify.just.
+# stores.just, `pre-commit` in verify.just, `loop` in loop.just.
 #
 #   compilers     which C++26 features each compiler on this machine has
 #   crash-report  reads a crash report

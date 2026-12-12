@@ -45,8 +45,9 @@
 # command runs nothing and lists them: just test local.
 #
 # The last word, how far earlier passes are trusted. Bazel's caches are the
-# only memory: what Bazel does not run (the plain checks, build module) has
-# none, and runs each time.
+# only memory of results: what Bazel does not run (the plain checks, build
+# module) has none, and runs each time. just loop's record of passes is read by
+# the git hooks alone, never to skip a test (ADR 0094).
 #
 #   fast   take a test's cached result when nothing it reads has changed; the
 #          default
@@ -69,8 +70,12 @@
 #   out=      _site    build site: the folder it goes to
 #
 # The plain commands do one fixed thing, so they have no place, type or depth, and
-# read no option (dry= too is for the tasks and verify alone):
+# read no option (dry= too is for the tasks, verify and loop alone):
 #
+#   loop          the day-to-day loop's stages on this Mac, then in the Linux
+#                 and Windows machines, stopping at the first that fails,
+#                 recording what passed for the git hooks (just/loop.just);
+#                 dry=yes lists them
 #   setup         makes a fresh checkout ready
 #   doctor        checks this machine's tools
 #   stores        prints every cache and build folder with its size
@@ -134,6 +139,7 @@ import 'just/check.just'
 import 'just/fetch.just'
 import 'just/fmt.just'
 import 'just/general.just'
+import 'just/loop.just'
 import 'just/parts.just'
 import 'just/release.just'
 import 'just/run.just'

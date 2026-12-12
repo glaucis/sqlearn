@@ -1188,6 +1188,27 @@ def test_a_command_trims_when_due(repo, monkeypatch):
     assert seen == [repo.parent / "cache"]
 
 
+def test_a_command_trims_the_passes_when_due(repo, monkeypatch):
+    """The daily clean also trims the record of passes of the checkout, once
+    a day."""
+    seen = []
+
+    def stamps(root, now, **_):
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".trimmed").touch()
+        return []
+
+    monkeypatch.setattr(_command._stores, "trim_root", stamps)
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: [])
+    monkeypatch.setattr(_windows_vm, "compact", lambda root, now, **k: [])
+    monkeypatch.setattr(
+        _command._stores, "trim_passes", lambda root: seen.append(root) or []
+    )
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert seen == [repo]
+
+
 def test_a_command_cleans_the_linux_machine_when_due(repo, monkeypatch):
     """The daily clean also removes the Linux machine's leftovers (volumes of
     checkouts that are gone, old images), once a day."""
