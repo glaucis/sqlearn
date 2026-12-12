@@ -288,10 +288,9 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **Read the next Monday's weekly run** (the first by schedule): macOS's full
-   tier with its fixed skip list (`9ee10e7`), and `main`'s entries after a
-   week. Every part of the build loop is merged (spec and index
-   plan archived).
+1. **Look at `main`'s cache entries after a week** (the first Monday weekly
+   run by schedule): the cleaner keeps them past 7 days (ADR 0095). Every part
+   of the build loop is merged (spec and index plan archived).
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -403,6 +402,13 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The weekly run on `main`, by hand** (2026-12-12, on his word, run
+  49000026533): green on every job: the vulnerabilities, the full tier on
+  Linux x64 (19.8 minutes), Linux arm64 (16.2), Windows x64 (15.3), Windows
+  arm64 (28.2) and macOS (2 hours 25 minutes, its skip list fixed by
+  `9ee10e7` now passing). The cleaning left `main`'s five entries alone (0.66
+  to 1.24 GB), the deleted branch's gone.
 
 - **Part 7 of the build loop, GitHub on each push** (2026-12-12, merged at
   `e427680`, plan archived, ADR 0095): `push.yml` on the five places on every
