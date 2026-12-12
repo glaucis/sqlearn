@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Refuse a push while //engine/bazel/tests:pins_test fails.
+# Refuse a push unless each pushed ref's tip passed `just loop` on macOS,
+# Linux arm64 and Windows arm64, and while //engine/bazel/tests:pins_test
+# fails.
+# Git writes one line a ref on stdin, `<local ref> <local sha> <remote ref>
+# <remote sha>`; the record of passes (validation/_passes.py check-push) reads
+# them and asks of each tip's tree, not of the commits under it (the
+# pre-commit hook covered those); a deleted ref needs nothing. There is no
+# override: a record that refuses, or cannot be read, refuses the push.
 # pins_test reads git's state (every submodule at its pin, no local edit),
 # which Bazel does not see, so it never caches and is out of the local
 # by-change tier (tagged `push`); the push is where it runs, and GitHub's
 # by-change runs and the full tier run it too. It takes about a second with
-# a warm Bazel server, so it runs whenever the hook does, even with nothing to
-# push.
-# Git writes one line a ref on stdin; they are ignored for now. Part 6 of the
-# build loop reads them to write and check the passes' records.
+# a warm Bazel server.
 set -u
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
@@ -18,8 +22,42 @@ if [ ! -x "$bazel" ]; then
   exit 1
 fi
 
-cat > /dev/null
+# core.hooksPath is shared by every checkout of the repository, and a checkout
+# made after setup has no environment.
+python="$root/.venv/bin/python"
+[ -x "$python" ] || python="$root/.venv/Scripts/python.exe"
+passes="$root/validation/_passes.py"
+if [ ! -x "$python" ] || [ ! -f "$passes" ]; then
+  echo "pre-push: this checkout has no environment ($root/.venv) or no $passes, so the record of passes was not read and the push is refused." >&2
+  echo "Fix: just setup, then push again" >&2
+  exit 1
+fi
+
 cd "$root" || exit 1
+
+# .venv's Python in isolated mode, running the module as a script: it imports
+# the standard library alone (as the pre-commit hook asks it). Exit 0: every
+# tip passed on all three; 1: a tip did not (each named, with its fix); 2 or
+# anything else: the record could not be read.
+err=$(mktemp) || exit 1
+trap 'rm -f "$err"' EXIT
+"$python" -I "$passes" check-push 2>"$err"
+status=$?
+case $status in
+  0) ;;
+  1)
+    cat "$err" >&2
+    echo "pre-push: a pushed tip has not passed \`just loop\` on every platform, so the push is refused." >&2
+    exit 1
+    ;;
+  *)
+    cat "$err" >&2
+    echo "pre-push: the record of passes could not be read (exit $status), so the push is refused." >&2
+    grep -q '^Fix: ' "$err" || echo "Fix: run $python -I validation/_passes.py check-push in $root to see why, then push again" >&2
+    exit 1
+    ;;
+esac
+
 out=$("$bazel" test //engine/bazel/tests:pins_test 2>&1)
 status=$?
 if [ "$status" -ne 0 ]; then

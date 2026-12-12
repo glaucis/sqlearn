@@ -50,7 +50,13 @@ sq_pytest_files(
             ],
         },
         "test_pre_merge_commit.py": _ON | {"data": ["//:githooks"]},
-        "test_pre_push.py": _ON | {"data": ["//:githooks"]},
+        # The hook asks the record of passes of each pushed tip.
+        "test_pre_push.py": _ON | {
+            "data": [
+                "//:githooks",
+                "//validation:_passes.py",
+            ],
+        },
     },
 )
 

@@ -369,10 +369,78 @@ def _check_index(root: Path) -> int:
     return 0 if "macos" in passed(root, tree) else 1
 
 
-COMMANDS = {"check-index": _check_index}
+_ZERO = re.compile(r"0{40}(?:0{24})?")
+"""The object name git gives a deleted ref on the pre-push hook's stdin."""
+
+
+def _pushed_commit(root: Path, sha: str) -> str | None:
+    """Return the commit the pushed object `sha` is or points at; None when
+    it holds none (a tag of a tree or a blob): no content of a commit is
+    pushed, so it needs no pass.
+
+    Raises
+    ------
+    PassesError
+        When the checkout has no object `sha`, with a ``Fix:`` line.
+    """
+    fix = f"Fix: check that {sha} is an object of the checkout {root}"
+    kind = _git(root, ["cat-file", "-t", sha], fix=fix)
+    if kind == "commit":
+        return sha
+    if kind != "tag":
+        return None
+    try:
+        return _git(
+            root,
+            ["rev-parse", "--verify", "--end-of-options", f"{sha}^{{commit}}"],
+            fix=fix,
+        )
+    except PassesError:
+        return None
+
+
+def _check_push(root: Path) -> int:
+    """Read the pre-push hook's stdin; return 0 when each pushed tip's tree
+    passed on every platform, else 1, naming each refused ref on stderr.
+
+    Each line is ``<local ref> <local sha> <remote ref> <remote sha>``. The
+    tip alone is asked of, not the commits under it (the pre-commit hook
+    covered those); a deleted ref needs nothing.
+    """
+    refused = []
+    for line in sys.stdin.read().splitlines():
+        fields = line.split()
+        if len(fields) != 4:
+            raise PassesError(
+                f"{line!r} is not git's '<local ref> <local sha> <remote ref> "
+                "<remote sha>'\nFix: run check-push from the pre-push hook alone"
+            )
+        local, sha, remote, _ = fields
+        if _ZERO.fullmatch(sha):
+            continue
+        commit = _pushed_commit(root, sha)
+        if commit is None:
+            continue
+        tree = commit_tree(root, commit)
+        missing = [p for p in PLATFORMS if p not in passed(root, tree)]
+        if missing:
+            refused.append((local, remote, commit, tree, missing))
+    for local, remote, commit, tree, missing in refused:
+        sys.stderr.write(
+            f"{local} -> {remote}: commit {commit} (tree {tree})\n"
+            f"  not passed on: {', '.join(missing)}\n"
+            f"Fix: just loop with that commit checked out (if it is not HEAD:"
+            f" git switch --detach {commit}, then just loop, then git switch -)\n"
+        )
+    return 1 if refused else 0
+
+
+COMMANDS = {"check-index": _check_index, "check-push": _check_push}
 """The hooks' commands, each run in the checkout the working folder is in:
 ``check-index`` (the pre-commit hook) exits 0 when macOS passed the staged
-tree, 1 when not, printing the tree either way."""
+tree, 1 when not, printing the tree either way; ``check-push`` (the pre-push
+hook) reads git's lines on stdin and exits 0 when every pushed tip passed on
+all of ``PLATFORMS``, 1 when not, naming each refused ref and its fix."""
 
 
 def main(argv: list[str]) -> int:

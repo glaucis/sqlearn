@@ -412,3 +412,51 @@ def test_an_unknown_command_exits_2_with_a_fix_line(
     )
     assert done.returncode == 2
     assert done.stderr.strip().splitlines()[-1].startswith("Fix: ")
+
+
+ZERO = "0" * 40
+"""The object name git gives a deleted ref on the pre-push hook's stdin."""
+
+
+def check_push(root: Path, lines: str) -> subprocess.CompletedProcess[str]:
+    """Run ``check-push`` in `root` as the pre-push hook does, `lines` on
+    its stdin."""
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "check-push"],
+        cwd=root,
+        input=lines,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_check_push_of_nothing_exits_0(tmp_path: Path, gitenv: None) -> None:
+    """With no line on stdin, nothing is pushed and nothing is needed."""
+    done = check_push(checkout(tmp_path), "")
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_check_push_of_an_object_that_is_no_commit_needs_nothing(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """A tag of a tree holds no commit to have passed: it needs nothing."""
+    root = checkout(tmp_path)
+    git(root, "tag", "-a", "-m", "t", "of-tree", "HEAD^{tree}")
+    tag = git(root, "rev-parse", "of-tree")
+    done = check_push(root, f"refs/tags/of-tree {tag} refs/tags/of-tree {ZERO}\n")
+    assert done.returncode == 0, done.stderr
+
+
+def test_check_push_of_a_line_git_never_writes_exits_2_with_a_fix_line(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """A stdin line that is not git's four fields, or names an object the
+    checkout lacks, exits 2, its last line a ``Fix:``, never a traceback."""
+    root = checkout(tmp_path)
+    missing = "1" * 40
+    for line in ("nonsense\n", f"refs/heads/main {missing} refs/heads/main {ZERO}\n"):
+        done = check_push(root, line)
+        assert done.returncode == 2, line
+        assert done.stderr.strip().splitlines()[-1].startswith("Fix: ")
+        assert "Traceback" not in done.stderr
