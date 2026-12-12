@@ -1,9 +1,9 @@
 # The module (docs/specs/bazel.md §6.6): the one binary _duckdb.abi3.so
 # (_duckdb.pyd on Windows), DuckDB's _duckdb and sqlearn's _native, linked by
 # Bazel from DuckDB's libraries, duckdb-python's objects and nanobind, all
-# compiled by Bazel (part 5 of the build loop; on Windows still DuckDB's
-# step's archives under MSVC), sqlearn's extension, its bindings and the
-# module's copies of its groups, as CMake's _duckdb
+# compiled by Bazel on every place (part 5 of the build loop), sqlearn's
+# extension, its bindings and the module's copies of its groups, as CMake's
+# _duckdb
 # target links them today (docs/plans/2026-12-04-bazel-part-2-duckdb-and-
 # module.md, "Today's link of the module"); and the folder a Python imports
 # it from, which part 3's wheel packs. Both are built in the release

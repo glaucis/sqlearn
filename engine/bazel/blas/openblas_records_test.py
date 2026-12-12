@@ -91,12 +91,12 @@ def place_failures(record: Path, pins: Path, compiler: str) -> list[str]:
     return (
         path_failures(
             texts,
-            allowed(base, checkout, None),
+            allowed(base, checkout),
             forbidden(checkout),
             OPENBLAS_SYSTEM_TOOLS,
         )
         + compiler_failures(values, base, compiler, ("C",))
-        + tool_failures(values, base, None)
+        + tool_failures(values, base)
     )
 
 

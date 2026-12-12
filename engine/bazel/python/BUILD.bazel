@@ -154,13 +154,6 @@ sq_package_headers(
     visibility = ["@duckdb_python//:__pkg__"],
 )
 
-# numpy's C headers, for the step's Python_NumPy_INCLUDE_DIR.
-sq_package_files(
-    name = "numpy_include",
-    srcs = sq_on_our_platforms(["@sqlearn_pypi//numpy:extracted_whl_files"]),
-    prefix = "numpy/_core/include/",
-)
-
 py_test(
     name = "lock_test",
     srcs = ["lock_test.py"],

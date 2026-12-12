@@ -220,17 +220,14 @@ def path_failures(
     return failures
 
 
-TOOLCHAIN_TOOLS = ("CMAKE_AR", "CMAKE_RANLIB", "CMAKE_LINKER")
-"""The cache entries that must be the toolchain's Xcode's own tools on macOS,
-not xcrun's shims, which follow xcode-select's Xcode."""
-
 LINUX_TOOLS = {
     "CMAKE_AR": "llvm-ar",
     "CMAKE_RANLIB": "llvm-ranlib",
     "CMAKE_LINKER": "ld.lld",
 }
-"""The same entries on Linux, each the locked LLVM's tool as @sq_build_tools
-links it under Bazel's output base, never the system's."""
+"""The archiver and linker entries of the cache, each the locked LLVM's tool
+as @sq_build_tools links it under Bazel's output base, never the system's:
+OpenBLAS's step runs on Linux alone (macOS's BLAS is Accelerate)."""
 
 
 def home() -> Path:
@@ -252,15 +249,6 @@ def output_base(record: Path) -> str:
     return base
 
 
-def developer(values: dict[str, str]) -> str:
-    """Return the toolchain's developer folder, the SDK's path before Platforms/."""
-    sdk = values.get("CMAKE_OSX_SYSROOT", "")
-    folder, found, _ = sdk.partition("/Platforms/")
-    if not found:
-        raise ValueError(f"CMAKE_OSX_SYSROOT is {sdk or 'not set'}, no Xcode's SDK")
-    return folder
-
-
 def forbidden(checkout: Path) -> dict[str, str]:
     """Return places the step must not read, each by what it is."""
     user = home()
@@ -276,7 +264,7 @@ def forbidden(checkout: Path) -> dict[str, str]:
     }
 
 
-def allowed(base: str, checkout: Path, xcode: str | None) -> tuple[str, ...]:
+def allowed(base: str, checkout: Path) -> tuple[str, ...]:
     """Return the folders the step may read, each ending with /.
 
     Of Bazel's output base, its repositories and its execution root alone,
@@ -284,32 +272,21 @@ def allowed(base: str, checkout: Path, xcode: str | None) -> tuple[str, ...]:
     step declares (THROUGH_EXECUTION_ROOT). The repo contents
     cache, where the external repositories really are, in the cache root
     beside the output root (tools/bazel_cache_rc.sh: <root>/bazel holds the
-    output base, <root>/bazel-repo the repository cache). The toolchain's
-    Xcode on macOS; on Linux none, the system root being the lock's, under
-    tools/.pixi.
+    output base, <root>/bazel-repo the repository cache). The system root
+    is the lock's, under tools/.pixi: the step runs on Linux alone.
     """
     cache_root = Path(base).parent.parent
-    places = (
+    return (
         f"{base}/external/",
         f"{base}/execroot/",
         f"{cache_root}/bazel-repo/contents/",
         f"{checkout}/tools/.pixi/",
     )
-    return (*places, f"{xcode}/") if xcode else places
 
 
-def tool_failures(values: dict[str, str], base: str, xcode: str | None) -> list[str]:
+def tool_failures(values: dict[str, str], base: str) -> list[str]:
     """Return each archiver or linker of the cache that is not the toolchain's."""
     failures = []
-    if xcode:
-        for name in TOOLCHAIN_TOOLS:
-            value = values.get(name, "")
-            if not value.startswith(xcode + "/"):
-                failures.append(
-                    f"{name} is {value or 'not set'}, "
-                    f"not a tool of the toolchain's Xcode {xcode}"
-                )
-        return failures
     for name, tool in LINUX_TOOLS.items():
         value = values.get(name, "")
         if not (value.startswith(base + "/") and value.endswith("/bin/" + tool)):

@@ -1,9 +1,8 @@
 """sq_module: the one binary, _duckdb.abi3.so (_duckdb.pyd on Windows), linked
 by Bazel (docs/specs/bazel.md §6.6): DuckDB's _duckdb and sqlearn's _native in one
 loadable module, every library of ours and of DuckDB's linked into it
-statically (DuckDB's compiled by Bazel since part 5 of the build loop, on
-Windows still its CMake step's archives), as CMake's _duckdb target linked
-them before Bazel.
+statically (DuckDB's compiled by Bazel on every place since part 5 of the
+build loop), as CMake's _duckdb target linked them before Bazel.
 
 It is built in the release flavour whatever the command names
 (engine/bazel/release.bzl), so one command builds it once, and DuckDB under
