@@ -2,7 +2,7 @@
 type: adr
 tags: [build-loop, github-actions, bazel, caches, weekly, architecture-decision]
 summary: "Every branch push runs bazel.yml by change on the five places at once (push.yml), then one cleaning; the full tier runs warm on the five places each week. The Actions cleaner keeps main's entries for good, a branch's 30 days unread or until the branch is deleted, within 45 GB, and the prune after a by-change run gives way to a 6 GB least-recently-used trim before every save."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/build-loop.md, docs/plans/2026-12-12-build-loop-part-7-github.md, docs/plans/2026-12-10-build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
 ---
 
 # 0095: GitHub runs Bazel on each push
@@ -13,9 +13,10 @@ by hand" alone: Linux and Windows are still proven on GitHub's runners, now on
 each push as well as by hand. Decided by Tomas on 2026-12-10 (the spec, "GitHub
 on each push, by change, all five places in parallel": "yes, github on each
 push"; "Six bounds and rules", items 2 to 4: "Yes, all six"). The design is
-[the build loop's spec](../specs/build-loop.md); the work is
-[part 7's plan](../plans/2026-12-12-build-loop-part-7-github.md). The builder's
-calls below are the agent's and the controller's, each Tomas's to overrule.
+[the build loop's spec](../specs/archived/build-loop.md); the work is
+[part 7's plan](../plans/archived/2026-12-12-build-loop-part-7-github.md). The
+builder's calls below are the agent's and the controller's, each Tomas's to
+overrule.
 
 ## Context
 

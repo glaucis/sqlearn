@@ -1,4 +1,4 @@
-# loop: the day-to-day loop (docs/specs/build-loop.md, "The day-to-day flow";
+# loop: the day-to-day loop (docs/specs/archived/build-loop.md, "The day-to-day flow";
 # diagram docs/workflows/16-proposed-day-to-day.drawio), its stages on this Mac
 # in order, then in the Linux machine, then in Windows, the first that fails
 # stopping it (validation/_loop.py):

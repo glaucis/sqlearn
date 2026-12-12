@@ -176,10 +176,10 @@ Spotlight's Privacy list (System Settings, Spotlight, Search Privacy).
 
 ### The Linux machine
 
-Linux arm64 is built and tested on this Mac in a machine of Apple's
-`container`, a container run as a lightweight VM (part 3 of
-[the build loop](../plans/2026-12-10-build-loop.md)). Its installs, as done on
-2026-12-10:
+Linux arm64 is built and tested on this Mac in a machine of Apple's `container`,
+a container run as a lightweight VM (part 3 of
+[the build loop](../plans/archived/2026-12-10-build-loop.md)). Its installs, as
+done on 2026-12-10:
 
 - **`container` 1.7.1**, from Apple's release on GitHub:
   `container-1.7.1-installer-signed.pkg`, 169,630,704 bytes, signed by
@@ -264,8 +264,8 @@ started; without `container` or its service a run is refused with a `Fix:` line.
 
 ### The Windows machine
 
-Windows arm64 is built and tested on this Mac in the Parallels VM
-"Windows 11" (part 4 of [the build loop](../plans/2026-12-10-build-loop.md)),
+Windows arm64 is built and tested on this Mac in the Parallels VM "Windows 11"
+(part 4 of [the build loop](../plans/archived/2026-12-10-build-loop.md)),
 reached over SSH. Its set-up, as done on 2026-12-11:
 
 - **The VM**: Parallels 27.1.0, Windows 11 26H2 arm64 (build 10.0.26300.9974),
@@ -575,15 +575,15 @@ sanitized DuckDB too on macOS, minutes cold; `just build local engine` builds
 what `test local engine` tests, and never it. Bazel builds DuckDB, its
 extensions, duckdb-python's objects, nanobind and DuckDB's test runner from the
 submodules (`//engine/bazel/duckdb`, `@duckdb_python`, part 5 of
-[the build loop](../plans/2026-12-10-build-loop.md)), one unity group a compile,
-in its sandbox, in the release flavour whatever the command names, with Xcode's
-clang alone on macOS (incompatible under `--config=llvm`, so DuckDB is never
-compiled by a second compiler; the sanitized DuckDB, macOS's full tier, is the
-locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
+[the build loop](../plans/archived/2026-12-10-build-loop.md)), one unity group a
+compile, in its sandbox, in the release flavour whatever the command names, with
+Xcode's clang alone on macOS (incompatible under `--config=llvm`, so DuckDB is
+never compiled by a second compiler; the sanitized DuckDB, macOS's full tier, is
+the locked LLVM's in sanitize) and DuckDB's own flags. Its objects are kept by
 Bazel's caches as ours are; a compile reruns when its sources, a pin or its
 flags change, never for an edit of ours. A fresh clone's first build compiles
-DuckDB once. DuckDB's CMake step and its ccache, which did this before, are
-gone (ADR 0093).
+DuckDB once. DuckDB's CMake step and its ccache, which did this before, are gone
+(ADR 0093).
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension

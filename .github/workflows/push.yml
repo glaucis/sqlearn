@@ -1,4 +1,4 @@
-# Bazel on each push (docs/specs/build-loop.md, "GitHub on each push, by
+# Bazel on each push (docs/specs/archived/build-loop.md, "GitHub on each push, by
 # change, all five places in parallel";
 # docs/adr/0095-github-runs-bazel-on-each-push.md): every branch's push, never
 # a tag's, runs bazel.yml once a place of validation/_places.py's BAZEL, the

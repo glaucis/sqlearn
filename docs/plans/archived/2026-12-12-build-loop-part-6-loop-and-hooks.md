@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, just-loop, hooks, pre-commit, pre-push, records]
 summary: "Part 6 of the build loop: just loop runs the day-to-day stages on macOS, Linux arm64 and Windows arm64, stopping at the first failure, and records each passed content; the pre-commit hook trusts a recorded pass, and a new pre-push hook refuses a push whose tip has not passed on all three."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
 ---
 
 # Part 6: `just loop`, the record of passes and the hooks, implementation plan
@@ -32,12 +32,12 @@ pre-push hook reads each pushed tip's.
 9.3.3, git plumbing (`write-tree`, `rev-parse <c>^{tree}`, `rev-list`), the
 part 3 and part 4 machines (`_linux_vm`, `_windows_vm`), pytest with stand-ins.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md), "The
-day-to-day flow" (stages 1 to 12), "Windows arm64 in every loop, after Linux",
-"The agent's calls" (`just loop` a command of its own, `just verify local`
-unchanged); diagram
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md),
+"The day-to-day flow" (stages 1 to 12), "Windows arm64 in every loop, after
+Linux", "The agent's calls" (`just loop` a command of its own,
+`just verify local` unchanged); diagram
 [16-proposed-day-to-day.drawio](../../workflows/16-proposed-day-to-day.drawio).
-**Index:** [the index plan](../2026-12-10-build-loop.md), part 6.
+**Index:** [the index plan](2026-12-10-build-loop.md), part 6.
 
 ## Decided for this part (Tomas, 2026-12-12, "all recommended")
 
@@ -231,7 +231,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
 
 **Files:**
 - Modify: `validation/_loop.py`, `tests/validation/test__loop.py`,
-  `docs/plans/2026-12-10-build-loop.md` ("Measured", part 6)
+  `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 6)
 
 - [x] **Step 1: Write the failing tests** with fake machines:
   `test_linux_runs_after_the_mac_and_records`,
@@ -294,7 +294,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   "Nothing is remembered but by Bazel" qualified), `docs/architecture/setup.md`
   (the hooks), `CLAUDE.md` (the Checks bullets: the loop, the hooks; "Bazel's
   caches are the only memory" for results), the root `justfile` header,
-  `docs/plans/2026-12-10-build-loop.md` (part 6's row, its pass mark),
+  `docs/plans/archived/2026-12-10-build-loop.md` (part 6's row, its pass mark),
   `HANDOFF.md`
 
 - [x] **Step 1: The pass mark, for real**: `just loop` stops at a planted

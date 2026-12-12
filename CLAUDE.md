@@ -76,8 +76,9 @@ built.
   parts 1 to 8 are built, the cut-over (part
   7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds none
      of our code. The build loop and its caches (spec
-     `docs/specs/build-loop.md`, index plan
-     `docs/plans/2026-12-10-build-loop.md`, ADRs 0091 to 0093): parts 1 to 3 are
+     `docs/specs/archived/build-loop.md`, index plan
+     `docs/plans/archived/2026-12-10-build-loop.md`, ADRs 0091 to 0095), all
+     seven parts built: parts 1 to 3 are
      built and merged (one cache folder, the never-cached tests cached, Linux
      arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
      Parallels
@@ -88,8 +89,10 @@ built.
      0093), is built and merged (2026-12-12); part 6, `just loop`, the record
      of passes and the hooks trusting it
      (`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, ADR
-     0094), is built and merged (2026-12-12).
-     **Next:** part 7; then Phase 3b (#81), the distribution functions;
+     0094), is built and merged (2026-12-12); part 7, GitHub on each push
+     (`docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, ADR 0095),
+     is built and run on GitHub on `build-loop-part-7` (2026-12-12), not yet
+     merged. **Next:** Phase 3b (#81), the distribution functions;
      the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next

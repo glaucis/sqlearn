@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, windows, arm64, vm, parallels, msvc, bazel]
 summary: "Part 4 of the build loop: Windows arm64 on the Mac, in Parallels, its checkout and caches on a Dev Drive, driven headless by just windows-vm, resumed for a run and suspended after, held to what GitHub's Windows runs today."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/plans/2026-11-30-windows.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/plans/2026-11-30-windows.md]
 ---
 
 # Part 4: Windows arm64 on the Mac, implementation plan
@@ -41,11 +41,11 @@ uv and just at the versions `bazel.yml` and the prepare action pin, Bazel
 9.3.3's `bazel.exe` by `tools/fetch.sh`; Python 3.12 under uv for the driver,
 pytest with a stand-in `prlctl`.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Windows
-arm64 in Parallels", "Windows arm64 in every loop, after Linux", "Each machine
-keeps its own caches", "Three rules for the plan" (rule 1: Windows held to
-exactly what GitHub's Windows runs today), "The agent's calls" (the VMs'
-setup). **Index:** [the index plan](../2026-12-10-build-loop.md), part 4.
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md):
+"Windows arm64 in Parallels", "Windows arm64 in every loop, after Linux", "Each
+machine keeps its own caches", "Three rules for the plan" (rule 1: Windows held
+to exactly what GitHub's Windows runs today), "The agent's calls" (the VMs'
+setup). **Index:** [the index plan](2026-12-10-build-loop.md), part 4.
 
 ## Global constraints
 
@@ -145,8 +145,8 @@ likely first; each has its test in the task named:
 ### Task 2: The probe
 
 **Files:**
-- Modify: `docs/plans/2026-12-10-build-loop.md` ("Measured", part 4), this
-  plan's tasks 3 to 6 if an answer changes them; scratch scripts in the
+- Modify: `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 4),
+  this plan's tasks 3 to 6 if an answer changes them; scratch scripts in the
   scratchpad
 
 - [x] **Step 1: Answer questions 1 to 4**, each with the command that showed it.
@@ -254,8 +254,8 @@ likely first; each has its test in the task named:
 - Modify: `docs/architecture/setup.md`, `docs/architecture/testing.md`,
   `CLAUDE.md` (the rule line of 0083 and 0091 names 0092: the Mac builds and
   tests macOS, Linux arm64 and Windows arm64; Linux x64 and Windows x64 on
-  GitHub's runners), `docs/plans/2026-12-10-build-loop.md` (part 4's row and
-  "Measured"), `HANDOFF.md`
+  GitHub's runners), `docs/plans/archived/2026-12-10-build-loop.md` (part 4's
+  row and "Measured"), `HANDOFF.md`
 
 - [x] **Step 1: The pass mark**: `just test windows-vm` of GitHub's Windows
   selection passes, its known gaps as today; cold and warm, the load recorded.

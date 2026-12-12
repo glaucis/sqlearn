@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, github-actions, bazel, caches, weekly]
 summary: "Part 7 of the build loop: bazel.yml runs on every push, by change, on all five places in parallel; the full tier, the wheel and manylinux run weekly as before a release; the Actions cleaner keeps main's entries for good and a branch's 30 days; the prune after a by-change run gives way to a size bound, so a full-tier run after it stays warm."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md]
 ---
 
 # Part 7: GitHub on each push, implementation plan
@@ -29,10 +29,10 @@ the spec's new rules.
 `concurrency`), `actions/cache` save and restore, Bazel 9.3.3's disk cache,
 Python 3.12 under uv, pytest, actionlint (`just check local workflows`).
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md), "Six bounds
-and rules" (items 2, 3 and 4) and "GitHub on each push, by change, all five
-places in parallel". **Index:** [the index plan](2026-12-10-build-loop.md),
-part 7.
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md),
+"Six bounds and rules" (items 2, 3 and 4) and "GitHub on each push, by change,
+all five places in parallel". **Index:**
+[the index plan](2026-12-10-build-loop.md), part 7.
 
 ## Decided (the spec, Tomas, 2026-12-10)
 
@@ -274,18 +274,18 @@ Tomas's word**, asked once with what they start and cost. And these:
 - Modify: `docs/adr/0083-linux-and-windows-on-github-alone.md` (status line
   only: superseded in its "started by hand" by 0095),
   `docs/architecture/testing.md`, `docs/architecture/stores.md`,
-  `docs/specs/build-loop.md` (status, if every part is built),
-  `docs/plans/2026-12-10-build-loop.md` ("Measured", part 7; its row),
+  `docs/specs/archived/build-loop.md` (status, if every part is built),
+  `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 7; its row),
   `CLAUDE.md` (the Checks bullets naming GitHub's runs)
 
 - [x] **Step 1: ADR 0095 and the docs**; `just fmt local all`,
   `just check local all`, `just verify local`. Commit: `docs: github runs
   bazel on each push`.
-- [ ] **Step 2: Ask Tomas** (once, with what it starts and costs): the budget
+- [x] **Step 2: Ask Tomas** (once, with what it starts and costs): the budget
   raised; `just loop` on the branch's tip; a push of `build-loop-part-7` (five
   places by change, then one cleaning; free runners, cache storage within the
   budget). Nothing below runs before his word.
-- [ ] **Step 3: The pass mark, on GitHub**: the push starts `push.yml`, five
+- [x] **Step 3: The pass mark, on GitHub**: the push starts `push.yml`, five
   places in parallel; each place's warm time against 2026-12-08's (Linux x64
   warm 10 minutes), measured on a second push with one line changed (the first
   restores `main`'s entry made before part 7); then `weekly.yml` by hand
@@ -295,5 +295,5 @@ Tomas's word**, asked once with what they start and cost. And these:
   (`bazel-<place>-tested`'s cached counts); the cleaner's table, `main`'s
   entries kept. Each run's id, time and load on the Mac recorded under
   "Measured", part 7.
-- [ ] **Step 4: Commit**: `docs: github on each push, measured`, the index
+- [x] **Step 4: Commit**: `docs: github on each push, measured`, the index
   plan's part 7 row ticked.

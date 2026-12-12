@@ -1,7 +1,7 @@
 """Run the day-to-day loop's stages, and stop at the first that fails.
 
 ``just loop`` runs the stages of the spec's day-to-day flow
-(docs/specs/build-loop.md, "The day-to-day flow"; diagram
+(docs/specs/archived/build-loop.md, "The day-to-day flow"; diagram
 docs/workflows/16-proposed-day-to-day.drawio) on this Mac, in order: the
 formatters write, the fast checks read the files changed since the newest
 macOS pass, Bazel compiles, the C++ tests run, then clang-tidy, the include

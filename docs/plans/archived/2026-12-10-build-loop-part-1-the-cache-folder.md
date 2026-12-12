@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, caches, bazel, uv, pixi, stores]
 summary: "Part 1 of the build loop: one cache folder, sqlearn_cache beside the main checkout, named by SQ_CACHE, holding Bazel's stores, uv's and pixi's caches, with a cleaner that keeps each folder to its bound."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
 ---
 
 # Part 1: the cache folder, implementation plan
@@ -28,10 +28,10 @@ runs at the end of a `just` command at most once a day.
 **Tech Stack:** bash (the wrapper, the root, `fetch.sh`), just, Bazel 9.3.3's
 rc files, Python 3.12 under uv (the cleaner, the tests), pytest.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md): "A local
-cache folder of sqlearn's own", "Where each cache goes", "Six bounds and
-rules" (1), "The agent's calls" (the cache folder's path).
-**Index:** [the index plan](../2026-12-10-build-loop.md), part 1.
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md):
+"A local cache folder of sqlearn's own", "Where each cache goes", "Six bounds
+and rules" (1), "The agent's calls" (the cache folder's path). **Index:**
+[the index plan](2026-12-10-build-loop.md), part 1.
 
 ## Global constraints
 
@@ -293,7 +293,7 @@ likely first; each has its test in the task named:
 - Modify: `docs/architecture/stores.md` (each row of the root: where, owner,
   bound, cleaner), `docs/architecture/setup.md`, `CLAUDE.md` (the
   "Checks" lines that name the stores, if any), `HANDOFF.md`,
-  `docs/plans/2026-12-10-build-loop.md` (part 1's row and "Measured")
+  `docs/plans/archived/2026-12-10-build-loop.md` (part 1's row and "Measured")
 
 - [x] **Step 1: Time before** (run before task 2, not after it: task 2 made the
       wrapper, so "before" had to be taken first, on `main`'s tree; ruling R1 of

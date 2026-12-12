@@ -2,7 +2,7 @@
 type: plan
 tags: [build-loop, duckdb, bazel, unity, ccache, msvc]
 summary: "Part 5 of the build loop: DuckDB built by Bazel's own rules, in unity groups per folder with its own flags, instead of one CMake step; ccache and its stores gone; a check at each DuckDB version bump."
-related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
 ---
 
 # Part 5: DuckDB built by Bazel, implementation plan
@@ -33,9 +33,9 @@ transitions), Apple clang, the locked LLVM and Clang (pixi), MSVC on Windows
 arm64; DuckDB `v2.0.1` (`8d78114e90`) inside duckdb-python `de8eed7758`;
 nanobind from `@sqlearn_pypi//nanobind`; pytest under uv for the check.
 
-**Spec:** [the build loop and its caches](../../specs/build-loop.md), "DuckDB is
-built by Bazel's own rules, and ccache goes" and "Unity per folder".
-**Index:** [the index plan](../2026-12-10-build-loop.md), part 5.
+**Spec:** [the build loop and its caches](../../specs/archived/build-loop.md),
+"DuckDB is built by Bazel's own rules, and ccache goes" and "Unity per folder".
+**Index:** [the index plan](2026-12-10-build-loop.md), part 5.
 
 ## Decided for this part (Tomas, 2026-12-11, "all recommended")
 
@@ -329,7 +329,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
 - Create: `docs/adr/0093-duckdb-is-built-by-bazel.md` (listed in
   `docs/adr/index.md`; 0090's status line names it)
 - Modify: `engine/bazel/duckdb/tests/BUILD.bazel`,
-  `docs/plans/2026-12-10-build-loop.md` ("Measured", part 5's row),
+  `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 5's row),
   `docs/architecture/testing.md`, `docs/architecture/stores.md`, `CLAUDE.md`
   (the rule line on DuckDB: "a CMake build that Bazel starts" becomes Bazel's
   own), `HANDOFF.md`
