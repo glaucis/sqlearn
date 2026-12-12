@@ -109,13 +109,15 @@ def _kind(root: Path, task: str, name: str) -> _command.Type | None:
 
 def _pieces(root: Path, plain: Sequence[tuple[str, str]]) -> int:
     """Run each recipe of the types `plain`, every one, and return the first
-    failure's code."""
+    failure's code; a Ctrl-C (``_command.STOPPED``) stops at once."""
     code = 0
     for task, name in plain:
         kind = _kind(root, task, name)
         if kind is not None:
             done = _command.run_piece(kind, "fast", root)
             _say(f"{task} {name}: {done.said}")
+            if done.code == _command.STOPPED:
+                return _command.STOPPED
             code = code or done.code
     return code
 
@@ -181,6 +183,8 @@ def _bazel_stage(
     types `bazel` (and with `untyped` the tests of no type) in one Bazel
     command a verb, ``--keep_going``; return the first failure's code."""
     code = _pieces(root, plain)
+    if code == _command.STOPPED:
+        return code
     chosen, found, failed = _found(root, bazel, untyped=untyped)
     code = code or failed
     runs: dict[bool, list[str]] = {}

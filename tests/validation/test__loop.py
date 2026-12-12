@@ -117,7 +117,8 @@ RECIPES = {
 
 def justfile() -> str:
     """Return the scratch justfile: each recipe a stage runs logs its run;
-    a recipe named in the file ``fails`` fails."""
+    a recipe named in the file ``fails`` fails, one named in ``stops`` exits
+    as a Ctrl-C does (130)."""
     text = ['set shell := ["bash", "-euo", "pipefail", "-c"]\n']
     for task, kinds in RECIPES.items():
         for kind, metadata in kinds.items():
@@ -127,6 +128,7 @@ def justfile() -> str:
                 f"_{task}-{kind} depth:\n"
                 f"    @echo {task}-{kind} >> calls.log\n"
                 f"    @if grep -qx {task}-{kind} fails 2>/dev/null; then exit 4; fi\n"
+                f"    @if grep -qx {task}-{kind} stops 2>/dev/null; then exit 130; fi\n"
             )
     text.append(
         "# The stand-in fast checks\n[private]\n[positional-arguments]\n"
@@ -162,7 +164,7 @@ def repo(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "justfile").write_text(justfile())
-    (root / ".gitignore").write_text("calls.log\nfails\n")
+    (root / ".gitignore").write_text("calls.log\nfails\nstops\n")
     (root / "kept.py").write_text("one = 1\n")
     (root / "notes.md").write_text("# Notes\n")
     git(root, "init", "-b", "main")
@@ -263,6 +265,29 @@ def test_a_failing_plain_stage_stops_the_rest_too(repo, capfd):
     assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 4
     assert calls(repo) == ["fmt-python", "fmt-markdown"]
     assert "failed (exit 4)" in row(capfd.readouterr().out, "format")
+
+
+def test_ctrl_c_in_a_recipe_stops_its_stage_and_the_loop(repo, capfd):
+    """A Ctrl-C in the first formatter: no other recipe starts, the stage
+    says stopped, and the loop's code is the shell's 130."""
+    (repo / "stops").write_text("fmt-python\n")
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 130
+    assert calls(repo) == ["fmt-python"]
+    out = capfd.readouterr().out
+    assert "stopped" in row(out, "format")
+    assert "not run" in row(out, "fast checks")
+
+
+def test_ctrl_c_in_a_recipe_starts_no_bazel_run_after_it(repo):
+    """A Ctrl-C in the last stage's first check: its other checks and its
+    Bazel run never start."""
+    (repo / "stops").write_text("check-lockfile\n")
+    assert _loop.run_stages(repo, _loop.MAC_STAGES, dry=False) == 130
+    ran = calls(repo)
+    assert ran[-1] == "check-lockfile"
+    assert ran.count("bazel query") == ran[: ran.index("check-lockfile")].count(
+        "bazel query"
+    )
 
 
 def test_a_type_none_of_whose_tests_ran_here_fails_its_stage(repo, capfd):
