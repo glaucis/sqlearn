@@ -225,6 +225,26 @@ def test_the_snapshot_holds_staged_unstaged_and_untracked_files(
     assert (clone / "bazel-out").read_text() == "Bazel's link\n"
 
 
+def test_the_snapshot_is_unchanged(
+    tmp_path: Path, gitenv: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The snapshot's tree is the record of passes' key of the working files
+    (``_passes.working_tree``), so what crosses is what a pass names."""
+    from validation import _passes
+
+    root = mac(tmp_path)
+    (root / "untracked.txt").write_text("new\n")
+    keys: list[str] = []
+    real = _passes.working_tree
+    monkeypatch.setattr(
+        _passes, "working_tree", lambda r: keys.append(real(r)) or keys[-1]
+    )
+
+    commit = _windows_vm.snapshot(root)
+
+    assert keys == [git(root, "rev-parse", f"{commit}^{{tree}}")]
+
+
 def test_the_snapshot_leaves_the_mac_alone(tmp_path: Path, gitenv: None) -> None:
     """The Mac's index, stash, refs and working files are as they were."""
     root = mac(tmp_path)

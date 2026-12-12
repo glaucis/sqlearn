@@ -657,6 +657,7 @@ def _trim_root(root: Path) -> None:
         now = time.time()
         if _stores.due(cache, now):
             _stores.trim_root(cache, now, say=_say, output_root=_stores.output_root())
+            _stores.trim_passes(root)
             _clean_linux_machine()
             _compact_windows_machine(cache, now)
     except ValueError as error:

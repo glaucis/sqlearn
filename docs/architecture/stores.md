@@ -28,8 +28,8 @@ Mull's download `mull/` and tidy's database `tidy/`), `engine/.compiler-stamp`,
 Bazel's `//:docs_test`'s) and `docs/_static/mathjax/` with its fetch's work
 `docs/_static/.mathjax.*` (now `@sq_mathjax`); in git's common directory
 `sqlearn-passed`, `sqlearn-validation/` and every record of `sqlearn-checks/`
-but the benchmarks' and profiles' and `logs/`. `clean local stale` removes them
-once, and their rows are gone from the table.
+but the benchmarks' and profiles', `logs/` and `passes/`. `clean local stale`
+removes them once, and their rows are gone from the table.
 
 ## GitHub
 
@@ -205,6 +205,7 @@ Not solved:
 | `compile_commands.json` | the checkout's root (git ignores it) | `just build local database`, by hand (`tools/bin/bazel run //engine/bazel:compile_commands`, part 6 of [the move to Bazel](../specs/archived/bazel.md)): clangd's compile database from Bazel's own compile lines, one entry a unit of the clang-tidy tests, its `directory` the checkout's output base's execution root | the units' lines in the flavour the command names (`dev` by default) | one file, about 160 KB for 53 entries (2026-12-06) | nothing: the next run rewrites it; by hand, `rm`; `.clangd` reads it (`CompilationDatabase: .`, part 7) |
 | `.cache/` | the checkout's root (git ignores it) | clangd, its background index, when it reads the root's `compile_commands.json` (`.cache/clangd/index/`, beside the database it reads) | one shard a file indexed | one shard a file of the database and the headers they read | nothing: clangd replaces a file's shard when it indexes the file again, and leaves a deleted file's; by hand, `rm -rf .cache` |
 | the benchmarks' records and the logs | `sqlearn-checks` in git's common directory | `bench local` (`bench-<name>.json`, `profile-<name>.json`, `validation/_bench.py`), and every command's closing table (`logs/`, `validation/_command.py`) | the benchmark's or profile's name; the command's time | each benchmark's and profile's newest records (`KEPT`), the ten newest logs (`LOGS`) | the benchmarks and the commands; `clean local stale`, any other entry (an old check's record) |
+| the record of passes | `sqlearn-checks/passes/` in git's common directory, shared by every worktree (the row above does not count it) | `just loop` (`validation/_passes.py`'s `record`): one `<tree>.json` a tree that passed, naming the platforms it passed on (`macos`, `linux-arm64`, `windows-arm64`), written under the folder's `.lock` and moved into place | the tree's name (`git write-tree` of the working files, or a commit's tree) | the 500 newest records (`KEEP`), none older than 90 days (`DAYS`), by when each was last written | the loop; the daily clean and `clean local stale` (`trim_passes`, `validation/_stores.py`) |
 | `sq-check-*` | shared, the system's temporary folder (`tempfile.gettempdir()`, `TMPDIR` on macOS) | a Bazel check (`engine/bazel/check_main.py`'s `copy_root`) whose own scratch folder has a settings file above it (`.git`, `pyproject.toml` and the others of its `UPWARD`): its read-only copy of the files it checks, `sq-check-<random>/root/` | one a check | one a check while it runs; a check stopped before its end leaves its copy | the check, at its end; `clean local stale`, a copy made more than 24 hours ago (its own folder's time: `root`'s is the copied folder's), one it cannot remove left for the next time (`validation/_stores.py`, ruling 14 of part 7a) |
 
 The Mac's table names each store as `stores()` in `validation/_stores.py`

@@ -24,12 +24,13 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from validation import _passes
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -337,10 +338,11 @@ def snapshot(root: Path) -> str:
     unstaged and untracked files, ignored ones left out, each submodule at
     its own HEAD; HEAD itself when nothing differs.
 
-    The commit is built through a copy of the index, never the real one, so
-    the index, the stash, the refs and the working files are left as they
-    were; only its objects are written into the object store, reachable from
-    no ref. (``git stash create`` would miss untracked files.)
+    Its tree is the record of passes' key, ``_passes.working_tree``, built
+    through a copy of the index, never the real one, so the index, the
+    stash, the refs and the working files are left as they were; only its
+    objects are written into the object store, reachable from no ref. (``git
+    stash create`` would miss untracked files.)
 
     Raises
     ------
@@ -349,14 +351,10 @@ def snapshot(root: Path) -> str:
     """
     fix = f"Fix: check that {root} is a git checkout with a commit"
     head = _git(root, ["rev-parse", "--verify", "HEAD"], fix=fix)
-    index = root / _git(root, ["rev-parse", "--git-path", "index"], fix=fix)
-    with tempfile.TemporaryDirectory(prefix="sqlearn-snapshot-") as scratch:
-        temporary = Path(scratch) / "index"
-        if index.is_file():
-            shutil.copyfile(index, temporary)
-        env = {"GIT_INDEX_FILE": str(temporary)}
-        _git(root, ["add", "--all"], fix=fix, env=env)
-        tree = _git(root, ["write-tree"], fix=fix, env=env)
+    try:
+        tree = _passes.working_tree(root)
+    except _passes.PassesError as error:
+        raise CarryError(str(error)) from None
     if tree == _git(root, ["rev-parse", "HEAD^{tree}"], fix=fix):
         return head
     return _git(
