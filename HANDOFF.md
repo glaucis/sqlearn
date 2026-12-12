@@ -23,24 +23,25 @@ testing page's table "When each tier runs")
 ## In progress
 
 **The build loop and its caches: parts 1 to 6 of seven merged into `main` (not
-pushed); part 7 next.** Part 6, merged at `51de88a` on his word ("Yes")
-(2026-12-12, subagent-driven on his word "6 subagent driven. start"): `just
-loop` runs the Mac's nine stages, then the Linux machine's six, then Windows'
-three, stops at the first failure, and records each platform that passed the
-working tree's content in `.git/sqlearn-checks/passes/<tree>.json`
-(`validation/_passes.py`, `validation/_loop.py`, `just/loop.just`); the
-pre-commit hook trusts a macOS pass of the staged tree and runs the secrets scan
-alone; the pre-push hook refuses a push unless each pushed tip passed on all
-three. Read: ADR 0094, the archived plan
+pushed); part 7's plan written (`6d4acd5`), waiting on his review.** Part 6,
+merged at `51de88a` on his word ("Yes") (2026-12-12, subagent-driven on his word
+"6 subagent driven. start"): `just loop` runs the Mac's nine stages, then the
+Linux machine's six, then Windows' three, stops at the first failure, and
+records each platform that passed the working tree's content in
+`.git/sqlearn-checks/passes/<tree>.json` (`validation/_passes.py`,
+`validation/_loop.py`, `just/loop.just`); the pre-commit hook trusts a macOS
+pass of the staged tree and runs the secrets scan alone; the pre-push hook
+refuses a push unless each pushed tip passed on all three. Read: ADR 0094, the
+archived plan
 `docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, the index
 plan's "Measured", part 6 (warm 92 s end to end, 267 s after one live line of
 `error.cpp`, both under load 6 to 11). The pass mark met: a planted C++ test
 failure stopped the loop at stage 4; the closing docs commit ran the secrets
 scan alone; a push to a scratch remote was refused for an unrecorded tip and
-accepted for a recorded one. Every task reviewed, the branch reviewed whole
-(one Important: the loop now says whether its record is HEAD's content), the fix
-wave re-reviewed clean. **A push of `main` now needs `just loop` to pass on
-`main`'s tip on all three first** (the new pre-push hook). The merged branches
+accepted for a recorded one. Every task reviewed, the branch reviewed whole (one
+Important: the loop now says whether its record is HEAD's content), the fix wave
+re-reviewed clean. **A push of `main` now needs `just loop` to pass on `main`'s
+tip on all three first** (the new pre-push hook). The merged branches
 `build-loop-part-1` to `build-loop-part-6` are still here, deletable.
 
 Part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12): Bazel compiles
@@ -289,11 +290,12 @@ and cost (the runners are free: the repository is public).
    Parallels,
    `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
    merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is done, merged
-   at `9de02e5`; part 6 (`just loop` and the hooks, ADR 0094) is done,
-   merged at `51de88a`; next part 7, then
-   GitHub. Before Phase 3b, on his word
-   (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
-   twice" where the two meet.
+   at `9de02e5`; part 6 (`just loop` and the hooks, ADR 0094) is done, merged at
+   `51de88a`; next part 7 (plan
+   `docs/plans/2026-12-12-build-loop-part-7-github.md`, waiting on his review;
+   its GitHub runs on the budget's raise), then GitHub. Before Phase 3b, on his
+   word (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still
+   runs twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
