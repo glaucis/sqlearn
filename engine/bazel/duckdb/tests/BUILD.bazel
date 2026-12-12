@@ -1070,6 +1070,24 @@ py_test(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
+# runner_paths_test, given a program outside Bazel's execution root, says so
+# with a Fix: line, never a traceback (ADR 0065). On every place: it needs no
+# runner.
+py_test(
+    name = "runner_paths_cases_test",
+    size = "small",
+    srcs = ["runner_paths_cases_test.py"],
+    args = [
+        "$(rootpath runner_paths_test.py)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+    ],
+    data = [
+        "runner_paths_test.py",
+        "//engine:cmake/pins.cmake",
+    ],
+    legacy_create_init = 0,
+)
+
 # What Bazel builds DuckDB from (duckdb_lists.json): every group's and
 # one-source unit's sources as analysed at this place, the lists, definitions
 # and architecture flags DuckDB's targets take. The check of DuckDB's lists at

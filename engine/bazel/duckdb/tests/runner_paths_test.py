@@ -23,13 +23,24 @@ import sys
 from pathlib import Path
 
 
-def places(program: Path, pins: Path) -> dict[str, str]:
-    """Return the machine's places no action may name, each by what it is."""
+def places(program: Path, pins: Path) -> "dict[str, str] | str":
+    """Return the machine's places no action may name, each by what it is.
+
+    Returns
+    -------
+    dict[str, str] | str
+        The places, or the failure, with its Fix: line, when the program is
+        not under Bazel's execution root, so the cache root is not known.
+    """
     checkout = Path(os.path.realpath(pins)).parents[2]
     real = os.path.realpath(program)
     base, found, _ = real.partition("/execroot/")
     if not found:
-        raise ValueError(f"{real} is not under an execution root")
+        return (
+            f"{real} is not under an execution root, so the cache root is not "
+            "known.\nFix: give the runner Bazel builds, "
+            "$(rootpath :runner_release), as runner_paths_test's BUILD.bazel does"
+        )
     return {
         "the checkout": str(checkout),
         "the cache root": str(Path(base).parent.parent),
@@ -76,6 +87,9 @@ def main(argv: list[str]) -> int:
         return 2
     lines_file, program, pins = Path(argv[1]), Path(argv[2]), Path(argv[3])
     named = places(program, pins)
+    if isinstance(named, str):
+        print(named, file=sys.stderr)  # noqa: T201
+        return 1
     lines = lines_file.read_text(encoding="utf-8").splitlines()
     failures = line_failures(lines, named) + program_failures(program, named)
     for failure in failures:
