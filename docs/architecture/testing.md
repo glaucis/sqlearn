@@ -32,7 +32,9 @@ pytest settings are in `pyproject.toml`.
   loading. A target runs from a copy of what it declares, so a test that reads
   an undeclared file fails; a skip or a deselection its target does not list
   fails it; pytest's temporary folders and `HOME` are Bazel's `TEST_TMPDIR`,
-  and the network is off. A test that must read the checkout itself (git's
+  and so is `SQ_CACHE`, the cache root a `just` the test runs names and
+  creates (never the machine's, which the sandbox makes read-only), and the
+  network is off. A test that must read the checkout itself (git's
   state) is a `tree` and `external` target, so it runs every time; one that
   needs the checkout only for a tool by path (`tools/bin`, the hooks'
   commitlint) is `tree` alone and is cached. A target's `shard_count` runs its

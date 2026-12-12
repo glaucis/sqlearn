@@ -418,7 +418,7 @@ def test_a_writable_run_writes_into_a_copy_of_the_copy(tmp_path: Path) -> None:
 
 
 def test_the_environment_is_the_tests_own(tmp_path: Path) -> None:
-    """HOME, git's configuration, a child Python, PATH and uv's Python.
+    """HOME, the cache root, git, a child Python, PATH and uv's Python.
 
     The child Python imports the test's packages in the test's environment
     and in one of its own.
@@ -426,7 +426,7 @@ def test_the_environment_is_the_tests_own(tmp_path: Path) -> None:
     run = _run(tmp_path, _copy(tmp_path, "test_environment.py"))
     assert run.code == 0, run.output
     assert set(run.outcomes().values()) == {"passed"}, run.output
-    assert len(run.outcomes()) == 7, run.output
+    assert len(run.outcomes()) == 8, run.output
 
 
 def test_a_deselection_drops_no_test_it_does_not_name(tmp_path: Path) -> None:
