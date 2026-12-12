@@ -8,7 +8,6 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 [dependencies]
 cmake = "==4.5.1"
 ninja = "==1.13.2"
-ccache = "==4.14.3"
 actionlint = "==1.7.12"
 zizmor = "==1.33.1"
 commitlint = "==21.3.0"

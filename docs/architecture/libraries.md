@@ -148,7 +148,6 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | actionlint | Kept | Checks the workflow files (`just check local workflows`); 1.7.12 of 2026-03-30 is the latest release. | — |
-| ccache | Removed | Kept DuckDB's CMake step's compiled objects across builds and checkouts (ADR 0082); left the lock with the step in part 5 of the build loop (2026-12-12), when Bazel's caches took DuckDB's objects. | — |
 | clang | Kept | The compiler under the sanitizers, clang-tidy and Linux's release builds (ADR 0008, 0085); LLVM 23.1.6 is locked, 23.1.7 of 2026-12-02 is out. | — |
 | clang-no-conda-cfg | Kept | Stops conda's Clang reading a settings file of the machine (HANDOFF's trap of 2026-12-01); a switch, no code of its own. | — |
 | clang-tools | Kept | clang-tidy, clang-format and clangd, of the same LLVM release (ADR 0065). | — |
@@ -165,6 +164,9 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | llvm-tools | Kept | llvm-cov and llvm-profdata, which the C++ coverage gate reads (`//engine:coverage_test`), and llvm-nm and llvm-readelf, which the tests of a binary's symbols read (`@sq_locked_llvm`), of the same release. | — |
 | ninja | Kept | The runner under CMake of OpenBLAS's step; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
 | zizmor | Kept | Looks for weaknesses in the workflow files; 1.33.1 of 2026-11-22 is the latest release. | — |
+
+ccache left the lock in part 5 of the build loop (2026-12-12): it kept DuckDB's
+CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 
 ## Python packages
 
