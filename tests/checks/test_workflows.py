@@ -475,6 +475,59 @@ def _bazel() -> dict[str, Any]:
     return _load(WORKFLOWS / "bazel.yml")
 
 
+def test_bazel_cleans_unless_told_not_to():
+    """Its input `clean`, true unless a caller says otherwise, in both
+    triggers, decides whether its last job cleans the caches: `just <task>
+    <where>` cleans as before, and a caller of every place cleans once."""
+    bazel = _bazel()
+    for trigger in ("workflow_dispatch", "workflow_call"):
+        clean = _on(bazel)[trigger]["inputs"]["clean"]
+        assert clean["type"] == "boolean", trigger
+        assert clean["default"] is True, trigger
+        assert clean["required"] is False, trigger
+    job = bazel["jobs"]["clean"]
+    assert job["uses"] == "./.github/workflows/clean.yml"
+    assert job["if"] == "always() && inputs.clean"
+
+
+def _needed(jobs: dict[str, Any], name: str) -> set[str]:
+    """Every job the job `name` waits on, itself or through another."""
+    needs = jobs[name].get("needs", [])
+    direct: set[str] = {needs} if isinstance(needs, str) else {str(n) for n in needs}
+    found = set(direct)
+    for job in direct:
+        found |= _needed(jobs, job)
+    return found
+
+
+def test_a_caller_cleans_once_after_every_place():
+    """A workflow that calls bazel.yml (once a place) tells every call not to
+    clean, and cleans once itself after all of them, however they ended: five
+    cleanings never race over one list of caches."""
+    callers = 0
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        jobs = _load(path)["jobs"]
+        calls = [
+            name
+            for name, job in jobs.items()
+            if job.get("uses") == "./.github/workflows/bazel.yml"
+        ]
+        if not calls:
+            continue
+        callers += 1
+        for name in calls:
+            assert jobs[name]["with"].get("clean") is False, f"{path.name}: {name}"
+        cleans = [
+            name
+            for name, job in jobs.items()
+            if job.get("uses") == "./.github/workflows/clean.yml"
+        ]
+        assert len(cleans) == 1, path.name
+        assert set(calls) <= _needed(jobs, cleans[0]), path.name
+        assert jobs[cleans[0]]["if"] == "always()", path.name
+    assert callers >= 1
+
+
 def test_bazel_runs_on_the_places_tables_runners():
     """Its job takes the runners validation/_places.py names."""
     text = _bazel()["jobs"]["bazel"]["runs-on"]

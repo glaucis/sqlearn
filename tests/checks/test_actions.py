@@ -62,6 +62,7 @@ def test_bazel_takes_the_same_inputs_dispatched_or_called():
         "cold",
         "version",
         "lock",
+        "clean",
     ]
     assert list(dispatched) == list(called) == names
     for name in names:
@@ -127,12 +128,12 @@ def test_bazels_cache_entry_is_its_two_stores():
 
 
 def test_bazel_ends_with_the_cleaning_alone_allowed_to_delete():
-    """However the run ended; the cleaning's job alone may write the
-    Actions caches."""
+    """However the run ended, unless its caller cleans once itself; the
+    cleaning's job alone may write the Actions caches."""
     clean = bazel()["jobs"]["clean"]
     assert clean["uses"] == "./.github/workflows/clean.yml"
     assert clean["needs"] == "bazel"
-    assert clean["if"] == "always()"
+    assert clean["if"] == "always() && inputs.clean"
     assert clean["permissions"]["actions"] == "write"
     rights = bazel()["jobs"]["bazel"].get("permissions", {})
     assert rights.get("actions") != "write"
@@ -364,6 +365,7 @@ def test_the_release_is_bazels_full_tier_cold_and_stamped_on_three_places():
         "tier": "full",
         "cold": True,
         "version": "${{ needs.tag.outputs.version }}",
+        "clean": False,
     }
     assert called["permissions"] == {"contents": "read", "actions": "write"}
     assert not any(

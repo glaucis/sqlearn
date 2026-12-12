@@ -16,7 +16,8 @@
 # (docs/architecture/stores.md), restored as the newest of the place, pruned
 # only after a whole run that passed (`//...`, and the wheel where the place
 # builds one), saved however the run ended when it added a file. By hand
-# alone, on a branch too (ADR 0086); the caches' cleaning ends every run.
+# alone, on a branch too (ADR 0086); the caches' cleaning ends every run
+# (input clean), but where a caller of every place cleans once after them.
 # With tier full, the tests are the full tier's rows of the place's system
 # (engine/bazel/full.sh --place macos, linux or windows): every test
 # of each row run afresh, `types` not read; its entry is saved as any run's,
@@ -77,6 +78,11 @@ on:
         required: false
         type: boolean
         default: false
+      clean:
+        description: Clean the Actions caches after the run; false when the caller cleans once after every place
+        required: false
+        type: boolean
+        default: true
 
   # The same inputs, for another workflow (a choice is a string there).
   workflow_call:
@@ -120,6 +126,11 @@ on:
         required: false
         type: boolean
         default: false
+      clean:
+        description: Clean the Actions caches after the run; false when the caller cleans once after every place
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -504,9 +515,10 @@ jobs:
         run: >-
           for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only, the Actions budget being $0 (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Unless the caller cleans once after every place it called.
   clean:
     needs: bazel
-    if: always()
+    if: always() && inputs.clean
     permissions:
       contents: read
       actions: write
