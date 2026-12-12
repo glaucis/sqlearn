@@ -381,6 +381,66 @@ def test_a_platform_chosen_source_is_named(tmp_path: Path, case: str) -> None:
     assert new == [line], "\n".join(new)
 
 
+# Each case: a source a place chooses where Bazel's lists are every place's
+# (a third-party library of src/, an extension's sources outside its folder,
+# duckdb-python's objects), and the line that names it.
+CHOSEN_EVERYWHERE = {
+    "a third-party library's": (
+        lambda root: _edit(
+            root,
+            "third_party/fmt/CMakeLists.txt",
+            "add_library(duckdb_fmt STATIC format.cc)",
+            "set(FMT_SOURCES format.cc)\n"
+            "if(WIN32)\n"
+            "  list(APPEND FMT_SOURCES planted.cc)\n"
+            "endif()\n"
+            "add_library(duckdb_fmt STATIC ${FMT_SOURCES})",
+        ),
+        "third_party/fmt/planted.cc is chosen by place in CMake (if WIN32); "
+        "Bazel's lists here are every place's",
+    ),
+    "an extension's third-party source": (
+        lambda root: _edit(
+            root,
+            "extension/parquet/CMakeLists.txt",
+            "build_extension_library(parquet ${PARQUET_EXTENSION_FILES})",
+            "if(JEMALLOC_ENABLED)\n"
+            "  list(APPEND PARQUET_EXTENSION_FILES\n"
+            "       ../../third_party/snappy/planted.cc)\n"
+            "endif()\n"
+            "build_extension_library(parquet ${PARQUET_EXTENSION_FILES})",
+        ),
+        "third_party/snappy/planted.cc is chosen by place in CMake "
+        "(if JEMALLOC_ENABLED); Bazel's lists here are every place's",
+    ),
+    "a duckdb-python object": (
+        lambda root: _edit(
+            root,
+            "../../src/CMakeLists.txt",
+            "add_library(\n  python_src OBJECT\n  dataframe.cpp",
+            "set(PLANTED_SOURCES)\n"
+            "if(WIN32)\n"
+            "  set(PLANTED_SOURCES planted.cpp)\n"
+            "endif()\n"
+            "add_library(\n  python_src OBJECT\n  ${PLANTED_SOURCES}\n  dataframe.cpp",
+        ),
+        "src/planted.cpp is chosen by place in CMake (if WIN32); "
+        "Bazel's lists here are every place's",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(CHOSEN_EVERYWHERE))
+def test_a_place_chosen_source_of_every_place_lists_is_named(
+    tmp_path: Path, case: str
+) -> None:
+    """A source a place chooses, in a list Bazel builds on every place, is named."""
+    plant, line = CHOSEN_EVERYWHERE[case]
+    before, after = _planted(tmp_path, plant)
+    new = [found for found in after if found not in before]
+    assert new == [line], "\n".join(new)
+
+
 def test_a_source_under_an_unknown_condition_is_named(tmp_path: Path) -> None:
     """A group under a condition the check does not know is named, once."""
     before, after = _planted(

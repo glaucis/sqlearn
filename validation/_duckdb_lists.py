@@ -31,6 +31,10 @@ a branch our build takes is read, one it never takes skipped, one a place
 decides (jemalloc's) gives the sources it holds as chosen by place, and one
 the check does not know is a difference of its own until it is taught here.
 
+Compile options (``add_compile_options``, ``target_compile_options``) are not
+compared: DuckDB's flags are flags.bzl's ``SQ_DUCKDB_*``, held to each place's
+reference by //engine/bazel/duckdb/tests' flags tests.
+
 ``differences`` gives the lines that fail the check; ``information`` those
 that do not: the source order of a group, which Bazel gives by name (part 5's
 ruling) where CMake lists them, and group names that are not CMake's.
@@ -849,6 +853,27 @@ class _Compare:
                         "CMake list"
                     )
 
+    def every_place(self, sources: Mapping[str, tuple[str, ...]]) -> list[str]:
+        """Return the sources CMake builds on every place; name each a place chooses.
+
+        For a list Bazel builds on every place alike (a third-party library
+        of src/, an extension's sources outside its folder, duckdb-python's
+        objects): a source under a place condition there is a difference of
+        its own, never compared as if every place built it.
+        """
+        kept = []
+        for path, conditions in sources.items():
+            places = [c for c in conditions if _place_of(c)]
+            if places:
+                self.failing.append(
+                    f"{path} is chosen by place in CMake "
+                    f"(if {' AND '.join(places)}); Bazel's lists here are every "
+                    "place's"
+                )
+            elif not _unknown(conditions):
+                kept.append(path)
+        return kept
+
     def compare_sets(
         self,
         cmake: Sequence[str],
@@ -997,7 +1022,7 @@ class _Compare:
                 )
                 continue
             self.compare_sets(
-                [p for p, cs in sources.items() if not _unknown(cs)],
+                self.every_place(sources),
                 bazel,
                 f"CMake's library {name}",
                 f"Bazel's library {short}",
@@ -1073,7 +1098,7 @@ class _Compare:
         groups = [lib for lib in read.libraries if lib.name in taken]
         folders = self.folders(groups)
         own: dict[str, _Folder] = {}
-        outside: list[str] = []
+        outside: dict[str, tuple[str, ...]] = {}
         for path, conditions in sources.items():
             if path.startswith(top + "/"):
                 folder = str(PurePosixPath(path).parent)
@@ -1082,7 +1107,7 @@ class _Compare:
                     {path: conditions},
                 )
             else:
-                outside.append(path)
+                outside[path] = conditions
         for folder in sorted(set(folders) | set(own)):
             if folder in folders and folder in own:
                 self.failing.append(
@@ -1100,7 +1125,7 @@ class _Compare:
                     f"{name}'s archive compiles its sources itself"
                 )
         self.compare_sets(
-            outside,
+            self.every_place(outside),
             self.target("extension:" + name),
             f"CMake's extension {name}",
             f"Bazel's extension {name}",
@@ -1157,7 +1182,7 @@ class _Compare:
                     f"{library.folder}: duckdb-python's {library.name} is a unity "
                     "group, Bazel compiles it file by file"
                 )
-            for path in sources:
+            for path in self.every_place(sources):
                 objects.setdefault(str(PurePosixPath(path).parent), []).append(path)
         for folder in sorted(objects):
             self.compare_sets(
