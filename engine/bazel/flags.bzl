@@ -119,8 +119,8 @@ _DEV_SANITIZERS = [
 
 # What every compile of the sanitized DuckDB carries after its Release's
 # flags (sanitize, engine/bazel/sanitize.bzl): dev's sanitizers, as CMake's
-# sqllogic-sanitize preset gave every object (_duckdb_flags' sanitize
-# branch).
+# sqllogic-sanitize preset gave every object (_duckdb_flags' branch of
+# sanitize on macOS).
 _DUCKDB_SANITIZERS = _DEV_SANITIZERS
 
 # The other sanitizer flavours': each its one sanitizer, a
@@ -979,12 +979,12 @@ _NOT_DUCKDB = (
     "command's flavour"
 )
 
-def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = None):
+def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows):
     """A select of DuckDB's flags in release by place, and in sanitize on macOS.
 
-    `sanitize` is macOS's in sanitize; None, macOS's release flags with dev's
-    sanitizers after them (_DUCKDB_SANITIZERS), as DuckDB's CMake step gave
-    every compile of the sanitized DuckDB.
+    In sanitize, macOS's release flags with dev's sanitizers after them
+    (_DUCKDB_SANITIZERS), as CMake's sqllogic-sanitize preset gave every
+    compile of the sanitized DuckDB.
     """
     return select(
         {
@@ -993,7 +993,7 @@ def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = 
             Label("//engine:release_on_linux_aarch64"): linux_aarch64,
             Label("//engine:release_on_windows_x86_64"): windows,
             Label("//engine:release_on_windows_aarch64"): windows,
-            Label("//engine:sanitize_on_macos_arm64"): macos_arm64 + _DUCKDB_SANITIZERS if sanitize == None else sanitize,
+            Label("//engine:sanitize_on_macos_arm64"): macos_arm64 + _DUCKDB_SANITIZERS,
         },
         no_match_error = _NOT_DUCKDB,
     )
@@ -1016,16 +1016,12 @@ SQ_DUCKDB_COPTS = _duckdb_flags(
     windows = _DUCKDB_MSVC,
 )
 
-# DuckDB's third-party C++ libraries (zstd, re2, ...), for `copts`: src/'s;
-# each library adds SQ_DUCKDB_NO_WARNINGS where its
-# CMakeLists.txt turns its warnings off (disable_target_warnings), and
-# SQ_DUCKDB_HIDDEN where it hides its symbols.
-SQ_DUCKDB_THIRD_PARTY_COPTS = _duckdb_flags(
-    macos_arm64 = _duckdb_cxx("macos_arm64"),
-    linux_x86_64 = _duckdb_cxx("linux_x86_64"),
-    linux_aarch64 = _duckdb_cxx("linux_aarch64"),
-    windows = _DUCKDB_MSVC,
-)
+# DuckDB's third-party C++ libraries (zstd, re2, ...), for `copts`: src/'s
+# own, one value under two names, as DuckDB's CMake gives both the same
+# flags; each library adds SQ_DUCKDB_NO_WARNINGS where its CMakeLists.txt
+# turns its warnings off (disable_target_warnings), and SQ_DUCKDB_HIDDEN
+# where it hides its symbols.
+SQ_DUCKDB_THIRD_PARTY_COPTS = SQ_DUCKDB_COPTS
 
 # DuckDB's third-party C (jemalloc, Linux's alone), for `copts`: Release's,
 # PIC, C99 and the profile, its warnings off. No Windows branch: no C of

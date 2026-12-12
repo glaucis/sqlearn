@@ -870,6 +870,11 @@ _EXTENSIONS = {
         quiet = True,
         third_party = [],
         headers = [],
+        # zstd's own library beside the core, as icu's CMakeLists.txt links
+        # duckdb_zstd: harmless though the core's archive holds zstd's
+        # objects too, since neither archive is kept whole (no alwayslink):
+        # the link takes a member only for a symbol still undefined, so each
+        # object of zstd's is taken once, from whichever archive comes first.
         links = [":duckdb_zstd"],
     ),
     "json": struct(
