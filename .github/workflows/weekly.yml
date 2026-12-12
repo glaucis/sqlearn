@@ -1,6 +1,14 @@
 # Once a week (docs/specs/archived/github-actions.md §5.2): every locked dependency looked
 # up in the public lists. It needs no build, and what it finds changes with the
 # outside world, not with a commit.
+#
+# And the full tier on the five places of validation/_places.py's BAZEL
+# (docs/specs/build-loop.md; ADR 0095), warm: bazel.yml once a place, tier
+# full, restoring and saving its caches as a by-change run does. macOS and
+# Linux build the wheel, show it to auditwheel and try it in the manylinux
+# image (bazel.yml reads `wheel` as false on Windows); Windows runs its full
+# rows, which find what by change misses. Then one cleaning, however the
+# places ended, so five never race over one list of caches.
 name: Weekly
 
 on:
@@ -29,3 +37,32 @@ jobs:
         with:
           place: linux-x64
       - run: just check local vulnerabilities
+
+  # Called once a place, so each place's cache entry and artifacts keep
+  # their own names.
+  bazel:
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [macos-arm64, linux-x64, linux-arm64, windows-x64, windows-arm64]
+    # What its cleaning asks for, though `clean: false` skips it: GitHub
+    # reads a called workflow's permissions before it runs, skipped jobs
+    # too, and refuses one that asks for more than its caller has.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/bazel.yml
+    with:
+      place: ${{ matrix.place }}
+      tier: full
+      wheel: true
+      clean: false
+
+  # After every place, however each ended.
+  clean:
+    needs: bazel
+    if: always()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/clean.yml

@@ -583,6 +583,64 @@ def test_push_asks_only_what_its_calls_need():
     assert push["jobs"]["clean"]["needs"] == "bazel"
 
 
+def _weekly() -> dict[str, Any]:
+    """weekly.yml, the vulnerabilities and the full tier each Monday."""
+    return _load(WORKFLOWS / "weekly.yml")
+
+
+def test_weekly_runs_the_full_tier_on_every_place_warm():
+    """bazel.yml once a place of validation/_places.py's BAZEL, all at once,
+    one place's failure stopping none of the others: the full tier, warm
+    (restored and saved as a by-change run is), with no cleaning of its own;
+    the vulnerabilities job stays beside it."""
+    jobs = _weekly()["jobs"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"place": list(_places.BAZEL)},
+    }
+    assert called["with"]["place"] == "${{ matrix.place }}"
+    assert called["with"]["tier"] == "full"
+    assert called["with"].get("cold", False) is False
+    assert called["with"]["clean"] is False
+    assert "continue-on-error" not in called
+    assert list(jobs) == ["vulnerabilities", "bazel", "clean"]
+
+
+def test_weekly_builds_and_tries_the_wheel():
+    """macOS and Linux build the wheel, copy it out, show it to auditwheel
+    and try it in the manylinux image in tier full (bazel.yml reads `wheel`
+    as false on Windows): none of those steps excludes the full tier."""
+    assert _weekly()["jobs"]["bazel"]["with"]["wheel"] is True
+    steps = {step.get("name"): step for step in _bazel()["jobs"]["bazel"]["steps"]}
+    for name in (
+        "The wheel and the module's map, copied out",
+        "The wheel shown by auditwheel and tried in the manylinux image",
+    ):
+        condition = steps[name]["if"]
+        assert "env.WHEEL == 'true'" in condition, name
+        assert "tier" not in condition, name
+    assert "WHEEL" in _bazel()["jobs"]["bazel"]["env"]
+
+
+def test_weekly_cleans_once():
+    """One cleaning after every place, however each ended; the calls and the
+    cleaning are granted what they declare, `actions: write` among it, and
+    the workflow reads the repository by default."""
+    weekly = _weekly()
+    assert weekly["permissions"] == {"contents": "read"}
+    rights = {"contents": "read", "actions": "write"}
+    jobs = weekly["jobs"]
+    assert jobs["bazel"]["permissions"] == rights
+    assert jobs["clean"] == {
+        "needs": "bazel",
+        "if": "always()",
+        "permissions": rights,
+        "uses": "./.github/workflows/clean.yml",
+    }
+
+
 def test_bazel_runs_on_the_places_tables_runners():
     """Its job takes the runners validation/_places.py names."""
     text = _bazel()["jobs"]["bazel"]["runs-on"]

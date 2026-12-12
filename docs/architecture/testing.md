@@ -83,6 +83,7 @@ This table is the rule; `CLAUDE.md`, the spec and the other pages link it.
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs |
 | Work is done | `just check local all`, every test type the work touches, and the validation runner of an area whose numbers it touches (`just validate local <area>`, ADR 0016), each command that ran and passed named; `just verify local`, the whole by-change tier, under 45 s after one changed line of a C++ test file (the move's pass mark, raised by Tomas from 30 s on 2026-12-08; what it measured is in the [index plan](../plans/archived/2026-12-03-bazel.md)) |
 | A full run, on Tomas's word | `just verify local deep`: every row of `full.sh` afresh. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
+| Each week | `weekly.yml`, each Monday (and by hand): the locked dependencies looked up in the public lists (`just check local vulnerabilities`), and `bazel.yml` in the full tier on all five places at once, warm (restored and saved as a by-change run is), macOS and Linux building the wheel, showing it to auditwheel and trying it in the manylinux image, Windows its full rows; then one cleaning (ADR 0095) |
 | A release | `release.yml`, started by hand on a `vX.Y.0` tag: `bazel.yml` on `macos-arm64`, `linux-x64` and `linux-arm64` in the full tier, cold (no cache) and stamped with the tag's version, then the wheels and their maps on a GitHub Release; `just verify local deep` here first, on Tomas's word |
 
 ### The commands, each type
@@ -307,7 +308,9 @@ objects', the benchmark programs').
 through `push.yml`, never a tag's: once a place of `BAZEL` in
 `validation/_places.py`, the five at once, by change over `//...` with no
 wheel, Windows gating as the others do, then one cleaning after every place
-(ADR 0095). It is also started by `just <task> <where> ...`
+(ADR 0095). Each Monday `weekly.yml` runs it in the full tier on the same
+five places at once, warm, `wheel` on (read as false on Windows), then one
+cleaning. It is also started by `just <task> <where> ...`
 (`validation/_remote.py`) and by hand ([setup](setup.md), "Bazel"). A run
 uploads its table, `bazel-<place>-tested`, which `just` prints. A target
 incompatible with a place is skipped there and counted so, and each place's

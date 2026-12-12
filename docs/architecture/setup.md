@@ -639,8 +639,9 @@ On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
 GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
 tested on GitHub alone, ADR 0083) and Windows (`windows-x64`, `windows-arm64`),
 on each branch's push through `push.yml` (the five places at once, by change, no
-wheel; ADR 0095), started by `just <task> <where> ...` (one run a place, its
-table printed here) or by hand:
+wheel; ADR 0095), each Monday through `weekly.yml` (the five places at once, the
+full tier, warm, macOS and Linux with the wheel), started by
+`just <task> <where> ...` (one run a place, its table printed here) or by hand:
 `gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and the run's id
 from `gh run list --workflow bazel.yml`, never from that command's answer. With
 its default inputs it runs the by-change tier of `//...` under `--config=ci`,
@@ -857,9 +858,11 @@ CodeGraph indexes sqlearn's own code,
 ## Where work runs
 
 Work is on the laptop for now. On GitHub, what needs no build runs by itself on
-each push (`checks.yml`), the vulnerabilities are looked up weekly, and the
-site's deploy runs on each push to `main`; every build and `verify` starts by
-hand alone ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
+each push (`checks.yml`), `bazel.yml` runs by change on the five places on each
+branch's push (`push.yml`), the vulnerabilities are looked up and `bazel.yml`'s
+full tier runs, warm, on the five places each week (`weekly.yml`), and the
+site's deploy runs on each push to `main`; every other build and `verify` starts
+by hand ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
 place other than `local` is started from here, on the branch checked out, once
 it is pushed: `just test linux x64 python`, `just verify everywhere`; it needs
 `gh`, signed in, prints each run's address, waits, and ends with the run's
