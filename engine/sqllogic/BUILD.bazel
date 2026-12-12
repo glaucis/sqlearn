@@ -16,8 +16,8 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
-load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
-load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place")
+load("//engine/bazel:flags.bzl", "SQ_DUCKDB_RUNNER_LINKOPTS", "SQ_LINKOPTS")
+load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS")
 load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
@@ -30,19 +30,6 @@ _GROUPS = [
     "linalg",
     "raw",
 ]
-
-# On Linux the runner exports its symbols (-rdynamic), as DuckDB's
-# test/CMakeLists.txt gives unittest ENABLE_EXPORTS there (glibc's Linux
-# alone), so an extension it loads and its crash stack trace find them;
-# nowhere else.
-_EXPORTS = sq_by_place(
-    "the runner's exported symbols",
-    linux_aarch64 = ["-rdynamic"],
-    linux_x86_64 = ["-rdynamic"],
-    macos_arm64 = [],
-    windows_aarch64 = [],
-    windows_x86_64 = [],
-)
 
 # The extensions the runner registers, as CMake's sqllogic preset linked them
 # (STATICALLY_LINK_EXTENSIONS): core_functions, which DuckDB's SQL needs,
@@ -77,8 +64,9 @@ constraint_value(
 # the locked Clang links it.
 cc_binary(
     name = "unittest",
-    # The flavour's sanitizers' runtime: none in release.
-    linkopts = SQ_LINKOPTS + _EXPORTS,
+    # The flavour's sanitizers' runtime (none in release), and on Linux the
+    # exported symbols (flags.bzl's SQ_DUCKDB_RUNNER_LINKOPTS).
+    linkopts = SQ_LINKOPTS + SQ_DUCKDB_RUNNER_LINKOPTS,
     tags = ["manual"],
     # Not Windows': no SQL test runs there, and DuckDB's test runner is not
     # built there (ruling 10 of part 8a's plan).
@@ -124,7 +112,7 @@ sq_in_sanitize(
 sq_args_test(
     name = "unittest_link_test",
     in_release = True,
-    link = LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED + _EXPORTS,
+    link = LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED + SQ_DUCKDB_RUNNER_LINKOPTS,
     target = ":unittest",
 )
 

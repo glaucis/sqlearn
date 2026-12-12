@@ -1189,6 +1189,22 @@ SQ_DUCKDB_RUNNER_COPTS = _duckdb_flags(
     windows = [],
 )
 
+# The runner's link on Linux: its symbols exported (-rdynamic), as DuckDB's
+# test/CMakeLists.txt gives unittest ENABLE_EXPORTS there (glibc's Linux
+# alone), so an extension it loads and its crash stack trace find them;
+# nothing elsewhere. For //engine/sqllogic:unittest's linkopts and its link
+# test.
+_EXPORT_SYMBOLS = ["-rdynamic"]
+
+SQ_DUCKDB_RUNNER_LINKOPTS = sq_by_place(
+    "the runner's exported symbols",
+    linux_aarch64 = _EXPORT_SYMBOLS,
+    linux_x86_64 = _EXPORT_SYMBOLS,
+    macos_arm64 = [],
+    windows_aarch64 = [],
+    windows_x86_64 = [],
+)
+
 def _duckdb_program(place):
     """DuckDB's C++ flags for a program's own source with Clang at a place: PIE, not PIC."""
     return _DUCKDB_RELEASE + _DUCKDB_CXX + ["-fPIE"] + _DUCKDB_ARCH[place]

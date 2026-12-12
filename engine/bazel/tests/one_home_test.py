@@ -5,7 +5,9 @@ macOS, cpptrace's definition, Accelerate's link option, the hand-written
 search for the C++ toolchain, and the message of a place not built yet; part
 8 adds the settings of the Windows places. Each now has one home, in
 `engine/bazel/platforms/BUILD.bazel` or `engine/bazel/platforms.bzl`, and
-this test fails, naming each second copy, when one comes back.
+this test fails, naming each second copy, when one comes back. A flag of
+FLAG_LITERALS (the SQL runner's exported symbols, part 5 of the build loop)
+is written once, in `engine/bazel/flags.bzl`.
 
     one_home_test.py --skips <skipped_on_linux.txt> <skipped_on_windows.txt>
         <skipped_on_macos.txt> <every Bazel file of ours ...>
@@ -39,6 +41,7 @@ from pathlib import Path
 
 PLATFORMS_BUILD = "engine/bazel/platforms/BUILD.bazel"
 PLATFORMS_BZL = "engine/bazel/platforms.bzl"
+FLAGS_BZL = "engine/bazel/flags.bzl"
 
 # The settings written once, in the platforms' package.
 SETTINGS = (
@@ -54,6 +57,10 @@ SETTINGS = (
 
 # The string literals written once, in platforms.bzl.
 LITERALS = ("CPPTRACE_STATIC_DEFINE", "Accelerate")
+
+# The flags written once, in flags.bzl: a compile's or a link's flag of
+# DuckDB's or of ours (CLAUDE.md: our flags are in one file).
+FLAG_LITERALS = ("-rdynamic",)
 
 # The calls made once, in platforms.bzl.
 CALLS = ("find_cc_toolchain",)
@@ -441,6 +448,9 @@ def problems(files: dict[str, str]) -> list[str]:
     for literal in LITERALS:
         places = [place for value, place in strings if value == literal]
         found += _once(f'the string "{literal}"', places, PLATFORMS_BZL)
+    for literal in FLAG_LITERALS:
+        places = [place for value, place in strings if value == literal]
+        found += _once(f'the flag "{literal}"', places, FLAGS_BZL)
     called = [c for path, text in files.items() for c in calls(path, text)]
     for call in CALLS:
         places = [place for name, place in called if name == call]
@@ -515,7 +525,8 @@ def main(argv: list[str]) -> int:
         print(problem, file=sys.stderr)  # noqa: T201
     if found:
         print(  # noqa: T201
-            f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms, "
+            f"Fix: read the one home ({PLATFORMS_BZL}, {FLAGS_BZL}, "
+            "//engine/bazel/platforms, "
             f"{' and '.join(SKIPS)}) in place of each second copy, write "
             'each skip list by their one scheme, and write "no-cache" '
             'beside each "external"',
