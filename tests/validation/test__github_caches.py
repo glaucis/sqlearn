@@ -219,14 +219,21 @@ class _Gh:
         *,
         list_code: int = 0,
         delete_fails: Sequence[int] = (),
+        branches: Sequence[str] = ("main", "bazel-part-4"),
+        branches_code: int = 0,
     ) -> None:
         self.caches = caches or []
         self.list_code = list_code
+        self.branches = list(branches)
+        self.branches_code = branches_code
         self.delete_fails = set(delete_fails)
         self.calls: list[list[str]] = []
 
     def __call__(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(args))
+        if args[0] == "api" and args[2].endswith("/branches"):
+            out = "".join(f"{b}\n" for b in self.branches)
+            return subprocess.CompletedProcess(args, self.branches_code, out, "nope")
         if args[0] == "api":
             pages = [
                 {"total_count": 2, "actions_caches": self.caches[:1]},
@@ -531,3 +538,56 @@ def test_the_age_is_the_clocks_when_run() -> None:
     )
     assert gc.run("o/r", gh=gh) == 0
     assert gh.deleted() == [1]
+
+
+def test_an_entry_of_a_deleted_branch_goes() -> None:
+    """A branch deleted after its merge leaves its entries: they go whatever
+    their age, and `main`'s stays even when the list leaves it out."""
+    fresh = _bazel(1)
+    other = _bazel(2, ref="refs/heads/other")
+    on_main = _bazel(3, ref=gc.MAIN)
+    pull = _bazel(4, ref="refs/pull/7/merge")
+    delete, unowned = gc.plan(
+        [fresh, other, on_main, pull], now=NOW, branches={"other"}
+    )
+    assert _ids(delete) == [1]
+    assert unowned == []
+
+
+def test_an_entry_of_a_live_branch_stays() -> None:
+    """A branch the repository still has keeps its newest entry a place."""
+    fresh = _bazel(1)
+    assert gc.plan([fresh], now=NOW, branches={"main", "bazel-part-4"}) == ([], [])
+
+
+def test_no_branch_list_deletes_nothing_by_that_rule(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """When gh cannot list the branches, no entry goes for its branch, the
+    run says so, and the other rules still delete."""
+    gh = _Gh(
+        [
+            _record(1, "bazel-linux-x64-7-1", ref="refs/heads/gone"),
+            _record(2, "codeql-trap-x"),
+        ],
+        branches_code=1,
+    )
+    assert gc.run("o/r", gh=gh) == 0
+    assert gh.deleted() == [2]
+    err = capsys.readouterr().err
+    assert "branches" in err
+    assert "Fix:" in err
+
+
+def test_run_reads_the_branches_and_drops_an_entry_of_a_deleted_branch() -> None:
+    """`run` lists the repository's branches with gh and gives them to
+    `plan`: an entry of a branch not listed goes, a listed one's stays."""
+    gh = _Gh(
+        [
+            _record(1, "bazel-linux-x64-7-1", ref="refs/heads/gone"),
+            _record(2, "bazel-linux-x64-8-1", ref=BRANCH),
+        ]
+    )
+    assert gc.run("o/r", gh=gh) == 0
+    assert gh.deleted() == [1]
+    assert ["api", "--paginate", "repos/o/r/branches", "--jq", ".[].name"] in gh.calls
