@@ -871,20 +871,8 @@ def run(
     options: Sequence[str] = (),
     dry: bool = False,
 ) -> int:
-    """Run ``just <options> <task> local <types> <depth>`` in the machine.
-
-    The image, the volumes and the machine are made where missing, the
-    machine started, its locked tools brought to the lock
-    (``tools/fetch.sh``, a second when nothing changed), the command run
-    with its output streamed here, and the machine stopped whatever
-    happened, Ctrl-C, SIGTERM and SIGHUP included,
-    under the machine's lock (``lock_path``). The stop itself is deaf to
-    them: a signal while it runs is lost, and the command's code stands.
-
-    ``SQ_CACHE`` is passed when this environment has it, which under
-    ``just`` is always: the root justfile exports the cache root it found.
-    It is the path the cache volume is mounted at, so the machine finds the
-    same root either way.
+    """Run ``just <options> <task> local <types> <depth>`` in the machine
+    (``run_words``).
 
     Parameters
     ----------
@@ -904,13 +892,56 @@ def run(
     Returns
     -------
     int
+        ``run_words``'s code.
+    """
+    return run_words(root, [task, "local", *types, depth], options=options, dry=dry)
+
+
+def run_words(
+    root: Path,
+    words: Sequence[str],
+    *,
+    options: Sequence[str] = (),
+    dry: bool = False,
+) -> int:
+    """Run ``just <options> <words>`` in the machine: a task's
+    ``<task> local <types> <depth>``, or the loop's platform stages
+    (``_loop.machine_words``).
+
+    The image, the volumes and the machine are made where missing, the
+    machine started, its locked tools brought to the lock
+    (``tools/fetch.sh``, a second when nothing changed), the command run
+    with its output streamed here, and the machine stopped whatever
+    happened, Ctrl-C, SIGTERM and SIGHUP included,
+    under the machine's lock (``lock_path``). The stop itself is deaf to
+    them: a signal while it runs is lost, and the command's code stands.
+
+    ``SQ_CACHE`` is passed when this environment has it, which under
+    ``just`` is always: the root justfile exports the cache root it found.
+    It is the path the cache volume is mounted at, so the machine finds the
+    same root either way.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout, the main one or a worktree.
+    words : sequence of str
+        The words after ``just`` and the options.
+    options : sequence of str
+        The options given, each ``name=value``.
+    dry : bool
+        Say what would run, and call no ``container``.
+
+    Returns
+    -------
+    int
         The command's exit code; ``REFUSED`` when ``container`` cannot run,
         said with a ``Fix:`` line; ``MACHINE_DOWN`` when the machine was
         not running; ``STOPPED`` (or 128 and the signal's number) when a
         signal stopped the run; a failing step's code.
     """
     root = root.resolve()
-    command = _exec(root, "just", *options, task, "local", *types, depth)
+    command = _exec(root, "just", *options, *words)
     if dry:
         print(  # noqa: T201
             f"would make the image, volumes and machine {NAME} where missing, "

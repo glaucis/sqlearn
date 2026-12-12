@@ -4,6 +4,8 @@
 #
 #   just loop           run every stage
 #   just dry=yes loop   list the stages and what each would run; runs nothing
+#   just loop --platform linux-arm64    inside a machine, its stages alone
+#   just loop --platform windows-arm64  (what the Mac runs there; no record)
 #
 #   format                the formatters write (fmt's every type)
 #   fast checks           ruff, ty, pydoclint, rumdl and typos, on the files
@@ -19,11 +21,18 @@
 #                         (lockfile, secrets, leftovers, files, and Bazel's
 #                         format to workflows), build docs, the tests of no type
 #
+# Inside the Linux machine the stages run from compile to the Python tests,
+# the include check left out as everywhere but the Mac; inside Windows compile,
+# the C++ tests and the Python tests, as GitHub's Windows (_loop.LINUX_STAGES,
+# WINDOWS_STAGES, read from each stage's platforms). A machine never formats
+# and never writes a record: the Mac writes every one. --platform is refused on
+# another system.
+#
 # Each Bazel stage is one Bazel command, --keep_going inside it, Bazel's cached
 # results taken; each other stage runs every recipe it holds. It takes no place,
-# type or depth, and reads dry= alone. just verify local is unchanged beside it;
-# the commit messages, the attribution and the vulnerabilities, which depend on
-# more than the files, are verify's alone.
+# type or depth, and reads dry= alone (and --platform in a machine). just verify
+# local is unchanged beside it; the commit messages, the attribution and the
+# vulnerabilities, which depend on more than the files, are verify's alone.
 #
 # A loop whose every stage passed records the working tree's content as passed
 # on macOS (.git/sqlearn-checks/passes/, validation/_passes.py), then trims the

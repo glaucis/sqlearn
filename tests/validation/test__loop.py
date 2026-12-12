@@ -469,3 +469,133 @@ def test_a_passing_loop_trims_the_record(repo, monkeypatch):
     monkeypatch.setattr(_passes, "trim", lambda root: trimmed.append(root) or [])
     assert _loop.loop(repo, _loop.MAC_STAGES, dry=False) == 0
     assert trimmed == [repo]
+
+
+def names(stages):
+    """Return the names of `stages`, in order."""
+    return [s.name for s in stages]
+
+
+def test_the_machines_stages_are_the_tables_where():
+    """Each machine runs the Mac's stages that name its platform, in the same
+    order: read from the table, never a list of its own; none writes."""
+    for platform, stages in _loop.MACHINE_STAGES.items():
+        assert stages == tuple(s for s in _loop.MAC_STAGES if platform in s.where)
+        assert not any(s.writes for s in stages)
+    assert set(_loop.MACHINE_STAGES) == {"linux-arm64", "windows-arm64"}
+
+
+def test_the_linux_machine_runs_engine_the_analysis_module_sql_and_python():
+    """Linux runs the compile, the C++ tests, the analysis and the headers,
+    the module, the SQL tests and the validations, and the Python tests."""
+    assert names(_loop.LINUX_STAGES) == [
+        "compile",
+        "C++ tests",
+        "clang-tidy",
+        "module",
+        "SQL and validations",
+        "Python tests",
+    ]
+
+
+def test_windows_runs_engine_and_python_alone():
+    """Windows runs what GitHub's Windows runs: engine and python."""
+    assert names(_loop.WINDOWS_STAGES) == ["compile", "C++ tests", "Python tests"]
+    covered = [name for s in _loop.WINDOWS_STAGES for name in s.covers]
+    assert covered == ["build engine", "test engine", "test python"]
+
+
+def test_the_machine_words_are_the_loops_platform_entry():
+    """The words a machine runs after ``just``: the loop with its platform."""
+    assert _loop.machine_words("linux-arm64") == ["loop", "--platform", "linux-arm64"]
+
+
+def test_the_linux_machine_runs_only_its_stages_and_records_nothing(
+    repo, capfd, monkeypatch
+):
+    """``just loop --platform linux-arm64`` in the Linux machine runs its
+    stages alone, no formatter and no fast check, and writes no record: the
+    Mac writes every one (the machine shares its checkout)."""
+    monkeypatch.setattr(_command, "system", lambda: "linux")
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.chdir(repo)
+    assert _loop.cli(["--platform", "linux-arm64"]) == 0
+    ran = [c for c in calls(repo) if c != "bazel query"]
+    assert ran == [
+        "bazel build //engine/src/core:core_test",
+        "bazel test //engine/src/core:core_test",
+        # The include check is the Mac's alone (its recipe's systems).
+        "bazel test //engine/src/core:headers //engine/src/core:tidy",
+        "build-module",
+        "bazel test //engine/extension:sql_test //validation:validate_gram_test "
+        "//validation:validate_linalg_test",
+        "bazel test //tests/a:test_a",
+    ]
+    assert not (repo / ".git" / "sqlearn-checks" / "passes").exists()
+    out = capfd.readouterr().out
+    assert "recorded" not in out
+    for each in _loop.LINUX_STAGES:
+        assert "passed" in row(out, each.name)
+
+
+def test_the_windows_machine_runs_engine_and_python(repo, monkeypatch):
+    """``just loop --platform windows-arm64`` runs the compile, the C++ and
+    the Python tests alone."""
+    monkeypatch.setattr(_command, "system", lambda: "windows")
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.chdir(repo)
+    assert _loop.cli(["--platform", "windows-arm64"]) == 0
+    ran = [c for c in calls(repo) if c != "bazel query"]
+    assert ran == [
+        "bazel build //engine/src/core:core_test",
+        "bazel test //engine/src/core:core_test",
+        "bazel test //tests/a:test_a",
+    ]
+
+
+def test_a_failing_machine_stage_gives_its_code(repo, monkeypatch):
+    """A stage failing in the machine stops it, and its code is the run's."""
+    monkeypatch.setattr(_command, "system", lambda: "linux")
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.chdir(repo)
+    (repo / "fails").write_text("build-module\n")
+    assert _loop.cli(["--platform", "linux-arm64"]) == 4
+    assert "bazel test //tests/a:test_a" not in calls(repo)
+
+
+def test_a_dry_machine_loop_lists_its_stages(repo, capfd, monkeypatch):
+    """dry=yes in the machine lists its stages alone, and runs nothing."""
+    monkeypatch.setattr(_command, "system", lambda: "windows")
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.chdir(repo)
+    assert _loop.cli(["--platform", "windows-arm64"]) == 0
+    assert calls(repo) == []
+    out = capfd.readouterr().out
+    for each in _loop.WINDOWS_STAGES:
+        assert "would run" in row(out, each.name)
+    assert "clang-tidy" not in out
+
+
+@pytest.mark.parametrize(
+    ("words", "system"),
+    [
+        (["--platform"], "linux"),
+        (["--platform", "macos"], "macos"),
+        (["--platform", "plan9"], "linux"),
+        (["--platform", "linux-arm64"], "macos"),
+        (["--platform", "windows-arm64"], "linux"),
+        (["--platform", "linux-arm64", "deep"], "linux"),
+    ],
+)
+def test_a_platform_not_this_machines_is_refused(
+    repo, capfd, monkeypatch, words, system
+):
+    """A platform word missing, unknown, the Mac's, another machine's, or
+    followed by more words runs nothing, with a Fix: line."""
+    monkeypatch.setattr(_command, "system", lambda: system)
+    monkeypatch.setattr(_command, "proved", lambda *_: True)
+    monkeypatch.chdir(repo)
+    assert _loop.cli(words) == _command.REFUSED
+    assert calls(repo) == []
+    assert "Fix:" in capfd.readouterr().err

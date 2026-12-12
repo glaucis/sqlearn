@@ -360,6 +360,32 @@ MAC_STAGES: tuple[Stage, ...] = (
 """The Mac's stages, in diagram 16's order."""
 
 
+def _machine_stages(platform: str) -> tuple[Stage, ...]:
+    """Return the Mac's stages that run on `platform`, in their order; never
+    one that writes (the content tested is the Mac's)."""
+    return tuple(s for s in MAC_STAGES if platform in s.where and not s.writes)
+
+
+LINUX_STAGES = _machine_stages("linux-arm64")
+"""The Linux machine's stages: engine, the analysis and the headers, the
+module, sql, the validations and python."""
+
+WINDOWS_STAGES = _machine_stages("windows-arm64")
+"""The Windows machine's stages: engine and python, as GitHub's Windows."""
+
+MACHINE_STAGES = {"linux-arm64": LINUX_STAGES, "windows-arm64": WINDOWS_STAGES}
+"""Each machine's platform and its stages (``just loop --platform``)."""
+
+MACHINE_SYSTEMS = {"linux-arm64": "linux", "windows-arm64": "windows"}
+"""Each machine's platform and the system it runs on (``_command.system``)."""
+
+
+def machine_words(platform: str) -> list[str]:
+    """Return the words after ``just`` that run `platform`'s stages in its
+    machine: ``loop --platform <platform>``."""
+    return ["loop", "--platform", platform]
+
+
 def run_stages(
     root: Path,
     stages: Sequence[Stage],
@@ -522,27 +548,57 @@ def loop(
     return 0
 
 
+def _platform(argv: Sequence[str]) -> tuple[str | None, str | None]:
+    """Return the machine's platform `argv` names (None on the Mac, for no
+    word), or why the words are refused, ending in a ``Fix:`` line."""
+    if not argv:
+        return None, None
+    if argv[0] != "--platform":
+        return None, (
+            f"loop takes no word but --platform, and was given {' '.join(argv)}: "
+            "it runs every stage on this Mac.\nFix: just loop, or just dry=yes loop"
+        )
+    machines = ", ".join(MACHINE_STAGES)
+    if len(argv) != 2 or argv[1] not in MACHINE_STAGES:
+        return None, (
+            f"loop --platform takes one of {machines}, and was given "
+            f"{' '.join(argv[1:]) or 'none'}.\nFix: just loop --platform "
+            "linux-arm64 in the Linux machine, or just loop on the Mac"
+        )
+    platform = argv[1]
+    here = _command.system()
+    if here != MACHINE_SYSTEMS[platform]:
+        return None, (
+            f"loop --platform {platform} runs that machine's stages, and this "
+            f"is {here}.\nFix: just loop on the Mac, which runs them in the "
+            "machine"
+        )
+    return platform, None
+
+
 def cli(argv: Sequence[str]) -> int:
     """Run ``just loop``: the Mac's stages, in the checkout holding the
-    current directory.
+    current directory; with ``--platform <platform>``, inside a machine, its
+    stages alone (``MACHINE_STAGES``), and no record (the Mac writes every
+    one: the Linux machine shares its checkout).
 
     Parameters
     ----------
     argv : sequence of str
-        The words typed after ``loop``: none is taken.
+        The words typed after ``loop``: none, or ``--platform`` and one of
+        ``MACHINE_STAGES``.
 
     Returns
     -------
     int
-        ``loop``'s code; ``_command.REFUSED`` for a word, a ``dry=``
-        that is neither yes nor no, or tools that are not the locked ones.
+        ``loop``'s code, or the machine's stages' (``run_stages``);
+        ``_command.REFUSED`` for another word, a platform that is not this
+        machine's, a ``dry=`` that is neither yes nor no, or tools that are
+        not the locked ones.
     """
-    if argv:
-        _say(
-            f"loop takes no word, and was given {' '.join(argv)}: it runs every "
-            "stage on this Mac.\nFix: just loop, or just dry=yes loop",
-            error=True,
-        )
+    platform, refused = _platform(argv)
+    if refused is not None:
+        _say(refused, error=True)
         return _command.REFUSED
     dry = os.environ.get("SQ_DRY", "no")
     if dry not in ("yes", "no"):
@@ -552,6 +608,8 @@ def cli(argv: Sequence[str]) -> int:
         root = _command.toplevel()
         if not _command.proved("loop", "fast"):
             return _command.REFUSED
+        if platform is not None:
+            return run_stages(root, MACHINE_STAGES[platform], dry=dry == "yes")
         return loop(root, MAC_STAGES, dry=dry == "yes")
     except KeyboardInterrupt:
         return _command.STOPPED
