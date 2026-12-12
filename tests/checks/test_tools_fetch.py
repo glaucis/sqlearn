@@ -60,7 +60,6 @@ LINKED = (
     "cmake",
     "ctest",
     "ninja",
-    "ccache",
     "actionlint",
     "zizmor",
     "include-what-you-use",
@@ -1254,7 +1253,6 @@ def test_the_real_lock_holds_each_tool_with_its_checksum(place: str) -> None:
     for tool in (
         "cmake-4.5.1",
         "ninja-1.13.2",
-        "ccache-4.14.3",
         "actionlint-1.7.12",
         "zizmor-1.33.1",
         "clang-23.1.6",

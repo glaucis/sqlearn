@@ -24,13 +24,14 @@ second copy comes back.
   that fails elsewhere naming `what`. A caller that gives no Windows value
   keeps no Windows branch, so the select fails there with its message, never
   with a guessed value: the task that builds it there decides it.
-- `sq_with_the_step(what, on_windows = False)`: what DuckDB's step, the
-  extension and the module are compatible with: built by the release's
-  compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
+- `sq_with_the_step(what, on_windows = False)`: what DuckDB's libraries,
+  the extension and the module are compatible with (named for DuckDB's
+  CMake step, which Bazel's libraries replaced in part 5 of the build
+  loop): built by the release's compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
   never compiled or linked against a DuckDB of another compiler; on Linux
   the locked Clang, the one toolchain there; on Windows, when `on_windows`,
   MSVC, the one toolchain there. In the sanitized DuckDB's configuration
-  (engine/bazel/sanitize.bzl) the locked LLVM builds the step and what
+  (engine/bazel/sanitize.bzl) the locked LLVM builds DuckDB and what
   links it, there alone. Elsewhere it fails with one message naming
   `what`.
 - `sq_by_compiler(what, apple, llvm, msvc = None)`: `apple` where Xcode's
@@ -198,10 +199,10 @@ def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64, windows_x86_64 =
     )
 
 def sq_with_the_step(what, on_windows = False):
-    """Return the compatibility of what is built with DuckDB's step, `what` naming it.
+    """Return the compatibility of what is built with DuckDB, `what` naming it.
 
     Args:
-        what: What is built with the step, for the message elsewhere.
+        what: What is built with DuckDB, for the message elsewhere.
         on_windows: True when it is built on both Windows places too, by
             MSVC; False keeps no Windows branch, so it fails there.
 
@@ -215,8 +216,8 @@ def sq_with_the_step(what, on_windows = False):
                 Label("//engine/bazel/platforms:apple_on_macos"): [],
                 Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
                 # The sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
-                # which refines llvm_on_macos: its own step, built by the locked
-                # LLVM, and what links it.
+                # which refines llvm_on_macos: its own DuckDB, built by the
+                # locked LLVM, and what links it.
                 Label("//engine/bazel/platforms:sanitize_on_llvm_on_macos"): [],
                 Label("//engine/bazel/platforms:linux_x86_64"): [],
                 Label("//engine/bazel/platforms:linux_aarch64"): [],

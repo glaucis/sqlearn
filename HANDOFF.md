@@ -3,13 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-11 · Branch: `main` (parts 1 to 4 of the build loop merged,
-not pushed; part 4 at `f3edcf0`) · Checks: on part 4's last code `3724b0c`,
-`just check local all`, `just verify local` and `just test windows-vm engine
-python sql` (155 passed, 0 failed, 10 min 8 s with every Python test rerun once)
-passed; on `main`, `bazel.yml` green at the merge `6e27a64` on all five places
-(macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
-windows-x64 48143300463, windows-arm64 48143308449)
+Updated: 2026-12-12 · Branch: `build-loop-part-5` (part 5 of the build loop
+built, not merged or pushed; parts 1 to 4 merged into `main`, not pushed) ·
+Checks: on part 5's last commit, `just check local all`, `just verify local`,
+`just test linux-vm engine python sql` and `just test windows-vm engine python`
+passed (task 9's report); on `main`, `bazel.yml` green at the merge `6e27a64`
+on all five places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
+48143295277, windows-x64 48143300463, windows-arm64 48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -18,31 +18,28 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 4 of seven built and merged into
-`main` (not pushed); part 4, Windows arm64 in Parallels, merged at `f3edcf0`
-(2026-12-11), its plan archived.** Next is part 5, DuckDB in Bazel: its plan
-`docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, nine tasks,
-written 2026-12-11, waiting on his review; his three answers ("all recommended")
-are in it and in the spec. Measured: `just test windows-vm engine python sql`
-passes in the VM, 29 min 7 s cold (DuckDB's first build there), 53.5 s warm
-under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume
-4.1 s, cold start 14 s, about 8.4 GB running and none suspended. The index plan:
-`docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
-"Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
-4, Windows arm64 in Parallels:
-`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`),
-seven tasks, like part 3's: his steps first (done: the VM to 6 cores and 8 GB, a
-Dev Drive `D:`, no shared folder, Visual Studio Build Tools with arm64 MSVC and
-the SDK, Git for Windows, uv, just, on his word; `18ac1d0` and `7ba1d49`), then
-a probe over SSH (the remote commands under cmd.exe, the `git push` into
-`refs/sqlearn/run`, the 60 s ready wait; times; memory), then the tooling
-(`just <task> windows-vm <types>`, built: `validation/_windows_vm.py`), the
-stores, `just clean windows-vm` and `just clean linux-vm` and ADR 0092 (built,
-its rulings his to overrule), the measurement. Subagent-driven, on his word
-(2026-12-11), as parts 1 to 3 were (a fresh implementer a task, a fresh reviewer
-a task, then the whole branch reviewed and its fixes re-reviewed); the reviews
-found real faults every part. The merged branches `build-loop-part-1` to
-`build-loop-part-4` are still here, deletable.
+**The build loop and its caches: parts 1 to 4 of seven merged into `main` (not
+pushed); part 5, DuckDB built by Bazel, built on `build-loop-part-5` (from
+`7598e47`), not merged or pushed, waiting on Tomas's word to merge.** Part 5's
+plan: `docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md` (nine
+tasks, every step ticked), ADR 0093. Bazel compiles DuckDB, its four
+extensions, duckdb-python and nanobind itself, one unity wrapper a folder as
+DuckDB's CMake groups them, with DuckDB's own flags (`SQ_DUCKDB_*` in
+`engine/bazel/flags.bzl`); the CMake step, ccache and its two stores are gone;
+`//tests/validation:test__duckdb_lists` names each difference from DuckDB's
+CMake lists at a version bump. Its pass mark met (2026-12-12): the SQL, Python
+and engine tests on macOS and Linux arm64, engine and Python on Windows arm64;
+a comment edit in the pins, `flags.bzl` and `src/sqlearn` ran no DuckDB action
+(`test_an_unrelated_edit_rebuilds_nothing_of_duckdb` guards it on every
+place); the module cold 228 s on the Mac (the step 6.5 minutes), Windows 20 min
+12 s with every C++ action cold (29 min 7 s before), warm 2.6 s (Mac), 20.6 s
+(Linux), 25.2 s (Windows); one live line of a DuckDB source 10.9 s to build the
+module on the Mac, 52 s through the Linux machine. Every figure with its load:
+the index plan `docs/plans/2026-12-10-build-loop.md`, "Measured", part 5.
+Subagent-driven, as parts 1 to 4 (a fresh implementer and reviewer a task); the
+whole branch's review is still to come before the merge. Next is part 6, `just
+loop` and the hooks, its plan written when part 5 is merged. The merged branches
+`build-loop-part-1` to `build-loop-part-4` are still here, deletable.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
@@ -51,9 +48,9 @@ by part 4's first task: OpenSSH with the key `~/.config/sqlearn/windows_vm_key`
 (as `tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
 performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
 14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13, just
-1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache
-4.14.3; the clone `D:\src\sqlearn`; every step, version and size in
-`docs/architecture/setup.md`, "The Windows machine".
+1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache 4.14.3
+(ccache removed again on 2026-12-12, part 5); the clone `D:\src\sqlearn`; every
+step, version and size in `docs/architecture/setup.md`, "The Windows machine".
 `just test windows-vm engine python sql`: 155 pass, 425 skipped as incompatible
 (the targets of the two Python collection errors, `test__tools.py` and
 `test_linalg_benchmark.py`, and `wrapper_test` among them, so the errors never
@@ -79,8 +76,8 @@ both compared); `uv sync` compiles nothing (our own build backend,
 through `bazel.yml` on five places (`macos-arm64`, `linux-x64`, `linux-arm64`,
 and Windows x64 and arm64, staged outside `everywhere` and the release);
 `checks.yml`, `site.yml`, `scan.yml`, `weekly.yml` and `release.yml` on Bazel;
-CMake builds none of our code (DuckDB's step's project and OpenBLAS's own
-build alone). Read: the archived index plan
+CMake builds none of our code (OpenBLAS's own build alone, and since part 5
+of the build loop no DuckDB step). Read: the archived index plan
 `docs/plans/archived/2026-12-03-bazel.md` (every part as built, "Measured",
 "Properties retired", "Waiting on Tomas"), the archived spec
 `docs/specs/archived/bazel.md`, and `docs/architecture/testing.md` for the
@@ -106,13 +103,42 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
+- **Part 5's branch, `build-loop-part-5`**: its whole-branch review, then the
+  merge into `main` on his word. (since 2026-12-12)
+- **ADR 0093's rulings, the agent's and the controller's, his to overrule**
+  (part 5): a unity group's sources in alphabetical order, not CMake's listed
+  order; the groups exactly CMake's, its two folders compiled file by file
+  included; src/ and its third-party code in one archive (GNU ld); Windows
+  proving engine and Python alone; ccache removed; duckdb-python's seven
+  numpy objects reading numpy's C headers, so a numpy bump recompiles them
+  (the one package of the lock besides nanobind's that reaches DuckDB's
+  compiles); the version-bump check's
+  scope and its gaps (nanobind, the version numbers, include folders,
+  warnings and visibility, per-source properties, place conditions outside
+  src/). The one that most needs his word: **the locked LLVM's per-checkout
+  wrapper and run path**, so no Linux or sanitized DuckDB compile is shared
+  between two checkouts (0 of 32 action keys, task 6): a property of the
+  toolchain from before part 5, left as it is; a new worktree compiles
+  Linux's DuckDB once (6 to 9 minutes in the machine). (since 2026-12-12)
+- **`just test windows-vm` carries no uncommitted edit inside a submodule**:
+  the snapshot it sends records the submodule's HEAD, so a DuckDB source
+  edited and not committed in `engine/duckdb-python` is not what the VM
+  tests; commit it in the submodule first, or say so with the run (the index
+  plan, "Measured", part 5). Fix the snapshot, or keep it? (since
+  2026-12-12)
+- **The first `bazel.yml` run on each place after part 5's merge restores
+  nothing**: its Actions entry's path list changed (DuckDB's step's ccache
+  left it), so each place compiles everything once, DuckDB included
+  (`docs/architecture/stores.md`, the Actions row). (since 2026-12-12)
 - **Part 4, from the probe**: `@sq_msvc` does not watch for the ASan DLL (a
   component added later needs `bazel fetch --force --repo=@sq_msvc`): an
   issue, or a line in #89? `just clean windows-vm`'s trim makes a full
   `.venv` in the clone (432 MB), bounded by `uv.lock`; uv's cache is on `D:`
-  since `9dc675f`. The first Windows run copies DuckDB's extension kit for
-  `test_extension` one file a process (about 22 minutes beside DuckDB's
-  build): worth a look in part 5? (since 2026-12-11)
+  since `9dc675f`. The Windows machine copies test trees one file a process in
+  Git's bash: the first run copied DuckDB's extension kit for `test_extension`
+  for about 22 minutes, and any change to a Bazel file reruns the copy of
+  `//tests/engine:test_raw_layer_tree`, about two minutes (part 5's
+  measurement): worth a look? (since 2026-12-11)
 - **Issue #107** (`@sq_msvc` misses a Visual Studio component installed
   later; part 4's follow-up), filed 2026-12-11, `ready-for-agent`: when to take
   it. (since 2026-12-11)
@@ -232,9 +258,11 @@ and cost (the runners are free: the repository is public).
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
    Parallels,
    `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
-   merged at `f3edcf0`; next part 5, DuckDB in Bazel, then `just loop` and the
-   hooks, GitHub. Before Phase 3b, on his word (2026-12-10: "Yes, all three").
-   It takes in the old item 2's "what still runs twice" where the two meet.
+   merged at `f3edcf0`; part 5 (DuckDB built by Bazel, ADR 0093) is built on
+   `build-loop-part-5`, its merge on his word; next part 6, `just loop` and the
+   hooks, then GitHub. Before Phase 3b, on his word (2026-12-10: "Yes, all
+   three"). It takes in the old item 2's "what still runs twice" where the two
+   meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -242,7 +270,8 @@ and cost (the runners are free: the repository is public).
    Follow-ups filed: #104 (the review's later items), #105 (a check that
    `mull.yml` parses). Recommended next on 2026-12-08, now after item 1.
 3. **The audit of what still runs twice**
-   (`docs/plans/2026-12-04-bazel-audit-by-change.md`), and **the review of the
+   (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
+   step, is moot since part 5 removed the step), and **the review of the
    tooling's size**, piece by piece, what each saves and costs (71,776 lines of
    tooling against 5,231 of C++ in `engine/src`; the archived index plan,
    "Part 7, the tooling counted"). Between phases, on his word.
@@ -264,7 +293,7 @@ sqlearn's own, `sqlearn_sum`, `sqlearn_avg`, on the CPU and GPU; his ruling:
 first, on his go-ahead); #100 (a whole pipeline in two passes, learn then
 apply); #101 (NVIDIA as an optional add-on, `sqlearn[cuda]`); #102 (validation
 in two layers, exact references in C++ first). DuckDB stays built from source
-with ccache ("then lets compile it").
+("then lets compile it"), by Bazel since part 5 (ADR 0093).
 
 ## Dead ends and traps
 
@@ -300,11 +329,6 @@ and what is only planned. Do not reopen what he has ruled.
 - **Another checkout must run `just clean local stale` once after pulling part
   7**: its `engine/build`, `.venvs`, `docs/_static/mathjax` and old records
   otherwise stay, untracked. (2026-12-08)
-- **A comment edit in an input of DuckDB's step reruns the step cold** (14 to
-  30 minutes a place): `engine/bazel/duckdb/CMakeLists.txt`,
-  `engine/cmake/*.cmake` and `engine/bazel/third_party/duckdb_python.BUILD`
-  are its inputs, so their stale comments are left frozen until a change
-  reruns the step anyway. (2026-12-08)
 - **Windows' full tier finds what by change does not** (two tests past their
   60 s timeouts and a collection race, in part 7): run `just verify windows
   deep` when a change touches what Windows runs. (2026-12-08)

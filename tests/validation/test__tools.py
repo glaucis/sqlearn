@@ -1512,7 +1512,7 @@ def test_tools_that_are_not_first_are_not_the_ones_in_use(
 
 
 @pytest.mark.parametrize(
-    "tool", ["ninja", "ccache", "gitleaks", "bazel", "buildifier", "commitlint"]
+    "tool", ["ninja", "gitleaks", "bazel", "buildifier", "commitlint"]
 )
 def test_a_tool_found_before_the_locked_one_is_seen(
     used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tool: str

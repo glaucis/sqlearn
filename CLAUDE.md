@@ -77,16 +77,20 @@ built.
   7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds none
      of our code. The build loop and its caches (spec
      `docs/specs/build-loop.md`, index plan
-     `docs/plans/2026-12-10-build-loop.md`, ADRs 0091 and 0092): parts 1 to 3
-     are built and merged (one cache folder, the never-cached tests cached,
-     Linux arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
+     `docs/plans/2026-12-10-build-loop.md`, ADRs 0091 to 0093): parts 1 to 3 are
+     built and merged (one cache folder, the never-cached tests cached, Linux
+     arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
      Parallels
      (`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`), is
-     built and merged (2026-12-11). **Next:** part 5, DuckDB in Bazel, then
-     parts 6 and 7; then Phase 3b (#81), the distribution functions; the audit
-     of what still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`)
-     and the review of the tooling's size between phases, on Tomas's word; from
-     `HANDOFF.md`'s "Next up".
+     built and merged (2026-12-11); part 5, DuckDB built by Bazel in its unity
+     groups, ccache gone
+     (`docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR 0093),
+     is built on the branch `build-loop-part-5`, not merged (2026-12-12).
+     **Next:** part 5's merge on Tomas's word, then parts 6 and 7; then Phase 3b
+     (#81), the distribution functions; the audit of what still runs twice
+     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
+     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
+     up".
 
 Rules from the ADRs:
 
@@ -116,9 +120,10 @@ Rules from the ADRs:
   Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
   for everything, the release wheel included (0008, 0084, 0085, 0090, spec §3.8
   of `docs/specs/archived/native-engine-phase-1.md`). Our flags are in one file,
-  `engine/bazel/flags.bzl`; DuckDB is a CMake build that Bazel starts, compiled
-  with its own flags (its `-march=x86-64-v3` on Linux x64, Tomas's open question
-  beside ADR 0062's safe build).
+  `engine/bazel/flags.bzl`; DuckDB is built by Bazel's own rules, in its unity
+  groups, with its own flags, the `SQ_DUCKDB_*` family there (0093; its
+  `-march=x86-64-v3` on Linux x64, Tomas's open question beside ADR 0062's safe
+  build).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
   listed in the third-party file (0004, 0066). Three exceptions, by name:
@@ -240,7 +245,7 @@ commit both of these into it, without being asked:
   locked tools (`bash tools/fetch.sh`, ADR 0084) and proves them
   (`just doctor`), fetches the submodules and Bazel's repositories, syncs the
   environment, which compiles nothing, and builds the module with Bazel into
-  `build/module/` (`just build local module`; DuckDB's step takes minutes the
+  `build/module/` (`just build local module`; DuckDB's compile takes minutes the
   first time). Run `just build local module` again after a C++ change, or
   `.venv` imports the old binary. Homebrew gives just and uv alone; every other
   tool is the lock's, and Xcode's build is `tools/expected.toml`'s. How a tool's

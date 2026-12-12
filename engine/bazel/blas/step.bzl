@@ -3,8 +3,8 @@ BLAS and LAPACK, with its own CMake and the locked Ninja, and hands Bazel its
 static archive and installed headers, with the arguments CMake's
 ExternalProject gave it before Bazel (step.sh).
 
-- Its own configuration is `sq_release_transition`, as DuckDB's step's
-  (engine/bazel/duckdb/step.bzl): OpenBLAS takes no flavour of ours, so one
+- Its own configuration is `sq_release_transition`
+  (engine/bazel/release.bzl): OpenBLAS takes no flavour of ours, so one
   command that builds both flavours builds it once.
 - Its action, `SqOpenblasStep`, runs outside the sandbox (a sandbox of its
   twelve thousand files costs more than the build's own reads) and asks for

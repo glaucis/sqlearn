@@ -1,6 +1,6 @@
 # The sqlearn DuckDB extension: its SQL
 # functions and its load-time settings, compiled by Bazel file by file
-# against the submodules' headers, outside DuckDB's step, so an edit of a
+# against the submodules' headers, apart from DuckDB's libraries, so an edit of a
 # sqlearn_* function compiles one file. It is linked into the module and the
 # SQL tests' program, never made a loadable .duckdb_extension. Its tests:
 #   tools/bin/bazel test //engine/extension:all
@@ -59,8 +59,8 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + sq_by_place(
     windows_x86_64 = [],
 )
 
-# The extension is linked before DuckDB's archive, which only DuckDB's step
-# makes: built by the release's compiler alone, as the step is. Under
+# The extension is linked before DuckDB's libraries, which are built by the
+# release's compiler alone (engine/bazel/duckdb/library.bzl): so is it. Under
 # --config=llvm on macOS it is skipped, never compiled against a DuckDB of
 # another compiler (engine/bazel/duckdb/BUILD.bazel); on Linux the locked
 # Clang compiles both, on Windows MSVC (part 8b's task 9).
@@ -109,7 +109,8 @@ cc_library(
         "//engine/src/raw:raw_module",
         "@duckdb_python//:duckdb_headers",
         # For the link's order alone: the extension comes before DuckDB.
-        # Its compiles read no file of the step (the archives give no header).
+        # Its compiles read no file of DuckDB's libraries but the headers
+        # above (an archive gives no header).
         "//engine/bazel/duckdb",
     ],
     alwayslink = True,

@@ -40,7 +40,6 @@ doctor:
     }
     check cmake cmake --version
     check ninja ninja --version
-    check ccache ccache --version
     check llvm clang --version
     check include-what-you-use include-what-you-use --version
     check gitleaks gitleaks version

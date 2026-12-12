@@ -9,8 +9,7 @@ out of the facts unseen.
   clang's `-isystem-after`, and the test that the facts' analysis fails.
 - `sq_licence_facts_loose_path_test(name)`: a library whose copts name an
   absolute path no include flag consumes (`/abs/x.h`), and the test that the
-  facts' analysis fails, naming it, as licence_facts.py refuses one in the
-  step's compile database.
+  facts' analysis fails, naming it.
 - `sq_licence_facts_bazels_own_test(name)`: a library with the layering
   check, whose lines carry Bazel's own `-fmodule-name=//<label>` and
   `-fmodule-map-file=` (one absolute, given in its copts with
@@ -57,7 +56,6 @@ def sq_licence_facts_refused_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_stand_in",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -143,7 +141,6 @@ def sq_licence_facts_longer_flag_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -207,7 +204,6 @@ def sq_licence_facts_copts_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -252,7 +248,6 @@ def sq_licence_facts_loose_path_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -306,7 +301,6 @@ def sq_licence_facts_bazels_own_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 

@@ -1,18 +1,12 @@
 """Hold the licence facts' mapper to made-up compiles and a made-up map.
 
 The real facts (//engine/module:licence_facts_test) cannot be planted
-cheaply: each plant reruns DuckDB's step or the module's link. So the
-mapper's two filters are tested here: an entry of the step's compile
-database whose object the link did not take is dropped, with its sources
-and include folders, and one it took is kept; an include folder under which
-no declared file lies is left out, and one holding a declared file is kept,
-but a main-repository folder the step names with no declared file fails,
-unless allowed by name, as does the execution root itself and a folder of
-a local repository other than the step's own sources; every include flag,
-joined or not, is placed; an absolute path no include flag consumed (a long
-or glued form of one) is refused; of /Applications only an Xcode's
-`.app` is the system's; and of GNU ld's map (Linux) every member is read,
-one of an archive kept whole too, its LOAD lines are the files, the
+cheaply: each plant reruns the module's link. So the mapper is tested here:
+an include folder under which no declared file lies is left out, and one
+holding a declared file is kept; a library's include folder outside every
+row is refused; of /Applications only an Xcode's `.app` is the system's;
+the map's files the link facts lack are reported, the system's alone
+excused; and of GNU ld's map (Linux) its LOAD lines are the files, the
 lock's sysroot and compiler runtime alone are excused, and the map is
 copied for the licence check byte for byte.
 
@@ -20,37 +14,24 @@ copied for the licence check byte for byte.
 """
 
 import posixpath
-import shlex
 import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from engine.bazel.licence_facts import (
-    STEP_MISSING_ALLOWED,
     Placer,
-    UndeclaredFolderError,
     UnplacedError,
     compiled,
     copy_map,
-    flagged,
     gnu_files,
-    gnu_members,
     link,
-    linked_entries,
     map_files,
-    map_members,
     unlisted_files,
 )
 
 ROOT = "/Users/x/sqlearn_cache/bazel/0123/execroot/_main"
 """A made-up execution root."""
-
-STEP = "engine/bazel/duckdb/step"
-"""The step's build under ``_sq_duckdb_step``."""
-
-BUILD = f"{ROOT}/bazel-out/cfg/_sq_duckdb_step/{STEP}"
-"""Its folder, where every entry of its database runs."""
 
 DUCKDB = f"{ROOT}/external/+new_local_repository+duckdb_python/external/duckdb"
 """DuckDB's sources, through the execution root."""
@@ -73,7 +54,7 @@ TOOLCHAIN = (
 """The made-up SDK's Xcode's toolchain, whose clang runtime the map may name."""
 
 STEP_LIB = "bazel-out/cfg/bin/engine/bazel/duckdb/lib/"
-"""Where the step's archives lie."""
+"""Where a made-up DuckDB's archives lie."""
 
 MAP = f"""# Path: bazel-out/cfg/bin/engine/module/_duckdb.abi3.so
 # Arch: arm64
@@ -83,9 +64,9 @@ MAP = f"""# Path: bazel-out/cfg/bin/engine/module/_duckdb.abi3.so
 [  2] bazel-out/cfg/bin/engine/bazel/duckdb/lib/libduckdb_static.a(ub_src_common.cpp.o)
 # Sections:
 # Address\tSize\tSegment\tSection
-[  3] {BUILD}/not/an/object(listed_after_the_objects.cpp.o)
+[  3] {ROOT}/not/an/object(listed_after_the_objects.cpp.o)
 """
-"""A made-up ld64 map: one member of a step's archive linked."""
+"""A made-up ld64 map: one member of DuckDB's archive linked."""
 
 
 LOCK = "/home/runner/work/sqlearn/sqlearn/tools/.pixi/envs/default"
@@ -119,33 +100,9 @@ LOAD {LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a
 LOAD linker stubs
  .text          0x1000       0x10 bazel-out/cfg/bin/engine/libwhole.a(kept.o)
 """
-"""A made-up GNU ld map: a step member included for a reference, one of an
+"""A made-up GNU ld map: a member included for a reference, one of an
 archive loaded whole named only by its section, the lock's files."""
 
-
-def entry(source: str, output: str, include: str) -> dict:
-    """One made-up entry of the step's compile database."""
-    return {
-        "directory": BUILD,
-        "command": f"clang++ -I{include} -o {output} -c {source}",
-        "file": source,
-        "output": output,
-    }
-
-
-LINKED = entry(
-    f"{DUCKDB}/src/common/ub_src_common.cpp",
-    "duckdb-python/duckdb/src/common/CMakeFiles/x.dir/ub_src_common.cpp.o",
-    f"{DUCKDB}/src/include",
-)
-"""An entry whose object the link took."""
-
-NOT_LINKED = entry(
-    f"{DUCKDB}/test/unittest.cpp",
-    "duckdb-python/duckdb/test/CMakeFiles/unittest.dir/unittest.cpp.o",
-    f"{DUCKDB}/third_party/catch",
-)
-"""A stand-in entry of DuckDB's test runner, which the module never links."""
 
 DECLARED = [
     "external/+new_local_repository+duckdb_python/external/duckdb/src/include/duckdb.hpp",
@@ -225,18 +182,7 @@ def link_cases(failures: list[str]) -> None:
 
 
 def gnu_cases(failures: list[str]) -> None:
-    """Check GNU ld's map: its members, its files, the lock's folders excused."""
-    members = set(gnu_members(GNU_MAP))
-    expected = {
-        (f"{STEP_LIB}libduckdb_static.a", "ub_src_common.cpp.o"),
-        (
-            f"{LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a",
-            "new_op.o",
-        ),
-        ("bazel-out/cfg/bin/engine/libwhole.a", "kept.o"),
-    }
-    if members != expected:
-        failures.append(f"read GNU ld's members as {sorted(members)}")
+    """Check GNU ld's map: its files, the lock's folders excused."""
     files = gnu_files(GNU_MAP)
     if "linker stubs" in files or len(files) != 6:
         failures.append(f"read GNU ld's files as {files}")
@@ -266,39 +212,13 @@ def gnu_cases(failures: list[str]) -> None:
         )
     if not refused(lambda: gnu_files(MAP)):
         failures.append("read ld64's map as GNU ld's")
-    if not refused(lambda: gnu_members("Linker script and memory map\n")):
+    if not refused(lambda: gnu_files("Linker script and memory map\n")):
         failures.append("read a GNU map with no LOAD line")
-    kept = linked_entries([LINKED, NOT_LINKED], gnu_members(GNU_MAP), STEP_LIB)
-    if kept != [LINKED]:
-        failures.append(f"kept {[e['file'] for e in kept]} of GNU ld's map")
-
-
-def map_cases(failures: list[str]) -> None:
-    """Check that the map's filter refuses to empty itself."""
-    members = map_members(MAP)
-    if {m for _, m in members} != {"registration_loader.o", "ub_src_common.cpp.o"}:
-        failures.append(f"read the map's members as {sorted(members)}")
-    kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
-    if kept != [LINKED]:
-        failures.append(f"kept {[e['file'] for e in kept]}, not the linked entry")
-    if not refused(
-        lambda: linked_entries([LINKED], map_members("# Object files:\n"), STEP_LIB)
-    ):
-        failures.append("took a map with no member")
-    orphan = MAP.replace(
-        "# Sections:",
-        f"[  9] {STEP_LIB}libduckdb_static.a(orphan.cpp.o)\n# Sections:",
-    )
-    if not refused(lambda: linked_entries([LINKED], map_members(orphan), STEP_LIB)):
-        failures.append("took a step archive's member that no entry compiles")
-    elsewhere = MAP.replace(STEP_LIB, "bazel-out/cfg/bin/engine/moved/lib/")
-    if not refused(lambda: linked_entries([LINKED], map_members(elsewhere), STEP_LIB)):
-        failures.append("took a map with no member of the step's archives")
 
 
 def place_cases(failures: list[str], placer: Placer) -> None:
     """Check that headers are placed as sources, the interpreter's includes alone."""
-    found = compiled(placer, ["external/+new_local_repository+newlib/x.h"], [], [])
+    found = compiled(placer, ["external/+new_local_repository+newlib/x.h"], [])
     if found != {"engine/third_party/newlib/x.h"}:
         failures.append(f"placed a header as {sorted(found)}")
     srcs = [
@@ -314,12 +234,18 @@ def place_cases(failures: list[str], placer: Placer) -> None:
             "h.dylib",
         )
     ]
-    kinds = {PurePosixPath(p).suffix for p in compiled(placer, srcs, [], [])}
+    kinds = {PurePosixPath(p).suffix for p in compiled(placer, srcs, [])}
     if kinds != {".inl", ".tcc", ".def", ".cppm"}:
         failures.append(
             f"kept the srcs of kinds {sorted(kinds)}, not every compiled one"
         )
-    if not refused(lambda: compiled(placer, ["external/+unknown+lib/y.h"], [], [])):
+    generated = "bazel-out/cfg/bin/external/+new_local_repository+duckdb_python"
+    found = compiled(placer, [f"{generated}/core_x/ub_duckdb_x.cpp"], [])
+    if found != {"<build>/engine/duckdb-python/core_x/ub_duckdb_x.cpp"}:
+        failures.append(
+            f"placed a file generated for a local repository as {sorted(found)}"
+        )
+    if not refused(lambda: compiled(placer, ["external/+unknown+lib/y.h"], [])):
         failures.append("placed a header of an unknown repository")
     interpreter = "external/rules_python++python+python_3_12_x"
     if placer.place(f"{interpreter}/include/python3.12", include=True) != (
@@ -331,88 +257,15 @@ def place_cases(failures: list[str], placer: Placer) -> None:
 
 
 def flag_cases(failures: list[str], placer: Placer) -> None:
-    """Check that every include flag of a compile is placed.
+    """Check that a library's include folder outside every row is refused.
 
-    A library's copts reach the facts as its compile's flags
-    (licences.bzl, _flagged); the step's entries name theirs in its
-    database. Either way a folder or file outside every row is refused.
+    A library's copts reach the facts as its compile's flags (licences.bzl,
+    _flagged), each folder among the includes.
     """
-    if not refused(lambda: compiled(placer, [], ["/opt/homebrew/include"], [])):
+    if not refused(lambda: compiled(placer, [], ["/opt/homebrew/include"])):
         failures.append("took a library's include folder /opt/homebrew/include")
-    for flags in (
-        "-isystem/opt/homebrew/include",
-        "-isystem /opt/homebrew/include",
-        "-iquote /opt/homebrew/include",
-        "-idirafter /opt/homebrew/include",
-        "-F/opt/homebrew/Frameworks",
-        "-iframework /opt/homebrew/Frameworks",
-        "--sysroot=/opt/homebrew",
-        "--sysroot /opt/homebrew",
-        "-isysroot /opt/homebrew",
-        "-include /opt/homebrew/include/forced.h",
-        "-imacros /opt/homebrew/include/macros.h",
-    ):
-        step = {**LINKED, "command": f"c++ {flags} -c x.cpp"}
-        if not refused(lambda step=step: compiled(placer, [], [], [step])):
-            failures.append(f"took the step's {flags}")
-    sdk = {**LINKED, "command": f"c++ -isysroot {XCODE_SDK} -c x.cpp"}
-    if XCODE_SDK not in compiled(placer, [], [], [sdk]):
-        failures.append("did not keep the step's SDK, its -isysroot, as it is")
-
-
-def unconsumed_cases(failures: list[str], placer: Placer) -> None:
-    """Check that an absolute path no include flag consumed is refused.
-
-    Clang's long and glued forms of an include flag are not the flags of
-    FOLDER_FLAGS or FILE_FLAGS: read as nothing, the folder or file they
-    name would be read unseen. A flag passed on by -Xclang is read, and
-    what it names placed: refused outside every place.
-    """
-    for flags in (
-        "-cxx-isystem/abs/x",
-        "--include-directory=/abs/x",
-        "-Xclang -include -Xclang /abs/x.h",
-        "-iframeworkwithsysroot/abs",
-        "-isystem-after/abs",
-    ):
-        step = {**LINKED, "command": f"c++ {flags} -c x.cpp"}
-        if not refused(lambda step=step: compiled(placer, [], [], [step])):
-            failures.append(f"took {flags}, an absolute path no flag consumed")
-    for flags in ("-include-pch /abs/x.pch", "-isystem-after rel/x"):
-        try:
-            flagged(shlex.split(f"c++ {flags} -c x.cpp"))
-            failures.append(f"took {flags}, a longer flag the facts do not read")
-        except UnplacedError:
-            pass
-    # A value joined to a long flag is the flag's, as clang reads it: placed,
-    # never dropped.
-    for flags, expected in (
-        ("-includeconfig.h", ([], ["config.h"])),
-        ("-isystemthird_party/x", (["third_party/x"], [])),
-        ("-Xclang -include -Xclang /usr/include/x.h", ([], ["/usr/include/x.h"])),
-    ):
-        try:
-            found = flagged(shlex.split(f"c++ {flags} -c x.cpp"))
-            if found != expected:
-                failures.append(f"read {flags} as {found}, not {expected}")
-        except UnplacedError as error:
-            failures.append(f"refused {flags}: {error}")
-    sdk = ["c++", "-cxx-isystem", f"{XCODE_SDK}/usr/include/c++/v1", "-c", "x.cpp"]
-    try:
-        flagged(sdk)
-    except UnplacedError:
-        failures.append("refused an unconsumed path of the SDK, the system's")
-    source = f"{DUCKDB}/src/x.cpp"
-    try:
-        flagged([f"{ROOT}/bin/clang++", "-o", "x.o", "-c", source], source)
-    except UnplacedError:
-        failures.append("refused the compiler or the entry's own source")
-    # A module's name reads as a path from its `//`, and names none
-    # (licences.bzl's _LAYERING_CHECK takes it in a library's lines too).
-    try:
-        flagged(["c++", "-fmodule-name=//engine/src/core:core", "-c", "x.cpp"])
-    except UnplacedError:
-        failures.append("refused -fmodule-name=//engine/src/core:core, a module's name")
+    if XCODE_SDK not in compiled(placer, [], [XCODE_SDK]):
+        failures.append("did not keep the SDK, its -isysroot, as it is")
 
 
 def system_cases(failures: list[str], placer: Placer) -> None:
@@ -428,52 +281,6 @@ def system_cases(failures: list[str], placer: Placer) -> None:
             failures.append(f"did not keep {path} as it is")
     except UnplacedError:
         failures.append(f"refused {path}, an Xcode's")
-
-
-def step_folder_cases(failures: list[str], placer: Placer) -> None:
-    """Check that the step's main-repository folders need a declared file.
-
-    Its compiles run outside the sandbox, so a folder of the main
-    repository it names with no declared file under it could hold one it
-    reads unseen: refused, but for the two allowed by name.
-    """
-    for folder in ("engine/bazel/duckdb/third_party/new/include", "engine/src"):
-        step = {**LINKED, "command": f"c++ -I{ROOT}/{folder} -c x.cpp"}
-        if not refused(lambda step=step: compiled(placer, [], [], [step])):
-            failures.append(f"left out the step's folder {folder}, undeclared")
-    for folder in STEP_MISSING_ALLOWED:
-        step = {**LINKED, "command": f"c++ -I{ROOT}/{folder} -c x.cpp"}
-        if refused(lambda step=step: compiled(placer, [], [], [step])):
-            failures.append(f"refused the step's folder {folder}, allowed by name")
-    if refused(lambda: compiled(placer, [], ["engine/src/none"], [])):
-        failures.append("refused a library's folder with no declared file")
-    for folder in (ROOT, f"{ROOT}/external/+new_local_repository+newlib/include"):
-        try:
-            placer.place(folder, include=True, step=True)
-            failures.append(f"left out the step's folder {folder}, undeclared")
-        except UnplacedError as error:
-            if not isinstance(error, UndeclaredFolderError):
-                failures.append(f"refused {folder}, but not as undeclared")
-
-
-def step_copy_cases(failures: list[str], placer: Placer) -> None:
-    """Check that nanobind's copy in the step's build is placed as nanobind.
-
-    step.sh copies nanobind's package into its build folder, so its path
-    never moves with the repository cache's unpack folder: its files are
-    the pip hub's nanobind, as the package itself is placed.
-    """
-    for inside, want in (
-        (
-            "nanobind/src/common.cpp",
-            "sqlearn_pypi/site-packages/nanobind/src/common.cpp",
-        ),
-        ("nanobind/include", "sqlearn_pypi/site-packages/nanobind/include"),
-        ("nanobindings/x.cpp", "<build>/nanobindings/x.cpp"),
-    ):
-        found = placer.place(f"{BUILD}/{inside}")
-        if found != want:
-            failures.append(f"placed the step's {inside} as {found}, not {want}")
 
 
 def copy_cases(failures: list[str]) -> None:
@@ -492,48 +299,41 @@ def main() -> int:
     """Print each case that fails; 1 when one does."""
     failures: list[str] = []
     link_cases(failures)
-    map_cases(failures)
     gnu_cases(failures)
     copy_cases(failures)
-    members = map_members(MAP)
-    kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
 
-    placer = Placer(LOCAL, "sqlearn_pypi", ROOT, STEP, DECLARED)
+    placer = Placer(LOCAL, "sqlearn_pypi", ROOT, DECLARED)
     place_cases(failures, placer)
     missing = f"{DUCKDB}/third_party/libpg_query/include"
-    found = compiled(placer, [], [], [{**LINKED, "command": f"c++ -I{missing}"}])
-    if any("libpg_query" in p for p in found):
+    if compiled(placer, [], [missing]):
         failures.append("kept an include folder under which no declared file lies")
-    found = compiled(placer, [], [], kept)
+    found = compiled(
+        placer, [f"{DUCKDB}/src/common/ub_src_common.cpp"], [f"{DUCKDB}/src/include"]
+    )
     for place in (
         "engine/duckdb-python/external/duckdb/src/common/ub_src_common.cpp",
         "engine/duckdb-python/external/duckdb/src/include",
     ):
         if place not in found:
-            failures.append(f"lost {place} of the linked entry")
-    if any("/test/" in p or "catch" in p for p in found):
-        failures.append(f"kept a place of the entry not linked: {sorted(found)}")
+            failures.append(f"lost {place} of a compile")
     try:
         placer.place("/opt/homebrew/include")
         failures.append("placed /opt/homebrew/include")
     except UnplacedError:
         pass
     flag_cases(failures, placer)
-    unconsumed_cases(failures, placer)
     system_cases(failures, placer)
-    step_folder_cases(failures, placer)
-    step_copy_cases(failures, placer)
 
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201
     if failures:
         print(  # noqa: T201
-            "Fix: read the link's members and the declared files "
+            "Fix: read the link's files and the declared files "
             "(engine/bazel/licence_facts.py)",
             file=sys.stderr,
         )
         return 1
-    print("an entry not linked dropped, every include flag placed")  # noqa: T201
+    print("every compile placed, every file of the link named")  # noqa: T201
     return 0
 
 

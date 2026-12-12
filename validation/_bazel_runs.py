@@ -5,7 +5,7 @@
 tests skipped as incompatible beside one row of the list of the place's
 system (``skip_list``: ``engine/bazel/skipped_on_<system>.txt``, the one list
 of them on macOS, Linux or Windows), or of a list named. ``listing``,
-``changed`` and ``prune`` keep the three paths of the run's one Actions cache
+``changed`` and ``prune`` keep the two paths of the run's one Actions cache
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
 the run added a file (``changed`` names each store's first it counts), and
 Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
@@ -31,12 +31,10 @@ from pathlib import Path
 STORES = {
     "disk": "bazel-disk",
     "repository": "bazel-repo/content_addressable",
-    "ccache": "duckdb-ccache",
 }
-"""The entry's three paths in the cache root (``SQ_CACHE``), by name: Bazel's
-disk cache (``tools/bazel_cache_rc.sh``), its downloads (never the unpacked
-``contents/``) and DuckDB's step's ccache
-(``engine/bazel/toolchain/repos.bzl``)."""
+"""The entry's two paths in the cache root (``SQ_CACHE``), by name: Bazel's
+disk cache (``tools/bazel_cache_rc.sh``) and its downloads (never the
+unpacked ``contents/``)."""
 
 ROOT = Path(__file__).resolve().parents[1]
 """The checkout, which holds the skip lists."""

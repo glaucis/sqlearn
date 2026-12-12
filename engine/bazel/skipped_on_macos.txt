@@ -185,6 +185,39 @@
 
 [llvm-dev]
 //engine/bazel/blas:openblas_records_test OpenBLAS's step's records; macOS's BLAS and LAPACK are Accelerate's, so no OpenBLAS is built there (engine/bazel/blas)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, loaded by the programs built in tysan alone: tysan is full.sh's row (engine/tests/tysan/)
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:msvc_debug_catch2 MSVC's debug flags on catch2, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)
@@ -305,6 +338,39 @@
 
 [lsan]
 //engine/bazel/blas:openblas_records_test OpenBLAS's step's records; macOS's BLAS and LAPACK are Accelerate's, so no OpenBLAS is built there (engine/bazel/blas)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, loaded by the programs built in tysan alone: tysan is full.sh's row (engine/tests/tysan/)
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:msvc_debug_catch2 MSVC's debug flags on catch2, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)
@@ -368,6 +434,39 @@
 
 [tysan]
 //engine/bazel/blas:openblas_records_test OpenBLAS's step's records; macOS's BLAS and LAPACK are Accelerate's, so no OpenBLAS is built there (engine/bazel/blas)
+//engine/bazel/duckdb/tests:core_functions_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:core_functions_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_core_functions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_python_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_duckdb_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_httplib_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_icu_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_json_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_loadable_extensions_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_nanobind_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_parquet_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_runner_objects_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_folder_test_helpers_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_python_numpy_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:duckdb_third_party_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:httplib_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:icu_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:json_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:loadable_extensions_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:nanobind_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_describe_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:parquet_groups_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_debug_fs_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_objects_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_paths_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:runner_sqlite_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
+//engine/bazel/duckdb/tests:test_helpers_flags_test DuckDB is compiled by Xcode's clang alone: under --config=llvm its libraries are incompatible (sq_with_the_step), and so is a test that reads them
 //engine/bazel/tests:lsan_needs_clang_test lsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/bazel/tests:msvc_debug_catch2 MSVC's debug flags on catch2, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)
 //engine/bazel/tests:msvc_debug_cpptrace MSVC's debug flags on cpptrace, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)

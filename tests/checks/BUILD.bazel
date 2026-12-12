@@ -26,15 +26,13 @@ sq_pytest_files(
         },
         # It proves the checkout's installed tools (tools/bin, tools/.pixi) and
         # copies the root conftest.py beside them, so it is `tree`. Everything
-        # else it reads is declared: the hooks, workflows, justfiles,
-        # commitlint.config.mjs and the engine's CMake files, which take the
-        # tools (DuckDB's step's tools.cmake and ccache.cmake).
+        # else it reads is declared: the hooks, workflows, justfiles and
+        # commitlint.config.mjs.
         "test_tools_by_path.py": {
             "data": [
                 "//:githooks",
                 "//:github_workflows",
                 "//:justfiles",
-                "//engine:cmake_files",
                 "//:commitlint.config.mjs",
             ],
             # Each with its own skipif reason; macOS runs them all.

@@ -112,9 +112,9 @@ def test_bazels_runners_are_the_places_tables():
     assert f'case "$PLACE" in {"|".join(_places.BAZEL)}) ;;' in first
 
 
-def test_bazels_cache_entry_is_its_three_stores():
-    """Restored and saved by one key and the three paths _bazel_runs keeps
-    in the cache root: the disk cache, the downloads and DuckDB's ccache."""
+def test_bazels_cache_entry_is_its_two_stores():
+    """Restored and saved by one key and the two paths _bazel_runs keeps
+    in the cache root: the disk cache and the downloads."""
     (restore,) = uses("actions/cache/restore@")
     (save,) = uses("actions/cache/save@")
     paths = [f"${{{{ env.SQ_CACHE }}}}/{path}" for path in _bazel_runs.STORES.values()]

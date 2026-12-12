@@ -1,6 +1,5 @@
 """Bazel's wrapper (``tools/bin/bazel``) and the script that writes its cache
-rc (``tools/bazel_cache_rc.sh``): Bazel's three stores live in the cache root,
-and the root reaches the repository rules as ``SQ_CACHE``.
+rc (``tools/bazel_cache_rc.sh``): Bazel's three stores live in the cache root.
 
 The wrapper is what ``tools/fetch.sh`` writes; here it is written the same way,
 into a scratch ``tools/`` holding the real scripts and a fake Bazel that prints
@@ -85,22 +84,19 @@ def scratch(tmp_path: Path) -> Scratch:
 
 
 def lines(root: Path) -> list[str]:
-    """The four lines the rc holds for ``root``."""
+    """The three lines the rc holds for ``root``."""
     return [
         f"startup --output_user_root={root}/bazel",
         f"common --disk_cache={root}/bazel-disk",
         f"common --repository_cache={root}/bazel-repo",
-        f"common --repo_env=SQ_CACHE={root}",
     ]
 
 
-def test_wrapper_writes_the_three_paths_and_the_root(
-    scratch: Scratch, tmp_path: Path
-) -> None:
-    """The rc holds exactly the four lines, the root being the cache root:
-    its three stores, and the root itself for the repository rules
-    (``engine/bazel/toolchain/repos.bzl``), so a bare ``tools/bin/bazel`` and
-    a ``just`` command give them the same value."""
+def test_wrapper_writes_the_three_paths(scratch: Scratch, tmp_path: Path) -> None:
+    """The rc holds exactly the three lines, the root being the cache root:
+    its three stores, so a bare ``tools/bin/bazel`` and a ``just`` command
+    give them the same value. No repository rule reads the root since
+    DuckDB's ccache went (part 5 of the build loop)."""
     root = tmp_path / "root"
     done = scratch.run("info", cache=root)
     assert done.returncode == 0, done.stderr
@@ -143,7 +139,6 @@ def test_wrapper_quotes_a_root_with_a_space(scratch: Scratch) -> None:
         f'startup --output_user_root="{scratch.cache}/bazel"',
         f'common --disk_cache="{scratch.cache}/bazel-disk"',
         f'common --repository_cache="{scratch.cache}/bazel-repo"',
-        f'common --repo_env=SQ_CACHE="{scratch.cache}"',
     ]
 
 

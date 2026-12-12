@@ -1,30 +1,18 @@
-# DuckDB's step (docs/specs/bazel.md §6.5): DuckDB, its four extensions, its
-# two capabilities, duckdb-python's binding objects, nanobind and DuckDB's
-# test runner, built once by the small CMake project beside this file, in the
-# release flavour whatever the command names, and handed to Bazel as
-# archives. Everything of sqlearn's is compiled by Bazel itself, against the
-# submodules' headers (@duckdb_python). A second, the sanitized DuckDB
-# (:step_sanitized), is the same project in a configuration of its own
-# (engine/bazel/sanitize.bzl), for the SQL tests under the sanitizers: macOS
-# alone, the full tier. On Windows the step is :step_msvc (part 8b's task 8,
-# #89): the same project under MSVC, its archives `<target>.lib` under msvc/,
-# with no test runner (no SQL test runs there). Its tests:
-#   tools/bin/bazel test //engine/bazel/duckdb:all
-#   tools/bin/bazel test --test_tag_filters=full //engine/bazel/duckdb:all
+# DuckDB, its four built-in extensions, duckdb-python's binding objects,
+# nanobind and DuckDB's test runner, built by Bazel itself (part 5 of the
+# build loop; @duckdb_python, engine/bazel/third_party/duckdb_targets.bzl),
+# in DuckDB's own configuration whatever flavour the command names: the
+# release's, or on macOS the sanitized DuckDB's (engine/bazel/sanitize.bzl).
+# Everything of sqlearn's is compiled against the submodules' headers. Its
+# tests:
+#   tools/bin/bazel test //engine/bazel/duckdb/...
+#   tools/bin/bazel test --test_tag_filters=full //engine/bazel/duckdb/...
 
-load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:flags.bzl", "SQ_STEP_FLAGS")
-load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
-load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
-load("//engine/bazel:sanitize.bzl", "sq_sanitize_folder_test", "sq_sanitized_toolchain")
-load(":step.bzl", "sq_duckdb_step", "sq_msvc_archive", "sq_step_archive", "sq_step_archives")
-load(":step_key_test.bzl", "sq_step_key_test")
+load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place")
+load(":library.bzl", "sq_duckdb_library")
 
 package(default_visibility = ["//engine:__subpackages__"])
 
@@ -32,122 +20,45 @@ package(default_visibility = ["//engine:__subpackages__"])
 # rendered (//engine/extension:describe_test).
 exports_files(["describe_test.sh"])
 
-# The step's project, which the tests of the docs' commands and of the tools
-# by path read (//engine:cmake_files).
-exports_files(
-    ["CMakeLists.txt"],
-    visibility = ["//engine:__pkg__"],
-)
-
-# The archives the module links: the ones CMake's own _duckdb links (step.sh
-# fails when DuckDB's list moves; it compares them as a set, not their order).
-_MODULE = [
-    "lib/libduckdb_static.a",
-    "lib/libduckdb_zstd.a",
-    "lib/libduckdb_httplib.a",
-    "lib/libduckdb_loadable_extensions.a",
-    "lib/libcore_functions_extension.a",
-    "lib/libjson_extension.a",
-    "lib/libparquet_extension.a",
-    "lib/libicu_extension.a",
-    "lib/libnanobind-static-abi3.a",
+# The other libraries the module links, by the name of the library Bazel
+# builds, @duckdb_python's: each forwarded through sq_duckdb_library.
+_FORWARDED = [
+    "httplib",
+    "loadable_extensions",
+    "core_functions",
+    "json",
+    "parquet",
+    "icu",
+    "nanobind",
+    "duckdb_python_objects",
 ]
 
-# Every output of a step, the module's archives first: lib/<archive>.a and
-# report/<record>, the sanitized step's under sanitized/.
-_OUTS = _MODULE + [
-    "lib/libsq_duckdb_python.a",
-    "lib/libsq_duckdb_runner.a",
-    "lib/libtest_helpers.a",
-    "report/compile_commands.json",
-    "report/CMakeCache.txt",
-]
+# DuckDB's libraries, by the names they had when DuckDB's CMake step built
+# them all, each the library Bazel builds (@duckdb_python,
+# engine/bazel/third_party/duckdb_targets.bzl), compiled in DuckDB's own
+# configuration whatever flavour the command names (sq_duckdb_library: the
+# release's, or the sanitized DuckDB's), on every place, Windows' too (task
+# 6 of part 5 of the build loop; MSVC names each archive `<name>.lib`).
+# One target an archive, so each reaches a link once: an archive given
+# twice, once plainly, loses its alwayslink (the prototype's finding). Each
+# depends on what it calls, so it comes before it on a link.
 
-# MSVC's archives, `<target>.lib` (sq_msvc_archive): the module's, and
-# duckdb-python's objects; no runner, no test_helpers.
-_MSVC_MODULE = ["lib/" + sq_msvc_archive(out.removeprefix("lib/")) for out in _MODULE]
-
-_MSVC_OUTS = ["msvc/" + out for out in _MSVC_MODULE + [
-    "lib/" + sq_msvc_archive("libsq_duckdb_python.a"),
-    "report/compile_commands.json",
-    "report/CMakeCache.txt",
-]]
-
-sq_duckdb_step(
-    name = "step",
-    outs = _OUTS,
-    flags = SQ_STEP_FLAGS,
-    module_archives = _MODULE,
-    # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
-    # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
-    # is :step_sanitized, below). On Linux the locked Clang, the one compiler there.
-    # DuckDB 2.0.1 links jemalloc on Linux inside libduckdb_static.a, not as
-    # an extension of its own (the wheel's link, read 2026-12-04), so the
-    # module's archives are the same on both; step.sh fails when they are not.
-    # Windows' is :step_msvc, whose outputs have MSVC's names.
-    target_compatible_with = sq_with_the_step(
-        "DuckDB's step",
-        on_windows = True,
-    ) + SQ_NOT_ON_WINDOWS,
-)
-
-# DuckDB's step on Windows: the same project under MSVC, built once, in the
-# release flavour (part 8a's ruling 16): the image's CMake and Ninja,
-# `just runner tools`' ccache, the static C runtime, no debug information, no
-# flag of ours, and no unittest. Output attributes take no select, so MSVC's
-# names (`<target>.lib`, under msvc/) are a target of their own; its
-# archives reach the libraries below through sq_step_archive.
-sq_duckdb_step(
-    name = "step_msvc",
-    outs = _MSVC_OUTS,
-    flags = SQ_STEP_FLAGS,
-    module_archives = _MSVC_MODULE,
-    target_compatible_with = sq_with_the_step(
-        "DuckDB's step",
-        on_windows = True,
-    ) + ["@platforms//os:windows"],
-)
-
-# The sanitized DuckDB (engine/bazel/sanitize.bzl): the same project, every
-# compile carrying dev's sanitizers beside Release's levels, built by the
-# locked LLVM through its own ccache store, as CMake's sanitized SQL build
-# built DuckDB before Bazel replaced it. The SQL tests' sanitized runner
-# links it (//engine/sqllogic:unittest_sanitized). macOS alone; `manual`, so
-# only what links it builds it.
-sq_duckdb_step(
-    name = "step_sanitized",
-    outs = ["sanitized/" + out for out in _OUTS],
-    flags = SQ_STEP_FLAGS,
-    flavor = "sanitize",
-    module_archives = _MODULE,
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:macos"],
-)
-
-# The C++ toolchain's $(CC) in the sanitized DuckDB's configuration, the
-# compiler its paths test expects: the locked LLVM's.
-sq_sanitized_toolchain(
-    name = "step_sanitized_toolchain",
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:macos"],
-)
-
-# One target an archive, so each reaches a link once: an archive given twice,
-# once plainly, loses its alwayslink (the prototype's finding). Each depends
-# on what it calls, so it comes before it on a link.
-
-# DuckDB itself, with the zstd it calls, and on Linux the libdl its loader
+# DuckDB itself, with the zstd it calls (duckdb_core's archive takes the
+# objects of zstd and DuckDB's other third-party libraries, as CMake's
+# duckdb_static held them), and on Linux the libdl its loader
 # of extensions calls (dlopen), as DuckDB's own target passes CMake's
 # CMAKE_DL_LIBS on to whatever links it (the wheel's link: `-ldl` after
 # libduckdb_static.a, read 2026-12-04); on Windows the system's libraries it
 # passes on the same way (DUCKDB_SYSTEM_LIBS of its CMakeLists.txt: ws2_32
 # and rstrtmgr, and bcrypt under MSVC).
+sq_duckdb_library(
+    name = "duckdb_bazel",
+    tags = ["manual"],
+    deps = ["@duckdb_python//:duckdb_core"],
+)
+
 cc_library(
     name = "duckdb",
-    srcs = sq_step_archives([
-        "libduckdb_static.a",
-        "libduckdb_zstd.a",
-    ]),
     linkopts = SQ_LIBDL_LINK + sq_by_place(
         "the system's libraries DuckDB links",
         linux_aarch64 = [],
@@ -165,258 +76,44 @@ cc_library(
         ],
     ),
     tags = ["manual"],
+    deps = [":duckdb_bazel"],
 )
 
+# DuckDB's two archives of src/ beside its core (httplib's client, the
+# dynamic install and load of extensions), its four built-in extensions,
+# duckdb-python's binding objects (every object kept: nothing calls into
+# them by name, alwayslink in @duckdb_python) and nanobind. The extensions
+# are no alwayslink, as their archives were not: the module's registration
+# (alwayslink) names each one's describe function, which pulls its members
+# in (engine/module/BUILD.bazel).
 [
-    cc_import(
+    sq_duckdb_library(
         name = name,
-        static_library = sq_step_archive("lib{}.a".format(archive)),
         tags = ["manual"],
-        # DuckDB's test helpers are built where its unittest is, not on
-        # Windows (step.sh).
-        target_compatible_with = SQ_NOT_ON_WINDOWS if name == "test_helpers" else [],
-        deps = [":duckdb"],
+        deps = ["@duckdb_python//:" + name],
     )
-    for name, archive in [
-        ("httplib", "duckdb_httplib"),
-        ("loadable_extensions", "duckdb_loadable_extensions"),
-        ("core_functions", "core_functions_extension"),
-        ("json", "json_extension"),
-        ("parquet", "parquet_extension"),
-        ("icu", "icu_extension"),
-        ("test_helpers", "test_helpers"),
+    for name in _FORWARDED
+]
+
+# DuckDB's test runner's objects and its test helpers, Bazel builds them
+# (@duckdb_python's :runner_objects and :test_helpers,
+# engine/bazel/third_party/duckdb_targets.bzl), compiled in DuckDB's own
+# configuration whatever flavour the command names, as its libraries above:
+# the release's, or the sanitized DuckDB's. Every runner object kept
+# (alwayslink in @duckdb_python): nothing calls into them by name. Not on
+# Windows: no SQL test runs there.
+[
+    sq_duckdb_library(
+        name = name,
+        tags = ["manual"],
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+        deps = ["@duckdb_python//:" + name],
+    )
+    for name in [
+        "runner_objects",
+        "test_helpers",
     ]
 ]
-
-cc_import(
-    name = "nanobind",
-    static_library = sq_step_archive("libnanobind-static-abi3.a"),
-    tags = ["manual"],
-)
-
-# Every object kept: nothing calls into duckdb-python's objects or the
-# runner's by name, so a plain archive would give the link none of them.
-cc_import(
-    name = "duckdb_python_objects",
-    static_library = sq_step_archive("libsq_duckdb_python.a"),
-    tags = ["manual"],
-    deps = [
-        ":duckdb",
-        ":nanobind",
-    ],
-    alwayslink = True,
-)
-
-cc_import(
-    name = "runner_objects",
-    static_library = sq_step_archive("libsq_duckdb_runner.a"),
-    tags = ["manual"],
-    # DuckDB's test runner is not built on Windows (step.sh).
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-    deps = [
-        ":duckdb",
-        ":test_helpers",
-    ],
-    alwayslink = True,
-)
-
-# The place's step: MSVC's on Windows, :step elsewhere.
-_THE_STEP = sq_by_place(
-    "DuckDB's step",
-    linux_aarch64 = ":step",
-    linux_x86_64 = ":step",
-    macos_arm64 = ":step",
-    windows_aarch64 = ":step_msvc",
-    windows_x86_64 = ":step_msvc",
-)
-
-# DuckDB is compiled once: whatever flavour the command names, the step's
-# outputs are the release folder's, never a second folder of their own
-# (review focus 2 of the part's plan).
-sq_release_folder_test(
-    name = "step_folder_test",
-    target_under_test = _THE_STEP,
-)
-
-# step.sh counts the cores itself, and stops with a Fix: line when getconf
-# gives no number.
-sh_test(
-    name = "step_cores_test",
-    size = "small",
-    srcs = ["step_cores_test.sh"],
-    args = ["$(rootpath :step.sh)"],
-    data = [":step.sh"],
-)
-
-# The step's action is keyed on its inputs alone: its command line names
-# nothing of the machine's (its cores), so machines of other sizes share it.
-sq_step_key_test(
-    name = "step_key_test",
-    target_under_test = _THE_STEP,
-)
-
-# The step's records hold what its sandbox-less action cannot be stopped
-# from doing (review focus 1 and 5 of the part's plan).
-py_library(
-    name = "step_records",
-    srcs = ["step_records.py"],
-    # And OpenBLAS's records test (//engine/bazel/blas), which reads a cache too.
-    visibility = ["//engine/bazel/blas:__pkg__"],
-)
-
-_RECORDS = [
-    ":report/CMakeCache.txt",
-    ":report/compile_commands.json",
-]
-
-_RECORDS_ARGS = [
-    "$(rootpath :report/compile_commands.json)",
-    "$(rootpath :report/CMakeCache.txt)",
-]
-
-_MSVC_RECORDS = [
-    ":msvc/report/CMakeCache.txt",
-    ":msvc/report/compile_commands.json",
-]
-
-_MSVC_RECORDS_ARGS = [
-    "$(rootpath :msvc/report/compile_commands.json)",
-    "$(rootpath :msvc/report/CMakeCache.txt)",
-]
-
-py_test(
-    name = "step_flags_test",
-    size = "small",
-    srcs = ["step_flags_test.py"],
-    # The place's records, and the place, whose architecture profile,
-    # deployment target and compiler's flags DuckDB's compiles carry.
-    args = sq_by_place(
-        "the place of DuckDB's step's flags",
-        linux_aarch64 = _RECORDS_ARGS + ["linux_aarch64"],
-        linux_x86_64 = _RECORDS_ARGS + ["linux_x86_64"],
-        macos_arm64 = _RECORDS_ARGS + ["macos_arm64"],
-        windows_aarch64 = _MSVC_RECORDS_ARGS + ["windows_aarch64"],
-        windows_x86_64 = _MSVC_RECORDS_ARGS + ["windows_x86_64"],
-    ),
-    data = sq_by_place(
-        "the records of DuckDB's step",
-        linux_aarch64 = _RECORDS,
-        linux_x86_64 = _RECORDS,
-        macos_arm64 = _RECORDS,
-        windows_aarch64 = _MSVC_RECORDS,
-        windows_x86_64 = _MSVC_RECORDS,
-    ),
-    legacy_create_init = 0,
-    deps = [":step_records"],
-)
-
-# Not Windows': its allowed folders are the lock's and Xcode's, where
-# Windows' step reads the image's Visual Studio and Windows SDK, unlocked
-# (part 8a's rulings 3 and 16); its subject, the licence check, is stage 3's
-# of #89 (engine/bazel/skipped_on_windows.txt).
-py_test(
-    name = "step_paths_test",
-    size = "small",
-    srcs = ["step_paths_test.py"],
-    args = [
-        "$(rootpath :report/compile_commands.json)",
-        "$(rootpath :report/CMakeCache.txt)",
-        "$(rootpath //engine:cmake/pins.cmake)",
-        "$(CC)",
-    ],
-    data = [
-        ":report/CMakeCache.txt",
-        ":report/compile_commands.json",
-        "//engine:cmake/pins.cmake",
-    ],
-    legacy_create_init = 0,
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-    toolchains = ["@rules_cc//cc:current_cc_toolchain"],
-    deps = [":step_records"],
-)
-
-# The sanitized DuckDB's records (macOS alone, the full tier): every compile
-# of DuckDB's carries dev's sanitizers beside Release's levels, compiled by
-# the locked LLVM through its own ccache (step_flags_test.py's `sanitize`),
-# and reads nothing the step does not declare, its compiler the sanitized
-# configuration's (step_sanitized_toolchain).
-py_test(
-    name = "step_sanitized_flags_test",
-    size = "small",
-    srcs = ["step_flags_test.py"],
-    args = [
-        "$(rootpath :sanitized/report/compile_commands.json)",
-        "$(rootpath :sanitized/report/CMakeCache.txt)",
-        "macos_arm64",
-        "sanitize",
-    ],
-    data = [
-        ":sanitized/report/CMakeCache.txt",
-        ":sanitized/report/compile_commands.json",
-    ],
-    legacy_create_init = 0,
-    main = "step_flags_test.py",
-    tags = ["full"],
-    target_compatible_with = ["@platforms//os:macos"],
-    deps = [":step_records"],
-)
-
-py_test(
-    name = "step_sanitized_paths_test",
-    size = "small",
-    srcs = ["step_paths_test.py"],
-    args = [
-        "$(rootpath :sanitized/report/compile_commands.json)",
-        "$(rootpath :sanitized/report/CMakeCache.txt)",
-        "$(rootpath //engine:cmake/pins.cmake)",
-        "$(CC)",
-    ],
-    data = [
-        ":sanitized/report/CMakeCache.txt",
-        ":sanitized/report/compile_commands.json",
-        "//engine:cmake/pins.cmake",
-    ],
-    legacy_create_init = 0,
-    main = "step_paths_test.py",
-    tags = ["full"],
-    target_compatible_with = ["@platforms//os:macos"],
-    toolchains = [":step_sanitized_toolchain"],
-    deps = [":step_records"],
-)
-
-# The sanitized step's outputs are its own folder's
-# (`…-sanitize-ST-<hash>`), never the release's: a second DuckDB, built
-# once, whatever flavour the command names.
-sq_sanitize_folder_test(
-    name = "step_sanitized_folder_test",
-    tags = ["full"],
-    target_compatible_with = ["@platforms//os:macos"],
-    target_under_test = ":step_sanitized",
-)
-
-# The paths test's reader of paths, held to made-up records: each shape a
-# compile gives a path (glued to a flag, after one, a definition's value, a
-# relative escape) is refused outside the places the step may read.
-# step_flags_test's reading of a compile's arguments by the place, never by
-# the command's text, held to made-up commands (step_records.py).
-py_test(
-    name = "step_arguments_test",
-    size = "small",
-    srcs = ["step_arguments_test.py"],
-    legacy_create_init = 0,
-    deps = [":step_records"],
-)
-
-# The paths test's reader of macOS's and Linux's paths, not Windows', as
-# that test is not (above).
-py_test(
-    name = "step_paths_cases_test",
-    size = "small",
-    srcs = ["step_paths_cases_test.py"],
-    legacy_create_init = 0,
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-    deps = [":step_records"],
-)
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl).

@@ -117,6 +117,14 @@ sq_pytest_files(
                 ),
             }},
         },
+        # The check of DuckDB's lists at a version bump reads DuckDB's and
+        # duckdb-python's CMake files, and what Bazel builds DuckDB from.
+        "test__duckdb_lists.py": {
+            "data": [
+                "//engine/bazel/duckdb/tests:duckdb_lists",
+                "@duckdb_python//:cmake_lists",
+            ],
+        },
         # The engine's kept corpora: the cap holds for each.
         "test__fuzz.py": {"data": ["//engine/fuzz:corpus"]},
         "test__github_caches.py": {"data": ["//:github_actions"]},
@@ -170,12 +178,10 @@ sq_pytest_files(
         },
         "test__queue.py": {},
         "test__remote.py": {"data": ["//:justfiles"]},
-        # The repository rule that gives DuckDB's step its ccache folder.
         "test__stores.py": {
             "data": [
                 "//:justfiles",
                 "//:stores",
-                "//engine/bazel/toolchain:repos.bzl",
             ],
         },
         # It proves the checkout's installed tools, every file of tools/.pixi.

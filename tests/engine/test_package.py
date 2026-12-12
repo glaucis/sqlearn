@@ -6,11 +6,19 @@ they run in the package's own process, where the Python coverage gate
 (//tests:coverage_test) counts their lines.
 """
 
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
 import sqlearn as sq
+
+REPO = Path(__file__).resolve().parents[2]
+
+BUILT_IN = ["core_functions", "parquet", "json", "icu"]
+"""DuckDB's extensions the module links (engine/module/BUILD.bazel's
+registration), besides sqlearn's own."""
 
 
 def test_the_package_gives_only_the_bindings_names():
@@ -63,3 +71,45 @@ def test_a_module_that_is_not_sqlearns_build_is_refused(tmp_path):
     assert "its engine is not in the duckdb module" in text
     assert str(other) in text
     assert "Fix:" in text
+
+
+def pinned_duckdb_tag():
+    """Return the DuckDB release the module is built from: SQ_DUCKDB_TAG in
+    engine/cmake/pins.cmake."""
+    pins = (REPO / "engine" / "cmake" / "pins.cmake").read_text(encoding="utf-8")
+    found = re.search(r'^set\(SQ_DUCKDB_TAG "([^"]+)"\)', pins, re.MULTILINE)
+    if found is None:
+        raise AssertionError("engine/cmake/pins.cmake sets no `SQ_DUCKDB_TAG`")
+    return found.group(1)
+
+
+def test_every_builtin_extension_loads(tmp_path):
+    """Each of DuckDB's extensions the module links loads from the module,
+    with no INSTALL, and answers; DuckDB is the pinned release.
+
+    A static initialiser or an extension's archive lost at the link would
+    leave the module importable but the extension missing.
+    """
+    import duckdb
+
+    connection = duckdb.connect()
+    for name in BUILT_IN:
+        connection.execute(f"LOAD {name}")
+    rows = connection.execute(
+        "SELECT extension_name, loaded, install_mode FROM duckdb_extensions() "
+        "WHERE extension_name IN ('core_functions', 'parquet', 'json', 'icu')"
+    ).fetchall()
+    assert sorted(rows) == sorted(
+        (name, True, "STATICALLY_LINKED") for name in BUILT_IN
+    )
+    answers = connection.execute(
+        "SELECT list_sum([1, 2]), json_extract('{\"a\": 1}', '$.a')::INTEGER, "
+        "strftime(TIMESTAMPTZ '2020-01-01 00:00:00+00' AT TIME ZONE 'Asia/Tokyo', "
+        "'%H')"
+    ).fetchone()
+    assert answers == (3, 1, "09")
+    written = tmp_path / "answer.parquet"
+    connection.execute(f"COPY (SELECT 42 AS x) TO '{written}' (FORMAT parquet)")
+    read = connection.execute(f"SELECT x FROM read_parquet('{written}')").fetchall()
+    assert read == [(42,)]
+    assert connection.execute("SELECT version()").fetchone() == (pinned_duckdb_tag(),)

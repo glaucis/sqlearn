@@ -100,7 +100,7 @@ passed, it is not run again."""
 
 UNTYPED = "by change, of no type"
 """``verify``'s row of the by-change tier's tests no type selects (the
-module's, DuckDB's step's, the SQL runner's, the root's, the runners')."""
+module's, the SQL runner's, the root's, the runners')."""
 
 USES_TOOLS = ("check", "test", "validate", "build", "fmt", "bench", "verify")
 """The tasks that use the tools, proved before one starts; ``clean`` and ``fetch``

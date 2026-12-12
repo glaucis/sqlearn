@@ -112,7 +112,7 @@ engine`. A type is one of three kinds, and each recipe's `[metadata]` says which
 | `check headers` | each header compiled twice in a unit of its own (`<group>_headers_twice_test`) |
 | `check lockfile`, `secrets`, `commits`, `attribution`, `leftovers`, `files`, `vulnerabilities` | plain: `uv lock --check`, gitleaks, commitlint over the commits `origin/main` lacks, their attribution lines, the debugging logs, conflict markers and stray whitespace, `uv audit` (the network's) |
 | `test python` | every test of `//tests/...` on Python 3.12, by change, less the coverage gate and the checks of its own files (`PYTHON_EXCLUDED`, each with its reason); `python=` adds other versions' twins |
-| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's step): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
+| `test engine` | our C++ in the flavour (`CXX`: `//engine/...` less the extension, the module, the wheel, the SQL tests' program and DuckDB's own package, its tests back): each group's tests, the must-not-compile tests, the canaries and Bazel's own rules' tests, the checks and the full tier out |
 | `test sql` | `//engine/extension/...`: each SQL test file of `engine/extension/test/sql/` on DuckDB's runner, built in `release` |
 | `test sanitize` | rows `llvm-dev`, `tsan`, `lsan`, `tysan` and `sanitized-sql` on macOS; `tsan` and `lsan` on Linux |
 | `test leaks` | the `release` row's `leaks_<group>` tests alone (`LEAKS`), macOS |
@@ -146,7 +146,7 @@ no check runs on Windows).
   ("would run: every test of it, afresh"), and a build type is still asked.
 - **`flavor=`** names a config of `.bazelrc` for the command's C++ (`dev` by
   default): `just flavor=tsan test local engine`. A command's Bazel types share
-  its one flavour; the module, the SQL tests' program and DuckDB's step are
+  its one flavour; the module, the SQL tests' program and DuckDB are
   built in `release` whatever it names. `preset=` is refused with
   `Fix: just flavor=<value> ...`.
 - **`python=`** (`test python`): `3.12` by default, another version, a list
@@ -166,8 +166,8 @@ of git's common directory, the ten newest.
 it there), then one `bazel query` and one
 `bazel test --config=dev --test_tag_filters=-full,-push //...`, each type's row
 read from the events and a row "by change, of no type" for the tests no type
-selects (the module's, DuckDB's step's, the SQL runner's, the root's), with the
-plain checks and `build module` in threads beside it. The row types and
+selects (the module's, the SQL runner's, the root's),
+with the plain checks and `build module` in threads beside it. The row types and
 `build package` are left out, "the full tier's". `just verify local deep` runs
 every `full.sh` row afresh, one table line a row, with the plain checks,
 `build module` and `build package`. `verify` takes no type and no option, and
@@ -178,8 +178,8 @@ tree's tests come from the cache, so a second `verify` after a fast-forward runs
 only the `external` tests, with `check commits` beside them (measured
 2026-12-10: a median 10.6 s at load 8 to 13; after `check commits` linted in
 parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's `mds_stores`
-the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at
-load 19 to 23: the 10 s mark met).
+the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at load
+19 to 23: the 10 s mark met).
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page
@@ -208,9 +208,12 @@ runs one, `--cached` takes Bazel's cached results (`fast`'s), `--check` is
 
 A sanitizer's row runs our C++ alone (`CXX`): the SQL tests, the module, the
 wheel and the Python tests read the release module in every flavour, programs
-the `dev` and `release` rows already ran. DuckDB's steps' own tests are left out
-of them too: under `--config=llvm` the sanitized step's folder is another, and
-its tests there built a second sanitized DuckDB, about 7 minutes cold. `debug`
+the `dev` and `release` rows already ran. DuckDB's own package is left out of
+them too (its tests in `engine/bazel/duckdb/tests` come back, building the
+release DuckDB and its SQL runner whatever the flavour, once): under
+`--config=llvm` its CMake step's tests,
+before part 5 of the build loop, built a second sanitized DuckDB, about 7
+minutes cold. `debug`
 and `profile` have no row on macOS or Linux (their flags tests run by change),
 nor `profile` on Windows. On Windows no check runs, so every row filters them,
 `dev`'s too, and the Python tests run twice, in `dev` and in `release`, on the
@@ -260,8 +263,9 @@ GitHub's macOS runner, 16 to 21 on Linux.
   git's listing and not the contents reads it, and stays cached.
 
 **What a bare `bazel build` builds.** `tools/bin/bazel build //engine/...` on
-macOS builds the sanitized DuckDB too (`//engine/bazel/duckdb:step_sanitized`,
-minutes cold), since the SQL tests' sanitized twins name it; `just build local
+macOS builds the sanitized DuckDB too (DuckDB's libraries and its test
+runner in the flavour `sanitize`, minutes cold), since the SQL tests' sanitized
+twins name it; `just build local
 engine` builds what `test local engine` tests, and never it. `bazel test`
 builds no non-test target (`.bazelrc`'s `test --build_tests_only`), so a target
 that must still be built under `bazel test` has a `build_test` (the fuzz
@@ -331,27 +335,32 @@ one, below.
 
 Windows arm64 is also checked on this Mac, before anything is pushed:
 `windows-vm` is a place of its own, the Parallels VM "Windows 11" reached over
-SSH, standing for GitHub's `windows-arm64` (ADR 0092). `just test windows-vm
-engine python sql` carries the checkout as it is, committed or not, into the
-clone `D:\src\sqlearn`, runs `just test local engine python sql` there, then
-suspends the machine again; `check`, `test`, `validate` and `build` run there,
-`verify` does not. The machine's Bazel selects the tests as `just` does on the
-Mac, not as GitHub's Windows run does: it leaves out the `full` and `push` tags
-(`LEFT_OUT` of `validation/_bazel.py`) and passes no `--config=ci`, where
-`bazel.yml` filters `-full,-check` on Windows. So `pins_test`, tagged `push`,
-runs in GitHub's by-change run and not in the machine, and
-`just check windows-vm` asks for the checks GitHub's Windows run filters out:
-the Bazel ones are incompatible on Windows (`sq_check_compatibility`) and are
-skipped there. The run does not compare what it skipped with
-`engine/bazel/skipped_on_windows.txt`, as `bazel.yml` does; the same targets
-are incompatible, so `test__tools.py` and `test_linalg_benchmark.py` raise no
-collection errors. `just test windows-vm engine python sql` passed on
-2026-12-11 with 155 tests passing and 425 skipped as incompatible, `sql` left
-out ("not on Windows"). The first run builds DuckDB there (29 min 7 s, cold); a
-warm `just test windows-vm engine python sql` takes about a minute (43 s to
-54 s), and `just test windows-vm engine` after one changed line of `error.cpp`
-23 s. Its caches live on the Dev Drive `D:` and are trimmed at the end of each
-command.
+SSH, standing for GitHub's `windows-arm64` (ADR 0092).
+`just test windows-vm engine python sql` carries the checkout as it is,
+committed or not, into the clone `D:\src\sqlearn`, runs
+`just test local engine python sql` there, then suspends the machine again;
+`check`, `test`, `validate` and `build` run there, `verify` does not. The
+machine's Bazel selects the tests as `just` does on the Mac, not as GitHub's
+Windows run does: it leaves out the `full` and `push` tags (`LEFT_OUT` of
+`validation/_bazel.py`) and passes no `--config=ci`, where `bazel.yml` filters
+`-full,-check` on Windows. So `pins_test`, tagged `push`, runs in GitHub's
+by-change run and not in the machine, and `just check windows-vm` asks for the
+checks GitHub's Windows run filters out: the Bazel ones are incompatible on
+Windows (`sq_check_compatibility`) and are skipped there. The run does not
+compare what it skipped with `engine/bazel/skipped_on_windows.txt`, as
+`bazel.yml` does; the same targets are incompatible, so `test__tools.py` and
+`test_linalg_benchmark.py` raise no collection errors.
+`just test windows-vm engine python sql` passed on 2026-12-11 with 155 tests
+passing and 425 skipped as incompatible, `sql` left out ("not on Windows").
+Bazel builds DuckDB there with MSVC, in unity groups (ADR 0093):
+`just test windows-vm engine python` took 20 min 12 s with every C++ action cold
+(2026-12-12; 29 min 7 s before, DuckDB's CMake step about 23 minutes of it),
+about 25 s warm, and 71 s in the machine after one live line of a DuckDB source
+(its group's compile, the archive and the module's link, 46 s of it).
+`just test windows-vm engine` after one changed line of `error.cpp` took 23 s. A
+change to a Bazel file reruns the copy of `//tests/engine:test_raw_layer_tree`
+there, about two minutes in Git's bash. Its caches live on the Dev Drive `D:`
+and are trimmed at the end of each command.
 
 To clean either machine: `just clean windows-vm` trims the Windows machine's
 caches and, when it was stopped, compacts its disk images; `just clean
@@ -366,15 +375,15 @@ GitHub stays the clean check, as for the Linux machine.
 **The SQL tests.** Each SQL function of the `sqlearn` extension has its
 sqllogictest file in `engine/extension/test/sql/` (ADR 0065), run by DuckDB's
 own runner, which exists only in its `unittest` program:
-`//engine/sqllogic:unittest`, linked by Bazel from DuckDB's step's archives with
-sqlearn's extension, built in `release` whatever the flavour. Each file is a
-test of its own, `//engine/extension:sql_<file>` (`engine/bazel/sql_test.bzl`),
-so an edit to one file reruns that file alone; it runs
-`unittest --require sqlearn test/sql/<file>`, and fails when the runner fails,
-when it prints "No tests ran", and on a file without the line `require sqlearn`
-(DuckDB's runner exits 0 for a file with no assertion, and for one wholly
-skipped). The default of `autoinstall_known_extensions` is not checked there:
-the runner presets it, so it is tested on the module
+`//engine/sqllogic:unittest`, linked by Bazel from the DuckDB libraries Bazel
+builds with sqlearn's extension, built in `release` whatever the flavour. Each
+file is a test of its own, `//engine/extension:sql_<file>`
+(`engine/bazel/sql_test.bzl`), so an edit to one file reruns that file alone; it
+runs `unittest --require sqlearn test/sql/<file>`, and fails when the runner
+fails, when it prints "No tests ran", and on a file without the line
+`require sqlearn` (DuckDB's runner exits 0 for a file with no assertion, and for
+one wholly skipped). The default of `autoinstall_known_extensions` is not
+checked there: the runner presets it, so it is tested on the module
 (`tests/engine/test_extension.py`).
 
 **An extension the user installs.** sqlearn's DuckDB downloads none, but one
@@ -452,10 +461,10 @@ clang-tidy leaves them out.
 each SQL file's twin, `//engine/extension:sql_<file>_sanitized`, on
 `//engine/sqllogic:unittest_sanitized`: the runner of a second DuckDB, every
 object of it under AddressSanitizer, its leak check on, and
-UndefinedBehaviorSanitizer, DuckDB's own too, built by the sanitized DuckDB's
-step (`//engine/bazel/duckdb:step_sanitized`, the flavour `sanitize`, reached by
-the transition of `engine/bazel/sanitize.bzl` alone) with the locked LLVM. Its
-ccache is a store of its own ([the stores](stores.md)). Its canaries are
+UndefinedBehaviorSanitizer, DuckDB's own and its runner's too, compiled by
+Bazel from DuckDB's sources in the flavour `sanitize` (reached by the
+transition of `engine/bazel/sanitize.bzl` alone) with the locked LLVM. Its
+canaries are
 `sql_sanitized_canary_asan`, `_ubsan` and `_lsan`.
 
 **TypeSanitizer's hook on macOS.** TypeSanitizer keeps the type last stored at

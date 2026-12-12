@@ -19,6 +19,12 @@ An entry of a list is one of:
 Windows), exactly: a target's SQ_DEFINES, which engine/bazel/flags.bzl gives
 as definitions, not options.
 
+`must` names what every compile must carry, and `never` what no compile may
+carry, each entry an exact argument or a pattern with one `*`: so a list
+can be held as exactly a target's flags, none missing and none beyond
+(DuckDB's, engine/bazel/duckdb/tests), and an argument the allow-list
+takes for other targets (`-isystem`) can be refused on one.
+
 A list left out is not looked at; a list given fails the test when the
 target has no action of its mnemonic. An argument that is the path of one of
 the action's own inputs or outputs (the source, the object, the dependency
@@ -31,6 +37,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//engine/bazel:actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line", "sq_analysis_test_rule")
 load("//engine/bazel:platforms.bzl", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_release_transition")
+load("//engine/bazel:sanitize.bzl", "sq_sanitize_transition")
 
 # How a compile spells a definition at each place: Clang's -D, MSVC's /D.
 _DEFINE = sq_by_place(
@@ -84,6 +91,27 @@ def _strays(action, exact, patterns, options):
         strays.append(argument)
     return strays
 
+def _held(argument, entries):
+    """Return whether an argument is one of `entries`, exact or a pattern with one `*`."""
+    for entry in entries:
+        if "*" in entry:
+            start, _, end = entry.partition("*")
+            if _matches(argument, start, end):
+                return True
+        elif argument == entry:
+            return True
+    return False
+
+def _must_and_never(env, label, action, must, never):
+    """Fail the test for each entry of `must` the action lacks and each argument `never` names."""
+    given = arguments(action)
+    missing = [entry for entry in must if not [a for a in given if _held(a, [entry])]]
+    if missing:
+        analysistest.fail(env, "{} of {} lacks {}\nThe whole line: {}".format(action.mnemonic, label, " ".join(missing), line(action)))
+    refused = [a for a in given if _held(a, never)]
+    if refused:
+        analysistest.fail(env, "{} of {} carries {}, which it must not\nThe whole line: {}".format(action.mnemonic, label, " ".join(refused), line(action)))
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
@@ -108,6 +136,8 @@ def _impl(ctx):
                     ", ".join(ctx.attr.tools),
                     line(action),
                 ))
+            if mnemonic == COMPILE:
+                _must_and_never(env, label, action, ctx.attr.must, ctx.attr.never)
             strays = _strays(action, exact, patterns, options)
             if strays:
                 analysistest.fail(env, "{} of {} carries arguments outside its allow-list: {}\nThe whole line: {}".format(
@@ -125,6 +155,8 @@ _ATTRS = {
     "define_prefix": attr.string(default = "-D", doc = "How a compile spells a definition: -D, or MSVC's /D."),
     "defines": attr.string_list(doc = "Definitions allowed on a compile, each as -D<define> (/D<define> under MSVC)."),
     "link": attr.string_list(doc = "The arguments allowed on a link."),
+    "must": attr.string_list(doc = "What every compile must carry: exact arguments, or patterns with one `*`."),
+    "never": attr.string_list(doc = "What no compile may carry: exact arguments, or patterns with one `*`."),
     "tools": attr.string_list(doc = "Patterns of the tools a held line may be run by; empty, not looked at."),
 }
 
@@ -137,6 +169,11 @@ _args_test = analysistest.make(_impl, attrs = _ATTRS)
 # analysistest.make's config_settings would read a configuration of its own
 # (engine/bazel/actions.bzl, sq_analysis_test_rule).
 _release_args_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_release_transition)
+
+# The same check in the sanitized DuckDB's configuration (engine/bazel/
+# sanitize.bzl), whatever the command names, as sq_in_sanitize builds it for
+# the sanitized SQL tests: for DuckDB's compiles there (macOS alone).
+_sanitize_args_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_sanitize_transition)
 
 # The same check on the target built for the exec configuration, as a tool
 # another action runs, which analysistest.make cannot configure: made by
@@ -183,11 +220,13 @@ def sq_exec_args_test(name, target, tools, compile = None, link = None, **kwargs
         archive = [],
         link = [] if link == None else link,
         defines = [],
+        must = [],
+        never = [],
         tools = tools,
         **kwargs
     )
 
-def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], in_release = False, **kwargs):
+def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], in_release = False, in_sanitize = False, must = [], never = [], **kwargs):
     """Fail when a compile, archive or link of `target` carries an argument outside its own list.
 
     Args:
@@ -201,9 +240,21 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         in_release: Read `target`, and resolve the lists, in the release
             flavour, whatever flavour the command names: for a target built
             in release alone. False, the command's flavour.
+        in_sanitize: Read `target`, and resolve the lists, in the
+            sanitized DuckDB's configuration (sq_sanitize_transition),
+            whatever the command names: for DuckDB's compiles there, macOS
+            alone. Not with in_release.
+        must: What every compile must carry, exact or a pattern with one
+            `*`; needs a compile list.
+        never: What no compile may carry, exact or a pattern with one `*`;
+            needs a compile list.
         **kwargs: Common test attributes.
     """
-    rule = _release_args_test if in_release else _args_test
+    if (must or never) and compile == None:
+        fail("sq_args_test(name = \"{}\"): must and never hold a compile, and no compile list is given.\nFix: give compile, or leave must and never out".format(name))
+    if in_release and in_sanitize:
+        fail("sq_args_test(name = \"{}\"): in_release and in_sanitize are two configurations.\nFix: give one of them".format(name))
+    rule = _release_args_test if in_release else _sanitize_args_test if in_sanitize else _args_test
     rule(
         name = name,
         target_under_test = target,
@@ -213,5 +264,7 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         link = [] if link == None else link,
         defines = defines,
         define_prefix = _DEFINE,
+        must = must,
+        never = never,
         **kwargs
     )

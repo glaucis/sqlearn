@@ -24,21 +24,28 @@ def problems(folder: Path) -> list[str]:
         p.startswith("engine/duckdb-python/external/duckdb/src/") for p in compiled
     ):
         found.append("compiled.txt names no file of DuckDB's src")
-    # Places DuckDB's step alone gives: a unity file of its own build and
-    # a source of a library its CMake compiles, never a header Bazel's
-    # duckdb_headers gives too.
+    # Places DuckDB's compiles alone give, now Bazel's (part 5 of the build
+    # loop): a unity wrapper of src/'s, generated for duckdb-python's
+    # repository and so placed in the build, and a source of a library
+    # DuckDB compiles, never a header duckdb_headers gives too. Nothing of
+    # DuckDB's CMake step's build.
     if not any(
-        p.startswith("<build>/duckdb-python/duckdb/src/")
+        p.startswith("<build>/engine/duckdb-python/duckdb_core_")
         and PurePosixPath(p).name.startswith("ub_")
         for p in compiled
     ):
-        found.append("compiled.txt names no unity file of DuckDB's step")
+        found.append("compiled.txt names no unity wrapper of DuckDB's src")
     if not any(
         p.startswith("engine/duckdb-python/external/duckdb/third_party/brotli/")
         and p.endswith(".cpp")
         for p in compiled
     ):
-        found.append("compiled.txt names no source of Brotli, which the step compiles")
+        found.append("compiled.txt names no source of Brotli, which parquet compiles")
+    if not any(p.startswith("engine/duckdb-python/src/") for p in compiled):
+        found.append("compiled.txt names no source of duckdb-python's own")
+    for place in compiled:
+        if place.startswith("<build>/duckdb-python/"):
+            found.append(f"compiled.txt holds a place of DuckDB's CMake step: {place}")
     # A header is placed as a source is, whatever folder it is read through.
     if "engine/third_party/cpptrace/include/cpptrace/cpptrace.hpp" not in compiled:
         found.append("compiled.txt names no header of cpptrace's, file by file")

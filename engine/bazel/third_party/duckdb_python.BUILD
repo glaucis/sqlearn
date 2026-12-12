@@ -1,13 +1,24 @@
 # duckdb-python and the DuckDB under it (external/duckdb), from their git
 # submodules at the commits engine/cmake/pins.cmake names, never edited:
-# the step's sources, DuckDB's headers, the templates of its static
-# extensions and DuckDB's Python packages (docs/specs/bazel.md §6.5).
+# DuckDB's and duckdb-python's sources, which Bazel compiles (part 5 of the
+# build loop), DuckDB's headers, the templates of its static extensions and
+# DuckDB's Python packages (docs/specs/bazel.md §6.5).
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(
+    "@sqlearn//engine/bazel/third_party:duckdb_targets.bzl",
+    "sq_duckdb_compile_includes",
+    "sq_duckdb_core",
+    "sq_duckdb_extensions",
+    "sq_duckdb_python",
+    "sq_duckdb_runner",
+    "sq_duckdb_third_party",
+    "sq_duckdb_version",
+)
 
 package(default_visibility = ["//visibility:public"])
 
-# Not the step's inputs: git's own files, and what a Python or Finder leaves.
+# Not sources: git's own files, and what a Python or Finder leaves.
 _NOT_SOURCES = [
     ".git",
     "**/.git",
@@ -16,16 +27,6 @@ _NOT_SOURCES = [
     "**/__pycache__/**",
     "**/*.pyc",
 ]
-
-# Every file of duckdb-python and of DuckDB under it: DuckDB's step's input,
-# opaque to Bazel, so any change in either reruns it.
-filegroup(
-    name = "sources",
-    srcs = glob(
-        ["**"],
-        exclude = _NOT_SOURCES,
-    ),
-)
 
 _DUCKDB = "external/duckdb/"
 
@@ -72,6 +73,69 @@ cc_library(
     includes = [_DUCKDB + folder for folder in _DUCKDB_INCLUDES],
 )
 
+# DuckDB built by Bazel (part 5 of the build loop,
+# engine/bazel/third_party/duckdb_targets.bzl): its include folders for its
+# own compiles, its version group's definitions from the pins, its
+# third-party libraries (duckdb_<library>), all of src/ in unity groups,
+# :duckdb_core, and its extensions. Each is compiled in release alone (sanitize's on macOS),
+# through the transition: never in the command's flavour.
+sq_duckdb_compile_includes(
+    name = "duckdb_compile_includes",
+    # DuckDB's test framework and its IMDB data are no compile's.
+    exclude = _NOT_SOURCES + [
+        _DUCKDB + "third_party/catch/**",
+        _DUCKDB + "third_party/imdb/**",
+    ],
+)
+
+sq_duckdb_version(name = "duckdb_version")
+
+sq_duckdb_core(
+    name = "duckdb_core",
+    includes = ":duckdb_compile_includes",
+    third_party = sq_duckdb_third_party(includes = ":duckdb_compile_includes"),
+    version = ":duckdb_version",
+)
+
+# Its four built-in extensions (:core_functions, :icu, :json, :parquet), one
+# archive each, and src/'s two archives beside them (:httplib,
+# :loadable_extensions), each linking :duckdb_core after it.
+sq_duckdb_extensions(
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    includes = ":duckdb_compile_includes",
+)
+
+# duckdb-python's binding objects (:duckdb_python_objects) and the nanobind
+# they link (:nanobind), each compiled in release alone (sanitize's on
+# macOS), through the transition.
+sq_duckdb_python(
+    name = "duckdb_python_objects",
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    nanobind = "nanobind",
+)
+
+# DuckDB's SQL test runner but for its link (:runner_objects) and its test
+# helpers (:test_helpers), each compiled in release alone (sanitize's on
+# macOS), through the transition; not on Windows.
+sq_duckdb_runner(
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    includes = ":duckdb_compile_includes",
+)
+
+# Every source under DuckDB's src/, which the wrappers of its groups
+# include: the longest path one reaches on Windows is held under MSVC's
+# limit (//engine/bazel/duckdb/tests:unity_paths_test).
+filegroup(
+    name = "unity_src_sources",
+    srcs = glob(
+        [_DUCKDB + "src/**/*.cpp"],
+        exclude = _NOT_SOURCES,
+    ),
+)
+
 # duckdb-python's own headers (src/include), for sqlearn's bindings.
 cc_library(
     name = "binding_headers",
@@ -111,6 +175,29 @@ filegroup(
             "duckdb/**",
             "adbc_driver_duckdb/**",
             "_duckdb-stubs/**",
+        ],
+        exclude = _NOT_SOURCES,
+    ),
+)
+
+# The CMake files the check of DuckDB's lists at a version bump reads
+# (//tests/validation:test__duckdb_lists): duckdb-python's, and DuckDB's of
+# src/, its extensions, its third-party libraries and its tests, its
+# CMakeLists.txt and its scripts' .cmake files.
+filegroup(
+    name = "cmake_lists",
+    srcs = glob(
+        [
+            "CMakeLists.txt",
+            "cmake/*.cmake",
+            "src/**/CMakeLists.txt",
+            _DUCKDB + "CMakeLists.txt",
+            _DUCKDB + "extension/*.cmake",
+            _DUCKDB + "extension/**/CMakeLists.txt",
+            _DUCKDB + "scripts/*.cmake",
+            _DUCKDB + "src/**/CMakeLists.txt",
+            _DUCKDB + "test/**/CMakeLists.txt",
+            _DUCKDB + "third_party/*/CMakeLists.txt",
         ],
         exclude = _NOT_SOURCES,
     ),

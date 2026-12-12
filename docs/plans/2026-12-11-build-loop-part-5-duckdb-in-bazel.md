@@ -111,21 +111,21 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   compilation context carries `srcs` as headers, so Bazel's include check
   accepts them.
 
-- [ ] **Step 1: Write the failing tests**: `unity_wrapper_test` (an analysis
+- [x] **Step 1: Write the failing tests**: `unity_wrapper_test` (an analysis
   test: for `src/common/types`, the wrapper's lines equal the folder's sources
   in CMake's order, the defines first); `unity_compiles_test` (one `src/`
   folder's wrapper compiles under the release flavour with DuckDB's headers);
   `unity_paths_test` (the longest include path the wrappers write, joined to
   the VM's output root `D:/sqb/<hash>/execroot/_main/external/...`, is under 260
   characters; the measured maximum printed).
-- [ ] **Step 2: Run them, see them fail** (`tools/bin/bazel test
+- [x] **Step 2: Run them, see them fail** (`tools/bin/bazel test
   //engine/bazel/duckdb/tests:all`): the rule does not exist.
-- [ ] **Step 3: Implement `sq_duckdb_unity`**. If `CcInfo` headers with a
+- [x] **Step 3: Implement `sq_duckdb_unity`**. If `CcInfo` headers with a
   `.cpp` extension are refused, say so and propose the alternative before
   going on: every later task rests on this rule.
-- [ ] **Step 4: Run them, see them pass**; then `just test windows-vm engine`
+- [x] **Step 4: Run them, see them pass**; then `just test windows-vm engine`
   with the probe target added to it, the wrapper compiled by MSVC.
-- [ ] **Step 5: Commit**: `feat: DuckDB's unity groups as a Bazel rule`.
+- [x] **Step 5: Commit**: `feat: DuckDB's unity groups as a Bazel rule`.
 
 ### Task 2: DuckDB's core and third-party libraries
 
@@ -149,7 +149,7 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   in the wrappers. `src/main/extension/extension_install_dynamic.cpp` and
   `src/main/http/http_client_httplib.cpp` left out of core for task 3.
 
-- [ ] **Step 1: Write the failing tests**: `duckdb_flags_test` (an
+- [x] **Step 1: Write the failing tests**: `duckdb_flags_test` (an
   `sq_args_test` a place: the release compile of one `src/` group carries
   exactly the reference's flags: `-O3 -DNDEBUG -std=c++17 -ffunction-sections
   -fdata-sections -fPIC`, `-DDUCKDB -DDUCKDB_BUILD_LIBRARY
@@ -159,13 +159,13 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   none of sqlearn's own warnings); `duckdb_groups_test` (the number of `src/`
   groups is 141 and each is a folder with sources, the three split folders
   excepted).
-- [ ] **Step 2: Run them, see them fail.**
-- [ ] **Step 3: Implement** the flags in `flags.bzl` and the targets in
+- [x] **Step 2: Run them, see them fail.**
+- [x] **Step 3: Implement** the flags in `flags.bzl` and the targets in
   `duckdb_targets.bzl`; the version values are the pins' (`pins.cmake`), read
   through an action whose output is byte-identical after a comment edit.
-- [ ] **Step 4: Run them, see them pass**; build `@duckdb_python//:duckdb_core`
+- [x] **Step 4: Run them, see them pass**; build `@duckdb_python//:duckdb_core`
   on macOS, time it cold, the load recorded.
-- [ ] **Step 5: Commit**: `feat: DuckDB's core and third-party code built by
+- [x] **Step 5: Commit**: `feat: DuckDB's core and third-party code built by
   Bazel`.
 
 ### Task 3: The extensions, httplib and the loadable-extension objects
@@ -182,13 +182,13 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `parquet_types.cpp`), `:json`, `:icu` (its checked-in data), `:httplib`,
   `:loadable_extensions`.
 
-- [ ] **Step 1: Write the failing test**: `extension_flags_test` (each
+- [x] **Step 1: Write the failing test**: `extension_flags_test` (each
   extension's compile carries `-fvisibility=hidden` and its `EXT_VERSION_` from
   the pin).
-- [ ] **Step 2: Run it, see it fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run it, see it pass**; build the six targets on macOS.
-- [ ] **Step 5: Commit**: `feat: DuckDB's extensions built by Bazel`.
+- [x] **Step 2: Run it, see it fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run it, see it pass**; build the six targets on macOS.
+- [x] **Step 5: Commit**: `feat: DuckDB's extensions built by Bazel`.
 
 ### Task 4: duckdb-python and nanobind; the module on the new libraries
 
@@ -214,19 +214,19 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   today; `:step`, `:step_msvc` and `sq_step_archive(s)` still present until
   task 8 for what has not moved.
 
-- [ ] **Step 1: Write the failing tests**: `duckdb_folder_test` (an analysis
+- [x] **Step 1: Write the failing tests**: `duckdb_folder_test` (an analysis
   test: under `--config=dev` and fastbuild, every DuckDB compile action's
   output lies in the release configuration's folder; none in another);
   `test_every_builtin_extension_loads` in `tests/engine/test_package.py`
   (`core_functions`, `parquet`, `json`, `icu` load from the module without
   `INSTALL`, and `SELECT version()` gives the pin's `v2.0.1`).
-- [ ] **Step 2: Run them, see them fail** (the first on the new forwarding
+- [x] **Step 2: Run them, see them fail** (the first on the new forwarding
   targets, the second passing today and kept as the guard: say so).
-- [ ] **Step 3: Implement**; `module_link_test`, `module_map_test` and
+- [x] **Step 3: Implement**; `module_link_test`, `module_map_test` and
   `licence_facts_test` pass.
-- [ ] **Step 4: Run** `just build local module`, `just test local python
+- [x] **Step 4: Run** `just build local module`, `just test local python
   engine`, `just validate local gram linalg`.
-- [ ] **Step 5: Commit**: `feat: the module links the DuckDB Bazel builds`.
+- [x] **Step 5: Commit**: `feat: the module links the DuckDB Bazel builds`.
 
 ### Task 5: The SQL runner and the sanitized DuckDB
 
@@ -241,14 +241,14 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
 - Test: `engine/bazel/duckdb/tests/BUILD.bazel`, the SQL tests
   `//engine/extension:sql_*`
 
-- [ ] **Step 1: Write the failing test**: `runner_paths_test` (no DuckDB or
+- [x] **Step 1: Write the failing test**: `runner_paths_test` (no DuckDB or
   runner action's arguments name the checkout's absolute path or `SQ_CACHE`).
-- [ ] **Step 2: Run it, see it fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local sql` and, on macOS, the sanitized SQL
+- [x] **Step 2: Run it, see it fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local sql` and, on macOS, the sanitized SQL
   tests (`just test local sanitize`, the full tier's row run once by hand on
   the standing go-ahead); all pass.
-- [ ] **Step 5: Commit**: `feat: the SQL runner on Bazel's DuckDB`.
+- [x] **Step 5: Commit**: `feat: the SQL runner on Bazel's DuckDB`.
 
 ### Task 6: Linux arm64 and Windows arm64
 
@@ -259,15 +259,15 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   (Windows' system libraries, jemalloc on Linux),
   `engine/bazel/duckdb/BUILD.bazel` (`:step_msvc`'s consumers moved)
 
-- [ ] **Step 1: Write the failing tests**: `duckdb_flags_test`'s Linux arm64,
+- [x] **Step 1: Write the failing tests**: `duckdb_flags_test`'s Linux arm64,
   Linux x64 and Windows cases from task 2 now run against the real
   configurations (they fail until the branches exist).
-- [ ] **Step 2: Run them, see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test linux-vm engine python sql`, then `just test
+- [x] **Step 2: Run them, see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test linux-vm engine python sql`, then `just test
   windows-vm engine python` (no SQL on Windows, decision 1); record cold times
   and the longest Windows include path measured.
-- [ ] **Step 5: Commit**: `feat: DuckDB's Bazel build on Linux and Windows`.
+- [x] **Step 5: Commit**: `feat: DuckDB's Bazel build on Linux and Windows`.
 
 ### Task 7: The version-bump check
 
@@ -287,11 +287,11 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `scripts/architecture_flags.cmake`, duckdb-python's `CMakeLists.txt` and
   `cmake/duckdb_loader.cmake`, nanobind's `nanobind-config.cmake`.
 
-- [ ] **Step 1: Write the failing tests**: `test_the_pin_has_no_difference`,
+- [x] **Step 1: Write the failing tests**: `test_the_pin_has_no_difference`,
   `test_a_planted_difference_is_named` (a source, a group, a define, an
   architecture flag, each named), `test_a_platform_chosen_source_is_named`.
-- [ ] **Step 2: Run them, see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the check of DuckDB's lists at a version bump`.
+- [x] **Step 2: Run them, see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the check of DuckDB's lists at a version bump`.
 
 ### Task 8: The CMake step and ccache removed
 
@@ -313,15 +313,15 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   `toolchain_failures_test.py`, `test_tools_test.sh`, `test_tools_fetch.py`,
   `test__tools.py`, `test_backend.py`)
 
-- [ ] **Step 1: Write the failing test**: `test_no_ccache_store_is_left` (in
+- [x] **Step 1: Write the failing test**: `test_no_ccache_store_is_left` (in
   `test__stores.py`: the stores page names no `*ccache` row, and the daily
   clean removes `duckdb-ccache` and `duckdb-sanitize-ccache` from a cache root
   that still has them, once).
-- [ ] **Step 2: Run it, see it fail; remove; see it and every changed test
+- [x] **Step 2: Run it, see it fail; remove; see it and every changed test
   pass.**
-- [ ] **Step 3: Run** `just check local all`, `just verify local`; every C++
+- [x] **Step 3: Run** `just check local all`, `just verify local`; every C++
   action rebuilds once (decision 3).
-- [ ] **Step 4: Commit**: `refactor: DuckDB's CMake step and ccache removed`.
+- [x] **Step 4: Commit**: `refactor: DuckDB's CMake step and ccache removed`.
 
 ### Task 9: The edit proof, the timings, ADR 0093 and the docs
 
@@ -334,20 +334,20 @@ recorded, pushes and GitHub runs only on Tomas's word), and these:
   (the rule line on DuckDB: "a CMake build that Bazel starts" becomes Bazel's
   own), `HANDOFF.md`
 
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   `test_an_unrelated_edit_rebuilds_nothing_of_duckdb` (an analysis test: no
   DuckDB compile action has `pins.cmake`'s text, `flags.bzl`'s sqlearn
   families or the Python packages among its inputs).
-- [ ] **Step 2: Run it, see it pass** (it guards; break it once by hand to see
+- [x] **Step 2: Run it, see it pass** (it guards; break it once by hand to see
   it fail); then by hand, a comment edit in each of the three and `just build
   local module`: no DuckDB action runs (Bazel's execution log), undone after.
-- [ ] **Step 3: Timings**, each place, the load recorded, against the CMake
+- [x] **Step 3: Timings**, each place, the load recorded, against the CMake
   step's (14 min Linux x64, 7 Linux arm64, 15 macOS on GitHub; 23 minutes in
   the Windows VM; 6.5 minutes on the Mac without ccache): a cold build of the
   module, a warm one, and one line of a DuckDB source changed then undone. If
   slower both cold and warm, stop and bring it to Tomas (the index plan's
   rule).
-- [ ] **Step 4: ADR 0093 and the docs**; `just fmt local all`,
+- [x] **Step 4: ADR 0093 and the docs**; `just fmt local all`,
   `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `docs: DuckDB built by Bazel, measured`, the index
+- [x] **Step 5: Commit**: `docs: DuckDB built by Bazel, measured`, the index
   plan's part 5 row ticked.

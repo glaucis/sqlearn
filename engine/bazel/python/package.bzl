@@ -1,14 +1,15 @@
-"""Bazel's own Python and the files of the lock's packages, for DuckDB's step
-and the bindings (docs/specs/bazel.md, §6.5).
+"""Bazel's own Python and the files of the lock's packages, for DuckDB's
+binding objects and the bindings (docs/specs/bazel.md, §6.5).
 
 rules_python gives a package as a Python library, and the interpreter through
-its toolchain; the step and the bindings want files and paths. These rules
+its toolchain; the compiles and the link want files and paths. These rules
 take them from there, so nothing is read from .venv.
 
 - `sq_python_interpreter`: the interpreter of the Python toolchain in force,
   its executable the target's one file, the runtime's files its runfiles.
-- `sq_package_files(srcs, prefix)`: the files of a wheel's repository whose
-  path under `site-packages/` starts with `prefix`.
+- `sq_package_files(srcs, prefix, names)`: the files of a wheel's repository
+  whose path under `site-packages/` starts with `prefix`; with `names`,
+  exactly the files `<prefix><name>`, each of which must be there.
 - A label of the hub is taken through engine/bazel/platforms.bzl's
   `sq_on_our_platforms`: the hub holds each package for the machine it runs
   on, since pip.parse reads uv.lock for the host platform: macOS arm64's
@@ -19,9 +20,11 @@ take them from there, so nothing is read from .venv.
   hub, the default first. The default must be `python.defaults`'s in
   MODULE.bazel, the flag's value at the top level: the transition to release
   sets the flag back to it (engine/bazel/release.bzl).
-- `sq_package_headers(srcs, includes)`: the headers under each of `includes`
-  (paths under `site-packages/`), each folder a system include, as a
-  cc_library of the package's headers would give them.
+- `sq_package_headers(srcs, includes, plain_includes)`: the headers under
+  each of `includes` (paths under `site-packages/`), each folder a system
+  include, as a cc_library of the package's headers would give them, and
+  under each of `plain_includes`, each folder a plain one (`-I`), as a
+  package's own CMake gives its include folder to its own compiles.
 - `SQ_WINDOWS_PYTHON_VERSIONS` and `sq_python_compatibility(version)`: the
   versions Windows' tests run on, 3.12 alone (ruling 10 of part 8a's plan),
   and the target_compatible_with of a target on `version`: incompatible on
@@ -96,12 +99,22 @@ def _package_files_impl(ctx):
     if not files:
         fail("No file of {} is under site-packages/{}.\n".format(ctx.attr.srcs, ctx.attr.prefix) +
              "Fix: name a folder the package has (its wheel's layout may have moved)")
+    if ctx.attr.names:
+        by_name = {_in_site(f.path).removeprefix(ctx.attr.prefix): f for f in files}
+        missing = [name for name in ctx.attr.names if name not in by_name]
+        if missing:
+            fail("{} has no {} under site-packages/{}.\n".format(ctx.attr.srcs, ", ".join(missing), ctx.attr.prefix) +
+                 "Fix: name the files the package's own build lists (its wheel's layout may have moved)")
+        files = [by_name[name] for name in ctx.attr.names]
     return [DefaultInfo(files = depset(files))]
 
 sq_package_files = rule(
     implementation = _package_files_impl,
     doc = "The files of a wheel's repository under one folder of site-packages/.",
     attrs = {
+        "names": attr.string_list(
+            doc = "The files, by their paths after `prefix`; empty, every file under it.",
+        ),
         "prefix": attr.string(
             doc = "The start of the files' paths under site-packages/, as `nanobind/cmake/`.",
             mandatory = True,
@@ -117,18 +130,21 @@ sq_package_files = rule(
 def _package_headers_impl(ctx):
     files = _all_files(ctx.attr.srcs)
     headers = []
-    folders = []
-    for include in ctx.attr.includes:
-        found = _under(files, include.rstrip("/") + "/")
-        if not found:
-            fail("No file of {} is under site-packages/{}.\n".format(ctx.attr.srcs, include) +
-                 "Fix: name an include folder the package has")
-        path = found[0].path
-        folders.append(path[:len(path) - len(_in_site(path))] + include.rstrip("/"))
-        headers.extend(found)
+    folders = {}
+    for kind in ["includes", "plain_includes"]:
+        folders[kind] = []
+        for include in getattr(ctx.attr, kind):
+            found = _under(files, include.rstrip("/") + "/")
+            if not found:
+                fail("No file of {} is under site-packages/{}.\n".format(ctx.attr.srcs, include) +
+                     "Fix: name an include folder the package has")
+            path = found[0].path
+            folders[kind].append(path[:len(path) - len(_in_site(path))] + include.rstrip("/"))
+            headers.extend(found)
     context = cc_common.create_compilation_context(
         headers = depset(headers),
-        system_includes = depset(folders),
+        includes = depset(folders["plain_includes"]),
+        system_includes = depset(folders["includes"]),
     )
     return [
         DefaultInfo(files = depset(headers)),
@@ -140,8 +156,10 @@ sq_package_headers = rule(
     doc = "A package's headers, each include folder a system include.",
     attrs = {
         "includes": attr.string_list(
-            doc = "The include folders, as paths under site-packages/.",
-            mandatory = True,
+            doc = "The include folders given as system ones, as paths under site-packages/.",
+        ),
+        "plain_includes": attr.string_list(
+            doc = "The include folders given as plain ones (-I), as paths under site-packages/.",
         ),
         "srcs": attr.label_list(
             doc = "The wheel's extracted files (`@<hub>//<package>:extracted_whl_files`).",

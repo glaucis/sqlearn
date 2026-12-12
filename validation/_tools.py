@@ -59,7 +59,6 @@ LINKED = (
     "cmake",
     "ctest",
     "ninja",
-    "ccache",
     "actionlint",
     "zizmor",
     "include-what-you-use",

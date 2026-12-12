@@ -20,13 +20,13 @@ one file a package installed, is watched.
 On Windows, which tools/pixi.lock does not name (ADR 0084), the tools are the
 image's and unlocked, and the identity holds their versions instead (part
 8a's ruling 3): Visual Studio's version, cl's banner and the environment
-vcvarsall.bat gave the toolchain (@sq_msvc//:material), and what
-`cmake --version`, `ninja --version` (Visual Studio's, on that PATH) and
-`ccache --version` (the PATH's, `just runner tools`' pinned zip) print. A
-moved image reruns every action of the tools.
+vcvarsall.bat gave the toolchain (@sq_msvc//:material, windows_material.bzl).
+CMake and Ninja are not in it: no action runs them there since part 5 of the
+build loop (ADR 0093). A moved MSVC reruns every action of the tools.
 """
 
 load(":installed.bzl", "sq_installed_problems")
+load(":windows_material.bzl", "sq_windows_material")
 
 # pixi's name for this machine's platform, as validation/_tools.py's place().
 _PLACES = {
@@ -117,36 +117,11 @@ _WINDOWS = {
 }
 
 def _windows_material(rctx):
-    """Return Windows' material: MSVC's, then the versions of CMake, Ninja and ccache."""
+    """Return Windows' material: the place and MSVC's (windows_material.bzl)."""
     place = _WINDOWS.get(rctx.os.arch)
     if place == None:
         fail("No tools are known for {} on {}.\nFix: build on Windows x64 or arm64, with Visual Studio's C++ tools for the processor".format(rctx.os.name, rctx.os.arch))
-    msvc = rctx.read(Label("@sq_msvc//:material"))
-    path = ""
-    for line in msvc.splitlines():
-        if line.startswith("PATH="):
-            path = line.removeprefix("PATH=")
-    material = [place, msvc.strip()]
-    for name, fix in [
-        ("cmake", "install Visual Studio's CMake (its C++ CMake tools component), which vcvarsall.bat puts on the PATH"),
-        ("ninja", "install Visual Studio's Ninja (its C++ CMake tools component), which vcvarsall.bat puts on the PATH"),
-    ]:
-        found = [each for each in path.split(";") if each and rctx.path(each + "\\" + name + ".exe").exists]
-        if not found:
-            fail("No folder of MSVC's PATH holds {}.exe: {}.\nFix: {}".format(name, path, fix))
-        material.append(_version(rctx, found[0] + "\\" + name + ".exe", fix))
-    ccache = rctx.which("ccache")
-    if ccache == None:
-        fail("ccache is not on the PATH Bazel sees.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache and puts it on the PATH")
-    material.append(_version(rctx, str(ccache), "just runner tools <X64|ARM64>, which installs the pinned ccache"))
-    return material
-
-def _version(rctx, program, fix):
-    """Return the first line a program prints for --version."""
-    done = rctx.execute([program, "--version"], timeout = 60)
-    if done.return_code != 0 or not done.stdout.strip():
-        fail("{} --version failed: {}\nFix: {}".format(program, done.stderr.strip(), fix))
-    return done.stdout.strip().splitlines()[0].strip()
+    return sq_windows_material(place, rctx.read(Label("@sq_msvc//:material")))
 
 def _impl(rctx):
     if rctx.os.name.startswith("windows"):

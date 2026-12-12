@@ -31,8 +31,8 @@ sq_tools_identity = use_repo_rule("//engine/bazel/toolchain:identity.bzl", "sq_t
 
 sq_tools_identity(name = "sq_tools_identity")
 
-# The locked CMake, Ninja and ccache, for DuckDB's step (engine/bazel/duckdb/),
-# each with the tools' identity, as the compilers have it.
+# The locked CMake and Ninja, for OpenBLAS's step (engine/bazel/blas/), and
+# the checks' tools, each with the tools' identity, as the compilers have it.
 sq_build_tools = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_build_tools")
 
 sq_build_tools(name = "sq_build_tools")
@@ -71,7 +71,7 @@ register_toolchains(
 # interpreters for 3.12, 3.13 and 3.14, each pinned by rules_python's own
 # checksum, which MODULE.bazel.lock's checksum of rules_python holds; 3.12 is
 # the default, over rules_python's own 3.14, and builds the module and
-# DuckDB's step whatever version a test asks for (engine/bazel/release.bzl).
+# DuckDB whatever version a test asks for (engine/bazel/release.bzl).
 # 3.13 and 3.14 run the Python tests of the full tier (engine/bazel/pytest.bzl,
 # python_versions). A runtime repository is fetched only when a build resolves
 # to it, so this machine's alone is downloaded.
@@ -161,8 +161,8 @@ new_local_repository(
 )
 
 # duckdb-python with its DuckDB (nested submodule external/duckdb), at the
-# commits engine/cmake/pins.cmake names: the sources of DuckDB's step, and the
-# headers, templates and Python packages Bazel takes from them
+# commits engine/cmake/pins.cmake names: the sources, headers, templates and
+# Python packages Bazel builds DuckDB and the module from
 # (engine/bazel/third_party/duckdb_python.BUILD).
 new_local_repository(
     name = "duckdb_python",

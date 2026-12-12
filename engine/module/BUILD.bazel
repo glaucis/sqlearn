@@ -1,7 +1,9 @@
 # The module (docs/specs/bazel.md §6.6): the one binary _duckdb.abi3.so
-# (_duckdb.pyd on Windows), DuckDB's _duckdb and sqlearn's _native, linked by Bazel from DuckDB's
-# step's archives, duckdb-python's objects, nanobind, sqlearn's extension,
-# its bindings and the module's copies of its groups, as CMake's _duckdb
+# (_duckdb.pyd on Windows), DuckDB's _duckdb and sqlearn's _native, linked by
+# Bazel from DuckDB's libraries, duckdb-python's objects and nanobind, all
+# compiled by Bazel on every place (part 5 of the build loop), sqlearn's
+# extension, its bindings and the module's copies of its groups, as CMake's
+# _duckdb
 # target links them today (docs/plans/2026-12-04-bazel-part-2-duckdb-and-
 # module.md, "Today's link of the module"); and the folder a Python imports
 # it from, which part 3's wheel packs. Both are built in the release
@@ -132,12 +134,12 @@ sq_site(
 # every place its compiles read and every input of its link, placed as
 # THIRD_PARTY.md's rows name places. The licence check's test reads it as a
 # build of the wheel (build/bazel, tests/validation/BUILD.bazel).
-# Not on Windows: the licence check is stage 3's of #89 (ruling 10 of part
-# 8a's plan), and the step's records there are :step_msvc's.
+# DuckDB's compiles among them, Bazel's own (part 5 of the build loop). Not
+# on Windows: the licence check is stage 3's of #89 (ruling 10 of part 8a's
+# plan).
 sq_licence_facts(
     name = "licence_facts",
     module = ":_duckdb",
-    step_report = "//engine/bazel/duckdb:report/compile_commands.json",
     target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//tests:__subpackages__"],
 )

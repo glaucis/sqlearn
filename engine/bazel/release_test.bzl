@@ -1,6 +1,6 @@
 """sq_release_folder_test: an analysis test that the files a target built
 through the transition to release gives (engine/bazel/release.bzl: an
-sq_in_release target, DuckDB's step, the module, the site) were built in the
+sq_in_release target, DuckDB's libraries, the module, the site) were built in the
 release's own output folder, the one `--config=release` builds in, whatever
 flavour the command names.
 

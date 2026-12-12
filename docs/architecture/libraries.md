@@ -148,12 +148,11 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | actionlint | Kept | Checks the workflow files (`just check local workflows`); 1.7.12 of 2026-03-30 is the latest release. | — |
-| ccache | Kept | Keeps DuckDB's step's compiled objects across builds and checkouts (ADR 0082); 4.14.3 is locked, 4.14.4 of 2026-11-30 is out. | — |
 | clang | Kept | The compiler under the sanitizers, clang-tidy and Linux's release builds (ADR 0008, 0085); LLVM 23.1.6 is locked, 23.1.7 of 2026-12-02 is out. | — |
 | clang-no-conda-cfg | Kept | Stops conda's Clang reading a settings file of the machine (HANDOFF's trap of 2026-12-01); a switch, no code of its own. | — |
 | clang-tools | Kept | clang-tidy, clang-format and clangd, of the same LLVM release (ADR 0065). | — |
 | clangxx | Kept | The C++ driver of the same locked Clang (ADR 0085). | — |
-| cmake | Kept | Builds DuckDB's step and OpenBLAS's, each its own CMake project (Bazel builds our C++); 4.5.1 of 2026-11-19 is the latest release. | — |
+| cmake | Kept | Builds OpenBLAS's step, its own CMake project, and the test extension of `test_extension` (Bazel builds our C++ and DuckDB); 4.5.1 of 2026-11-19 is the latest release. | — |
 | commitlint | Kept | Refuses a commit message without the project's form (commit-msg hook); 21.3.0 of 2026-11-28 is the latest release. | — |
 | compiler-rt | Kept | The sanitizers' and fuzzers' runtime, of the same release (ADR 0065). | — |
 | compiler-rt23_linux-64 | Kept | The sanitizers' runtime for Linux on x86-64, of the same release. | — |
@@ -163,8 +162,11 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | libcxx-devel | Kept | LLVM's own C++ library, which the macOS builds under the locked LLVM (the sanitizers, Mull) load through their rpath (validation/_llvm.py); of the same release. | — |
 | lld | Kept | The linker of the locked Clang on Linux (ADR 0085), of the same release. | — |
 | llvm-tools | Kept | llvm-cov and llvm-profdata, which the C++ coverage gate reads (`//engine:coverage_test`), and llvm-nm and llvm-readelf, which the tests of a binary's symbols read (`@sq_locked_llvm`), of the same release. | — |
-| ninja | Kept | The runner under CMake of DuckDB's step and OpenBLAS's; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
+| ninja | Kept | The runner under CMake of OpenBLAS's step; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
 | zizmor | Kept | Looks for weaknesses in the workflow files; 1.33.1 of 2026-11-22 is the latest release. | — |
+
+ccache left the lock in part 5 of the build loop (2026-12-12): it kept DuckDB's
+CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 
 ## Python packages
 
@@ -221,4 +223,4 @@ are development dependencies there.
 | bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
 | rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
 | rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |
-| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version and for the machine it runs on (macOS arm64's, Linux x86-64's or aarch64's), at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages; for the checks under Bazel (`engine/bazel/checks.bzl`), rumdl, typos and gersemi, numpydoc and pydoclint (with click and docstring-parser-fork), mypy (with ast-serialize, librt, mypy-extensions and pathspec) and ty. |
+| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version and for the machine it runs on (macOS arm64's, Linux x86-64's or aarch64's), at the version the lock names and under its licence: nanobind for duckdb-python's binding and ours, and numpy's C headers for duckdb-python's `src/numpy` objects (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages; for the checks under Bazel (`engine/bazel/checks.bzl`), rumdl, typos and gersemi, numpydoc and pydoclint (with click and docstring-parser-fork), mypy (with ast-serialize, librt, mypy-extensions and pathspec) and ty. |

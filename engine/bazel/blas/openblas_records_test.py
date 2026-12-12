@@ -8,11 +8,10 @@ runner's), the pin as SQ_OPENBLAS_COMMIT, and no compiler launcher: no test
 of the library reads which processor OpenBLAS was built for, so this one
 does.
 
-The step runs outside Bazel's sandbox, as DuckDB's does, so the same reads
-hold it (engine/bazel/duckdb/step_records.py, as step_paths_test uses them):
-every path its cache names is under a place it may read, or a system tool
-of its own list (OPENBLAS_SYSTEM_TOOLS: DuckDB's and ProcessorCount's two,
-which its configure alone reads), and its compiler,
+The step runs outside Bazel's sandbox, so its records' reader holds it
+(engine/bazel/blas/step_records.py): every path its cache names is under a
+place it may read, or a system tool of its list (OPENBLAS_SYSTEM_TOOLS),
+and its compiler,
 archiver, index and linker are the toolchain's and the lock's under Bazel's
 output base, never the system's.
 
@@ -27,7 +26,7 @@ import re
 import sys
 from pathlib import Path
 
-from engine.bazel.duckdb.step_records import (
+from engine.bazel.blas.step_records import (
     OPENBLAS_SYSTEM_TOOLS,
     allowed,
     cache,
@@ -92,12 +91,12 @@ def place_failures(record: Path, pins: Path, compiler: str) -> list[str]:
     return (
         path_failures(
             texts,
-            allowed(base, checkout, None),
+            allowed(base, checkout),
             forbidden(checkout),
             OPENBLAS_SYSTEM_TOOLS,
         )
         + compiler_failures(values, base, compiler, ("C",))
-        + tool_failures(values, base, None)
+        + tool_failures(values, base)
     )
 
 

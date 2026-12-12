@@ -184,12 +184,11 @@ def test_ran_names_a_test_outside_the_list(
 
 
 def _root(tmp_path: Path) -> dict[str, Path]:
-    """Make the three stores of a runner's cache root under `tmp_path`, empty."""
+    """Make the two stores of a runner's cache root under `tmp_path`, empty."""
     cache = tmp_path / "root"
     stores = {
         "disk": cache / "bazel-disk",
         "repository": cache / "bazel-repo" / "content_addressable",
-        "ccache": cache / "duckdb-ccache",
     }
     for store in stores.values():
         store.mkdir(parents=True)
@@ -235,16 +234,13 @@ def test_prune_leaves_bazels_own_files(tmp_path: Path) -> None:
 
 
 def test_prune_never_touches_the_other_stores(tmp_path: Path) -> None:
-    """The downloads and DuckDB's ccache are kept whatever their time: only
-    Bazel's disk cache refreshes what it reads."""
+    """The downloads are kept whatever their time: only Bazel's disk cache
+    refreshes what it reads."""
     stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     when = marker.stat().st_mtime - 1000
-    kept = [
-        _file(stores["repository"] / "sha256" / "ab" / "file", 9, when),
-        _file(stores["ccache"] / "0" / "1" / "object", 9, when),
-    ]
+    kept = [_file(stores["repository"] / "sha256" / "ab" / "file", 9, when)]
     gone = _file(stores["disk"] / "cas" / "ab" / "entry", 9, when)
     assert br.cli(["prune", str(marker)], root=tmp_path / "root") == 0
     assert all(path.exists() for path in kept)
@@ -271,7 +267,7 @@ def _changed(tmp_path: Path, capsys: pytest.CaptureFixture[str], marker: Path) -
 def test_a_store_with_a_new_file_changed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """In any of the three stores, so the save holds it."""
+    """In either store, so the save holds it."""
     stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
     for name, store in stores.items():
@@ -289,7 +285,7 @@ def test_a_store_that_only_lost_files_did_not(
     """A pruned store saves nothing new: the entry restored still holds it."""
     stores = _root(tmp_path)
     _file(stores["disk"] / "cas" / "aa" / "old", 4)
-    _file(stores["ccache"] / "object", 4)
+    _file(stores["repository"] / "object", 4)
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     (stores["disk"] / "cas" / "aa" / "old").unlink()
@@ -299,12 +295,12 @@ def test_a_store_that_only_lost_files_did_not(
 def test_a_file_that_grew_changed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """ccache rewrites its statistics and manifests in place."""
+    """A file rewritten in place, its size moved, is a change."""
     stores = _root(tmp_path)
-    _file(stores["ccache"] / "stats", 4)
+    _file(stores["repository"] / "file", 4)
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
-    _file(stores["ccache"] / "stats", 5)
+    _file(stores["repository"] / "file", 5)
     assert _changed(tmp_path, capsys, marker) == "changed=true"
 
 
@@ -313,11 +309,11 @@ def test_the_stores_are_in_the_cache_root_sq_cache_names(
 ) -> None:
     """With no root given, ``SQ_CACHE`` names it, as ``just`` exports it."""
     stores = _root(tmp_path)
-    _file(stores["ccache"] / "object", 4)
+    _file(stores["repository"] / "object", 4)
     monkeypatch.setenv("SQ_CACHE", str(tmp_path / "root"))
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)]) == 0
-    assert json.loads(marker.read_text())["ccache"] == {"object": 4}
+    assert json.loads(marker.read_text())["repository"] == {"object": 4}
 
 
 def test_no_cache_root_is_refused(
@@ -344,18 +340,18 @@ def test_changed_names_the_files_it_counts(
 ) -> None:
     """Before its answer, so a `true` says why: each store's path, and how."""
     stores = _root(tmp_path)
-    _file(stores["ccache"] / "stats", 4)
+    _file(stores["repository"] / "file", 4)
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     _file(stores["disk"] / "ac" / "bb" / "new", 11)
-    _file(stores["ccache"] / "stats", 5)
+    _file(stores["repository"] / "file", 5)
     capsys.readouterr()
     assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     assert capsys.readouterr().out.splitlines() == [
-        "ccache: 1 files added or resized:",
-        "  ccache/stats: 4 bytes, now 5",
         "disk: 1 files added or resized:",
         "  disk/ac/bb/new: added, 11 bytes",
+        "repository: 1 files added or resized:",
+        "  repository/file: 4 bytes, now 5",
         "changed=true",
     ]
 
@@ -380,23 +376,20 @@ def test_changed_names_twenty_at_most(
 def test_changed_names_twenty_a_store(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """ccache's many files never hide the disk cache's few: each store
+    """The disk cache's many files never hide the downloads' few: each store
     has its count and its own first 20."""
     stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     for n in range(30):
-        _file(stores["ccache"] / f"{n:02d}", 1)
-    _file(stores["disk"] / "ac" / "zz", 2)
+        _file(stores["disk"] / "cas" / f"{n:02d}", 1)
     _file(stores["repository"] / "sha256" / "ab", 3)
     capsys.readouterr()
     assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "ccache: 30 files added or resized, the first 20:"
-    assert len([line for line in out if line.startswith("  ccache/")]) == 20
+    assert out[0] == "disk: 30 files added or resized, the first 20:"
+    assert len([line for line in out if line.startswith("  disk/")]) == 20
     assert out[21:] == [
-        "disk: 1 files added or resized:",
-        "  disk/ac/zz: added, 2 bytes",
         "repository: 1 files added or resized:",
         "  repository/sha256/ab: added, 3 bytes",
         "changed=true",
@@ -695,7 +688,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     shell, its program's machine type, its relink, MSVC's
     environment) and part 8a's task 4 (MSVC's flags a flavour, its
     refusals, the leak check's canary), Windows' alone; and 2 of part 7's
-    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs."""
+    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs;
+    and 1 of part 5 of the build loop: the SQL runner's paths test,
+    macOS's alone (Apple clang); DuckDB's flags tests run on Linux since
+    its task 6."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -765,8 +761,13 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     assert not [label for label in found if ":leaks_" in label]
     # Dev's leak check runs on Linux: its canary is never a skip there.
     assert "//engine/tests/canary:lsan" not in found
+    duckdb = [
+        label for label in found if label.startswith("//engine/bazel/duckdb/tests:")
+    ]
+    assert duckdb == ["//engine/bazel/duckdb/tests:runner_paths_test"]
     flavours = sorted(
         set(found)
+        - set(duckdb)
         - set(before)
         - set(sanitizers)
         - set(leaks_and_benchmarks)

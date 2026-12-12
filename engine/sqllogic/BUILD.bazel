@@ -1,7 +1,8 @@
-# The SQL tests' program: DuckDB's own
-# unittest, whose sqllogictest runner runs the extension's SQL tests, linked
-# by Bazel from DuckDB's step's archives with sqlearn's extension and the
-# module's copies of the groups it calls, as the module takes them. The
+# The SQL tests' program: DuckDB's own unittest, whose sqllogictest runner
+# runs the extension's SQL tests, linked by Bazel from DuckDB's libraries
+# and its runner's objects, all of them Bazel compiles from DuckDB's sources
+# (engine/bazel/duckdb), with sqlearn's extension and the module's copies of
+# the groups it calls, as the module takes them. The
 # tests themselves are //engine/extension:sql (engine/bazel/sql_test.bzl),
 # which build it in the release flavour whatever the command names, so
 # DuckDB under it is compiled once. Its twin, :unittest_sanitized, is the
@@ -15,7 +16,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
-load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
+load("//engine/bazel:flags.bzl", "SQ_DUCKDB_RUNNER_LINKOPTS", "SQ_LINKOPTS")
 load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS")
 load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
@@ -63,8 +64,9 @@ constraint_value(
 # the locked Clang links it.
 cc_binary(
     name = "unittest",
-    # The flavour's sanitizers' runtime: none in release.
-    linkopts = SQ_LINKOPTS,
+    # The flavour's sanitizers' runtime (none in release), and on Linux the
+    # exported symbols (flags.bzl's SQ_DUCKDB_RUNNER_LINKOPTS).
+    linkopts = SQ_LINKOPTS + SQ_DUCKDB_RUNNER_LINKOPTS,
     tags = ["manual"],
     # Not Windows': no SQL test runs there, and DuckDB's test runner is not
     # built there (ruling 10 of part 8a's plan).
@@ -73,7 +75,10 @@ cc_binary(
         "//engine:flavor_sanitize": [],
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }) + SQ_NOT_ON_WINDOWS,
-    visibility = ["//engine/extension:__pkg__"],
+    visibility = [
+        "//engine/bazel/duckdb/tests:__pkg__",
+        "//engine/extension:__pkg__",
+    ],
     deps = [
         ":registration",
         "//engine/extension:sqlearn_extension",
@@ -84,9 +89,10 @@ cc_binary(
 )
 
 # The runner in the sanitized DuckDB's configuration (engine/bazel/
-# sanitize.bzl): linked by the locked LLVM from :step_sanitized's archives
-# (//engine/bazel/duckdb), the extension and the groups' module copies, every
-# object under AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
+# sanitize.bzl): compiled and linked by the locked LLVM, DuckDB's libraries
+# and its runner's objects (//engine/bazel/duckdb) in that configuration, the
+# extension and the groups' module copies, every object under
+# AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
 # sqllogic-sanitize preset linked it. macOS alone; `manual`, so only the
 # sanitized SQL tests build it (//engine/extension:sql_*_sanitized).
 sq_in_sanitize(
@@ -100,12 +106,13 @@ sq_in_sanitize(
 # The link's line, read in release, where the runner is built, whatever
 # flavour the command names: the toolchain's allow-list, with the BLAS
 # raw links (Accelerate, or OpenBLAS's libm), glibc's libdl on Linux, which
-# DuckDB calls, and the form the toolchain gives the place's linker for a
-# library whose every object is kept (alwayslink); nothing else.
+# DuckDB calls, the form the toolchain gives the place's linker for a
+# library whose every object is kept (alwayslink), and on Linux the
+# exported symbols; nothing else.
 sq_args_test(
     name = "unittest_link_test",
     in_release = True,
-    link = LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED,
+    link = LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED + SQ_DUCKDB_RUNNER_LINKOPTS,
     target = ":unittest",
 )
 

@@ -42,9 +42,9 @@ as the build environment's `site-packages`.
 
 | Library | Version | Licence | Licence text | Compiled from | Licence text's SHA-256 |
 | --- | --- | --- | --- | --- | --- |
-| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `engine/duckdb-python/external/duckdb/tools` `<build>/duckdb-python/duckdb` `<build>/engine/extension/sqlearn_describe.c` `<build>/engine/module/registration_loader.c` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
+| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `<build>/engine/duckdb-python/duckdb_core_*` `<build>/engine/duckdb-python/core_functions_*` `<build>/engine/duckdb-python/json_*` `<build>/engine/duckdb-python/parquet_*` `<build>/engine/duckdb-python/icu_*` `<build>/engine/extension/sqlearn_describe.c` `<build>/engine/module/registration_loader.c` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Unicode CLDR 48 and UCD 17.0.0 data, Unicode's time zone data (IANA 2026f), in DuckDB's icu extension | DuckDB 2.0.1's | Unicode-3.0 | [Unicode License v3](https://www.unicode.org/license.txt) | `engine/duckdb-python/external/duckdb/extension/icu/collation/generated` `engine/duckdb-python/external/duckdb/extension/icu/datetime/generated` | — |
-| duckdb-python | 2.0.1 (`de8eed7`) | MIT | [LICENSE](engine/duckdb-python/LICENSE) | `engine/duckdb-python/src` `<build>/duckdb-python` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
+| duckdb-python | 2.0.1 (`de8eed7`) | MIT | [LICENSE](engine/duckdb-python/LICENSE) | `engine/duckdb-python/src` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Brotli | 1.1.0 | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/brotli/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/brotli` | 3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94 |
 | concurrentqueue | DuckDB 2.0.1's | (BSD-2-Clause OR BSL-1.0) AND Zlib | [LICENSE](engine/duckdb-python/external/duckdb/third_party/concurrentqueue/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/concurrentqueue` | eaf0df40f77e929cd83cd4485de2bdf806c7908db84a52007a700588f6566331 |
 | fast_float | DuckDB 2.0.1's | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/fast_float/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/fast_float` | 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3 |
@@ -75,7 +75,7 @@ as the build environment's `site-packages`.
 | robin-map (nanobind's) | 1.4.0 | MIT | [LICENSE](https://github.com/Tessil/robin-map/blob/v1.4.0/LICENSE) | `*/site-packages/nanobind/ext/robin_map` | — |
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
 | CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` `python_3_12_x86_64-unknown-linux-gnu/include` `python_3_12_aarch64-unknown-linux-gnu/include` | — |
-| cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
+| cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/engine/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
 | OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/engine/bazel/blas/include/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
 | Reference LAPACK (OpenBLAS's) | the C translation OpenBLAS 0.3.34's `lapack-netlib` ships, of several versions (3.7.0's for the routines called; its Fortran 3.12.0's); Linux alone | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
 | libstdc++ | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libstdc++.a` | — |
@@ -88,7 +88,14 @@ Notes:
   Bazel builds them. DuckDB's static-extension describe file and loader are
   rendered from DuckDB's templates (`extension/loader/*.c.in`, MIT) into
   `<build>/engine/extension/sqlearn_describe.c` and
-  `<build>/engine/module/registration_loader.c`. CPython's headers come from
+  `<build>/engine/module/registration_loader.c`. DuckDB itself is compiled
+  by Bazel: what Bazel generates for it in duckdb-python's repository (its
+  unity wrappers, its extensions' describe files and version headers, from
+  DuckDB's sources and templates) is under `<build>/engine/duckdb-python`,
+  one folder or file a library, named for it (`duckdb_core_*`,
+  `core_functions_*`, `json_*`, `parquet_*`, `icu_*`), and
+  cpptrace's generated version header `<build>/engine/third_party/cpptrace`.
+  CPython's headers come from
   rules_python's interpreter, whose include root
   `python_3_12_aarch64-apple-darwin/include` (on Linux
   `python_3_12_x86_64-unknown-linux-gnu/include` and

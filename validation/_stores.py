@@ -76,15 +76,11 @@ BAZEL_REPOSITORY_CACHE = "bazel-repo"
 ``--repository_cache`` gives it: the rule sets' downloads, and the repo
 contents cache under ``contents/``."""
 
-DUCKDB_CCACHE = "duckdb-ccache"
-"""The ccache of DuckDB's step under Bazel in the cache root, as
-``engine/bazel/toolchain/repos.bzl`` gives it (``@sq_build_tools``), used by
-the step alone."""
-
-DUCKDB_SANITIZE_CCACHE = "duckdb-sanitize-ccache"
-"""The ccache of the sanitized DuckDB's step under Bazel
-(``//engine/bazel/duckdb:step_sanitized``) in the cache root, as ``repos.bzl``
-gives it, apart from the release's so neither evicts the other's objects."""
+RETIRED_STORES = ("duckdb-ccache", "duckdb-sanitize-ccache")
+"""The folders of the cache root that DuckDB's CMake step kept, its ccache
+and the sanitized DuckDB's: nothing uses either since Bazel builds DuckDB
+(part 5 of the build loop), so ``trim_root`` removes each it finds, whatever
+its age, once."""
 
 CACHE_ROOT_SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "cache_root.sh"
 """The script that names the cache root when ``SQ_CACHE`` does not."""
@@ -222,8 +218,6 @@ def stores(
     bazel_output_root: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
-    duckdb_ccache: Path | None = None,
-    duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
     cache_root: Path | None = None,
 ) -> list[Store]:
@@ -246,18 +240,12 @@ def stores(
     bazel_repository_cache : Path, optional
         Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
         omitted.
-    duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
-        omitted.
-    duckdb_sanitize_ccache : Path, optional
-        The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder, the checks' copies' place; ``_temp``
         when omitted.
     cache_root : Path, optional
-        The cache root, a row of its own, which holds Bazel's and DuckDB's
-        stores; :func:`cache_root_of` names it when omitted.
+        The cache root, a row of its own, which holds Bazel's stores;
+        :func:`cache_root_of` names it when omitted.
 
     Returns
     -------
@@ -272,8 +260,6 @@ def stores(
     output_root = bazel_output_root or caches / BAZEL_OUTPUT_ROOT
     disk_cache = bazel_disk_cache or caches / BAZEL_DISK_CACHE
     repository_cache = bazel_repository_cache or caches / BAZEL_REPOSITORY_CACHE
-    duckdb = duckdb_ccache or caches / DUCKDB_CCACHE
-    sanitized = duckdb_sanitize_ccache or caches / DUCKDB_SANITIZE_CCACHE
     return [
         Store(
             "build/module/",
@@ -395,21 +381,6 @@ def stores(
             "tools/fetch.sh",
             "4 GB (BOUNDS)",
             "the daily clean, whole pkgs/ entries with their .lock file",
-        ),
-        Store(
-            "DuckDB's ccache",
-            duckdb,
-            "DuckDB's step under Bazel (//engine/bazel/duckdb:step)",
-            "2 GiB",
-            "ccache, at its limit",
-        ),
-        Store(
-            "the sanitized DuckDB's ccache",
-            sanitized,
-            "the sanitized DuckDB's step under Bazel "
-            "(//engine/bazel/duckdb:step_sanitized)",
-            "2 GiB",
-            "ccache, at its limit",
         ),
         Store(
             ".bazelrc.cache",
@@ -760,7 +731,7 @@ cache's is ``.bazelrc``'s ``40G``, Bazel's ``G`` being 2**30 bytes (its
 
 TOTAL = 60 * 10**9
 """What the whole cache root may hold after ``trim_root``, every folder of it
-counted (Bazel's output and install bases and the ccaches among them, which
+counted (Bazel's output and install bases among them, which
 no bound of ``BOUNDS`` holds); past it ``trim_root`` warns and removes nothing
 more. The bounds of ``BOUNDS`` and the output bases can sum past it, so the
 warning can come daily until the bounds are tuned."""
@@ -981,7 +952,8 @@ def trim_root(
     ``content_addressable/`` alone), every Bazel output base whose checkout no
     longer exists, never anything used within the last hour, and every Bazel
     install base but the pinned version's that no running server uses and
-    that was not created within the last hour.
+    that was not created within the last hour; and ``RETIRED_STORES``, each
+    it finds, whatever its age.
     Writes ``.trimmed``, also when it warns. Past ``TOTAL``, the whole root
     measured after trimming, it says a warning with a ``Fix:`` line and
     removes nothing more.
@@ -1015,6 +987,10 @@ def trim_root(
     for path in _stale_bazel(bazel, now, created):
         if _removed(path):
             removed.append(path)
+    for name in RETIRED_STORES:
+        retired = root / name
+        if _real(retired) and _removed(retired):
+            removed.append(retired)
     for name, bound in bounds.items():
         removed += _trim_folder(root / name, name, bound, now)
     held = size(root)
@@ -1023,7 +999,7 @@ def trim_root(
             f"The cache root {root} holds {_human(held)}, past "
             f"{_human(TOTAL)}, after its daily clean: what remains is within "
             f"its bounds, was used within the last hour, or has no bound "
-            f"(Bazel's output bases, the ccaches).\n"
+            f"(Bazel's output bases).\n"
             f"Fix: remove the worktrees you no longer use (git worktree remove "
             f"<path>), whose output bases the next daily clean removes, or "
             f"lower a bound in BOUNDS (validation/_stores.py); the clean "
@@ -1147,8 +1123,6 @@ def report(
     bazel_output_root: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
-    duckdb_ccache: Path | None = None,
-    duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
     cache_root: Path | None = None,
 ) -> str:
@@ -1173,12 +1147,6 @@ def report(
     bazel_repository_cache : Path, optional
         Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
         omitted.
-    duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
-        omitted.
-    duckdb_sanitize_ccache : Path, optional
-        The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder; ``_temp`` when omitted.
     cache_root : Path, optional
@@ -1199,8 +1167,6 @@ def report(
         bazel_output_root,
         bazel_disk_cache,
         bazel_repository_cache,
-        duckdb_ccache,
-        duckdb_sanitize_ccache,
         temp,
         cache_root,
     ):
