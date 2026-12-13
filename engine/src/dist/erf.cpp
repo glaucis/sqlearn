@@ -6,7 +6,7 @@
 
 #include <array>
 #include <cmath>
-#include <cstddef>
+#include <cstdlib>
 #include <ranges>
 
 namespace sq::dist {

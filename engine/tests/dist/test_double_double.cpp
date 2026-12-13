@@ -254,3 +254,62 @@ TEST_CASE("exp_extended is within 5e-19 of mpmath") {
     CHECK(std::isinf(sq::dist::exp_extended({.hi = past_top, .lo = 0}).hi));
     CHECK(sq::dist::exp_extended({.hi = past_bottom, .lo = 0}).hi == 0);
 }
+
+TEST_CASE("fast_log_dd and log1p_dd agree with mpmath") {
+    // mpmath at 60 digits, each value and its remainder rounded to doubles.
+    struct Known {
+        double at;
+        DoubleDouble answer;
+    };
+    const auto relative = [](DoubleDouble answer, DoubleDouble exact) {
+        return std::abs((answer.hi - exact.hi) + (answer.lo - exact.lo)) / std::abs(exact.hi);
+    };
+    // Within 1e-30 of the answer (two_atanh's series in double-double to
+    // s^10, then in double; the division and the sum, a few u² each).
+    constexpr double within = 1e-30;
+    constexpr std::array logs = {
+        Known{.at = 1e-300, .answer = {.hi = -690.7755278982137, .lo = -2.3670096176709832e-14}},
+        Known{.at = 0.75, .answer = {.hi = -0.2876820724517809, .lo = -2.607160616442564e-17}},
+        Known{.at = 1.0000000000000002,
+              .answer = {.hi = 2.2204460492503128e-16, .lo = 3.649214750845877e-48}},
+        Known{.at = 3.0, .answer = {.hi = 1.0986122886681098, .lo = -9.07129723500153e-17}},
+        Known{.at = 1e300, .answer = {.hi = 690.7755278982137, .lo = 2.3747660028800243e-14}},
+        Known{.at = 5e-324, .answer = {.hi = -744.4400719213812, .lo = -4.422444340918698e-14}},
+        Known{.at = std::numeric_limits<double>::max(),
+              .answer = {.hi = 709.782712893384, .lo = 2.3636017071323592e-14}},
+        // Both ends of the reduced range, √½ and √2.
+        Known{.at = 0.7071067811865476,
+              .answer = {.hi = -0.3465735902799726, .lo = 1.2517012761299022e-18}},
+        Known{.at = 1.4142135623730951,
+              .answer = {.hi = 0.3465735902799727, .lo = 2.4442169414592898e-17}},
+    };
+    for (const Known &k : logs) {
+        INFO("log(" << k.at << ")");
+        CHECK(relative(sq::dist::fast_log_dd({.hi = k.at, .lo = 0}), k.answer) <= within);
+    }
+    CHECK(sq::dist::fast_log_dd({.hi = 1, .lo = 0}).hi == 0);
+
+    constexpr std::array log1ps = {
+        Known{.at = 1e-300, .answer = {.hi = 1e-300, .lo = 0.0}},
+        Known{.at = 1e-20, .answer = {.hi = 1e-20, .lo = -5e-41}},
+        Known{.at = -1e-20, .answer = {.hi = -1e-20, .lo = -5e-41}},
+        Known{.at = 0.1, .answer = {.hi = 0.09531017980432487, .lo = -3.808451650416249e-19}},
+        Known{.at = -0.25, .answer = {.hi = -0.2876820724517809, .lo = -2.607160616442564e-17}},
+        Known{.at = 0.4, .answer = {.hi = 0.33647223662121295, .lo = -3.704625908593426e-18}},
+        Known{.at = 0.5, .answer = {.hi = 0.4054651081081644, .lo = -2.8811380259626426e-18}},
+        Known{.at = -0.5, .answer = {.hi = -0.6931471805599453, .lo = -2.3190468138462996e-17}},
+        Known{.at = 3.0, .answer = {.hi = 1.3862943611198906, .lo = 4.638093627692599e-17}},
+        Known{.at = 1e10, .answer = {.hi = 23.025850930040455, .lo = 1.3736784183183428e-15}},
+        Known{.at = 1e300, .answer = {.hi = 690.7755278982137, .lo = 2.3747660028800243e-14}},
+    };
+    for (const Known &k : log1ps) {
+        INFO("log1p(" << k.at << ")");
+        CHECK(relative(sq::dist::log1p_dd({.hi = k.at, .lo = 0}), k.answer) <= within);
+    }
+    // The low part counts: log1p(2^-60 + 2^-120).
+    constexpr int tiny = -60;
+    constexpr int tinier = -120;
+    const DoubleDouble small = two_sum(power_of_two(tiny), power_of_two(tinier));
+    constexpr DoubleDouble small_log{.hi = 8.673617379884035e-19, .lo = 3.76158192263132e-37};
+    CHECK(relative(sq::dist::log1p_dd(small), small_log) <= within);
+}

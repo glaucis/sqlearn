@@ -16,6 +16,8 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <iterator>
 #include <limits>
 
@@ -336,6 +338,139 @@ inline constexpr double log_two_third = 5.707708438416212e-34;
     const double y = std::log(m.hi);
     const DoubleDouble step = (m * exp_dd({.hi = -y, .lo = 0})) - 1.0;
     return (log_two * static_cast<double>(exponent)) + (step + y);
+}
+
+/// Return a · 2^by, both parts scaled: exact unless a part leaves the
+/// doubles' range (the low part may round in the subnormals).
+/// @param a The double-double.
+/// @param by The power of two.
+/// @return The scaled double-double.
+[[nodiscard]] inline DoubleDouble scaled(DoubleDouble a, int by) noexcept {
+    return {.hi = std::ldexp(a.hi, by), .lo = std::ldexp(a.lo, by)};
+}
+
+/// Return 2 atanh(s) = log((1 + s) / (1 − s)) for |s| ≤ 0.008, within
+/// 4e-31 of it relative (3e-33 for |s| ≤ 0.0056, fast_log_dd's): 2s (1 + s²/3 + s⁴/5 + s⁶/7 + …),
+/// the coefficients 1/3 to 1/7 in double-double, 1/9 to 1/13 in double (s⁸ ≤ 1.7e-17, so a double's
+/// rounding of those terms is below 2e-33 of the sum; the first left out, s^14/15, below 3e-31).
+/// The dist group's logs (fast_log_dd, log1p_dd) reduce to it.
+/// @param s The argument, |s| ≤ 0.008.
+/// @return 2 atanh(s).
+[[nodiscard]] inline DoubleDouble two_atanh(DoubleDouble s) noexcept {
+    // 1/3, 1/5, 1/7 (mpmath at 50 digits).
+    constexpr DoubleDouble third{.hi = 0.3333333333333333, .lo = 1.850371707708594e-17};
+    constexpr DoubleDouble fifth{.hi = 0.2, .lo = -1.1102230246251566e-17};
+    constexpr DoubleDouble seventh{.hi = 0.14285714285714285, .lo = 7.93016446160826e-18};
+    constexpr double ninth = 0.1111111111111111;
+    constexpr double eleventh = 0.09090909090909091;
+    constexpr double thirteenth = 0.07692307692307693;
+    const DoubleDouble s2 = square(s);
+    const double tail = (((thirteenth * s2.hi) + eleventh) * s2.hi) + ninth;
+    DoubleDouble sum = (s2 * tail) + seventh;
+    sum = (sum * s2) + fifth;
+    sum = (sum * s2) + third;
+    sum = (sum * s2) + 1.0;
+    constexpr double two = 2;
+    return (sum * s) * two;
+}
+
+/// log(1 + k/64) for k = −19 to 27 in double-double (mpmath at 50 digits):
+/// fast_log_dd's table.
+inline constexpr std::array<DoubleDouble, 47> log_table = {{
+    {.hi = -0.3522205935893521, .lo = -5.7233316949182485e-18},
+    {.hi = -0.33024168687057687, .lo = 1.0828321637483858e-17},
+    {.hi = -0.3087354816496133, .lo = 1.6199186085148102e-17},
+    {.hi = -0.2876820724517809, .lo = -2.607160616442564e-17},
+    {.hi = -0.26706278524904525, .lo = 7.32891532732017e-18},
+    {.hi = -0.24686007793152578, .lo = -1.361743371748368e-17},
+    {.hi = -0.22705745063534608, .lo = -9.551415762738488e-18},
+    {.hi = -0.2076393647782445, .lo = -1.2053243216686129e-17},
+    {.hi = -0.18859116980755003, .lo = 7.432164219196925e-18},
+    {.hi = -0.16989903679539747, .lo = 4.868008764439071e-19},
+    {.hi = -0.15154989812720093, .lo = -5.1669593684615594e-18},
+    {.hi = -0.13353139262452263, .lo = 3.664457663660085e-18},
+    {.hi = -0.1158318155251217, .lo = -4.338484369808096e-18},
+    {.hi = -0.09844007281325252, .lo = 4.439009633675136e-18},
+    {.hi = -0.0813456394539524, .lo = -5.07707635593117e-18},
+    {.hi = -0.06453852113757118, .lo = 6.470486661692933e-18},
+    {.hi = -0.048009219186360606, .lo = -1.4390903347292205e-18},
+    {.hi = -0.0317486983145803, .lo = -3.0382263084680858e-18},
+    {.hi = -0.015748356968139168, .lo = -1.0021578630528974e-18},
+    {.hi = 0.0, .lo = 0.0},
+    {.hi = 0.015504186535965254, .lo = -3.278321022892429e-19},
+    {.hi = 0.030771658666753687, .lo = 1.0431732029005968e-18},
+    {.hi = 0.0458095360312942, .lo = 1.902959866474257e-18},
+    {.hi = 0.06062462181643484, .lo = 2.6424025938726934e-18},
+    {.hi = 0.07522342123758753, .lo = -5.930604196293241e-18},
+    {.hi = 0.08961215868968714, .lo = -5.4268129336647135e-18},
+    {.hi = 0.10379679368164356, .lo = 5.47772415726659e-18},
+    {.hi = 0.11778303565638346, .lo = -1.1971685747593677e-18},
+    {.hi = 0.13157635778871926, .lo = 1.1123000879729588e-17},
+    {.hi = 0.1451820098444979, .lo = 8.242418783022475e-18},
+    {.hi = 0.15860503017663857, .lo = 1.1257003872182592e-17},
+    {.hi = 0.17185025692665923, .lo = -6.0224538210113705e-18},
+    {.hi = 0.184922338494012, .lo = 3.0236614153574064e-18},
+    {.hi = 0.19782574332991987, .lo = 1.2821194372980142e-17},
+    {.hi = 0.21056476910734964, .lo = -4.249405314729895e-18},
+    {.hi = 0.22314355131420976, .lo = -9.091270597324799e-18},
+    {.hi = 0.2355660713127669, .lo = -2.3943371495187355e-18},
+    {.hi = 0.24783616390458127, .lo = -1.2432209578702523e-17},
+    {.hi = 0.25995752443692605, .lo = 2.069806938978935e-17},
+    {.hi = 0.27193371548364176, .lo = 7.83319637697442e-19},
+    {.hi = 0.2837681731306446, .lo = -2.032665581126656e-17},
+    {.hi = 0.2954642128938359, .lo = -2.16461086040599e-17},
+    {.hi = 0.3070250352949119, .lo = -1.2319916200101964e-17},
+    {.hi = 0.3184537311185346, .lo = 2.7114779367326236e-17},
+    {.hi = 0.329753286372468, .lo = 2.122020616196946e-18},
+    {.hi = 0.3409265869705932, .lo = 1.7467136443544747e-17},
+    {.hi = 0.3519764231571782, .lo = -1.2953893030191963e-17},
+}};
+
+/// Return log a, a positive finite double-double (a subnormal too), within
+/// 1e-30 of it relative where |log a| ≥ 1, and absolute below (measured
+/// against mpmath at 60 digits on 60,000 points: 3.5e-32): a = m · 2^k, m in
+/// [√½, √2), k log 2 by log_two; m = c (1 + t) with c = 1 + j/64 the
+/// nearest (j from −19 to 27), log c from log_table, and log m − log c =
+/// 2 atanh((m − c)/(m + c)), the quotient in double-double (m − c exact)
+/// and at most 1/180. No libm call: the same answer on every place. About
+/// 70 ns on an Apple M-series core (log_dd: 320), for the dist group's
+/// every-row logs.
+/// @param a The positive double-double.
+/// @return Its log.
+[[nodiscard]] inline DoubleDouble fast_log_dd(DoubleDouble a) noexcept {
+    int exponent = 0;
+    const double mantissa = std::frexp(a.hi, &exponent);
+    DoubleDouble m{.hi = mantissa, .lo = std::ldexp(a.lo, -exponent)};
+    constexpr double root_half = 0.7071067811865476;
+    if (m.hi < root_half) {
+        m = scaled(m, 1);
+        --exponent;
+    }
+    constexpr double steps = 64;
+    constexpr int lowest = -19;
+    const double j = std::nearbyint((m.hi - 1) * steps);
+    const double c = 1 + (j / steps);
+    const DoubleDouble s = (m - c) / (m + c);
+    // j is in [−19, 27]: the table's index in [0, 46].
+    const auto entry = std::next(log_table.begin(), static_cast<std::ptrdiff_t>(j) - lowest);
+    return ((log_two * static_cast<double>(exponent)) + *entry) + two_atanh(s);
+}
+
+/// Return log(1 + w), w > −1 a double-double, within 1e-30 of it relative
+/// (measured against mpmath at 60 digits on 60,000 points: 7.2e-31, just
+/// above |w| = 1/64): for |w| below 1/64,
+/// 2 atanh(w / (2 + w)), so a small w keeps its digits (1 + w would lose
+/// those below 2^-106, up to 8e-31 of the log at 1/64); elsewhere
+/// fast_log_dd(1 + w).
+/// @param w The argument, above −1.
+/// @return log(1 + w).
+[[nodiscard]] inline DoubleDouble log1p_dd(DoubleDouble w) noexcept {
+    constexpr double direct = 0x1p-6;
+    if (std::abs(w.hi) < direct) {
+        constexpr double two = 2;
+        return two_atanh(w / (w + two));
+    }
+    return fast_log_dd(w + 1.0);
 }
 
 } // namespace sq::dist
