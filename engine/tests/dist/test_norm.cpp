@@ -202,6 +202,80 @@ TEST_CASE("the normal's far-tail logsf stays finite") {
     CHECK(ulps(norm(Kind::logsf, x_huge, 0, 1), log_tail_huge) <= 4);
 }
 
+TEST_CASE("the normal's far-tail logpdf stays finite") {
+    // mp.log(mp.npdf(40)) at 50 digits: the density itself underflows.
+    constexpr double x_40 = 40;
+    constexpr double log_density_40 = -800.9189385332047;
+    CHECK(ulps(norm(Kind::logpdf, x_40, 0, 1), log_density_40) <= 4);
+}
+
+TEST_CASE("the normal's logsf agrees on either side of its switch to the series") {
+    // sf is 5.7e-300 at 37 (log taken directly) and 1.4e-301 at 37.1 (the
+    // series); mp.log(mp.ncdf(-x)) at 50 digits.
+    constexpr double before = 37.0;
+    constexpr double log_tail_before = -689.0305855768906;
+    constexpr double after = 37.1;
+    constexpr double log_tail_after = -692.7382807156233;
+    constexpr double switch_tail = 1e-300;
+    CHECK(norm(Kind::sf, before, 0, 1) >= switch_tail);
+    CHECK(norm(Kind::sf, after, 0, 1) < switch_tail);
+    CHECK(ulps(norm(Kind::logsf, before, 0, 1), log_tail_before) <= 4);
+    CHECK(ulps(norm(Kind::logsf, after, 0, 1), log_tail_after) <= 4);
+}
+
+TEST_CASE("the normal with a huge standard deviation answers, never NaN") {
+    // At x = sd, z = 1; mpmath at 50 digits on the same doubles. Boost's
+    // normal(mean, sd) itself gives NaN here (sd · √2 and (x − mean)² / sd²
+    // overflow), so sqlearn standardises first.
+    struct Huge {
+        double sd;
+        double pdf;
+        double logpdf;
+        double ppf_quarter;
+    };
+    constexpr std::array huge = {
+        Huge{.sd = 1e200,
+             .pdf = 2.4197072451914336e-201,
+             .logpdf = -461.9359571320138,
+             .ppf_quarter = -6.744897501960817e+199},
+        Huge{.sd = 1.5e308,
+             .pdf = 1.613138163460955e-309,
+             .logpdf = -711.020612283479,
+             .ppf_quarter = -1.0117346252941227e+308},
+    };
+    constexpr double cdf_at_one = 0.8413447460685429;
+    constexpr double sf_at_one = 0.15865525393145705;
+    constexpr double logsf_at_one = -1.8410216450092636;
+    constexpr double quarter = 0.25;
+    constexpr double half = 0.5;
+    constexpr double far_level = 0.975;
+    for (const Huge &h : huge) {
+        INFO("sd = " << h.sd);
+        CHECK(ulps(norm(Kind::pdf, h.sd, 0, h.sd), h.pdf) <= 4);
+        CHECK(ulps(norm(Kind::logpdf, h.sd, 0, h.sd), h.logpdf) <= 4);
+        CHECK(ulps(norm(Kind::cdf, h.sd, 0, h.sd), cdf_at_one) <= 4);
+        CHECK(ulps(norm(Kind::sf, h.sd, 0, h.sd), sf_at_one) <= 4);
+        CHECK(ulps(norm(Kind::logsf, h.sd, 0, h.sd), logsf_at_one) <= 4);
+        CHECK(ulps(norm(Kind::ppf, quarter, 0, h.sd), h.ppf_quarter) <= 4);
+        CHECK(ulps(norm(Kind::isf, quarter, 0, h.sd), -h.ppf_quarter) <= 4);
+        CHECK(norm(Kind::ppf, half, 0, h.sd) == 0);
+        CHECK(norm(Kind::isf, half, 0, h.sd) == 0);
+        // The middle of a huge normal.
+        CHECK(norm(Kind::cdf, 0, 0, h.sd) == half);
+        CHECK(!std::isnan(norm(Kind::pdf, 0, 0, h.sd)));
+    }
+    // An answer past the largest double is infinite, not NaN: 1.96 · 1.5e308.
+    constexpr double widest = 1.5e308;
+    CHECK(norm(Kind::ppf, far_level, 0, widest) == inf);
+    CHECK(norm(Kind::isf, far_level, 0, widest) == -inf);
+    // x − mean past the largest double: an infinite z, an edge.
+    constexpr double most = std::numeric_limits<double>::max();
+    CHECK(norm(Kind::cdf, most, -most, 1) == 1);
+    CHECK(norm(Kind::sf, most, -most, 1) == 0);
+    CHECK(norm(Kind::pdf, most, -most, 1) == 0);
+    CHECK(norm(Kind::logpdf, most, -most, 1) == -inf);
+}
+
 TEST_CASE("cdf + sf = 1 and ppf inverts cdf") {
     rc::prop("cdf + sf = 1 and ppf inverts cdf", [] {
         // Each drawn in thousandths: z in ±30, the mean in ±1e3, and the

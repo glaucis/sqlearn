@@ -1,7 +1,7 @@
 /// @file
-/// The normal distribution over Boost.Math's normal_distribution, every edge
-/// answered before Boost is called, and the far tail's logsf by an
-/// asymptotic series of its own, as scipy's log_ndtr
+/// The normal distribution over Boost.Math's standard normal, x standardised
+/// by sqlearn and every edge answered before Boost is called, and the far
+/// tail's logsf by an asymptotic series of its own, as scipy's log_ndtr
 /// (docs/specs/native-engine-phase-3b.md §4.2).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
@@ -102,36 +102,79 @@ std::optional<double> edge(Kind kind, double x) {
     return std::nullopt;
 }
 
-/// Answer `kind` inside the edges, by Boost: x finite, p inside (0, 1).
+/// The standard normal, which every call takes: sqlearn standardises x
+/// itself, since Boost's normal with a large sd overflows inside (sd · √2,
+/// (x − mean)² / (2 sd²)) and answers NaN for finite arguments.
+using Standard = boost::math::normal_distribution<double, Policy>;
+
+/// Answer an inverse: mean + sd · q, q the standard normal's quantile of p
+/// (an answer past the largest double is ±∞, honest).
+/// @param kind ppf or isf.
+/// @param p The probability, inside (0, 1).
+/// @param mean The mean, finite.
+/// @param sd The standard deviation, above 0 and finite.
+/// @return The x.
+double inverse(Kind kind, double p, double mean, double sd) {
+    const Standard standard;
+    const double q = kind == Kind::ppf
+                         ? boost::math::quantile(standard, p)
+                         : boost::math::quantile(boost::math::complement(standard, p));
+    return mean + (sd * q);
+}
+
+/// Answer `kind` at the standardised value z, by Boost's standard normal.
+/// @param kind One of pdf, logpdf, cdf, sf and logsf.
+/// @param z (x − mean) / sd, finite.
+/// @param sd The standard deviation, above 0 and finite.
+/// @return The answer: the densities scaled by sd, the tails as they are.
+double at(Kind kind, double z, double sd) {
+    const Standard standard;
+    switch (kind) {
+    case Kind::pdf: {
+        const double density = boost::math::pdf(standard, z);
+        // A density below the normal doubles has lost digits: by its log.
+        if (density < std::numeric_limits<double>::min()) {
+            return std::exp(boost::math::logpdf(standard, z) - std::log(sd));
+        }
+        return density / sd;
+    }
+    case Kind::logpdf:
+        return boost::math::logpdf(standard, z) - std::log(sd);
+    case Kind::cdf:
+        return boost::math::cdf(standard, z);
+    case Kind::sf:
+        return boost::math::cdf(boost::math::complement(standard, z));
+    case Kind::logsf: {
+        const double tail = boost::math::cdf(boost::math::complement(standard, z));
+        if (tail >= smallest_direct_tail) {
+            return std::log(tail);
+        }
+        return log_far_tail(z);
+    }
+    case Kind::ppf:
+    case Kind::isf:
+        break; // inverse()'s
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+/// Answer `kind` inside the edges: x finite, p inside (0, 1).
 /// @param kind What it gives.
 /// @param x The value, or for ppf and isf the probability.
 /// @param mean The mean, finite.
 /// @param sd The standard deviation, above 0 and finite.
-/// @return Boost's answer, or for logsf in the far tail the series'.
+/// @return The answer.
 double inside(Kind kind, double x, double mean, double sd) {
-    const boost::math::normal_distribution<double, Policy> normal(mean, sd);
-    switch (kind) {
-    case Kind::pdf:
-        return boost::math::pdf(normal, x);
-    case Kind::logpdf:
-        return boost::math::logpdf(normal, x);
-    case Kind::cdf:
-        return boost::math::cdf(normal, x);
-    case Kind::sf:
-        return boost::math::cdf(boost::math::complement(normal, x));
-    case Kind::logsf: {
-        const double tail = boost::math::cdf(boost::math::complement(normal, x));
-        if (tail >= smallest_direct_tail) {
-            return std::log(tail);
-        }
-        return log_far_tail((x - mean) / sd);
+    if (is_inverse(kind)) {
+        return inverse(kind, x, mean, sd);
     }
-    case Kind::ppf:
-        return boost::math::quantile(normal, x);
-    case Kind::isf:
-        return boost::math::quantile(boost::math::complement(normal, x));
+    // x − mean may overflow, and the quotient past a tiny sd: an infinite
+    // z is an edge of its own.
+    const double z = (x - mean) / sd;
+    if (const auto answer = edge(kind, z)) {
+        return *answer;
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    return at(kind, z, sd);
 }
 
 } // namespace
