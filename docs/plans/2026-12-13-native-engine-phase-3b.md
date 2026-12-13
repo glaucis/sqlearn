@@ -252,9 +252,9 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
 - Produces: `test_reference.cpp`, and in it the measured bounds the
   validation runner (Task 6) starts from.
 
-- [ ] **Step 1: Add the submodule** and pin as Task 1, Step 1. Run the pins
+- [x] **Step 1: Add the submodule** and pin as Task 1, Step 1. Run the pins
   test. Expected: PASS.
-- [ ] **Step 2: Write the test**: for each of the 28, on a fixed grid (x at
+- [x] **Step 2: Write the test**: for each of the 28, on a fixed grid (x at
   the support's edge, the bulk and both tails to 1e-300; df in {0.5, 1, 2.5,
   10, 1e3, 1e9}; p in {1e-300, 1e-10, 0.05, 0.5, 0.95, 1 − 1e-10}), the same
   Boost distribution on `cpp_bin_float_50` with `Policy`'s error handling
@@ -264,21 +264,21 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   misses is not loosened in this task: the case is printed with its
   measured error and the task stops for the controller, who brings it to
   Tomas (spec §3: xsf's numbers beside it).
-- [ ] **Step 3: Run it and see it fail first with the bound set to 0**
+- [x] **Step 3: Run it and see it fail first with the bound set to 0**
   (proves it measures), then at the bounds. Run: `tools/bin/bazel test
   //engine/tests/dist:test_reference`. Expected: FAIL at 0, PASS at the
   bounds.
-- [ ] **Step 4: Prove the module holds none of it**: a line in the module's
+- [x] **Step 4: Prove the module holds none of it**: a line in the module's
   forbidden-symbols or linked-libraries check (`//engine/module`'s
   `module_imports_test.py` or the wheel's `installed_checks.py`, whichever
   lists what the module may not hold) naming `boost::multiprecision`.
   Run: `tools/bin/bazel test --test_tag_filters=-full //engine/module/...`.
   Expected: PASS; with a deliberate `#include` of multiprecision in
   `dist.cpp`, FAIL; the deliberate include removed.
-- [ ] **Step 5: Run on Windows**: `just test windows-vm engine`. Expected:
+- [x] **Step 5: Run on Windows**: `just test windows-vm engine`. Expected:
   PASS. If multiprecision standalone fails to build under MSVC or our
   flags, stop for the controller (spec §4.4: Tomas decides).
-- [ ] **Step 6: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 6: Check and commit**: `just fmt local all`, `just check local
   all`; `test: exact references at 50 digits for the distributions (#81,
   #102)`.
 
