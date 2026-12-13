@@ -223,3 +223,34 @@ TEST_CASE("exp_dd and log_dd agree with mpmath") {
     CHECK(std::abs(sq::dist::to_double(sq::dist::log_dd(near_one)) - power_of_two(tiny)) <=
           4 * u * power_of_two(tiny));
 }
+
+TEST_CASE("exp_extended is within 5e-19 of mpmath") {
+    // mpmath at 50 digits, the value and its remainder rounded to doubles.
+    struct Known {
+        double at;
+        DoubleDouble answer;
+    };
+    constexpr std::array known = {
+        Known{.at = 0.3, .answer = {.hi = 1.3498588075760032, .lo = -9.447314673432387e-17}},
+        Known{.at = -1.0, .answer = {.hi = 0.36787944117144233, .lo = -1.2428753672788363e-17}},
+        Known{.at = 10.5, .answer = {.hi = 36315.502674246636, .lo = 1.577797006387782e-12}},
+        Known{.at = 700.0,
+              .answer = {.hi = 1.0142320547350045e+304, .lo = 1.6666571920734673e+287}},
+    };
+    constexpr double within = 5e-19;
+    for (const Known &k : known) {
+        INFO("exp(" << k.at << ")");
+        const DoubleDouble answer = sq::dist::exp_extended({.hi = k.at, .lo = 0});
+        CHECK(std::abs((answer.hi - k.answer.hi) + (answer.lo - k.answer.lo)) <=
+              within * k.answer.hi);
+    }
+    // The exponent's low part counts: e^(1 + 2^-60) = e (1 + 2^-60).
+    constexpr int tiny = -60;
+    const DoubleDouble shifted = sq::dist::exp_extended(two_sum(1, power_of_two(tiny)));
+    const DoubleDouble e = sq::dist::exp_extended({.hi = 1, .lo = 0});
+    CHECK(std::abs(sq::dist::to_double((shifted / e) - 1.0) - power_of_two(tiny)) <= within);
+    constexpr double past_top = 710;
+    constexpr double past_bottom = -746;
+    CHECK(std::isinf(sq::dist::exp_extended({.hi = past_top, .lo = 0}).hi));
+    CHECK(sq::dist::exp_extended({.hi = past_bottom, .lo = 0}).hi == 0);
+}

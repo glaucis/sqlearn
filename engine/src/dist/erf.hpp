@@ -30,4 +30,19 @@ namespace sq::dist {
 /// @return erfc(u).
 [[nodiscard]] DoubleDouble erfc_dd(double u);
 
+/// Return erfc(u) at a double-double u with |u| at least ½, rounded to a
+/// double, within about 1 ULP (measured against mpmath on a sweep: at most
+/// 1 where Boost's erfc, carried by its slope, reached 4): Boost.Math's own
+/// rational approximation of erfc(z) z e^(z²) for 53 bits (erf.hpp, BSL-1.0,
+/// its coefficients copied: (Y + P/Q) at u's high part, its error below
+/// 0.5 ULP, its sum two-summed), times e^(−u²) / u from the double-double
+/// u, the exponential by exp_extended, so Boost's roundings of exp, of z²
+/// and of the products are gone; one rounding at the end. Below −½ it is 2
+/// − erfc(−u). The rational's change over u's low part, a relative
+/// u.lo · O(1/u³), is below 2^-60 and left out. About 50 ns, against
+/// Boost's 16.
+/// @param u The argument, |u.hi| ≥ ½, finite.
+/// @return erfc(u).
+[[nodiscard]] double erfc_rounded(DoubleDouble u);
+
 } // namespace sq::dist

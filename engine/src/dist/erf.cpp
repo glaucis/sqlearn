@@ -4,7 +4,10 @@
 
 #include "dist/double_double.hpp"
 
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <ranges>
 
 namespace sq::dist {
 
@@ -69,7 +72,106 @@ DoubleDouble erfc_fraction(double u) {
     return ((exp_dd(-x) * u) * inverse_root_pi) / fraction;
 }
 
+/// Return the polynomial with `coefficients` (lowest first) at x, by
+/// Horner's rule in double.
+/// @param coefficients The coefficients, lowest degree first.
+/// @param x Where.
+/// @return Its value.
+template <std::size_t N> double polynomial(const std::array<double, N> &coefficients, double x) {
+    double sum = 0;
+    for (const double c : std::views::reverse(coefficients)) {
+        sum = (sum * x) + c;
+    }
+    return sum;
+}
+
+/// Return Boost.Math's rational approximation of erfc(z) z e^(z²) for 53
+/// bits, z at least ½: Y + P(t) / Q(t), with t = z − ½, z − 1.5, z − 3.5 or
+/// 1/z on [½, 1.5), [1.5, 2.5), [2.5, 4.5) and from 4.5 (erf.hpp's erf_imp,
+/// Boost.Math, BSL-1.0, its coefficients copied as they are; its maximum
+/// errors found at double precision 4.8e-17, 6.6e-18, 2.1e-17 and
+/// 3.0e-17), the sum Y + P/Q two-summed so its rounding is kept.
+/// @param z The argument, at least ½.
+/// @return Y + P/Q, hi + lo.
+DoubleDouble erfc_rational(double z) {
+    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): Boost's coefficients.
+    double y = 0;
+    double ratio = 0;
+    if (z < 1.5) {
+        constexpr std::array<double, 6> p = {
+            -0.098090592216281240205, 0.178114665841120341155,  0.191003695796775433986,
+            0.0888900368967884466578, 0.0195049001251218801359, 0.00180424538297014223957,
+        };
+        constexpr std::array<double, 7> q = {
+            1.0,
+            1.84759070983002217845,
+            1.42628004845511324508,
+            0.578052804889902404909,
+            0.12385097467900864233,
+            0.0113385233577001411017,
+            0.337511472483094676155e-5,
+        };
+        y = 0.405935764312744140625;
+        ratio = polynomial(p, z - 0.5) / polynomial(q, z - 0.5);
+    } else if (z < 2.5) {
+        constexpr std::array<double, 6> p = {
+            -0.0243500476207698441272, 0.0386540375035707201728,  0.04394818964209516296,
+            0.0175679436311802092299,  0.00323962406290842133584, 0.000235839115596880717416,
+        };
+        constexpr std::array<double, 6> q = {
+            1.0,
+            1.53991494948552447182,
+            0.982403709157920235114,
+            0.325732924782444448493,
+            0.0563921837420478160373,
+            0.00410369723978904575884,
+        };
+        y = 0.50672817230224609375;
+        ratio = polynomial(p, z - 1.5) / polynomial(q, z - 1.5);
+    } else if (z < 4.5) {
+        constexpr std::array<double, 6> p = {
+            0.00295276716530971662634, 0.0137384425896355332126,   0.00840807615555585383007,
+            0.00212825620914618649141, 0.000250269961544794627958, 0.113212406648847561139e-4,
+        };
+        constexpr std::array<double, 6> q = {
+            1.0,
+            1.04217814166938418171,
+            0.442597659481563127003,
+            0.0958492726301061423444,
+            0.0105982906484876531489,
+            0.000479411269521714493907,
+        };
+        y = 0.5405750274658203125;
+        ratio = polynomial(p, z - 3.5) / polynomial(q, z - 3.5);
+    } else {
+        constexpr std::array<double, 7> p = {
+            0.00628057170626964891937, 0.0175389834052493308818, -0.212652252872804219852,
+            -0.687717681153649930619,  -2.5518551727311523996,   -3.22729451764143718517,
+            -2.8175401114513378771,
+        };
+        constexpr std::array<double, 7> q = {
+            1.0,
+            2.79257750980575282228,
+            11.0567237927800161565,
+            15.930646027911794143,
+            22.9367376522880577224,
+            13.5064170191802889145,
+            5.48409182238641741584,
+        };
+        y = 0.5579090118408203125;
+        ratio = polynomial(p, 1 / z) / polynomial(q, 1 / z);
+    }
+    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+    return two_sum(y, ratio);
+}
+
 } // namespace
+
+double erfc_rounded(DoubleDouble u) {
+    const DoubleDouble at = u.hi < 0 ? -u : u;
+    const DoubleDouble tail = (exp_extended(-square(at)) / at) * erfc_rational(at.hi);
+    return to_double(u.hi < 0 ? DoubleDouble{.hi = 2, .lo = 0} - tail : tail);
+}
 
 DoubleDouble erf_dd(double u) {
     if (std::abs(u) < series_end) {

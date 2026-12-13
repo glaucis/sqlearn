@@ -5,6 +5,7 @@
 /// series to the continued fraction, in the far tail and below 0.
 #include "dist/double_double.hpp"
 #include "dist/erf.hpp"
+#include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +17,7 @@
 namespace {
 
 using sq::dist::DoubleDouble;
+using sq::dist::testing::ulps;
 
 /// A point and mpmath's erf and erfc there, as double-doubles.
 struct Known {
@@ -85,4 +87,38 @@ TEST_CASE("erf and erfc in double-double agree with mpmath") {
     CHECK(relative(below, expected) <= within);
     CHECK(sq::dist::erf_dd(0).hi == 0);
     CHECK(sq::dist::erfc_dd(0).hi == 1);
+}
+
+TEST_CASE("erfc_rounded is within 2 ULPs of mpmath, its low part counted") {
+    // mp.erfc at 50 digits, rounded to the nearest double; either side of
+    // the rational's ranges (½, 1.5, 2.5, 4.5), the far tail, and below −½.
+    struct Rounded {
+        double u;
+        double erfc;
+    };
+    constexpr std::array known = {
+        Rounded{.u = 0.5, .erfc = 0.4795001221869535},
+        Rounded{.u = 0.75, .erfc = 0.28884436634648486},
+        Rounded{.u = 1.4999999999999998, .erfc = 0.0338948535246893},
+        Rounded{.u = 1.5, .erfc = 0.033894853524689274},
+        Rounded{.u = 2.5, .erfc = 0.0004069520174449589},
+        Rounded{.u = 4.5, .erfc = 1.9661604415428876e-10},
+        Rounded{.u = 7.553844954401683, .erfc = 1.2258551783496091e-26},
+        Rounded{.u = 20.0, .erfc = 5.395865611607901e-176},
+        Rounded{.u = 26.5, .erfc = 2.2109076642637343e-307},
+        Rounded{.u = -0.6, .erfc = 1.6038560908479258},
+        Rounded{.u = -3.0, .erfc = 1.9999779095030015},
+    };
+    for (const Rounded &k : known) {
+        const double answer = sq::dist::erfc_rounded({.hi = k.u, .lo = 0});
+        INFO("erfc(" << k.u << ") = " << answer << ", " << ulps(answer, k.erfc) << " ULPs");
+        CHECK(ulps(answer, k.erfc) <= 2);
+    }
+    // The low part: erfc(20 + 2^-50), 1.9e2 ULPs from erfc(20).
+    constexpr double twenty = 20;
+    constexpr int low_exponent = -50;
+    constexpr double shifted = 5.395865611607709e-176;
+    const double answer =
+        sq::dist::erfc_rounded({.hi = twenty, .lo = std::ldexp(1.0, low_exponent)});
+    CHECK(ulps(answer, shifted) <= 2);
 }

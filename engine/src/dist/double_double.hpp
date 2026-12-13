@@ -14,7 +14,9 @@
 /// so an overflow gives ±∞, never NaN. The dist group's own.
 #pragma once
 
+#include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace sq::dist {
@@ -203,12 +205,14 @@ inline constexpr DoubleDouble log_two{.hi = 0.6931471805599453, .lo = 2.31904681
 
 /// Return e^a in double-double, within 1e-31 + |a| · 2e-32 of it relative
 /// where it is a normal double (log 2's double-double error times k;
-/// measured against mpmath, 1e-29 at a = 700): a = k log 2 +
-/// r, |r| ≤ log 2 / 2, k log 2 exact by two_prod; e^r as (1 + s)^(2^10),
-/// s = e^(r / 2^10) − 1 by its Taylor series to r^12 / 12! (|r / 2^10| <
-/// 3.4e-4, so the next term is below 1e-50), then squared ten times in the
-/// form s ← 2s + s², which keeps s's digits; times 2^k. 0 below about −745,
-/// ∞ above about 709.8; a subnormal result keeps the subnormals' digits.
+/// measured against mpmath, 1e-29 at a = 700): a = k log 2 + r, |r| ≤
+/// log 2 / 2, k log 2 exact by two_prod; e^r as (1 + s)^(2^9), s = e^(r /
+/// 2^9) − 1 by its Taylor series to degree 8 by Horner's rule, the
+/// coefficients 1/n! in double-double (|r / 2^9| < 6.8e-4, so the next term
+/// is below 1e-34 of it), then squared nine times in the form s ← 2s + s²,
+/// which keeps s's digits; times 2^k. 0 below about −745, ∞ above about
+/// 709.8; a subnormal result keeps the subnormals' digits. About 250 ns on
+/// an Apple M-series core, against libm's 2 (exp_extended: 34).
 /// @param a The exponent, a double-double.
 /// @return e^a.
 [[nodiscard]] inline DoubleDouble exp_dd(DoubleDouble a) noexcept {
@@ -220,22 +224,82 @@ inline constexpr DoubleDouble log_two{.hi = 0.6931471805599453, .lo = 2.31904681
     if (a.hi < underflows) {
         return {.hi = 0, .lo = 0};
     }
+    // 1/n! for n = 2 to 8 (mpmath at 50 digits); 1/1! is 1.
+    constexpr std::array<DoubleDouble, 7> inverse_factorials = {{
+        {.hi = 0.5, .lo = 0},
+        {.hi = 0.16666666666666666, .lo = 9.25185853854297e-18},
+        {.hi = 0.041666666666666664, .lo = 2.3129646346357427e-18},
+        {.hi = 0.008333333333333333, .lo = 1.1564823173178714e-19},
+        {.hi = 0.001388888888888889, .lo = -5.300543954373577e-20},
+        {.hi = 0.0001984126984126984, .lo = 1.7209558293420705e-22},
+        {.hi = 2.48015873015873e-05, .lo = 2.1511947866775882e-23},
+    }};
     const double k = std::nearbyint(a.hi / log_two.hi);
     DoubleDouble r = a - (log_two * k);
-    constexpr int halvings = 10;
+    constexpr int halvings = 9;
     r = {.hi = std::ldexp(r.hi, -halvings), .lo = std::ldexp(r.lo, -halvings)};
-    DoubleDouble term = r;
-    DoubleDouble s = r;
-    constexpr int most_order = 12;
-    for (int n = 2; n <= most_order; ++n) {
-        term = (term * r) / static_cast<double>(n);
-        s = s + term;
+    // s = r (1 + r (1/2! + r (1/3! + … + r / 8!))).
+    DoubleDouble s = inverse_factorials.back();
+    for (auto c = inverse_factorials.rbegin() + 1; c != inverse_factorials.rend(); ++c) {
+        s = (s * r) + *c;
     }
+    s = ((s * r) + 1.0) * r;
     constexpr double two = 2;
     for (int i = 0; i < halvings; ++i) {
         s = (s * two) + (s * s);
     }
     const DoubleDouble one_plus = s + 1.0;
+    const int power = static_cast<int>(k);
+    // In two steps, so 2^power itself never overflows or underflows first.
+    const int first = power / 2;
+    const auto scale = [](DoubleDouble v, int by) {
+        return DoubleDouble{.hi = std::ldexp(v.hi, by), .lo = std::ldexp(v.lo, by)};
+    };
+    const DoubleDouble scaled = scale(scale(one_plus, first), power - first);
+    return finite_or_edge(scaled.hi, scaled.lo);
+}
+
+/// Return e^a to about 2^-61 of it relative (a double and a half, measured
+/// against mpmath: under 5e-19), as a double-double, for a factor that must
+/// not add its own rounding to a double answer (erfc's e^(−u²)) at a
+/// fraction of exp_dd's cost (about 34 ns against 250): a = k log 2 + r,
+/// |r| ≤ log 2 / 2, k log 2 exact by two_prod; e^r = 1 + r + r²/2 + r³/6
+/// in double-double, the terms from r⁴/4! to r^16/16! in double (each
+/// below 2^-10, so a double's rounding of them is below 2^-63; the next
+/// term is below 2^-67); times 2^k. 0 below about −745, ∞ above about
+/// 709.8.
+/// @param a The exponent, a double-double.
+/// @return e^a, hi + lo.
+[[nodiscard]] inline DoubleDouble exp_extended(DoubleDouble a) noexcept {
+    constexpr double overflows = 709.8;
+    constexpr double underflows = -745.2;
+    if (a.hi > overflows) {
+        return {.hi = std::numeric_limits<double>::infinity(), .lo = 0};
+    }
+    if (a.hi < underflows) {
+        return {.hi = 0, .lo = 0};
+    }
+    // 1/n! for n = 4 to 16, highest first (mpmath at 40 digits).
+    constexpr std::array<double, 13> inverse_factorials = {
+        4.779477332387385e-14,  7.647163731819816e-13,  1.1470745597729725e-11,
+        1.6059043836821613e-10, 2.08767569878681e-09,   2.505210838544172e-08,
+        2.755731922398589e-07,  2.7557319223985893e-06, 2.48015873015873e-05,
+        0.0001984126984126984,  0.001388888888888889,   0.008333333333333333,
+        0.041666666666666664,
+    };
+    constexpr DoubleDouble sixth{.hi = 0.16666666666666666, .lo = 9.25185853854297e-18};
+    const double k = std::nearbyint(a.hi / log_two.hi);
+    const DoubleDouble r = a - (log_two * k);
+    double tail = 0;
+    for (const double c : inverse_factorials) {
+        tail = (tail * r.hi) + c;
+    }
+    const double r_squared = r.hi * r.hi;
+    tail *= r_squared * r_squared;
+    const DoubleDouble square_r = square(r);
+    constexpr double half = 0.5;
+    const DoubleDouble low_terms = r + (square_r * half) + ((square_r * r) * sixth);
+    const DoubleDouble one_plus = (low_terms + tail) + 1.0;
     const int power = static_cast<int>(k);
     // In two steps, so 2^power itself never overflows or underflows first.
     const int first = power / 2;

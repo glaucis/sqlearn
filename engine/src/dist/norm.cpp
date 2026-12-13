@@ -43,13 +43,23 @@ constexpr DoubleDouble log_root_two_pi{.hi = 0.9189385332046728, .lo = -3.878294
 constexpr double two_over_root_pi = 1.1283791670955126;
 
 /// The most terms of the far tail's series: at z ≥ 37 each shrinks the
-/// last by (2k − 1) / z² ≤ 0.06 for the first 40, far past ε of the sum
-/// before then, so the bound is only a guard.
+/// last by (2k − 1) / z² ≤ 0.06 for the first 40, far past 2^-108 of the
+/// sum before then, so the bound is only a guard.
 constexpr int most_terms = 40;
+
+/// The size of the far tail's term below which its series is done: under
+/// 2^-108 of the sum, about 1.
+constexpr double series_done = 3e-33;
 
 /// The smallest upper tail whose log is taken directly: below it the tail
 /// nears the doubles' underflow, and its log comes of the series.
 constexpr double smallest_direct_tail = 1e-300;
+
+/// The smallest upper tail a quantile inverts through erfc: below it the
+/// double-double erfc's low part nears the subnormals (at 1e-299 it is
+/// about 1e-315, and lost 2^-83 of q), so the log of the tail is inverted
+/// instead, by the far series (valid from z ≈ 33, where this tail is).
+constexpr double smallest_erfc_tail = 1e-280;
 
 /// The most Newton steps a quantile's refinement takes: Boost's inverse
 /// starts within a few ULPs, and Newton ends in one or two; the bound is
@@ -89,17 +99,20 @@ DoubleDouble standardize(double x, double mean, double sd) {
     return difference / sd;
 }
 
-/// Return erfc(u) at a double-double u: Boost's erfc at u's high part,
-/// accurate at that exact double, less u's low part times erfc's slope
-/// there, −(2/√π) e^(−u²). The second order, (u.lo)² · u · e^(−u²), is
-/// below 2u⁴ (u.lo / u)² of the answer, under 1e-26 of it for u ≤ 27.
+/// Return erfc(u) at a double-double u, rounded to a double: from |u| = ½
+/// erfc_rounded (Boost's rational, the exponential in double-double), so
+/// cdf and sf keep a margin under the bar (Boost's erfc carried by its
+/// slope reached 4 ULPs, at cdf(−10.68)); inside ½, where erfc is 1 ∓ erf,
+/// Boost's erfc at u's high part, less u's low part times erfc's slope
+/// there, −(2/√π) e^(−u²).
 /// @param u The argument, finite.
-/// @return erfc(u), within Boost's erfc's error at a double.
+/// @return erfc(u).
 double erfc_of(DoubleDouble u) {
-    const double at_high = boost::math::erfc(u.hi, Policy());
-    if (u.lo == 0) {
-        return at_high;
+    constexpr double half = 0.5;
+    if (std::abs(u.hi) >= half) {
+        return erfc_rounded(u);
     }
+    const double at_high = boost::math::erfc(u.hi, Policy());
     return at_high - (u.lo * two_over_root_pi * std::exp(-(u.hi * u.hi)));
 }
 
@@ -123,27 +136,35 @@ DoubleDouble minus_half_square(DoubleDouble z) {
 /// Return log Φ(−z), the log of the standard normal's upper tail at z, for
 /// z far in it (z ≥ 37, where the tail is below 1e-300): −z²/2 −
 /// log(z √(2π)) + log(1 − 1/z² + 3/z⁴ − 15/z⁶ + …), the series summed
-/// until a term is below ε of the sum, and the rest summed in double-double
-/// from the double-double z, so its error is the last rounding's.
-/// @param z The standardised value, at least 36 and finite.
+/// in double-double until a term is below 2^-108 (17 terms at z = 37,
+/// fewer beyond), and the rest summed in double-double from the
+/// double-double z, so the log is within about 2^-104 of itself: the
+/// quantile below 1e-300 needs that much where the mean and sd · q
+/// cancel.
+/// @param z The standardised value, at least 33 (where the quantile's
+/// tail of 1e-280 is) and finite.
 /// @return The log of the tail in double-double, −∞ only where −z²/2 is
 /// past the doubles.
 DoubleDouble log_far_tail(DoubleDouble z) {
-    const double inverse_square = 1 / (z.hi * z.hi);
-    double term = 1;
-    double sum = 0; // of the terms after the first, 1
-    for (int k = 1; k <= most_terms; ++k) {
-        term *= -static_cast<double>((2 * k) - 1) * inverse_square;
-        sum += term;
-        if (std::abs(term) < std::numeric_limits<double>::epsilon() * std::abs(1 + sum)) {
-            break;
+    const DoubleDouble one{.hi = 1, .lo = 0};
+    DoubleDouble sum{.hi = 0, .lo = 0}; // of the terms after the first, 1
+    constexpr double square_overflows = 1e150;
+    if (z.hi < square_overflows) {
+        const DoubleDouble inverse_square = one / square(z);
+        DoubleDouble term = one;
+        for (int k = 1; k <= most_terms; ++k) {
+            term = (term * inverse_square) * -static_cast<double>((2 * k) - 1);
+            sum = sum + term;
+            if (std::abs(term.hi) < series_done) {
+                break;
+            }
         }
     }
     const DoubleDouble exponent = minus_half_square(z);
     if (!std::isfinite(exponent.hi)) {
         return {.hi = -std::numeric_limits<double>::infinity(), .lo = 0};
     }
-    return exponent - log_dd(z) - log_root_two_pi + std::log1p(sum);
+    return exponent - log_dd(z) - log_root_two_pi + log_dd(one + sum);
 }
 
 /// Return the log of the standard normal's upper tail at z: log1p of minus
@@ -230,9 +251,13 @@ constexpr auto mean_fix = "pass a finite mean: find where the infinite value com
 /// - r ≥ 1/4: erf(u) = 1 − 2r (exact, Sterbenz), from Boost's erf_inv; q =
 ///   √2 u. Near the centre erf keeps the digits of a small q that erfc,
 ///   near 1 there, would lose.
-/// - 1e-300 ≤ r < 1/4: erfc(u) = 2r (exact), from Boost's erfc_inv; q =
+/// - 1e-280 ≤ r < 1/4: erfc(u) = 2r (exact), from Boost's erfc_inv; q =
 ///   √2 u.
-/// - r < 1e-300 (subnormal included), where erfc's slope underflows: log
+/// The corrections of the first two carry Newton's second order, u · δ²
+/// (erf'' / erf' = erfc'' / erfc' = −2u), so δ's own error is below
+/// 2^-106 of u.
+/// - r < 1e-280 (subnormal included), where erfc's double-double nears
+///   the subnormals: log
 ///   of the tail (the far series, in double-double) = log r (log_dd), in
 ///   q itself, its slope −(q + 1/q) to O(q⁻³), so Newton converges by a
 ///   factor of about q⁻⁴ a step; the residual is a double-double already,
@@ -241,7 +266,13 @@ constexpr auto mean_fix = "pass a finite mean: find where the infinite value com
 /// @param r The upper tail, inside (0, 1/2].
 /// @return q, hi + lo.
 DoubleDouble standard_upper_quantile(double r) {
-    const auto slope_at = [](double u) { return two_over_root_pi * std::exp(-(u * u)); };
+    // erf's slope (2/√π) e^(−u²), u² exact by two_prod: a rounded u², its
+    // error u² ε relative in the slope, would reach q's low part (at u = 19
+    // it cost 1e5 ULPs where the mean and sd · q cancel).
+    const auto slope_at = [](double u) {
+        const DoubleDouble square_u = two_prod(u, u);
+        return two_over_root_pi * std::exp(-square_u.hi) * (1 - square_u.lo);
+    };
     constexpr double quarter = 0.25;
     if (r >= quarter) {
         const double target = 1 - (2 * r);
@@ -252,9 +283,10 @@ DoubleDouble standard_upper_quantile(double r) {
         const double start = boost::math::erf_inv(target, Policy());
         const double u = refine_root(erf_at, target, start, most_steps).hi;
         const double residual = to_double(DoubleDouble{.hi = target, .lo = 0} - erf_dd(u));
-        return DoubleDouble{.hi = u, .lo = residual / slope_at(u)} * root_two;
+        const double step = residual / slope_at(u);
+        return DoubleDouble{.hi = u, .lo = step + (u * step * step)} * root_two;
     }
-    if (r >= smallest_direct_tail) {
+    if (r >= smallest_erfc_tail) {
         const double target = 2 * r;
         const auto erfc_at = [&](double u) {
             return Evaluation{.value = boost::math::erfc(u, Policy()), .slope = -slope_at(u)};
@@ -263,7 +295,8 @@ DoubleDouble standard_upper_quantile(double r) {
         const double start = boost::math::erfc_inv(target, Policy());
         const double u = refine_root(erfc_at, target, start, most_steps, {.lower = 0}).hi;
         const double residual = to_double(DoubleDouble{.hi = target, .lo = 0} - erfc_dd(u));
-        return DoubleDouble{.hi = u, .lo = -residual / slope_at(u)} * root_two;
+        const double step = -residual / slope_at(u);
+        return DoubleDouble{.hi = u, .lo = step + (u * step * step)} * root_two;
     }
     const DoubleDouble log_r = log_dd({.hi = r, .lo = 0});
     const auto log_tail_at = [&](double q) {
@@ -271,7 +304,15 @@ DoubleDouble standard_upper_quantile(double r) {
                           .slope = -(q + (1 / q))};
     };
     const double start = std::sqrt(-2 * to_double(log_r));
-    return refine_root(log_tail_at, 0, start, most_steps, {.lower = 0});
+    const double q = refine_root(log_tail_at, 0, start, most_steps, {.lower = 0}).hi;
+    // The last correction by the exact slope, −φ(q) / tail(q), not the
+    // iterations' approximate one, whose error (about q⁻⁴) would reach q's
+    // low part.
+    const DoubleDouble log_tail = log_far_tail({.hi = q, .lo = 0});
+    const double residual = to_double(log_tail - log_r);
+    const double slope =
+        -std::exp(to_double(minus_half_square({.hi = q, .lo = 0}) - log_root_two_pi - log_tail));
+    return {.hi = q, .lo = -residual / slope};
 }
 
 /// Answer an inverse: mean + sd · q, q the standard normal's quantile of p
@@ -279,7 +320,8 @@ DoubleDouble standard_upper_quantile(double r) {
 /// mean and sd · q may cancel: at ppf(0.01; 5, 2) to 0.35 from 5 and 4.65,
 /// where a double q cost 12 ULPs). The tail below 1/2 is the one inverted,
 /// 1 − p exact (Sterbenz) above it, and the side set by the sign. An
-/// answer past the largest double is ±∞, honest.
+/// answer past the largest double is ±∞, honest; one inside it is finite
+/// even where sd · q alone would overflow.
 /// @param kind ppf or isf.
 /// @param p The probability, inside (0, 1).
 /// @param mean The mean, finite.
@@ -296,6 +338,15 @@ double inverse(Kind kind, double p, double mean, double sd) {
     DoubleDouble q = standard_upper_quantile(tail);
     if (below_mean) {
         q = -q;
+    }
+    // Near the largest double, mean and sd are scaled by ¼ first (exact),
+    // so sd · q cannot overflow where the answer does not: ppf(0.977; −1.7e308,
+    // 1e308) is 3e307, not ∞.
+    constexpr double near_largest = 0x1p1020;
+    constexpr int quarter = -2;
+    if (std::abs(mean) > near_largest || sd > near_largest) {
+        return std::ldexp(to_double((q * std::ldexp(sd, quarter)) + std::ldexp(mean, quarter)),
+                          -quarter);
     }
     return to_double((q * sd) + mean);
 }
