@@ -25,12 +25,14 @@ constexpr double u = std::numeric_limits<double>::epsilon() / 2;
 } // namespace
 
 TEST_CASE("refine_root finds a root and its correction") {
-    // x³ = 2 from 1: the cube root of 2 to the nearest double.
+    // x³ = 2 from 1: the cube root of 2 to the nearest double, mpmath's
+    // (mp.cbrt(2) rounded), not libm's: glibc's cbrt(2) is an ULP above it.
     constexpr double target = 2;
+    constexpr double cube_root = 1.2599210498948732;
     constexpr int steps = 20;
     const auto cube = [](double x) { return Evaluation{.value = x * x * x, .slope = 3 * x * x}; };
-    CHECK(refine_root(cube, target, 1, steps).hi == std::cbrt(target));
-    CHECK(refine_quantile(cube, target, 1, steps) == std::cbrt(target));
+    CHECK(refine_root(cube, target, 1, steps).hi == cube_root);
+    CHECK(refine_quantile(cube, target, 1, steps) == cube_root);
 
     // The correction is as good as the value it comes of: with the residual
     // x³ − 2 formed in double-double and rounded once, so exact to u of
@@ -42,7 +44,7 @@ TEST_CASE("refine_root finds a root and its correction") {
     };
     constexpr double low = -2.589933375300507e-17;
     const DoubleDouble root = refine_root(residual, 0, 1, steps);
-    CHECK(root.hi == std::cbrt(target));
+    CHECK(root.hi == cube_root);
     CHECK(std::abs(root.lo - low) <= 4 * u * std::abs(low));
 }
 
