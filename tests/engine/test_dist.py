@@ -100,3 +100,82 @@ def test_a_refusal_leaves_the_database_usable() -> None:
         con.execute("SELECT sqlearn_norm_ppf(1.5, 0, 1)").fetchone()
     row = con.execute("SELECT sqlearn_norm_cdf(0, 0, 1)").fetchone()
     assert row == (0.5,)
+
+
+NAN_FUNCTIONS = [
+    ("sqlearn_norm_cdf", "x", "'NaN'::DOUBLE, 5, 2"),
+    ("sqlearn_norm_cdf", "mean", "7, 'NaN'::DOUBLE, 2"),
+    ("sqlearn_norm_ppf", "sd", "0.5, 5, 'NaN'::DOUBLE"),
+    ("sqlearn_t_sf", "x", "'NaN'::DOUBLE, 3"),
+    ("sqlearn_t_logpdf", "df", "2, 'NaN'::DOUBLE"),
+    ("sqlearn_chi2_isf", "p", "'NaN'::DOUBLE, 3"),
+    ("sqlearn_f_cdf", "dfd", "4.2, 2, 'NaN'::DOUBLE"),
+]
+"""(function, the NaN argument's name, the call's arguments)."""
+
+
+@pytest.mark.parametrize(("function", "argument", "arguments"), NAN_FUNCTIONS)
+def test_a_nan_is_refused_by_default_and_answered_under_propagate(
+    function: str, argument: str, arguments: str
+) -> None:
+    """A NaN argument is refused with its Why: and Fix:, and SET sqlearn_nan =
+    'propagate' gives NaN back; RESET refuses again."""
+    con = duckdb.connect()
+    call = f"SELECT {function}({arguments})"
+    with pytest.raises(duckdb.InvalidInputException) as refused:
+        con.execute(call).fetchone()
+    text = str(refused.value)
+    assert f"{function}: {argument} is NaN" in text
+    assert "\nWhy: a NaN has no probability" in text
+    fix = f"\nFix: filter it with WHERE NOT isnan({argument}), or SET sqlearn_nan = "
+    assert fix + "'propagate'" in text
+    con.execute("SET sqlearn_nan = 'propagate'")
+    row = con.execute(call).fetchone()
+    assert row is not None
+    assert row[0] != row[0]
+    con.execute("RESET sqlearn_nan")
+    with pytest.raises(duckdb.InvalidInputException):
+        con.execute(call).fetchone()
+
+
+def test_each_connection_answers_by_its_own_setting() -> None:
+    """Two connections, one set to propagate and one not."""
+    propagating = duckdb.connect()
+    propagating.execute("SET sqlearn_nan = 'propagate'")
+    refusing = duckdb.connect()
+    call = "SELECT sqlearn_norm_cdf('NaN'::DOUBLE, 0, 1)"
+    row = propagating.execute(call).fetchone()
+    assert row is not None
+    assert row[0] != row[0]
+    with pytest.raises(duckdb.InvalidInputException):
+        refusing.execute(call).fetchone()
+
+
+def test_a_column_with_one_nan_is_refused_or_answered_row_by_row() -> None:
+    """1,000 rows, one NaN: refused by default, NaN for that row alone under
+    propagate."""
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE xs AS "
+        "SELECT ((i - 499) / 25.0)::DOUBLE AS x FROM range(999) t(i) "
+        "UNION ALL SELECT 'NaN'::DOUBLE"
+    )
+    query = (
+        "SELECT count(*), count(*) FILTER (WHERE isnan(r)) "
+        "FROM (SELECT sqlearn_norm_cdf(x, 0, 1) AS r FROM xs)"
+    )
+    with pytest.raises(duckdb.InvalidInputException):
+        con.execute(query).fetchone()
+    con.execute("SET sqlearn_nan = 'propagate'")
+    assert con.execute(query).fetchone() == (1000, 1)
+
+
+def test_a_setting_other_than_refuse_or_propagate_is_refused() -> None:
+    """SET sqlearn_nan = 'maybe' stops at the SET, with Why: and Fix:."""
+    con = duckdb.connect()
+    with pytest.raises(duckdb.InvalidInputException) as refused:
+        con.execute("SET sqlearn_nan = 'maybe'")
+    text = str(refused.value)
+    assert "sqlearn_nan: 'maybe' is neither 'refuse' nor 'propagate'" in text
+    assert "\nWhy: " in text
+    assert "\nFix: " in text

@@ -186,7 +186,180 @@ SELECT sqlearn_norm_isf(NULL, 5, 2) IS NULL, sqlearn_norm_isf(0.5, NULL, 2) IS N
 ----
 true	true	true
 
-# NaN in any argument gives NaN, a parameter's too
+# NaN in any argument is refused by default, a parameter's too: the function,
+# the argument, then Why: and Fix:
+statement error
+SELECT sqlearn_norm_pdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_pdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_pdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_pdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_pdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_pdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logpdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logpdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logpdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logcdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_sf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_sf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_sf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logsf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logsf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logsf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_ppf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_isf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+# SET sqlearn_nan = 'propagate' opts in to NaN in, NaN out, for every argument
+statement ok
+SET sqlearn_nan = 'propagate';
+
 query III
 SELECT isnan(sqlearn_norm_pdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_pdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_pdf(7, 5, 'NaN'::DOUBLE));
 ----
@@ -203,12 +376,12 @@ SELECT isnan(sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_cdf(7, '
 true	true	true
 
 query III
-SELECT isnan(sqlearn_norm_sf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE));
+SELECT isnan(sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE));
 ----
 true	true	true
 
 query III
-SELECT isnan(sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE));
+SELECT isnan(sqlearn_norm_sf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE));
 ----
 true	true	true
 
@@ -226,6 +399,38 @@ query III
 SELECT isnan(sqlearn_norm_isf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_isf(0.5, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_isf(0.5, 5, 'NaN'::DOUBLE));
 ----
 true	true	true
+
+# RESET refuses again; a value that is neither is refused at SET
+statement ok
+RESET sqlearn_nan;
+
+statement error
+SELECT sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SET sqlearn_nan = 'maybe';
+----
+Invalid Input Error: sqlearn_nan: 'maybe' is neither 'refuse' nor 'propagate'
+Why: sqlearn_nan decides what a NaN argument of a sqlearn_* distribution function does: it is refused, or answered with NaN
+Fix: SET sqlearn_nan = 'refuse' (the default) or SET sqlearn_nan = 'propagate'
+
+# 'refuse' is accepted, and the refusal stays
+statement ok
+SET sqlearn_nan = 'refuse';
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+RESET sqlearn_nan;
 
 # sd not above 0, or infinite; mean infinite
 statement error
@@ -400,12 +605,26 @@ statement ok
 CREATE TABLE xs AS SELECT ((i - 499) / 25.0)::DOUBLE AS x FROM range(998) t(i)
 UNION ALL SELECT 'NaN'::DOUBLE UNION ALL SELECT NULL;
 
+# By default the one NaN refuses the whole column; under propagate it is answered with NaN
+statement error
+SELECT count(sqlearn_norm_pdf(x, 5, 2)) FROM xs;
+----
+Invalid Input Error: sqlearn_norm_pdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+SET sqlearn_nan = 'propagate';
+
 query IIII
 SELECT count(*), count(r), count(*) FILTER (WHERE isnan(r)),
        count(*) FILTER (WHERE NOT isnan(x) AND abs(r - e) <= 1e-12 * abs(e))
 FROM (SELECT x, sqlearn_norm_pdf(x, 5, 2) AS r, exp(-0.5 * ((x - 5) / 2) * ((x - 5) / 2)) / (2 * sqrt(2 * pi())) AS e FROM xs);
 ----
 1000	999	1	998
+
+statement ok
+RESET sqlearn_nan;
 
 # The degrees of freedom from count(*) - 2, a BIGINT, in a GROUP BY of three
 # groups (3, 4 and 5 rows: 1, 2 and 3), each within 1e-12 relative of mpmath's
