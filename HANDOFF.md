@@ -3,7 +3,7 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-13 · Branch: `main`, clean; `origin/main` at `d29e4b8`, three
+Updated: 2026-12-13 · Branch: `main`, clean; `origin/main` at `d29e4b8`, five
 local docs commits after it, not pushed (a push needs `just loop` to pass on
 the tip first, ADR 0094) · Checks: on `main` after part 7's merge, `just check
 local all` and `just verify local` passed; `just loop` passed on all three at
@@ -18,13 +18,15 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Nothing.** The build loop and its caches is done: all seven parts merged
-(spec `docs/specs/archived/build-loop.md`, index plan
-`docs/plans/archived/2026-12-10-build-loop.md` with every part's "Measured",
-ADRs 0091 to 0095). **Next, on Tomas's word of 2026-12-13 to continue in a
-fresh session: Phase 3b (#81), the distribution functions, starting with its
-design** (superpowers brainstorming, then the spec, then the plan; "Next up",
-item 2).
+**Phase 3b (#81), the distribution functions: the spec approved, the plan
+waiting on Tomas's review.** Spec `docs/specs/native-engine-phase-3b.md`
+(approved 2026-12-13: the normal, t, chi² and F as 28 `sqlearn_<d>_<k>`
+functions on Boost.Math, NaN in and NaN out, impossible parameters refused,
+Windows proven by the C++ and Python tests); plan
+`docs/plans/2026-12-13-native-engine-phase-3b.md`, eight tasks, nothing built.
+Next: his review of the plan and his choice of how it runs (subagent-driven or
+native), then the branch `phase-3b-dist`. The build loop and its caches is done
+(spec `docs/specs/archived/build-loop.md`, ADRs 0091 to 0095).
 
 How work runs now, in one paragraph: `just loop` runs the day-to-day stages on
 the Mac (nine), then the Linux arm64 machine (six), then the Windows arm64 VM

@@ -6,9 +6,10 @@ related: [docs/specs/native-engine.md, docs/specs/native-engine-phase-3a.md, doc
 ---
 # Native engine, Phase 3b: the distribution functions
 
-Status: draft for Tomas's review (his answers of 2026-12-13 are in it). Issue
-[#81](https://github.com/glaucis/sqlearn/issues/81), with the first layer of
-[#102](https://github.com/glaucis/sqlearn/issues/102). It is the second half
+Status: approved by Tomas (2026-12-13: "Approve, write plan"); not built. Plan:
+[2026-12-13-native-engine-phase-3b.md](../plans/2026-12-13-native-engine-phase-3b.md).
+Issue [#81](https://github.com/glaucis/sqlearn/issues/81), with the first layer
+of [#102](https://github.com/glaucis/sqlearn/issues/102). It is the second half
 of Phase 3 of the [native engine spec](native-engine.md) (§4); the first half,
 the linear algebra, is [Phase 3a](native-engine-phase-3a.md) (ADR 0089).
 
