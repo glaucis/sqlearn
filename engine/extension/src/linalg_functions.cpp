@@ -16,7 +16,6 @@
 
 #include "messages.hpp"
 
-#include "core/error.hpp"
 #include "linalg/cholesky.hpp"
 #include "linalg/eigh.hpp"
 #include "linalg/matrix.hpp"
@@ -95,26 +94,6 @@ template <class T> T &at(std::span<T> values, std::size_t i) {
 /// @return The words.
 std::string counted(std::size_t n, std::string_view noun) {
     return std::format("{} {}{}", n, noun, n == 1 ? "" : "s");
-}
-
-/// Run `body`, a matrix the linalg group refuses (sqlearn's error, its
-/// message already beginning with the function's name) reaching the user as
-/// DuckDB's InvalidInputException, which stops the query and leaves the
-/// database as it was; a broken precondition, a bug of sqlearn's, still
-/// reaches it as guarded's InternalException.
-/// @param function The function's name.
-/// @param body What to run.
-template <class Body> void refusing(std::string_view function, Body &&body) {
-    guarded(function, [&body] {
-        try {
-            std::forward<Body>(body)();
-        } catch (const core::PreconditionError &) {
-            throw;
-        } catch (const core::Error &e) {
-            throw duckdb::InvalidInputException(
-                std::format("{}\nWhy: {}\nFix: {}", e.what(), e.why(), e.fix()));
-        }
-    });
 }
 
 // ---- Bind: the arguments' types -------------------------------------------

@@ -35,6 +35,16 @@
 #define BOOST_MATH_PROMOTE_DOUBLE_POLICY false
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
+// MSVC's C4714, a function marked __forceinline left out of line: Boost.Math
+// marks some of its own so (BOOST_MATH_FORCEINLINE), and MSVC's optimiser
+// warns as it compiles their code in ours, past /external:W0, which turns off
+// every other warning of Boost's headers. Whether the optimiser inlines them
+// changes no answer. Every source that includes Boost includes this header
+// first, so the warning is off for the whole of each.
+#ifdef _MSC_VER
+#pragma warning(disable : 4714)
+#endif
+
 #include <boost/math/policies/error_handling.hpp> // IWYU pragma: export
 #include <boost/math/policies/policy.hpp>         // IWYU pragma: export
 

@@ -42,6 +42,9 @@ sq_pytest_files(
         # sqlearn's own.
         "test_bound_types.py": {"data": ["//engine/src/bindings:sources"]},
         "test_crash_report.py": {"imports_sqlearn": True},
+        # The 28 distribution functions through sqlearn's duckdb, on every
+        # place, Windows included (no SQL test runs there).
+        "test_dist.py": {"imports_sqlearn": True},
         # It builds a user's extension (data/answer.c) with the system's cc and
         # the locked cmake, against DuckDB's headers and its metadata footer's
         # script, copied where the submodule lies; on Windows with MSVC's cl

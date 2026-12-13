@@ -26,6 +26,7 @@ load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 # The groups the extension calls, each linked through its module copy.
 _GROUPS = [
     "core",
+    "dist",
     "gram",
     "linalg",
     "raw",

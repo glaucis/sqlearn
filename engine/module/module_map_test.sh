@@ -49,6 +49,7 @@ done
 for object in \
     engine/src/core/ \
     engine/src/crash/ \
+    engine/src/dist/ \
     engine/src/gram/ \
     engine/src/linalg/ \
     engine/src/raw/ \

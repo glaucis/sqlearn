@@ -83,6 +83,9 @@ cc_library(
         windows_aarch64 = [],
         windows_x86_64 = [],
     ) + [
+        "src/dist_functions.cpp",
+        "src/dist_functions.hpp",
+        "src/guard.hpp",
         "src/messages.hpp",
         "src/sqlearn_extension.cpp",
     ],
@@ -98,6 +101,9 @@ cc_library(
     deps = [
         ":sqlearn_describe_objects",
         "//engine/src/core:core_module",
+        # The distribution functions' group, on every place: Boost.Math needs
+        # no BLAS.
+        "//engine/src/dist:dist_module",
     ] + sq_by_place(
         "the groups of the extension's BLAS functions",
         linux_aarch64 = _BLAS_GROUPS,
@@ -121,6 +127,7 @@ cc_library(
 # flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "src/dist_functions.cpp",
         "src/gram_function.cpp",
         "src/linalg_functions.cpp",
         "src/sqlearn_extension.cpp",
@@ -155,11 +162,13 @@ cc_library(
 # else, read in release whatever flavour the command names, the one flavour
 # they are built in (the module and the SQL tests' program take them through
 # the transition to release).
+# Boost.Math's standalone mode, which the dist group's headers pass on
+# (engine/bazel/third_party/boost_math.BUILD), is allowed on its lines too.
 sq_args_test(
     name = "sqlearn_extension_args_test",
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS + SQ_EXTENSION_COPTS,
-    defines = SQ_DEFINES + _DEFINES,
+    defines = SQ_DEFINES + _DEFINES + ["BOOST_MATH_STANDALONE"],
     in_release = True,
     target = ":sqlearn_extension",
 )

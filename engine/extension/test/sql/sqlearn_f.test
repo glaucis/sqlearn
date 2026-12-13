@@ -1,0 +1,436 @@
+# name: test/sql/sqlearn_f.test
+# description: sqlearn_f_<kind>(x, dfn, dfd), p for ppf and isf: Fisher's F distribution
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Each of the seven names, its result DOUBLE, its answer within 1e-12 relative of
+# mpmath's at 50 digits on the same doubles (x = 4.2; p = 0.975 for ppf, 0.01 for isf)
+query II
+SELECT typeof(sqlearn_f_pdf(4.2, 2, 97)), abs(sqlearn_f_pdf(4.2, 2, 97) - 0.016390439828836856) <= 1e-12 * 0.016390439828836856;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_logpdf(4.2, 2, 97)), abs(sqlearn_f_logpdf(4.2, 2, 97) - -4.1110570513920175) <= 1e-12 * 4.1110570513920175;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_cdf(4.2, 2, 97)), abs(sqlearn_f_cdf(4.2, 2, 97) - 0.9821901818767071) <= 1e-12 * 0.9821901818767071;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_sf(4.2, 2, 97)), abs(sqlearn_f_sf(4.2, 2, 97) - 0.017809818123292832) <= 1e-12 * 0.017809818123292832;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_logsf(4.2, 2, 97)), abs(sqlearn_f_logsf(4.2, 2, 97) - -4.028005393788138) <= 1e-12 * 4.028005393788138;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_ppf(0.975, 2, 97)), abs(sqlearn_f_ppf(0.975, 2, 97) - 3.8327917620793728) <= 1e-12 * 3.8327917620793728;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_isf(0.01, 2, 97)), abs(sqlearn_f_isf(0.01, 2, 97) - 4.830892534541942) <= 1e-12 * 4.830892534541942;
+----
+DOUBLE	true
+
+# Each takes 3 arguments: one fewer or one more is refused at bind, DuckDB's
+# own message
+statement error
+SELECT sqlearn_f_pdf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_pdf(4.2, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_logpdf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_logpdf(4.2, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_cdf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_cdf(4.2, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_sf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_sf(4.2, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_logsf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_logsf(4.2, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_ppf(0.5, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_ppf(0.5, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_isf(0.5, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_isf(0.5, 2, 97, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+# Any numeric type is cast to DOUBLE: DECIMAL, BIGINT, FLOAT
+query II
+SELECT sqlearn_f_cdf(4.2, 2, 97) = sqlearn_f_cdf(4.2::DECIMAL(4, 1), 2::BIGINT, 97::BIGINT), sqlearn_f_cdf(4.25, 2, 97) = sqlearn_f_cdf(4.25::FLOAT, 2::INTEGER, 97::INTEGER);
+----
+true	true
+
+# NULL in any argument gives NULL
+query III
+SELECT sqlearn_f_pdf(NULL, 2, 97) IS NULL, sqlearn_f_pdf(4.2, NULL, 97) IS NULL, sqlearn_f_pdf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_logpdf(NULL, 2, 97) IS NULL, sqlearn_f_logpdf(4.2, NULL, 97) IS NULL, sqlearn_f_logpdf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_cdf(NULL, 2, 97) IS NULL, sqlearn_f_cdf(4.2, NULL, 97) IS NULL, sqlearn_f_cdf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_sf(NULL, 2, 97) IS NULL, sqlearn_f_sf(4.2, NULL, 97) IS NULL, sqlearn_f_sf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_logsf(NULL, 2, 97) IS NULL, sqlearn_f_logsf(4.2, NULL, 97) IS NULL, sqlearn_f_logsf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_ppf(NULL, 2, 97) IS NULL, sqlearn_f_ppf(0.5, NULL, 97) IS NULL, sqlearn_f_ppf(0.5, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_f_isf(NULL, 2, 97) IS NULL, sqlearn_f_isf(0.5, NULL, 97) IS NULL, sqlearn_f_isf(0.5, 2, NULL) IS NULL;
+----
+true	true	true
+
+# NaN in any argument gives NaN, a parameter's too
+query III
+SELECT isnan(sqlearn_f_pdf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_pdf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_pdf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_logpdf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_logpdf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_logpdf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_cdf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_cdf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_cdf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_sf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_sf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_sf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_logsf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_logsf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_logsf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_ppf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_ppf(0.5, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_ppf(0.5, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_isf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_isf(0.5, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_isf(0.5, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+# The upper tail at (4.2; 2, 97), to 12 places
+query R
+SELECT round(sqlearn_f_sf(4.2, 2, 97), 12);
+----
+0.017809818123
+
+# dfn or dfd not above 0, or infinite
+statement error
+SELECT sqlearn_f_pdf(4.2, 0, 97);
+----
+Invalid Input Error: sqlearn_f_pdf: dfn is 0
+Why: an F distribution's numerator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_logpdf(4.2, -1, 97);
+----
+Invalid Input Error: sqlearn_f_logpdf: dfn is -1
+Why: an F distribution's numerator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_cdf(4.2, 'inf'::DOUBLE, 97);
+----
+Invalid Input Error: sqlearn_f_cdf: dfn is inf
+Why: an F distribution's numerator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_sf(4.2, 2, 0);
+----
+Invalid Input Error: sqlearn_f_sf: dfd is 0
+Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_logsf(4.2, 2, -0.5);
+----
+Invalid Input Error: sqlearn_f_logsf: dfd is -0.5
+Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_ppf(0.5, 2, 'inf'::DOUBLE);
+----
+Invalid Input Error: sqlearn_f_ppf: dfd is inf
+Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_isf(0.5, 0, 0);
+----
+Invalid Input Error: sqlearn_f_isf: dfn is 0
+Why: an F distribution's numerator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+# ppf and isf refuse a probability outside [0, 1]
+statement error
+SELECT sqlearn_f_ppf(1.5, 2, 97);
+----
+Invalid Input Error: sqlearn_f_ppf: p is 1.5
+Why: ppf answers the x at which the lower tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_f_ppf(-0.5, 2, 97);
+----
+Invalid Input Error: sqlearn_f_ppf: p is -0.5
+Why: ppf answers the x at which the lower tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_f_isf(1.5, 2, 97);
+----
+Invalid Input Error: sqlearn_f_isf: p is 1.5
+Why: isf answers the x at which the upper tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_f_isf('inf'::DOUBLE, 2, 97);
+----
+Invalid Input Error: sqlearn_f_isf: p is inf
+Why: isf answers the x at which the upper tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+# Values outside the support, or infinite, are answered, never refused
+query I
+SELECT sqlearn_f_cdf('inf'::DOUBLE, 2, 97) = 1;
+----
+true
+
+query I
+SELECT sqlearn_f_sf('inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_logsf('inf'::DOUBLE, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_pdf('inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_logpdf('inf'::DOUBLE, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_ppf(1, 2, 97) = 'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_isf(0, 2, 97) = 'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_cdf(-1, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_sf(-1, 2, 97) = 1;
+----
+true
+
+query I
+SELECT sqlearn_f_logsf(-1, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_pdf(-1, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_logpdf(-1, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_cdf(-'inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_sf(-'inf'::DOUBLE, 2, 97) = 1;
+----
+true
+
+query I
+SELECT sqlearn_f_logsf(-'inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_pdf(-'inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_logpdf(-'inf'::DOUBLE, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_f_cdf(0, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_sf(0, 2, 97) = 1;
+----
+true
+
+query I
+SELECT sqlearn_f_logsf(0, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_ppf(0, 2, 97) = 0;
+----
+true
+
+query I
+SELECT sqlearn_f_isf(1, 2, 97) = 0;
+----
+true
+
+# The density at 0: a pole for dfn < 2 (+inf, its log too), the limit 1 at
+# dfn = 2, 0 above
+query IIIIII
+SELECT sqlearn_f_pdf(0, 1, 7) = 'inf'::DOUBLE, sqlearn_f_pdf(0, 2, 7) = 1, sqlearn_f_pdf(0, 3, 7) = 0,
+       sqlearn_f_logpdf(0, 1, 7) = 'inf'::DOUBLE, sqlearn_f_logpdf(0, 2, 7) = 0,
+       sqlearn_f_logpdf(0, 3, 7) = -'inf'::DOUBLE;
+----
+true	true	true	true	true	true
+
+# A column of 1,000 rows, one NaN and one NULL among them, answered row by row:
+# with dfn = 2 the upper tail is (1 + 2x/dfd)^(-dfd/2), 1 below 0
+statement ok
+CREATE TABLE xs AS SELECT ((i - 499) / 25.0)::DOUBLE AS x FROM range(998) t(i)
+UNION ALL SELECT 'NaN'::DOUBLE UNION ALL SELECT NULL;
+
+query IIII
+SELECT count(*), count(r), count(*) FILTER (WHERE isnan(r)),
+       count(*) FILTER (WHERE NOT isnan(x) AND abs(r - e) <= 1e-12 * abs(e))
+FROM (SELECT x, sqlearn_f_sf(x, 2, 97) AS r, CASE WHEN x < 0 THEN 1 ELSE (1 + 2 * x / 97) ** (-97 / 2) END AS e FROM xs);
+----
+1000	999	1	998
+
+# The degrees of freedom from count(*) - 2, a BIGINT, in a GROUP BY of three
+# groups (3, 4 and 5 rows: 1, 2 and 3), each within 1e-12 relative of mpmath's
+statement ok
+CREATE TABLE gs AS SELECT g, ((i + 1) / 2.0)::DOUBLE AS v FROM range(1, 4) a(g), range(5) b(i)
+WHERE i < g + 2;
+
+query II
+SELECT g, abs(r - e) <= 1e-12 * e FROM (
+    SELECT g, sqlearn_f_sf(avg(v), count(*) - 2, 10) AS r, CASE g WHEN 1 THEN 0.34089313230205986 WHEN 2 THEN 0.32768 WHEN 3 THEN 0.27377655597859674 END AS e
+    FROM gs GROUP BY g) ORDER BY g;
+----
+1	true
+2	true
+3	true
+
+# A refusal on the last of 10,000 rows stops the query with its error
+statement error
+SELECT sqlearn_f_sf(1, 2, CASE WHEN i = 9999 THEN 0 ELSE 97 END) FROM range(10000) t(i);
+----
+Invalid Input Error: sqlearn_f_sf: dfd is 0
+Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
