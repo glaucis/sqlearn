@@ -1,0 +1,42 @@
+# The dist group: the distribution functions (normal, t, chi², F; their
+# densities, tails and inverses) over Boost.Math, standalone, through one
+# policy (policy.hpp), the pure core of the sqlearn_* distribution functions
+# (docs/specs/native-engine-phase-3b.md). It knows no DuckDB, and it builds
+# on every place, Windows included.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "dist",
+    srcs = [
+        "dist.cpp",
+        "norm.cpp",
+    ],
+    hdrs = [
+        "checks.hpp",
+        "dist.hpp",
+        "policy.hpp",
+    ],
+    tests = [
+        "//engine/tests/dist:test_norm.cpp",
+    ],
+    deps = [
+        "//engine/src/core",
+        "@boost_math",
+    ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

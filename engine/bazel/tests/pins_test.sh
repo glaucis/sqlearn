@@ -105,6 +105,7 @@ check third_party/rapidcheck SQ_RAPIDCHECK_COMMIT
 check third_party/nanobench SQ_NANOBENCH_COMMIT
 check third_party/cpptrace SQ_CPPTRACE_COMMIT
 check third_party/openblas SQ_OPENBLAS_COMMIT
+check third_party/boost_math SQ_BOOST_MATH_COMMIT
 
 # And no submodule under engine/ is left out of the list above: each gitlink
 # of the checkout's index, and of duckdb-python's when it is checked out.
@@ -114,6 +115,7 @@ engine/third_party/rapidcheck
 engine/third_party/nanobench
 engine/third_party/cpptrace
 engine/third_party/openblas
+engine/third_party/boost_math
 engine/duckdb-python/external/duckdb"
 links=$("$git" -C "$root" ls-files -s -- engine | sed -n 's/^160000 [0-9a-f]* [0-9]*	//p')
 if [ -e "$root/engine/duckdb-python/.git" ]; then

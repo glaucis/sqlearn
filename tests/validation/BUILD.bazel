@@ -17,6 +17,7 @@ _SCIKIT_LEARN = sq_on_our_platforms(["@sqlearn_pypi//scikit_learn"])
 # The licence files THIRD_PARTY.md's rows link, each at its place in the
 # checkout (engine/bazel/tree.bzl's local repositories).
 _LICENCE_TEXTS = [
+    "@boost_math//:licences",
     "@cpptrace//:licences",
     "@duckdb_python//:licences",
     "@openblas//:licences",

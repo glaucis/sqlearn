@@ -154,6 +154,7 @@ _PASSED_ON = {
         "SQ_CRASH_TEST_HOOKS",
         "SQ_LINALG_VARIANTS",
     ],
+    "dist": [],
     "gram": ["SQ_LINALG_VARIANTS"],
     "linalg": ["SQ_LINALG_VARIANTS"],
     "raw": ["SQ_LINALG_VARIANTS"],
@@ -163,6 +164,7 @@ _PASSED_ON = {
 # against it (engine/bazel/third_party/), allowed on the lines of a group
 # that names it in `deps`.
 _DEPENDENCY_DEFINES = {
+    "@boost_math": ["BOOST_MATH_STANDALONE"],
     "@cpptrace": SQ_CPPTRACE_DEFINES,
 }
 

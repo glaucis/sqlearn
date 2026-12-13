@@ -76,6 +76,7 @@ as the build environment's `site-packages`.
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
 | CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` `python_3_12_x86_64-unknown-linux-gnu/include` `python_3_12_aarch64-unknown-linux-gnu/include` | — |
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/engine/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
+| Boost.Math | 1.93.0 (`fc7881c`) | BSL-1.0 | [LICENSE](engine/third_party/boost_math/LICENSE) | `engine/third_party/boost_math/include` | c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566 |
 | OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/engine/bazel/blas/include/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
 | Reference LAPACK (OpenBLAS's) | the C translation OpenBLAS 0.3.34's `lapack-netlib` ships, of several versions (3.7.0's for the routines called; its Fortran 3.12.0's); Linux alone | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
 | libstdc++ | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libstdc++.a` | — |
@@ -118,6 +119,12 @@ Notes:
   Linux, libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
   neither is configured, fetched or compiled. Of cpptrace's own files, those for
   libdwarf compile to nothing without it.
+- **Boost.Math** is header-only, used in standalone mode
+  (`BOOST_MATH_STANDALONE`), so no other Boost library comes with it: the
+  distribution functions (`engine/src/dist`) compile its templates with our
+  flags, through one policy of ours (`engine/src/dist/policy.hpp`). It enters
+  the wheel with their SQL functions (Phase 3b, #81), on every place, Windows
+  included.
 - **OpenBLAS** is compiled into the Linux wheels alone, the BLAS under
   `sqlearn_gram` and the LAPACK under the linear algebra (macOS has Accelerate,
   the system's). Its own CMake builds it from the submodule in a build of its
