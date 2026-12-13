@@ -45,6 +45,12 @@ sq_pytest_files(
         # The 28 distribution functions through sqlearn's duckdb, on every
         # place, Windows included (no SQL test runs there).
         "test_dist.py": {"imports_sqlearn": True},
+        # The 4-ULP gate's points through sqlearn's duckdb on every place,
+        # Windows included, against mpmath's committed references.
+        "test_dist_references.py": {
+            "data": ["//validation:dist_references"],
+            "imports_sqlearn": True,
+        },
         # It builds a user's extension (data/answer.c) with the system's cc and
         # the locked cmake, against DuckDB's headers and its metadata footer's
         # script, copied where the submodule lies; on Windows with MSVC's cl

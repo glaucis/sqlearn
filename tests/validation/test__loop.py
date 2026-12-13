@@ -28,6 +28,7 @@ TESTS = {
     "//engine/extension:sql_test": [],
     "//validation:validate_gram_test": [],
     "//validation:validate_linalg_test": [],
+    "//validation:validate_dist_test": [],
     "//tests/a:test_a": [],
     "//tests/a:test_a_py313": ["full"],
     "//tests/a:pins_test": ["push"],
@@ -110,7 +111,7 @@ RECIPES = {
     },
     "build": {"engine": "bazel", "module": "", "docs": "bazel"},
     "test": {"engine": "bazel", "sql": "bazel", "python": "bazel"},
-    "validate": {"gram": "bazel", "linalg": "bazel"},
+    "validate": {"gram": "bazel", "linalg": "bazel", "dist": "bazel"},
 }
 """Each stand-in recipe ``_<task>-<type>``, by its ``[metadata]``."""
 
@@ -229,8 +230,8 @@ def test_the_stages_run_in_diagram_16s_order(repo, capfd):
         "bazel test //engine/src/core:headers //engine/src/core:iwyu "
         "//engine/src/core:tidy",
         "build-module",
-        "bazel test //engine/extension:sql_test //validation:validate_gram_test "
-        "//validation:validate_linalg_test",
+        "bazel test //engine/extension:sql_test //validation:validate_dist_test "
+        "//validation:validate_gram_test //validation:validate_linalg_test",
         "bazel test //tests/a:test_a",
         "check-lockfile",
         "check-secrets",
@@ -581,8 +582,8 @@ def test_the_linux_machine_runs_only_its_stages_and_records_nothing(
         # The include check is the Mac's alone (its recipe's systems).
         "bazel test //engine/src/core:headers //engine/src/core:tidy",
         "build-module",
-        "bazel test //engine/extension:sql_test //validation:validate_gram_test "
-        "//validation:validate_linalg_test",
+        "bazel test //engine/extension:sql_test //validation:validate_dist_test "
+        "//validation:validate_gram_test //validation:validate_linalg_test",
         "bazel test //tests/a:test_a",
     ]
     assert not (repo / ".git" / "sqlearn-checks" / "passes").exists()

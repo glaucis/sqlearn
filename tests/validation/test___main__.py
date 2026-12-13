@@ -47,6 +47,8 @@ def root(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # The scratch repository's validation/, where --write puts the environment.
     monkeypatch.setattr(entry, "ROOT", tmp_path / "validation")
+    # No reference file is rewritten (its writer's own test is below).
+    monkeypatch.setattr(entry, "WRITERS", ())
     for name in (GOOD, BAD, ODD):
         monkeypatch.delitem(sys.modules, name, raising=False)
     yield tmp_path / "validation"
@@ -135,6 +137,26 @@ def test_each_runner_is_named_by_a_last_part_no_other_has():
     (``validate_pca``): two runners sharing one would share its claims."""
     last = [name.rsplit(".", 1)[-1] for name in entry.RUNNERS]
     assert len(set(last)) == len(last)
+
+
+def test_write_runs_each_writer_before_the_runners_and_out_never(
+    root, monkeypatch, tmp_path
+):
+    """``--write`` (``just build local results``) has each of WRITERS
+    write its reference file before any runner runs; ``--out`` (the Bazel
+    test, which writes nothing into the tree) never calls one."""
+    order = []
+    writer = types.SimpleNamespace(write=lambda: order.append("writer") or 0)
+    monkeypatch.setitem(sys.modules, "standin_writer", writer)
+    monkeypatch.setattr(entry, "WRITERS", ("standin_writer",))
+    monkeypatch.setattr(entry, "RUNNERS", (GOOD,))
+    real = entry._run
+    monkeypatch.setattr(entry, "_run", lambda *a: order.append("runners") or real(*a))
+    assert entry._cli(["--write", GOOD]) == 0
+    assert order == ["writer", "runners"]
+    order.clear()
+    assert entry._cli(["--out", str(tmp_path / "out"), GOOD]) == 0
+    assert order == ["runners"]
 
 
 def test_the_runners_named_are_the_ones_run(monkeypatch):
@@ -266,9 +288,13 @@ def test_every_runner_has_its_bazel_target():
     import re
 
     build = (REPO / "validation" / "BUILD.bazel").read_text()
-    targets = dict(
-        re.findall(r'sq_validate_test\(\s*name = "(\w+)",\s*runner = "([\w.]+)"', build)
-    )
+    calls = re.findall(r"sq_validate_test\((.*?)\n\)", build, re.DOTALL)
+    targets = {}
+    for call in calls:
+        name = re.search(r'name = "(\w+)"', call)
+        runner = re.search(r'runner = "([\w.]+)"', call)
+        assert name and runner, call
+        targets[name[1]] = runner[1]
     assert sorted(targets.values()) == sorted(entry.RUNNERS)
     assert sorted(targets) == sorted(
         f"validate_{entry.area(r)}_test" for r in entry.RUNNERS

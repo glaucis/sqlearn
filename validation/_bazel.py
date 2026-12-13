@@ -212,7 +212,7 @@ SELECTIONS: dict[tuple[str, str], Selection] = {
         ("validate", area): Selection(
             patterns=("//validation/...",), name=f":validate_{area}_test$"
         )
-        for area in ("gram", "linalg")
+        for area in ("gram", "linalg", "dist")
     },
 }
 """Each Bazel type of a task, by ``(task, type)``."""

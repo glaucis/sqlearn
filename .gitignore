@@ -13,9 +13,11 @@ __pycache__/
 .idea/
 # What the build writes: the package, the site, and the pages it generates
 dist/
-# but the C++ group of the distribution functions and its tests
+# but the C++ group of the distribution functions, its tests and its
+# validation runner
 !/engine/src/dist/
 !/engine/tests/dist/
+!/validation/sqlearn/dist/
 docs/_build/
 docs/examples/
 docs/reference/generated/

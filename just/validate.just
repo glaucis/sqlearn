@@ -11,6 +11,8 @@
 #
 #   gram    sqlearn_gram and sqlearn_gram_target against exact values
 #   linalg  sqlearn_eigh, cholesky, solve and inv against mpmath at 50 digits
+#   dist    the 32 distribution functions within 4 ULPs of mpmath's committed
+#           references (validation/sqlearn/dist/), the open list aside
 #
 # fast reruns a runner when what it reads changed since it passed (Bazel's
 # cache: the module, validation/, the lock's packages); deep and sweep rerun it
@@ -18,7 +20,7 @@
 # the committed results, from .venv. No option is read. Not on Windows, where
 # no check runs.
 
-# Validate the areas named: gram, linalg
+# Validate the areas named: gram, linalg, dist
 [group('tasks')]
 [positional-arguments]
 validate *words:
@@ -35,3 +37,9 @@ _validate-gram depth="fast":
 [metadata('bazel', 'systems=macos linux')]
 _validate-linalg depth="fast":
     {{ bazel_type }} validate linalg {{ depth }}
+
+# Validate the 32 distribution functions within 4 ULPs of mpmath
+[private]
+[metadata('bazel', 'systems=macos linux')]
+_validate-dist depth="fast":
+    {{ bazel_type }} validate dist {{ depth }}

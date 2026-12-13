@@ -61,7 +61,7 @@ around 1,000, far from zero, so a carelessly computed mean or variance shows.
 
 ## The runners
 
-Two today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
+Three today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
 group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
 `Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
 the plain-SQL reference, on DuckDB's default threads and on one. It makes its
@@ -107,6 +107,32 @@ arm64 on GitHub's runners (runs 47108396384 and 47108401572). Its cases take
 about 27 seconds here; the module's docstring has every measure, bound and
 trade-off.
 
+`validate_dist` (`validation/sqlearn/dist/`), claimed by the `dist` group: the
+32 distribution functions (`sqlearn_<d>_<k>`, the normal, t, chi² and F, each
+`pdf`, `logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf` and `isf`) held to
+Tomas's bar: every answer within 4 ULPs of the exact value at exactly the
+input given, in its own precision (for `ppf` and `isf`, in x), on every place
+(spec §4.4 of `docs/specs/native-engine-phase-3b.md`). Its exact values are
+mpmath's, computed once by `validation/sqlearn/dist/references.py` into the
+committed `dist.references.json.gz`, each at enough bits that two precisions
+round it to the same double and the same float; the writer's docstring has
+every expression. The grid hits what dense sweeps miss: x from the support's
+edge through the bulk into both tails, to probabilities of 1e-300 and their
+logs past that; degrees of freedom from 1e-3 to 1e10, whole and not; Boost's
+switch points; the selectors' F at (k − 1, n − k) with n up to 1e9; the points
+known past the bar; and float32 points of their own (measured once the FLOAT
+overloads exist, `FLOAT_GATED`). The gate needs no mpmath: it checks the
+file's grid version and digests against the writer's grid (a point changed
+without the references fails, naming the digest), runs each function's points
+through real SQL in one VALUES query, and fails on a point past the bar or one
+the function refuses, unless it is listed: `RULED` (Tomas's ruled corners,
+none yet) or `OPEN`, the open list of points still past the bar while part 2
+of Phase 3b brings each family to it. The open list only shrinks: a listed
+point within the bar fails until it is taken off, and one measured past its
+listed ULPs fails. On failure the gate prints the misses in the list's own
+form. `tests/engine/test_dist_references.py` runs the same points through
+sqlearn's `duckdb` on every place, Windows included, where no runner runs.
+
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
@@ -114,7 +140,8 @@ pipelines and the development data. They stay as reference for what each group's
 validation must check. A group's runners are written for its C++ when it is
 rebuilt, each listed in `RUNNERS` (`validation/__main__.py`), given its test in
 `validation/BUILD.bazel` and run as a type of `just validate local <area>`, its
-area (`_validate-gram` and `_validate-linalg` in `just/validate.just`). Each
+area (`_validate-gram`, `_validate-linalg` and `_validate-dist` in
+`just/validate.just`). Each
 runner's `cases()` returns its cases, and its results go to the `*.results.json`
 beside it, with the rules at the top. `environment.json` records what they were
 measured with: the libraries, Python, the OS and its release, the machine and
@@ -130,19 +157,21 @@ of `validation/`, prints the counts and fails on a failed case. It is tagged
 `check`, `check_validate` and `validate`, in the by-change tier, so every commit
 whose change it reads reruns it. A test never writes the tree.
 
-- `just validate local gram linalg` (or `all`) is the gate: it runs the areas'
-  tests in one Bazel run, each taken from Bazel's cache when nothing it reads
-  changed (the module, `validation/`, the lock's packages), and fails on a
+- `just validate local gram linalg dist` (or `all`) is the gate: it runs the
+  areas' tests in one Bazel run, each taken from Bazel's cache when nothing it
+  reads changed (the module, `validation/`, the lock's packages), and fails on a
   failed case (ADR 0016). `deep` reruns them whatever the cache says.
 - `just verify local` runs them with every other test of the by-change tier;
   `just verify local deep` runs them afresh, in the full tier's `dev` row.
 - `just build local results`, by hand, writes the committed results: it builds
   the module into `.venv` (`just build local module`), then runs every runner
-  there, `uv run --locked python -m validation --write`, which writes each
-  `*.results.json` and `environment.json` into the tree, on `.venv`'s Python
-  and numpy (Accelerate's on macOS). It fails on a failed case, and writes the
-  files all the same: commit them only when it passed. `verify` never runs it,
-  since a proof changes no file of yours.
+  there, `uv run --locked python -m validation --write`, which first has each
+  writer of `WRITERS` rewrite its reference file when its grid changed (the
+  distributions' mpmath references, minutes on all cores when it does), then
+  writes each `*.results.json` and `environment.json` into the tree, on
+  `.venv`'s Python and numpy (Accelerate's on macOS). It fails on a failed case,
+  and writes the files all the same: commit them only when it passed. `verify`
+  never runs it, since a proof changes no file of yours.
 
 The gate and the writer are two runs of the same runners because Bazel's
 environment differs from `.venv`'s (below): until Tomas rules on Bazel's numpy,
@@ -163,8 +192,8 @@ committed, since Bazel's run differs from `.venv`'s. To put a passed run's files
 in the tree for a look:
 
 ```sh
-tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test
-tools/bin/bazel run //validation:results -- gram linalg
+tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test //validation:validate_dist_test
+tools/bin/bazel run //validation:results -- gram linalg dist
 ```
 
 `:results` copies each area's `<area>.results.json` and `environment.json`
