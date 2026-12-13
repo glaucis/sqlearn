@@ -302,6 +302,17 @@ TEST_CASE("t within 4 ULPs where a double argument or Boost misses") {
         Value{Kind::sf, 3.0, 1e200, 0.0013498980316300946},
         Value{Kind::sf, 1.7, 1.7976931348623157e+308, 0.04456546275854304},
         Value{Kind::isf, 0.025, 1e300, 1.9599639845400543},
+        // Near p = ½ (the review's): Boost's quantile there is −0, which
+        // once started Newton at 0 and read past fast_log_dd's table (NaN);
+        // and at small df, log P against log p left x ill-conditioned by
+        // about 1/df (1.3e9 ULPs at df 2.177e-19), so the inverse solves log
+        // Q against log(½ − r) there (mpmath's roots at 300 bits).
+        Value{Kind::isf, 0.5000000000000453, 4.0, -1.2079226507921703e-13},
+        Value{Kind::ppf, 0.49999999947390683, 6.0, -1.3745704760364768e-09},
+        Value{Kind::isf, 0.49999999999999994, 2.177e-19, 7.058521947832839e+211},
+        Value{Kind::ppf, 0.5000000000000008, 4.266e-16, 3.9448463404726327e-07},
+        Value{Kind::isf, 0.5000000000555, 8.13e-13, -8.889681356705171e+52},
+        Value{Kind::ppf, 0.5000000001131985, 6.9e-13, 1.3043291706745364e+136},
     };
     for (const Value &v : values) {
         INFO(kind_name(v.kind) << "(" << v.first << ", " << v.df << ")");

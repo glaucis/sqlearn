@@ -20,25 +20,32 @@
 ///   x^a y^b / B(a, b) are f(x) |x|, so log P is log f + log |x| − log 2F
 ///   in double-double and never underflows: logsf and logcdf are finite
 ///   wherever their true value is a finite double.
-/// - The inverses: Newton's method on log P against log p in log |x|,
-///   started from Boost's quantile or the tail's asymptote, its last step's
+/// - The inverses: Newton's method in log |x|, on log P against log p
+///   below a tail of ¼, and on log Q against log(½ − r) from ¼ (Q = ½ −
+///   P; near ½ at small ν, P moves by only ν/(4x) of x's change and log P
+///   would leave x ill-conditioned by about 1/ν). On the far side at ν ≤
+///   0.1, Q comes from I_y(a, ½)'s small-a series, not ½ − P. Started from
+///   Boost's quantile or the tail's asymptote (never at 0), the last step's
 ///   residual from the precise form (every level of F in double-double,
-///   exp_dd), so a quantile whose tail moves little with x (ν small) is
-///   still within the bar.
+///   exp_dd).
 ///
 /// Measured against mpmath on macOS arm64 (references.py's expressions, 200
-/// to 400 bits): the gate's 11,796 points within 1 ULP (11,770 at 0); 20,400
-/// more off its grid, random and dense where it is hardest (the fraction's
-/// region edge, ν from 1e3 to 1e12 with x to 45, ν from 1e-30 to 0.5 with x
-/// to 1e300, the inverses at ν below 1 near p = ½ and at subnormal p),
-/// within 2 ULPs (20,090 at 0); ν of 1e14, 1e20 and 1e28 (mpmath at 900
-/// bits) and from 1e32 to the largest double against the normal's limit,
-/// within 1 ULP. Its answers use no libm function but
-/// frexp, ldexp and nearbyint (exact): libm's exp and log give only the
-/// inverses' start and slope, whose last-bit rounding the last step does not
-/// carry into the answer; so every place should compute the same.
-/// Its cost, an Apple M-series core under load: pdf 0.35 µs, cdf 0.8 µs,
-/// ppf 3 µs (Boost's: 0.08, 0.18, 0.36).
+/// to 400 bits):
+/// - the gate's 11,796 points within 1 ULP;
+/// - 20,400 more off its grid, random and dense where the forward kinds are
+///   hardest (the fraction's region edge, ν from 1e3 to 1e12 with x to 45, ν
+///   from 1e-30 to 0.5 with x to 1e300), within 2 ULPs;
+/// - 2,400 inverses near p = ½ and from tails of ¼ (ν from 2^-80 to 1e10;
+///   800 of them with ν from 1e-19 to 1e-6 and |p − ½| within the finite
+///   answers' band, 367ν), all at 0 ULPs;
+/// - ν of 1e14, 1e20 and 1e28 (mpmath at 900 bits) and from 1e32 to the
+///   largest double against the normal's limit, within 1 ULP.
+/// Its answers use no libm function but frexp, ldexp and nearbyint
+/// (exact): libm's exp and log give only the inverses' start and slope,
+/// whose last-bit rounding the last step does not carry into the answer;
+/// so every place should compute the same. Its cost, an Apple M-series
+/// core under load: pdf 0.35 µs, cdf 0.8 µs, ppf 3 µs (Boost's: 0.08, 0.18,
+/// 0.36).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
 #include "dist/checks.hpp"
@@ -350,6 +357,7 @@ struct Point {
     DoubleDouble log_density; ///< log f(x).
     DoubleDouble y;           ///< ν / (ν + x²) = 1/(1 + w).
     DoubleDouble z;           ///< x² / (ν + x²) = w/(1 + w).
+    DoubleDouble log1p_w;     ///< log(1 + w) = −log y.
     bool far;                 ///< Whether the far tail's fraction converges.
     bool normal;              ///< Whether the tails are the normal's (normal_df).
 };
@@ -381,20 +389,22 @@ Point point(double ax, double nu, DoubleDouble log_c) {
     p.normal = nu >= normal_df && k < normal_w_exponent;
     DoubleDouble exponent{};
     if (k > outside) {
-        const DoubleDouble log_w = fast_log_dd(w_mantissa) + (log_two * static_cast<double>(k));
-        exponent = half_df_plus * log_w;
+        p.log1p_w = fast_log_dd(w_mantissa) + (log_two * static_cast<double>(k));
+        exponent = half_df_plus * p.log1p_w;
         p.y = scaled(one / w_mantissa, -k);
         p.z = one - p.y;
         p.far = true; // w > 2^1000 > 1.5/(a + 1) for every a.
     } else if (k < -outside) {
         const DoubleDouble w = scaled(w_mantissa, k);
+        p.log1p_w = w;
         exponent = nu >= 1 ? (two_prod(ax, ax) * half) * (1 + (1 / nu)) : half_df_plus * w;
         p.z = w;
         p.y = one - w;
         p.far = (k + std::log2(w_mantissa.hi) + std::log2(a + 1)) > std::log2(far_edge);
     } else {
         const DoubleDouble w = scaled(w_mantissa, k);
-        exponent = half_df_plus * log1p_dd(w);
+        p.log1p_w = log1p_dd(w);
+        exponent = half_df_plus * p.log1p_w;
         const DoubleDouble one_plus = w + 1.0;
         p.y = one / one_plus;
         p.z = w / one_plus;
@@ -406,11 +416,100 @@ Point point(double ax, double nu, DoubleDouble log_c) {
 
 /// The tails at |x| > 0.
 struct Tails {
-    DoubleDouble upper;     ///< P = P(T > |x|).
-    DoubleDouble log_upper; ///< log P.
-    DoubleDouble lower;     ///< 1 − P.
-    double ratio;           ///< P / (|x| f(x)): the inverses' slope's reciprocal.
+    DoubleDouble upper;       ///< P = P(T > |x|).
+    DoubleDouble log_upper;   ///< log P.
+    DoubleDouble lower;       ///< 1 − P.
+    double ratio;             ///< P / (|x| f(x)): the inverses' slope's reciprocal.
+    DoubleDouble log_central; ///< log Q, Q = ½ − P = P(0 < T < |x|) (central_tails()).
+    double central_ratio;     ///< Q / (|x| f(x)).
 };
+
+/// Up to this a = ν/2, Q on the far side comes from small_a_central().
+constexpr double small_a = 0.05;
+
+/// Return log(G(a)/√π), G(a) = Γ(a + ½)/Γ(a + 1), a ≤ 0.05, in
+/// double-double with its digits relative to itself (about −2a log 2):
+/// its Taylor series Σ d_k a^k, d_1 = −2 log 2, d_k = (−1)^k (2^k − 2)
+/// ζ(k)/k from ψ^(k−1)(½) − ψ^(k−1)(1), to k = 25 (the next term below
+/// 1e-26 of it at a = 0.05; measured against mpmath: 5e-27); d_1 to d_3 in
+/// double-double.
+/// @param a The argument, at most 0.05.
+/// @return log(G(a)/√π).
+DoubleDouble log_small_gamma_ratio(double a) {
+    // d_4 to d_25 (mpmath at 50 digits).
+    constexpr std::array<double, 22> rest = {
+        3.7881313179889835, -6.22156653086022,   10.512544973839308, -18.150286992874612,
+        31.87945605928473,  -56.780475593477995, 102.301645578063,   -186.0919190803662,
+        341.2506231957703,  -630.0773094089744,  1170.2145262106094, -2184.466816943389,
+        4095.9375942242555, -7710.058882793788,  14563.500037382837, -27594.0526552217,
+        52428.75001498929,  -99864.33334285778,  190650.13636970092, -364722.0434821298,
+        699050.6250024727,  -1342177.240001583,
+    };
+    constexpr DoubleDouble d1{.hi = -1.3862943611198906, .lo = -4.638093627692599e-17};
+    constexpr DoubleDouble d2{.hi = 1.6449340668482264, .lo = 3.040672350398476e-17};
+    constexpr DoubleDouble d3{.hi = -2.4041138063191885, .lo = -9.751782020759064e-17};
+    double tail = 0;
+    for (auto d = rest.rbegin(); d != rest.rend(); ++d) {
+        tail = (tail + *d) * a;
+    }
+    const DoubleDouble a_dd{.hi = a, .lo = 0};
+    return ((((DoubleDouble{.hi = tail, .lo = 0} + d3) * a_dd + d2) * a_dd) + d1) * a_dd;
+}
+
+/// Return e^v − 1 in double-double for |v| < ¼: Taylor's series to v^20/20!
+/// (the next term below 1e-34), keeping a small v's digits.
+/// @param v The exponent, |v| < ¼.
+/// @return e^v − 1.
+DoubleDouble expm1_small(DoubleDouble v) {
+    constexpr int terms = 20;
+    DoubleDouble sum{.hi = 1, .lo = 0};
+    for (int n = terms; n > 1; --n) {
+        sum = ((sum * v) / static_cast<double>(n)) + 1.0;
+    }
+    return sum * v;
+}
+
+/// Return log Q on the far side for a ≤ 0.05, where ½ − P would lose Q's
+/// digits (Q is about (ν/4) log(4(1 + w)), P about ½): Q = (1 − I_y(a,
+/// ½))/2 with I_y(a, ½) = y^a G(a)/√π · (1 + a S), S = Σ_{n≥1} (½)_n/n! ·
+/// y^n/(a + n) (DLMF 8.17.7), y below 0.42 there; log I = −a log1p(w) +
+/// log(G(a)/√π) + log1p(a S), each with its digits, and 1 − I = −expm1(log
+/// I). S's first 12 terms in double-double, the rest in double (each below
+/// 2e-5 of the sum), to a term below 1e-24 of it.
+/// @param a ν/2, at most 0.05.
+/// @param p The point.
+/// @return log Q.
+DoubleDouble small_a_central(double a, const Point &p) {
+    constexpr int exact_terms = 12;
+    constexpr int most_terms = 400;
+    constexpr double negligible = 1e-24;
+    DoubleDouble power{.hi = 1, .lo = 0}; // (½)_n/n! · y^n
+    DoubleDouble sum{.hi = 0, .lo = 0};
+    double tail = 0;
+    double power_double = 0;
+    for (int n = 1; n < most_terms; ++n) {
+        const double level = n;
+        if (n <= exact_terms) {
+            power = (power * p.y) * ((level - half) / level);
+            sum = sum + (power / two_sum(a, level));
+            power_double = to_double(power);
+        } else {
+            power_double *= p.y.hi * ((level - half) / level);
+            const double term = power_double / (a + level);
+            tail += term;
+            if (term < negligible * sum.hi) {
+                break;
+            }
+        }
+    }
+    sum = sum + tail;
+    const DoubleDouble log_i = log_small_gamma_ratio(a) - (p.log1p_w * a) + log1p_dd(sum * a);
+    constexpr double small_exponent = 0.25;
+    const DoubleDouble complement = std::abs(log_i.hi) < small_exponent
+                                        ? -expm1_small(log_i)
+                                        : DoubleDouble{.hi = 1, .lo = 0} - exp_dd(log_i);
+    return fast_log_dd(complement * half);
+}
 
 /// Return the tails at |x| > 0 (point() at it), ν at least tiny_df.
 /// @param ax |x|.
@@ -418,8 +517,9 @@ struct Tails {
 /// @param p The point.
 /// @param precision How the fraction is evaluated, and the exponential
 /// (exp_extended everyday, within 5e-19; exp_dd precise, 1e-31).
+/// @param central Whether log Q is wanted too (the inverses near ½).
 /// @return The tails.
-Tails tails(double ax, double nu, const Point &p, Precision precision) {
+Tails tails(double ax, double nu, const Point &p, Precision precision, bool central = false) {
     const double a = nu / 2;
     const auto exp = [precision](DoubleDouble v) {
         return precision == Precision::precise ? exp_dd(v) : exp_extended(v);
@@ -433,13 +533,21 @@ Tails tails(double ax, double nu, const Point &p, Precision precision) {
         t.upper = exp(t.log_upper);
         t.lower = DoubleDouble{.hi = 1, .lo = 0} - t.upper;
         t.ratio = 1 / (2 * to_double(fract));
+        if (central) {
+            t.log_central = a <= small_a ? small_a_central(a, p)
+                                         : fast_log_dd(DoubleDouble{.hi = half, .lo = 0} - t.upper);
+        }
     } else {
         const Fraction f{.a = half, .b = a, .x = p.z, .y = p.y};
-        const DoubleDouble q = exp(log_power_terms - fast_log_dd(fraction(f, precision)));
+        t.log_central = log_power_terms - fast_log_dd(fraction(f, precision));
+        const DoubleDouble q = exp(t.log_central);
         t.upper = DoubleDouble{.hi = half, .lo = 0} - q;
         t.lower = q + half;
         t.log_upper = fast_log_dd(t.upper);
         t.ratio = std::exp(to_double(t.log_upper - p.log_density) - std::log(ax));
+    }
+    if (central) {
+        t.central_ratio = std::exp(to_double(t.log_central - p.log_density) - std::log(ax));
     }
     return t;
 }
@@ -503,17 +611,54 @@ double start(double r, double nu, DoubleDouble log_c) {
     return -boost::math::quantile(StudentsT(nu), r);
 }
 
-/// Return the x where log P(x) = log r by Newton's method in u = log x, du
-/// = (log P − log r) · P / (x f), from `x`: a step of under ¼ taken as x +
-/// x du, larger ones as x e^du (at most e^40); at most 100 steps, to |du|
-/// below 1e-15, the best kept; ∞ when even the largest double's tail is
-/// above r.
+/// Which tail the inverses solve for.
+enum class Target : std::uint8_t {
+    upper,   ///< log P = log r, for r below ¼: P moves with x by its own size.
+    central, ///< log Q = log(½ − r), for r from ¼: near ½, P = ½ − Q moves by
+             ///< only Q's change, ν/(4x) for small ν, so log P would leave
+             ///< x ill-conditioned by about 1/ν; log Q's condition is O(1).
+};
+
+/// The inverses' residual at x: the log miss and the step in u = log x.
+struct Step {
+    double miss; ///< log P − log r, or log Q − log q.
+    double du;   ///< Newton's step in u.
+};
+
+/// Return Newton's step in u = log x toward the target at x.
+/// @param x The point, above 0.
+/// @param nu The degrees of freedom.
+/// @param log_c log C(ν).
+/// @param target Which tail.
+/// @param log_goal log r, or log(½ − r).
+/// @param precision How the tails are evaluated.
+/// @return The miss and the step (∓ the largest step where the miss is
+/// infinite).
+Step step_at(double x, double nu, DoubleDouble log_c, Target target, DoubleDouble log_goal,
+             Precision precision) {
+    constexpr double largest_step = 40;
+    const bool central = target == Target::central;
+    const Tails t = tails(x, nu, point(x, nu, log_c), precision, central);
+    // P falls as x grows, Q rises.
+    const double miss = to_double((central ? t.log_central : t.log_upper) - log_goal);
+    double du = central ? -miss * t.central_ratio : miss * t.ratio;
+    if (!std::isfinite(du)) {
+        du = central ? -std::copysign(largest_step, miss) : std::copysign(largest_step, miss);
+    }
+    return {.miss = miss, .du = du};
+}
+
+/// Return the x where the target's tail meets its goal, by Newton's method
+/// in u = log x from `x`: a step of under ¼ taken as x + x du, larger ones
+/// as x e^du (at most e^40); at most 100 steps, to |du| below 1e-15, the
+/// best kept; ∞ when even the largest double falls short.
 /// @param x The start, above 0.
 /// @param nu The degrees of freedom, at least tiny_df.
 /// @param log_c log C(ν).
-/// @param log_r log r.
+/// @param target Which tail.
+/// @param log_goal log r, or log(½ − r).
 /// @return The best x, or ∞.
-double newton(double x, double nu, DoubleDouble log_c, DoubleDouble log_r) {
+double newton(double x, double nu, DoubleDouble log_c, Target target, DoubleDouble log_goal) {
     constexpr double most = std::numeric_limits<double>::max();
     double best = x;
     double best_miss = std::numeric_limits<double>::infinity();
@@ -522,27 +667,20 @@ double newton(double x, double nu, DoubleDouble log_c, DoubleDouble log_r) {
     constexpr double small_step = 0.25;
     constexpr double largest_step = 40;
     for (int step = 0; step < most_steps; ++step) {
-        const Tails t = tails(x, nu, point(x, nu, log_c), Precision::everyday);
-        const double miss = to_double(t.log_upper - log_r);
-        if (std::abs(miss) < best_miss) {
-            best_miss = std::abs(miss);
+        const Step s = step_at(x, nu, log_c, target, log_goal, Precision::everyday);
+        if (std::abs(s.miss) < best_miss) {
+            best_miss = std::abs(s.miss);
             best = x;
         }
-        // A tail past the doubles' range (the density's exponent infinite
-        // at ν near the largest double) steps by the most allowed.
-        double du = miss * t.ratio;
-        if (!std::isfinite(du)) {
-            du = std::copysign(largest_step, miss);
-        }
-        if (x == most && du > 0) {
+        if (x == most && s.du > 0) {
             return std::numeric_limits<double>::infinity();
         }
-        if (std::abs(du) < converged) {
+        if (std::abs(s.du) < converged) {
             break;
         }
-        const double next = std::abs(du) < small_step
-                                ? std::fma(x, du, x)
-                                : x * std::exp(std::clamp(du, -largest_step, largest_step));
+        const double next = std::abs(s.du) < small_step
+                                ? std::fma(x, s.du, x)
+                                : x * std::exp(std::clamp(s.du, -largest_step, largest_step));
         if (next == x || !(next > 0)) {
             break;
         }
@@ -551,11 +689,34 @@ double newton(double x, double nu, DoubleDouble log_c, DoubleDouble log_r) {
     return best;
 }
 
+/// Return where the central target's Newton steps start, q = ½ − r in
+/// (0, ¼]: for a ≤ 0.05 and 4q/ν past 2, Q's small-ν form (ν/4) log(4(1 +
+/// x²/ν)) solved, log x = (log ν + 4q/ν − log 4)/2 (the largest double past
+/// it); else Boost's quantile where it is above 0; else q/C(ν), the density
+/// at 0's line (Boost answers −0 within about 1e-5 of ½).
+/// @param q ½ − r.
+/// @param r The upper tail.
+/// @param nu The degrees of freedom.
+/// @param log_c log C(ν).
+/// @return The start, above 0.
+double central_start(double q, double r, double nu, DoubleDouble log_c) {
+    const double a = nu / 2;
+    constexpr double four = 4;
+    constexpr double steep = 2;
+    if (a <= small_a && four * q / nu > steep) {
+        const double log_x = (std::log(nu) + (four * q / nu) - std::log(four)) / 2;
+        const double top = std::log(std::numeric_limits<double>::max());
+        return log_x >= top ? std::numeric_limits<double>::max() : std::exp(log_x);
+    }
+    const double boost = -boost::math::quantile(StudentsT(nu), r);
+    return boost > 0 ? boost : q / std::exp(to_double(log_c));
+}
+
 /// Answer ppf or isf at p inside (0, 1): x with P(T > x) = r, the tail p
-/// (or 1 − p, exact, above ½), by newton() from start(), then one step with
-/// the precise residual, which carries the answer past the everyday form's
-/// 0.1ε when ν is small (there the tail moves by only about ν times x's
-/// change, relative).
+/// (or 1 − p, exact, above ½). Below r = ¼, newton() on log P from start();
+/// from ¼, on log Q against log(½ − r) (exact by Sterbenz) from
+/// central_start(). Then one step with the precise residual, which carries
+/// the answer past the everyday form's 0.1ε where x's condition is large.
 /// @param kind ppf or isf.
 /// @param p The probability, inside (0, 1).
 /// @param nu The degrees of freedom, above 0 and finite.
@@ -574,14 +735,20 @@ double inverse(Kind kind, double p, double nu) {
     }
     const double r = p < half ? p : 1 - p;
     const DoubleDouble log_c = log_density_constant(nu);
-    const DoubleDouble log_r = fast_log_dd({.hi = r, .lo = 0});
-    const double x = newton(start(r, nu, log_c), nu, log_c, log_r);
+    constexpr double quarter = 0.25;
+    const Target target = r < quarter ? Target::upper : Target::central;
+    const double goal = target == Target::upper ? r : half - r;
+    const DoubleDouble log_goal = fast_log_dd({.hi = goal, .lo = 0});
+    double x0 = target == Target::upper ? start(r, nu, log_c) : central_start(goal, r, nu, log_c);
+    if (!(x0 > 0)) {
+        x0 = 1;
+    }
+    const double x = newton(x0, nu, log_c, target, log_goal);
     if (std::isinf(x)) {
         return sign * x;
     }
-    const Tails t = tails(x, nu, point(x, nu, log_c), Precision::precise);
-    const double du = to_double(t.log_upper - log_r) * t.ratio;
-    return sign * std::fma(x, du, x);
+    const Step last = step_at(x, nu, log_c, target, log_goal, Precision::precise);
+    return sign * std::fma(x, last.du, x);
 }
 
 } // namespace

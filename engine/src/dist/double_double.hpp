@@ -435,9 +435,15 @@ inline constexpr std::array<DoubleDouble, 47> log_table = {{
 /// and at most 1/180. No libm call: the same answer on every place. About
 /// 70 ns on an Apple M-series core (log_dd: 320), for the dist group's
 /// every-row logs.
-/// @param a The positive double-double.
+/// @param a The double-double, positive and finite (else libm's log of its
+/// high part).
 /// @return Its log.
 [[nodiscard]] inline DoubleDouble fast_log_dd(DoubleDouble a) noexcept {
+    // Outside its domain, libm's answer (−∞ at 0, NaN below, ∞ at ∞), never
+    // a read past the table.
+    if (!(a.hi > 0) || !std::isfinite(a.hi)) {
+        return {.hi = std::log(a.hi), .lo = 0};
+    }
     int exponent = 0;
     const double mantissa = std::frexp(a.hi, &exponent);
     DoubleDouble m{.hi = mantissa, .lo = std::ldexp(a.lo, -exponent)};
