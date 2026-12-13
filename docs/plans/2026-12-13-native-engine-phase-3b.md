@@ -31,6 +31,14 @@ mpmath for the runner and scipy for the benchmark.
 
 **Spec:** `docs/specs/native-engine-phase-3b.md` (approved 2026-12-13).
 
+**Parts.** This file is part 1 and the index. Part 1 is Tasks 1 to 4 below,
+built on `phase-3b-dist` before Tomas's amendments of 2026-12-13 (spec §8);
+its Tasks 5 to 8 are superseded by
+[part 2](2026-12-13-native-engine-phase-3b-part-2.md), the amendments:
+`logcdf`, NaN refused with `sqlearn_nan`, the mpmath references and the 4-ULP
+gate on five places, the accuracy work, float32, fuzzing, the benchmark and
+the close.
+
 ## Global Constraints
 
 - 28 names, `sqlearn_<d>_<k>`, d in `norm`, `t`, `chi2`, `f`; k in `pdf`,
@@ -139,12 +147,12 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   includes Boost's policy headers; every distribution `.cpp` includes it before
   any Boost distribution header.
 
-- [ ] **Step 1: Add the submodule and its Bazel repository.** `git submodule
+- [x] **Step 1: Add the submodule and its Bazel repository.** `git submodule
   add --depth 1 https://github.com/boostorg/math engine/third_party/boost_math`
   at `boost-1.93.0`, `shallow = true` in `.gitmodules`; the pin and the
   `BUILD` file as above. Run: `tools/bin/bazel test
   //engine/bazel/tests:pins_test`. Expected: PASS.
-- [ ] **Step 2: Write the failing tests** in `test_norm.cpp`:
+- [x] **Step 2: Write the failing tests** in `test_norm.cpp`:
   - `TEST_CASE("the normal's known values")`: `norm(cdf, 0, 0, 1) == 0.5`;
     `norm(pdf, 0, 0, 1)` within 1 ULP of 1/√(2π); `norm(ppf, 0.975, 0, 1)`
     within 4 ULPs of 1.959963984540054; `norm(sf, 38, 0, 1)` a subnormal,
@@ -168,22 +176,22 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   - `rc::prop("cdf + sf = 1 and ppf inverts cdf")` over x in ±30, mean in
     ±1e3, sd in [1e-3, 1e3]: |cdf + sf − 1| ≤ 4ε; for cdf in [1e-300,
     1 − 1e-12], |ppf(cdf(x)) − x| ≤ 64ε · max(1, |x|) · sd.
-- [ ] **Step 3: Run them and see each fail.** Run: `just test local engine`.
+- [x] **Step 3: Run them and see each fail.** Run: `just test local engine`.
   Expected: FAIL, `dist/dist.hpp` not found.
-- [ ] **Step 4: Implement** `policy.hpp`, `dist.hpp`, `dist.cpp` (the
+- [x] **Step 4: Implement** `policy.hpp`, `dist.hpp`, `dist.cpp` (the
   argument checks shared by the four families, `sql_name`, the user error
   handlers) and `norm.cpp` (`boost::math::normal_distribution<double,
   Policy>`; `sf` and `isf` through `complement`; `logpdf` through Boost's
   `logpdf`; `logsf` as `log(sf)` while `sf` ≥ 1e-300, past it the
   asymptotic series of log Φ(−z) = −z²/2 − log(z√(2π)) + log(1 − 1/z² +
   3/z⁴ − 15/z⁶ + …), summed until a term is below ε of the sum).
-- [ ] **Step 5: Run** `just test local engine` and `tools/bin/bazel test
+- [x] **Step 5: Run** `just test local engine` and `tools/bin/bazel test
   --config=llvm //engine/tests/dist/...`. Expected: PASS.
-- [ ] **Step 6: Run the Windows stage**: `just test windows-vm engine`.
+- [x] **Step 6: Run the Windows stage**: `just test windows-vm engine`.
   Expected: PASS, `//engine/tests/dist` among the tests run (MSVC compiles
   Boost; a warning of Boost's own is silenced in the BUILD file's system
   include, never with a flag on our sources).
-- [ ] **Step 7: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 7: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: the normal distribution on Boost.Math, in a dist group
   (#81)`.
 
@@ -199,7 +207,7 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
 - Consumes: Task 1's `Kind`, `Family`, `sql_name`, `Policy`.
 - Produces: `t`, `chi2`, `f` as declared in Task 1.
 
-- [ ] **Step 1: Write the failing tests**, for each family:
+- [x] **Step 1: Write the failing tests**, for each family:
   - known values, each within 8 ULPs (16 for `ppf`/`isf`) of a value
     computed with mpmath at 50 digits and pasted into the test with the
     expression that made it as a comment: t(df = 1) `cdf` against
@@ -218,14 +226,14 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   - `rc::prop`: `cdf + sf = 1` within 4ε where both ≥ 1e-3; `cdf` monotone
     in x; `logsf = log(sf)` within 2ε relative where `sf` ≥ 1e-300;
     `isf(sf(x)) ≈ x` within 1e-10 relative where `sf` in [1e-300, 0.999].
-- [ ] **Step 2: Run them and see each fail.** Run: `just test local
+- [x] **Step 2: Run them and see each fail.** Run: `just test local
   engine`. Expected: FAIL, undefined `sq::dist::t` (and the others).
-- [ ] **Step 3: Implement** each on `boost::math::students_t_distribution`,
+- [x] **Step 3: Implement** each on `boost::math::students_t_distribution`,
   `chi_squared_distribution`, `fisher_f_distribution` with `Policy`, the
   edges answered before Boost, `sf`/`isf` by `complement`.
-- [ ] **Step 4: Run** `just test local engine`, the llvm config as Task 1,
+- [x] **Step 4: Run** `just test local engine`, the llvm config as Task 1,
   and `just test windows-vm engine`. Expected: PASS.
-- [ ] **Step 5: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 5: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: the t, chi² and F distributions in the core (#81)`.
 
 ### Task 3: The exact references in C++ (#102's layer 1)
@@ -293,7 +301,7 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
 - Produces: `void register_dist(duckdb::ExtensionLoader &loader);` in
   `sq::extension`; the 28 SQL names of the Global Constraints.
 
-- [ ] **Step 1: Write the failing SQL tests**, one file per family: each of
+- [x] **Step 1: Write the failing SQL tests**, one file per family: each of
   its seven names with its argument count (a wrong count fails at bind,
   DuckDB's own message); `SELECT sqlearn_f_sf(4.2, 2, 97)` to 12 places;
   NULL in each position → NULL; `'NaN'::DOUBLE` in each position → NaN;
@@ -302,15 +310,15 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   with one NaN and one NULL row, answered row by row; df from `count(*) -
   2` (BIGINT); a `GROUP BY` of three groups; a refusal on the last row of
   10,000 stops the query with the error.
-- [ ] **Step 2: Write the failing Python test** `tests/engine/test_dist.py`:
+- [x] **Step 2: Write the failing Python test** `tests/engine/test_dist.py`:
   for each of the 28, `duckdb.connect().execute("SELECT sqlearn_<d>_<k>(...)")`
   through sqlearn's own `duckdb` module answers one known value within
   1e-12 relative (the values of Tasks 1 and 2); one refusal raises
   `duckdb.InvalidInputException` whose text has `Why:` and `Fix:`; runs on
   all three platforms (no skip on Windows).
-- [ ] **Step 3: Run them and see each fail.** Run: `just test local sql
+- [x] **Step 3: Run them and see each fail.** Run: `just test local sql
   python`. Expected: FAIL, `sqlearn_norm_cdf` does not exist.
-- [ ] **Step 4: Implement** `dist_functions.*`: one table of the 28 (family,
+- [x] **Step 4: Implement** `dist_functions.*`: one table of the 28 (family,
   kind, argument names) from which each `duckdb::ScalarFunction` is built,
   every argument `LogicalType::DOUBLE` (DuckDB casts the numeric types);
   the body a `TernaryExecutor`/`GenericExecutor` over the vectors that
@@ -319,14 +327,14 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   sqlearn's form, inside the existing guard (`messages.hpp`). Constant
   parameters across a vector may build the Boost distribution once (spec
   §4.3, by measurement; not required).
-- [ ] **Step 5: Run** `just test local sql python engine`, then `just test
+- [x] **Step 5: Run** `just test local sql python engine`, then `just test
   windows-vm python engine`. Expected: PASS; on Windows `test_dist.py` ran
   (not skipped).
-- [ ] **Step 6: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 6: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: the 28 distribution functions in SQL, Windows included
   (#81)`.
 
-### Task 5: Fuzzing
+### Task 5: Fuzzing (superseded by part 2)
 
 **Files:**
 - Create: `engine/fuzz/fuzz_dist.cpp`, `engine/fuzz/replay_dist.cpp`,
@@ -352,7 +360,7 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
 - [ ] **Step 3: Check and commit**: `just fmt local all`, `just check local
   all`; `test: fuzz the distribution functions (#81)`.
 
-### Task 6: The validation runner
+### Task 6: The validation runner (superseded by part 2)
 
 **Files:**
 - Create: `validation/sqlearn/dist/__init__.py`,
@@ -393,7 +401,7 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
   all`, `just validate local dist`; `test: validate the distributions
   against mpmath (#81)`.
 
-### Task 7: The benchmark (written, not run)
+### Task 7: The benchmark (written, not run) (superseded by part 2)
 
 **Files:**
 - Create: `validation/benchmarks/distributions.py`,
@@ -414,7 +422,7 @@ double f(Kind kind, double x, double dfn, double dfd);  // Task 2
 - [ ] **Step 3: Check and commit**: `just fmt local all`, `just check local
   all`; `test: the distributions' benchmark, not yet run (#81)`.
 
-### Task 8: The ADR, the documents and the close
+### Task 8: The ADR, the documents and the close (superseded by part 2)
 
 **Files:**
 - Create: `docs/adr/0096-the-distribution-functions.md` (the form: one name
