@@ -8,11 +8,12 @@
 ///
 /// The rules: a point past 4 ULPs that is not listed fails; a listed point
 /// within 4 ULPs, or no longer measured, fails ("remove it"); a listed point
-/// measuring worse than recorded fails; and the list's size and each
-/// function's count are capped below, which only move down: an entry leaves,
-/// none joins. An entry names its call as the SQL function reads it and the
-/// ULPs measured (the largest over the places that list it), and the places
-/// it is past the bar on: the double path's rounding differs between them.
+/// measuring worse than recorded on a place fails; and the list's counts are
+/// held below, each function's on each place and the total, equal to what the
+/// list has: a fix lowers the list and the counts together, and they only
+/// move down: an entry leaves, none joins. An entry names its call as the SQL function reads it and
+/// the ULPs measured, and the places it holds on: where places measure differently they are
+/// separate entries, so each place's ratchet is its own measurement.
 #pragma once
 
 #include <array>
@@ -55,14 +56,16 @@ struct OpenPoint {
     std::uint8_t places;   ///< Where it holds (namespace place).
 };
 
-/// A function's cap: the most entries it may have.
+/// A function's count of entries on each place.
 struct OpenListCap {
     std::string_view function; ///< "norm_pdf", for one.
-    std::size_t entries;       ///< The cap.
+    std::size_t macos;         ///< Its entries holding on macOS.
+    std::size_t linux_;        ///< Its entries holding on Linux.
+    std::size_t windows;       ///< Its entries holding on Windows.
 };
 
-inline constexpr std::array<OpenPoint, 672> open_list = {{
-    // norm_pdf (20)
+inline constexpr std::array<OpenPoint, 696> open_list = {{
+    // norm_pdf
     {"norm_pdf(-1000.0114640246884, -1000, 0.001)", 6, place::all},
     {"norm_pdf(-1000.021273453561, -1000, 0.001)", 24, place::all},
     {"norm_pdf(-1000.0370470962994, -1000, 0.001)", 311, place::all},
@@ -83,7 +86,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"norm_pdf(37.0470962993612, 0, 1)", 381, place::all},
     {"norm_pdf(372.970962993612, 2.5, 10)", 893, place::all},
     {"norm_pdf(6.361340902404057, 0, 1)", 10, place::all},
-    // norm_cdf (12)
+    // norm_cdf
     {"norm_cdf(-1000.0063613409025, -1000, 0.001)", 6, place::all},
     {"norm_cdf(-1000.0114640246884, -1000, 0.001)", 24, place::all},
     {"norm_cdf(-1000.021273453561, -1000, 0.001)", 110, place::all},
@@ -96,7 +99,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"norm_cdf(-37.0470962993612, 0, 1)", 755, place::all},
     {"norm_cdf(-6.361340902404057, 0, 1)", 31, place::all},
     {"norm_cdf(-61.113409024040564, 2.5, 10)", 23, place::all},
-    // norm_sf (12)
+    // norm_sf
     {"norm_sf(-999.9629529037006, -1000, 0.001)", 299, place::all},
     {"norm_sf(-999.978726546439, -1000, 0.001)", 110, place::all},
     {"norm_sf(-999.9885359753116, -1000, 0.001)", 24, place::all},
@@ -109,7 +112,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"norm_sf(372.970962993612, 2.5, 10)", 120, place::all},
     {"norm_sf(6.361340902404057, 0, 1)", 31, place::all},
     {"norm_sf(66.11340902404056, 2.5, 10)", 23, place::all},
-    // t_pdf (22)
+    // t_pdf
     {"t_pdf(-1.6448536284752417, 1e+09)", 5, place::all},
     {"t_pdf(-1.8124611228116758, 10)", 5, place::all},
     {"t_pdf(-11.464025067971232, 1e+09)", 44, place::all},
@@ -117,7 +120,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"t_pdf(-2, 1e+09)", 5, place::unix_},
     {"t_pdf(-21.27345597316153, 1e+09)", 37, place::all},
     {"t_pdf(-23.930617087826445, 1000)", 329, place::all},
-    {"t_pdf(-37.04710902029432, 1e+09)", 539, place::all},
+    {"t_pdf(-37.04710902029432, 1e+09)", 256, place::windows},
+    {"t_pdf(-37.04710902029432, 1e+09)", 539, place::unix_},
     {"t_pdf(-54.291388553051746, 1000)", 152, place::all},
     {"t_pdf(-6.427876283134213, 1000)", 7, place::all},
     {"t_pdf(-8.765437882279991e+39, 2.5)", 5, place::all},
@@ -128,39 +132,44 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"t_pdf(2, 1e+09)", 5, place::unix_},
     {"t_pdf(21.27345597316153, 1e+09)", 37, place::all},
     {"t_pdf(23.930617087826445, 1000)", 329, place::all},
-    {"t_pdf(37.04710902029432, 1e+09)", 539, place::all},
+    {"t_pdf(37.04710902029432, 1e+09)", 256, place::windows},
+    {"t_pdf(37.04710902029432, 1e+09)", 539, place::unix_},
     {"t_pdf(54.291388553051746, 1000)", 152, place::all},
     {"t_pdf(6.427876283134213, 1000)", 7, place::all},
     {"t_pdf(8.765437882279991e+39, 2.5)", 5, place::all},
-    // t_cdf (10)
+    // t_cdf
     {"t_cdf(-1, 2.5)", 5, place::all},
-    {"t_cdf(-1.6463788172854643, 1000)", 7, place::all},
+    {"t_cdf(-1.6463788172854643, 1000)", 6, place::unix_},
+    {"t_cdf(-1.6463788172854643, 1000)", 7, place::windows},
     {"t_cdf(-11.464025067971232, 1e+09)", 48, place::all},
     {"t_cdf(-11.854333104084482, 1000)", 15, place::all},
-    {"t_cdf(-21.27345597316153, 1e+09)", 288, place::all},
+    {"t_cdf(-21.27345597316153, 1e+09)", 135, place::windows},
+    {"t_cdf(-21.27345597316153, 1e+09)", 288, place::unix_},
     {"t_cdf(-23.930617087826445, 1000)", 15, place::all},
     {"t_cdf(-37.04710902029432, 1e+09)", 346, place::all},
     {"t_cdf(-54.291388553051746, 1000)", 444, place::all},
     {"t_cdf(-6.361340968349944, 1e+09)", 62, place::windows},
     {"t_cdf(-6.427876283134213, 1000)", 17, place::all},
-    // t_sf (10)
+    // t_sf
     {"t_sf(1, 2.5)", 5, place::all},
-    {"t_sf(1.6463788172854643, 1000)", 7, place::all},
+    {"t_sf(1.6463788172854643, 1000)", 6, place::unix_},
+    {"t_sf(1.6463788172854643, 1000)", 7, place::windows},
     {"t_sf(11.464025067971232, 1e+09)", 48, place::all},
     {"t_sf(11.854333104084482, 1000)", 15, place::all},
-    {"t_sf(21.27345597316153, 1e+09)", 288, place::all},
+    {"t_sf(21.27345597316153, 1e+09)", 135, place::windows},
+    {"t_sf(21.27345597316153, 1e+09)", 288, place::unix_},
     {"t_sf(23.930617087826445, 1000)", 15, place::all},
     {"t_sf(37.04710902029432, 1e+09)", 346, place::all},
     {"t_sf(54.291388553051746, 1000)", 444, place::all},
     {"t_sf(6.361340968349944, 1e+09)", 62, place::windows},
     {"t_sf(6.427876283134213, 1000)", 17, place::all},
-    // t_ppf (2)
+    // t_ppf
     {"t_ppf(1e-300, 10)", 53696, place::all},
     {"t_ppf(1e-300, 2.5)", 95, place::all},
-    // t_isf (2)
+    // t_isf
     {"t_isf(1e-300, 10)", 53696, place::all},
     {"t_isf(1e-300, 2.5)", 95, place::all},
-    // chi2_pdf (16)
+    // chi2_pdf
     {"chi2_pdf(1000512773.722767, 1e+09)", 286673683, place::all},
     {"chi2_pdf(1000951678.8290011, 1e+09)", 69868403, place::all},
     {"chi2_pdf(1001657710.9644405, 1e+09)", 79115680, place::all},
@@ -177,14 +186,14 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"chi2_pdf(999048923.2507614, 1e+09)", 75325790, place::all},
     {"chi2_pdf(999487400.1757153, 1e+09)", 5561374, place::all},
     {"chi2_pdf(999715538.4968599, 1e+09)", 27, place::all},
-    // chi2_logpdf (6)
+    // chi2_logpdf
     {"chi2_logpdf(1000512773.722767, 1e+09)", 3341418, place::all},
     {"chi2_logpdf(1000951678.8290011, 1e+09)", 319706, place::all},
     {"chi2_logpdf(1001657710.9644405, 1e+09)", 136055, place::all},
     {"chi2_logpdf(998344117.6852958, 1e+09)", 139578, place::all},
     {"chi2_logpdf(999048923.2507614, 1e+09)", 344241, place::all},
     {"chi2_logpdf(999487400.1757153, 1e+09)", 64778, place::all},
-    // chi2_cdf (11)
+    // chi2_cdf
     {"chi2_cdf(1000073561.2274694, 1e+09)", 292, place::all},
     {"chi2_cdf(103.2656981758432, 1000)", 171, place::all},
     {"chi2_cdf(3.940299136119061, 10)", 5, place::all},
@@ -196,12 +205,12 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"chi2_cdf(999487400.1757153, 1e+09)", 5253352, place::all},
     {"chi2_cdf(999715538.4968599, 1e+09)", 3723, place::all},
     {"chi2_cdf(999999999.3333334, 1e+09)", 3094, place::all},
-    // chi2_logcdf (4)
+    // chi2_logcdf
     {"chi2_logcdf(999048923.2507614, 1e+09)", 8, place::all},
     {"chi2_logcdf(999487400.1757153, 1e+09)", 27, place::all},
     {"chi2_logcdf(999715538.4968599, 1e+09)", 136, place::all},
     {"chi2_logcdf(999926441.0465885, 1e+09)", 1499, place::all},
-    // chi2_sf (15)
+    // chi2_sf
     {"chi2_sf(1000073561.2274694, 1e+09)", 4660, place::all},
     {"chi2_sf(1000284514.1253508, 1e+09)", 3844, place::all},
     {"chi2_sf(1000512773.722767, 1e+09)", 271085953, place::all},
@@ -217,18 +226,18 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"chi2_sf(453.943082238799, 1)", 156, place::all},
     {"chi2_sf(999715538.4968599, 1e+09)", 6253, place::all},
     {"chi2_sf(999999999.3333334, 1e+09)", 6187, place::all},
-    // chi2_logsf (6)
+    // chi2_logsf
     {"chi2_logsf(1000073561.2274694, 1e+09)", 1456, place::all},
     {"chi2_logsf(1000284514.1253508, 1e+09)", 140, place::all},
     {"chi2_logsf(1000512773.722767, 1e+09)", 3341392, place::all},
     {"chi2_logsf(1000951678.8290011, 1e+09)", 319699, place::all},
     {"chi2_logsf(1001657710.9644405, 1e+09)", 136053, place::all},
     {"chi2_logsf(999999999.3333334, 1e+09)", 6187, place::all},
-    // chi2_ppf (1)
+    // chi2_ppf
     {"chi2_ppf(1e-300, 1e+09)", 58, place::all},
-    // chi2_isf (1)
+    // chi2_isf
     {"chi2_isf(1e-300, 1e+09)", 286, place::all},
-    // f_pdf (186)
+    // f_pdf
     {"f_pdf(0.000170316522963427, 1000, 0.5)", 224, place::all},
     {"f_pdf(0.00033863531402919566, 1000, 1)", 337, place::all},
     {"f_pdf(0.00036518193771685036, 1e+09, 0.5)", 123, place::all},
@@ -252,9 +261,11 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(0.016579183647609273, 1000, 2.5)", 63, place::all},
     {"f_pdf(0.01779553645234823, 1e+09, 2.5)", 143, place::all},
     {"f_pdf(0.020066688726567347, 1e+09, 10)", 136, place::all},
-    {"f_pdf(0.02340274697702311, 1000, 1)", 45, place::all},
+    {"f_pdf(0.02340274697702311, 1000, 1)", 20, place::unix_},
+    {"f_pdf(0.02340274697702311, 1000, 1)", 45, place::windows},
     {"f_pdf(0.051013076394282035, 1000, 2.5)", 6, place::all},
-    {"f_pdf(0.052240104967575376, 1e+09, 2.5)", 54, place::all},
+    {"f_pdf(0.052240104967575376, 1e+09, 2.5)", 29, place::unix_},
+    {"f_pdf(0.052240104967575376, 1e+09, 2.5)", 54, place::windows},
     {"f_pdf(0.055143859623145955, 1000, 10)", 125, place::all},
     {"f_pdf(0.05976952132955263, 1e+09, 10)", 57, place::all},
     {"f_pdf(0.07290054305068289, 1000, 1000)", 1018, place::all},
@@ -273,7 +284,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(0.4399205937263386, 1e+09, 1000)", 552, place::all},
     {"f_pdf(0.4803693442870207, 1000, 1000)", 113, place::all},
     {"f_pdf(0.5704492989484611, 1000, 1e+09)", 206, place::all},
-    {"f_pdf(0.6238572892065174, 1e+09, 1000)", 160, place::all},
+    {"f_pdf(0.6238572892065174, 1e+09, 1000)", 148, place::windows},
+    {"f_pdf(0.6238572892065174, 1e+09, 1000)", 160, place::unix_},
     {"f_pdf(0.6677870844845688, 1000, 1000)", 29, place::all},
     {"f_pdf(0.7412679765657942, 1000, 1e+09)", 34, place::all},
     {"f_pdf(0.7626001290577015, 1e+09, 1000)", 70, place::all},
@@ -312,7 +324,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(1.3377385095725583e+80, 1, 2.5)", 5, place::all},
     {"f_pdf(1.349039796151562, 1e+09, 1000)", 27, place::all},
     {"f_pdf(1.4974832895605483, 1000, 1000)", 39, place::all},
-    {"f_pdf(1.6029306979355769, 1000, 1e+09)", 609, place::all},
+    {"f_pdf(1.6029306979355769, 1000, 1e+09)", 127, place::unix_},
+    {"f_pdf(1.6029306979355769, 1000, 1e+09)", 609, place::windows},
     {"f_pdf(1.7530041702976094, 1e+09, 1000)", 61, place::all},
     {"f_pdf(11.86193960646658, 1e+09, 2.5)", 7, place::all},
     {"f_pdf(11.863653969700367, 1000, 2.5)", 5, place::all},
@@ -329,10 +342,12 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(1373.873575672767, 1, 1e+09)", 110, place::all},
     {"f_pdf(142.0964599094839, 1, 1000)", 357, place::all},
     {"f_pdf(142.7772969685658, 10, 1e+09)", 202, place::all},
-    {"f_pdf(16.73093539575591, 10, 1e+09)", 200, place::all},
+    {"f_pdf(16.73093539575591, 10, 1e+09)", 6, place::windows},
+    {"f_pdf(16.73093539575591, 10, 1e+09)", 200, place::unix_},
     {"f_pdf(18.134385348323757, 10, 1000)", 31, place::all},
     {"f_pdf(185.3754329870141, 2.5, 1e+09)", 273, place::all},
-    {"f_pdf(19.14238113841242, 2.5, 1e+09)", 11, place::all},
+    {"f_pdf(19.14238113841242, 2.5, 1e+09)", 6, place::unix_},
+    {"f_pdf(19.14238113841242, 2.5, 1e+09)", 11, place::windows},
     {"f_pdf(19.60281697717976, 2.5, 1000)", 11, place::all},
     {"f_pdf(191.84968261479312, 1000, 10)", 20, place::all},
     {"f_pdf(1919258.9225304297, 1e+09, 10)", 38, place::all},
@@ -371,7 +386,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(314.8514056639736, 10, 1000)", 70, place::all},
     {"f_pdf(4.043379892175064, 1000, 1000)", 107, place::all},
     {"f_pdf(41.82145726018914, 1, 1e+09)", 27, place::all},
-    {"f_pdf(42.730026564052636, 1, 1000)", 55, place::all},
+    {"f_pdf(42.730026564052636, 1, 1000)", 28, place::unix_},
+    {"f_pdf(42.730026564052636, 1, 1000)", 55, place::windows},
     {"f_pdf(4447624.975878237, 2.5, 10)", 5, place::all},
     {"f_pdf(444762914254497054720, 2.5, 10)", 5, place::all},
     {"f_pdf(453.9431854979471, 1, 1e+09)", 71, place::all},
@@ -388,7 +404,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(56.19386651690648, 2.5, 1e+09)", 131, place::all},
     {"f_pdf(574.8523579182353, 1, 1000)", 194, place::all},
     {"f_pdf(5871.420943784388, 0.5, 1000)", 45, place::all},
-    {"f_pdf(6.816762018935957, 10, 1e+09)", 37, place::all},
+    {"f_pdf(6.816762018935957, 10, 1e+09)", 6, place::unix_},
+    {"f_pdf(6.816762018935957, 10, 1e+09)", 37, place::windows},
     {"f_pdf(6.821561366887495e-09, 2.5, 0.5)", 5, place::all},
     {"f_pdf(60.3166006997094, 2.5, 1000)", 90, place::all},
     {"f_pdf(64.28563586078029, 10, 1000)", 442, place::all},
@@ -415,7 +432,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_pdf(8.84046005976424e-09, 2.5, 1e+09)", 16, place::all},
     {"f_pdf(899.6218519849497, 0.5, 1e+09)", 171, place::all},
     {"f_pdf(9.683762033587204, 1e+09, 1000)", 1307, place::all},
-    // f_logpdf (52)
+    // f_logpdf
     {"f_logpdf(0.00703747299993965, 1000, 1)", 11, place::all},
     {"f_logpdf(0.07753854339225096, 2.5, 0.5)", 8, place::all},
     {"f_logpdf(0.07825854552109347, 2.5, 1)", 5, place::all},
@@ -468,7 +485,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_logpdf(2, 1e+09, 2.5)", 5, place::all},
     {"f_logpdf(2.273137503133281, 1000, 1e+09)", 6, place::all},
     {"f_logpdf(8.134535982430971e-25, 2.5, 2.5)", 5, place::all},
-    // f_cdf (92)
+    // f_cdf
     {"f_cdf(0.000170316522963427, 1000, 0.5)", 875, place::all},
     {"f_cdf(0.00033863531402919566, 1000, 1)", 321, place::all},
     {"f_cdf(0.00036518193771685036, 1e+09, 0.5)", 678, place::all},
@@ -481,7 +498,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_cdf(0.0018050288158562198, 1e+09, 2.5)", 139, place::all},
     {"f_cdf(0.002202918849642082, 1e+09, 1)", 174, place::all},
     {"f_cdf(0.003176101430740487, 1000, 10)", 314, place::all},
-    {"f_cdf(0.0036194135528249466, 1000, 0.5)", 90, place::all},
+    {"f_cdf(0.0036194135528249466, 1000, 0.5)", 9, place::linux_windows},
+    {"f_cdf(0.0036194135528249466, 1000, 0.5)", 90, place::macos},
     {"f_cdf(0.0038668914827893184, 1e+09, 0.5)", 17, place::all},
     {"f_cdf(0.004241938335748052, 1000, 2.5)", 465, place::all},
     {"f_cdf(0.005212414148257194, 10, 1000)", 20, place::all},
@@ -497,7 +515,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_cdf(0.02340274697702311, 1000, 1)", 22, place::all},
     {"f_cdf(0.023911170617001053, 1e+09, 1)", 23, place::all},
     {"f_cdf(0.051013076394282035, 1000, 2.5)", 9, place::all},
-    {"f_cdf(0.052240104967575376, 1e+09, 2.5)", 62, place::all},
+    {"f_cdf(0.052240104967575376, 1e+09, 2.5)", 33, place::unix_},
+    {"f_cdf(0.052240104967575376, 1e+09, 2.5)", 62, place::windows},
     {"f_cdf(0.055143859623145955, 1000, 10)", 56, place::all},
     {"f_cdf(0.05976952132955263, 1e+09, 10)", 12, place::all},
     {"f_cdf(0.07290054305068289, 1000, 1000)", 34, place::all},
@@ -519,7 +538,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_cdf(0.4803693442870207, 1000, 1000)", 80, place::all},
     {"f_cdf(0.5434326589323042, 1000, 10)", 15, place::windows},
     {"f_cdf(0.5704492989484611, 1000, 1e+09)", 139, place::all},
-    {"f_cdf(0.6238572892065174, 1e+09, 1000)", 810, place::all},
+    {"f_cdf(0.6238572892065174, 1e+09, 1000)", 485, place::unix_},
+    {"f_cdf(0.6238572892065174, 1e+09, 1000)", 810, place::windows},
     {"f_cdf(0.6677870844845688, 1000, 1000)", 50, place::all},
     {"f_cdf(0.7412679765657942, 1000, 1e+09)", 52, place::all},
     {"f_cdf(0.7626001290577015, 1e+09, 1000)", 89, place::all},
@@ -561,10 +581,11 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_cdf(8.8404600163455e-25, 2.5, 1e+09)", 9, place::all},
     {"f_cdf(8.8404600163455e-81, 2.5, 1e+09)", 93, place::all},
     {"f_cdf(8.84046005976424e-09, 2.5, 1e+09)", 14, place::all},
-    // f_logcdf (18)
+    // f_logcdf
     {"f_logcdf(0.007003914636513693, 1e+09, 10)", 10445, place::all},
     {"f_logcdf(0.5434326589323042, 1000, 10)", 5, place::windows},
-    {"f_logcdf(0.6238572892065174, 1e+09, 1000)", 10, place::all},
+    {"f_logcdf(0.6238572892065174, 1e+09, 1000)", 6, place::unix_},
+    {"f_logcdf(0.6238572892065174, 1e+09, 1000)", 10, place::windows},
     {"f_logcdf(0.9011539625970385, 1000, 1000)", 15, place::all},
     {"f_logcdf(0.9011539625970386, 1000, 1000)", 10, place::all},
     {"f_logcdf(0.9305099886051562, 1e+09, 1000)", 7, place::all},
@@ -580,7 +601,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_logcdf(1, 2.5, 1)", 6, place::all},
     {"f_logcdf(1, 2.5, 2.5)", 6, place::all},
     {"f_logcdf(1.0006670315648805, 1e+09, 1000)", 12, place::all},
-    // f_sf (101)
+    // f_sf
     {"f_sf(0.9993334130696427, 1000, 1e+09)", 6, place::all},
     {"f_sf(0.9998959757332747, 1e+09, 1e+09)", 505, place::all},
     {"f_sf(1, 1, 2.5)", 5, place::all},
@@ -607,7 +628,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_sf(1.311303213698166, 1000, 1e+09)", 47, place::all},
     {"f_sf(1.349039796151562, 1e+09, 1000)", 95, place::all},
     {"f_sf(1.4974832895605483, 1000, 1000)", 133, place::all},
-    {"f_sf(1.6029306979355769, 1000, 1e+09)", 412, place::all},
+    {"f_sf(1.6029306979355769, 1000, 1e+09)", 88, place::unix_},
+    {"f_sf(1.6029306979355769, 1000, 1e+09)", 412, place::windows},
     {"f_sf(1.7530041702976094, 1e+09, 1000)", 222, place::all},
     {"f_sf(1.8307038147620813, 10, 1e+09)", 8, place::all},
     {"f_sf(1.8401544028743602, 10, 1000)", 13, place::windows},
@@ -625,12 +647,14 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_sf(13.717318941023068, 1000, 1000)", 590, place::all},
     {"f_sf(132.7999015893203, 1, 1e+09)", 70, place::all},
     {"f_sf(1373.873575672767, 1, 1e+09)", 193, place::all},
-    {"f_sf(142.0964599094839, 1, 1000)", 119, place::all},
+    {"f_sf(142.0964599094839, 1, 1000)", 50, place::unix_},
+    {"f_sf(142.0964599094839, 1, 1000)", 119, place::windows},
     {"f_sf(142.7772969685658, 10, 1e+09)", 7163344, place::all},
     {"f_sf(16.73093539575591, 10, 1e+09)", 49, place::all},
     {"f_sf(18.134385348323757, 10, 1000)", 6, place::all},
     {"f_sf(185.3754329870141, 2.5, 1e+09)", 440, place::all},
-    {"f_sf(19.14238113841242, 2.5, 1e+09)", 48, place::all},
+    {"f_sf(19.14238113841242, 2.5, 1e+09)", 19, place::unix_},
+    {"f_sf(19.14238113841242, 2.5, 1e+09)", 48, place::windows},
     {"f_sf(19.60281697717976, 2.5, 1000)", 20, place::all},
     {"f_sf(191.84968261479312, 1000, 10)", 23, place::all},
     {"f_sf(1919258.9225304297, 1e+09, 10)", 30, place::all},
@@ -652,7 +676,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_sf(258.60565377921245, 0.5, 1e+09)", 47, place::all},
     {"f_sf(263071686525870833664, 10, 10)", 5, place::windows},
     {"f_sf(2738.361065314698, 0.5, 1e+09)", 818, place::all},
-    {"f_sf(276.2878531024734, 0.5, 1000)", 55, place::all},
+    {"f_sf(276.2878531024734, 0.5, 1000)", 26, place::linux_windows},
+    {"f_sf(276.2878531024734, 0.5, 1000)", 55, place::macos},
     {"f_sf(2953.029287175242, 1, 1000)", 441, place::all},
     {"f_sf(3.0966093057441273, 1e+09, 1000)", 92, place::all},
     {"f_sf(3.6723714551869135, 1000, 1e+09)", 1453, place::all},
@@ -677,12 +702,13 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_sf(5871.420943784388, 0.5, 1000)", 44, place::all},
     {"f_sf(6.816762018935957, 10, 1e+09)", 24, place::all},
     {"f_sf(60.3166006997094, 2.5, 1000)", 84, place::all},
-    {"f_sf(64.28563586078029, 10, 1000)", 321, place::all},
+    {"f_sf(64.28563586078029, 10, 1000)", 97, place::windows},
+    {"f_sf(64.28563586078029, 10, 1000)", 321, place::unix_},
     {"f_sf(7.025595906596874, 10, 1000)", 18, place::all},
     {"f_sf(77.899510957391, 0.5, 1e+09)", 15, place::all},
     {"f_sf(899.6218519849497, 0.5, 1e+09)", 56, place::all},
     {"f_sf(9.683762033587204, 1e+09, 1000)", 468, place::all},
-    // f_logsf (19)
+    // f_logsf
     {"f_logsf(0.9341817771859476, 10, 1e+09)", 5, place::all},
     {"f_logsf(1, 1, 2.5)", 6, place::all},
     {"f_logsf(1, 1000, 1e+09)", 14, place::all},
@@ -702,7 +728,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_logsf(142.7772969685658, 10, 1e+09)", 10446, place::all},
     {"f_logsf(2, 2.5, 1)", 7, place::all},
     {"f_logsf(2.5430197358324453, 1000, 10)", 5, place::all},
-    // f_ppf (27)
+    // f_ppf
     {"f_ppf(0.05, 1, 2.5)", 5, place::windows},
     {"f_ppf(0.05, 2.5, 1e+09)", 7, place::all},
     {"f_ppf(0.5, 0.5, 1)", 8, place::all},
@@ -718,7 +744,8 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_ppf(0.95, 10, 0.5)", 9, place::all},
     {"f_ppf(0.95, 1000, 1)", 5, place::all},
     {"f_ppf(0.95, 1e+09, 1)", 6, place::all},
-    {"f_ppf(0.95, 2.5, 1)", 7, place::all},
+    {"f_ppf(0.95, 2.5, 1)", 5, place::unix_},
+    {"f_ppf(0.95, 2.5, 1)", 7, place::windows},
     {"f_ppf(0.9999999999, 0.5, 0.5)", 7, place::all},
     {"f_ppf(0.9999999999, 1, 0.5)", 5, place::all},
     {"f_ppf(0.9999999999, 1000, 2.5)", 7, place::all},
@@ -730,7 +757,7 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_ppf(1e-300, 10, 1e+09)", 12, place::all},
     {"f_ppf(1e-300, 2.5, 1000)", 134, place::all},
     {"f_ppf(1e-300, 2.5, 1e+09)", 586, place::all},
-    // f_isf (27)
+    // f_isf
     {"f_isf(0.05, 0.5, 0.5)", 6, place::all},
     {"f_isf(0.05, 0.5, 1)", 5, place::all},
     {"f_isf(0.05, 10, 0.5)", 6, place::all},
@@ -760,15 +787,19 @@ inline constexpr std::array<OpenPoint, 672> open_list = {{
     {"f_isf(1e-300, 1e+09, 2.5)", 540, place::all},
 }};
 
-/// Each function's cap, and the whole list's: the counts of the list above, which
-/// only move down.
+/// Each function's count of entries on each place, and the list's total: they
+/// equal the list's counts, so every fix lowers the list and these numbers
+/// together (a test holds each equal), and they only move down.
 inline constexpr std::array<OpenListCap, 24> open_list_caps = {{
-    {"norm_pdf", 20}, {"norm_cdf", 12},   {"norm_sf", 12},  {"t_pdf", 22},     {"t_cdf", 10},
-    {"t_sf", 10},     {"t_ppf", 2},       {"t_isf", 2},     {"chi2_pdf", 16},  {"chi2_logpdf", 6},
-    {"chi2_cdf", 11}, {"chi2_logcdf", 4}, {"chi2_sf", 15},  {"chi2_logsf", 6}, {"chi2_ppf", 1},
-    {"chi2_isf", 1},  {"f_pdf", 186},     {"f_logpdf", 52}, {"f_cdf", 92},     {"f_logcdf", 18},
-    {"f_sf", 101},    {"f_logsf", 19},    {"f_ppf", 27},    {"f_isf", 27},
+    {"norm_pdf", 20, 20, 20}, {"norm_cdf", 12, 12, 12}, {"norm_sf", 12, 12, 12},
+    {"t_pdf", 22, 22, 20},    {"t_cdf", 9, 9, 10},      {"t_sf", 9, 9, 10},
+    {"t_ppf", 2, 2, 2},       {"t_isf", 2, 2, 2},       {"chi2_pdf", 16, 16, 16},
+    {"chi2_logpdf", 6, 6, 6}, {"chi2_cdf", 11, 11, 11}, {"chi2_logcdf", 4, 4, 4},
+    {"chi2_sf", 15, 15, 15},  {"chi2_logsf", 6, 6, 6},  {"chi2_ppf", 1, 1, 1},
+    {"chi2_isf", 1, 1, 1},    {"f_pdf", 184, 184, 186}, {"f_logpdf", 51, 51, 52},
+    {"f_cdf", 91, 91, 91},    {"f_logcdf", 17, 17, 18}, {"f_sf", 98, 98, 101},
+    {"f_logsf", 18, 18, 19},  {"f_ppf", 25, 25, 27},    {"f_isf", 24, 24, 27},
 }};
-inline constexpr std::size_t open_list_cap_total = 672;
+inline constexpr std::size_t open_list_cap_total = 696;
 
 } // namespace sq::dist::testing

@@ -152,6 +152,7 @@ using sq::dist::testing::open_list_caps;
 using sq::dist::testing::OpenListCap;
 using sq::dist::testing::OpenPoint;
 using sq::dist::testing::this_place;
+namespace place = sq::dist::testing::place;
 using sq::dist::testing::ulps;
 
 /// The degrees of freedom of the grid, for t, chi² and each of F's two.
@@ -750,30 +751,41 @@ TEST_CASE("F's eight functions agree with Boost at 50 digits") {
     check_family(Family::f);
 }
 
-TEST_CASE("The open list is well formed and only shrinks") {
-    // The numbers only move down: an entry leaves when its point reaches the
-    // bar, and none joins. A cap is raised by no commit.
+TEST_CASE("The open list is well formed, and its counts equal the caps") {
+    // The caps are the list's counts, so lowering the list without lowering
+    // them fails, as raising it does: each fix lowers both, and the numbers
+    // only move down.
     std::map<std::string, std::size_t> counts;
+    std::size_t total = 0;
     for (const OpenPoint &entry : open_list) {
         INFO(entry.call);
         CHECK(entry.ulps > bar_ulps);
+        CHECK(entry.places != 0);
         const std::size_t paren = entry.call.find('(');
         REQUIRE(paren != std::string_view::npos);
-        ++counts[std::string(entry.call.substr(0, paren))];
+        if (holds_here(entry.places)) {
+            ++counts[std::string(entry.call.substr(0, paren))];
+            ++total;
+        }
         const auto same = std::ranges::count_if(open_list, [&](const OpenPoint &other) {
             return other.call == entry.call && (other.places & entry.places) != 0;
         });
         CHECK(same == 1);
-        CHECK(entry.places != 0);
     }
-    std::size_t total = 0;
-    for (const auto &[function, count] : counts) {
-        INFO(function);
-        const auto cap = std::ranges::find_if(
-            open_list_caps, [&](const OpenListCap &c) { return c.function == function; });
-        REQUIRE(cap != open_list_caps.end());
-        CHECK(count <= cap->entries);
-        total += count;
+    const auto here = [](const OpenListCap &cap) {
+        return this_place == place::macos    ? cap.macos
+               : this_place == place::linux_ ? cap.linux_
+                                             : cap.windows;
+    };
+    std::size_t capped = 0;
+    for (const OpenListCap &cap : open_list_caps) {
+        INFO(cap.function);
+        const std::string function(cap.function);
+        CHECK(counts[function] == here(cap));
+        counts.erase(function);
+        capped += here(cap);
     }
-    CHECK(total <= open_list_cap_total);
+    CHECK(counts.empty());
+    CHECK(total == capped);
+    CHECK(open_list.size() == open_list_cap_total);
 }
