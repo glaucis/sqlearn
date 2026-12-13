@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
@@ -102,6 +103,76 @@ TEST_CASE("chi²'s logcdf, finite where the lower tail underflows") {
     }
     constexpr double tiny = 1e-300;
     CHECK(chi2(Kind::cdf, tiny, 3) == 0);
+}
+
+TEST_CASE("chi²'s logcdf where it misses 4 ULPs, each pinned to its measured bound") {
+    // The open list until Task 3's gate holds it (Task 7 brings chi² to the
+    // bar). Each answer is mpmath's at 50 digits, agreeing at 70, on the same
+    // doubles: with a = df/2 and z = x/2, the log of the lower tail
+    // a·log(z) − z − mp.loggamma(a + 1) + mp.log(mp.hyp1f1(1, a + 1, z)), or
+    // mp.log1p(−mp.gammainc(a, z, mp.inf, regularized=True)) above 1/2. Each
+    // bound is the measured error (macOS, 2026-12-13) rounded up to a power
+    // of two, its cause beside it.
+    struct Miss {
+        double x;
+        double df;
+        double answer;
+        std::uint64_t bound;
+    };
+    constexpr std::array misses = {
+        // sqlearn's log_lower_tail where cdf underflows, the prefix branch
+        // (log_regularised_gamma_prefix + log S, its terms' rounding): 17,
+        // 9, 8, 9 and 9 ULPs.
+        Miss{.x = 88.08364359156484,
+             .df = 1198.3150198079354,
+             .answer = -1012.956627310912,
+             .bound = 32},
+        Miss{.x = 20.33248226257436,
+             .df = 709.9803351004412,
+             .answer = -920.2886177545098,
+             .bound = 16},
+        Miss{.x = 9.665682347678546, .df = 500, .answer = -744.9999999992644, .bound = 8},
+        Miss{.x = 313.4221517335596,
+             .df = 1963.1002604767464,
+             .answer = -980.2295635464728,
+             .bound = 16},
+        Miss{.x = 434.3659999524565,
+             .df = 2289.81839412269,
+             .answer = -979.7329525341263,
+             .bound = 16},
+        // The parts form for a shape above 1000 where cdf is a normal double
+        // (the prefix's and the series' rounding, the series over many
+        // terms near the mean): 39, 15 and 65 ULPs.
+        Miss{.x = 9998.122944082967, .df = 1e4, .answer = -0.699999999999995, .bound = 64},
+        Miss{.x = 462.7097242725658, .df = 2001, .answer = -699.9999999976916, .bound = 16},
+        Miss{.x = 588913.8392949575,
+             .df = 589671.5660585676,
+             .answer = -1.415645180116379,
+             .bound = 128},
+        // The bulk, Boost's tails' own error: log(cdf), cdf 13 and 14 ULPs
+        // off, gives 17 and 11; log1p(−sf), sf 20 and 10 ULPs off, gives 19
+        // and 15.
+        Miss{.x = 26.70607864644633,
+             .df = 29.852720693429657,
+             .answer = -0.9977714429086946,
+             .bound = 32},
+        Miss{.x = 18.19943466836602,
+             .df = 24.977278158014254,
+             .answer = -1.7894829844117772,
+             .bound = 16},
+        Miss{.x = 28.756103565308038,
+             .df = 29.187367436715807,
+             .answer = -0.6688916000749288,
+             .bound = 32},
+        Miss{.x = 0.0711166608310321,
+             .df = 0.27614682725998474,
+             .answer = -0.3999916409217383,
+             .bound = 16},
+    };
+    for (const Miss &m : misses) {
+        INFO("logcdf(" << m.x << ", " << m.df << ")");
+        CHECK(ulps(chi2(Kind::logcdf, m.x, m.df), m.answer) <= m.bound);
+    }
 }
 
 TEST_CASE("chi² answers its edges") {

@@ -706,7 +706,10 @@ constexpr std::array bounds = {
     // ULPs at chi2_logcdf(999926441.0465885, 1e9), from the rounding of
     // Boost's lower_gamma_series over its 139876 terms (relative 1.8e-13; a
     // compensated sum leaves 3e-14, the terms' own recurrence), not the
-    // prefix's. Every df up to 1e3 within 4 (3 measured). The skips: cdf at
+    // prefix's. With every df up to 1e3, within 4 on this grid alone (3
+    // measured, at chi2_logcdf(1.8738477677808791, 2.5)); off the grid it
+    // misses 4 by up to 65 ULPs (test_chi2.cpp pins each point found, the
+    // open list until Task 7). The skips: cdf at
     // 50 digits below cpp_bin_float_50's range with a df of 1e9 at 1e-300, 1
     // and 2, as logpdf's.
     Bound{.family = Family::chi2,
