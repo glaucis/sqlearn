@@ -1,15 +1,17 @@
 /// @file
 /// The dist group's erf and erfc in double-double (dist/erf.hpp) against
 /// mpmath at 60 digits, each value and its remainder rounded to doubles:
-/// erf within 1e-31 of it relative and erfc within 1e-28, on both sides of the switch from the
+/// erf within 1e-31 of it relative and erfc within 2e-31, on both sides of the switch from the
 /// series to the continued fraction, in the far tail and below 0.
 #include "dist/double_double.hpp"
 #include "dist/erf.hpp"
+#include "dist_tests/erfc_references.hpp"
 #include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -70,10 +72,9 @@ TEST_CASE("erf and erfc in double-double agree with mpmath") {
               .erf = {.hi = -0.9661051464753108, .lo = 3.3867031441680696e-17},
               .erfc = {.hi = 1.9661051464753108, .lo = -3.3867031441680696e-17}},
     };
-    // erf within 1e-31; erfc within 1e-28, its 1 − erf just below 2.5
-    // measured 4.5e-29 off (erf's 1.8e-32 over erfc's 4e-4).
+    // erf within 1e-31, erfc within 2e-31.
     constexpr double within = 1e-31;
-    constexpr double complement_within = 1e-28;
+    constexpr double complement_within = 2e-31;
     for (const Known &k : known) {
         INFO("u = " << k.u);
         CHECK(relative(sq::dist::erf_dd(k.u), k.erf) <= within);
@@ -121,4 +122,28 @@ TEST_CASE("erfc_rounded is within 2 ULPs of mpmath, its low part counted") {
     const double answer =
         sq::dist::erfc_rounded({.hi = twenty, .lo = std::ldexp(1.0, low_exponent)});
     CHECK(ulps(answer, shifted) <= 2);
+}
+
+TEST_CASE("erfc_dd keeps its relative digits from 0 to 27, in steps of 1/32") {
+    // mpmath's erfc at 60 digits (dist_tests/erfc_references.hpp). 1 − erf
+    // up to 2.5 once lost them where erfc is small: 6e-28 at 2.49; the
+    // continued fraction from 1, evaluated backward, keeps them. From 25.75
+    // (erfc below 2e-289) erfc's low part nears the subnormals, and only its
+    // high part is held. Measured worst 1.1e-31, at 0.84 (1 − erf).
+    constexpr double within = 2e-31;
+    constexpr double subnormal_low = 25.75;
+    double worst = 0;
+    for (const sq::dist::testing::ErfcReference &r : sq::dist::testing::erfc_references) {
+        INFO("u = " << r.u);
+        const DoubleDouble answer = sq::dist::erfc_dd(r.u);
+        if (r.u < subnormal_low) {
+            const double error = relative(answer, r.erfc);
+            worst = std::max(worst, error);
+            CHECK(error <= within);
+        } else {
+            CHECK(answer.hi == r.erfc.hi);
+        }
+    }
+    INFO("worst " << worst);
+    CHECK(worst <= within);
 }

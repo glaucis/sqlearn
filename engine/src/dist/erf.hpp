@@ -20,12 +20,16 @@ namespace sq::dist {
 /// @return erf(u).
 [[nodiscard]] DoubleDouble erf_dd(double u);
 
-/// Return erfc(u) in double-double, within 1e-28 of it relative (measured
-/// against mpmath at 60 digits: 4.5e-29 just below 2.5, 1e-31 above) where
-/// it is a normal double: below u = 2.5, 1 − erf(u) (erf's error over
-/// erfc's 4e-4 there); from 2.5, Legendre's continued fraction for Γ(1/2, u²) / √π
-/// by Lentz's method in double-double (about 50 terms at 2.5, fewer
-/// beyond), times e^(−u²) in double-double (exp_dd of the exact square).
+/// Return erfc(u) in double-double, within 2e-31 of it relative where its
+/// low part is a normal double, below u ≈ 25.75 (measured against mpmath at
+/// 60 digits from 0 to 25.75 in steps of 1/32: worst 1.1e-31, at 0.84).
+/// Below u = 1, 1 − erf(u), erf's error over erfc's 0.16 at most there;
+/// from 1, Legendre's continued fraction for Γ(1/2, u²) / √π in
+/// double-double, evaluated backward from a depth of 440 / u² + 16 terms,
+/// times e^(−u²) in double-double (exp_dd of the exact square). (1 − erf up
+/// to 2.5 lost erfc's digits where it is small: 6e-28 at 2.49.) Its cost
+/// falls with u: about 0.4 µs below 1, 12 µs at 1, 3.8 µs at 2, 1.3 µs at 5,
+/// 0.8 µs at 20. Below −1, 2 − erfc(−u).
 /// @param u The argument, finite.
 /// @return erfc(u).
 [[nodiscard]] DoubleDouble erfc_dd(double u);

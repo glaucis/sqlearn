@@ -27,7 +27,10 @@ exports_files(
 cc_library(
     name = "support",
     testonly = True,
-    hdrs = ["dist_tests/support.hpp"],
+    hdrs = [
+        "dist_tests/erfc_references.hpp",
+        "dist_tests/support.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     local_defines = SQ_DEFINES,

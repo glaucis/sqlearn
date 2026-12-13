@@ -264,8 +264,10 @@ constexpr auto mean_fix = "pass a finite mean: find where the infinite value com
 ///   within about 1e-19 of the log (the series' sum, a double), so q is
 ///   within 1e-22 of itself.
 /// @param r The upper tail, inside (0, 1/2].
+/// @param may_cancel Whether the caller's mean + sd · q may cancel, so q's
+/// low part must be good to 2^-104 (erfc's continued fraction, slower).
 /// @return q, hi + lo.
-DoubleDouble standard_upper_quantile(double r) {
+DoubleDouble standard_upper_quantile(double r, bool may_cancel) {
     // erf's slope (2/√π) e^(−u²), u² exact by two_prod: a rounded u², its
     // error u² ε relative in the slope, would reach q's low part (at u = 19
     // it cost 1e5 ULPs where the mean and sd · q cancel).
@@ -294,7 +296,14 @@ DoubleDouble standard_upper_quantile(double r) {
         // NOLINTNEXTLINE(misc-include-cleaner): erf.hpp's, from its detail header
         const double start = boost::math::erfc_inv(target, Policy());
         const double u = refine_root(erfc_at, target, start, most_steps, {.lower = 0}).hi;
-        const double residual = to_double(DoubleDouble{.hi = target, .lo = 0} - erfc_dd(u));
+        // erfc in double-double below 1 (its series, under 1 µs) and where
+        // the mean and sd · q may cancel (its continued fraction, up to
+        // about 12 µs at 1); elsewhere erfc_rounded (about 50 ns, within 2
+        // ULPs), whose error moves q by under ε / u² of itself.
+        constexpr double fraction_start = 1;
+        const double residual = (may_cancel || u < fraction_start)
+                                    ? to_double(DoubleDouble{.hi = target, .lo = 0} - erfc_dd(u))
+                                    : target - erfc_rounded({.hi = u, .lo = 0});
         const double step = -residual / slope_at(u);
         return DoubleDouble{.hi = u, .lo = step + (u * step * step)} * root_two;
     }
@@ -335,7 +344,9 @@ double inverse(Kind kind, double p, double mean, double sd) {
         tail = 1 - p;
         below_mean = !below_mean;
     }
-    DoubleDouble q = standard_upper_quantile(tail);
+    // mean + sd · q cancels only where the mean is on the other side of 0.
+    const bool may_cancel = mean != 0 && ((mean > 0) == below_mean);
+    DoubleDouble q = standard_upper_quantile(tail, may_cancel);
     if (below_mean) {
         q = -q;
     }

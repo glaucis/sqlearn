@@ -17,15 +17,22 @@ namespace {
 constexpr DoubleDouble two_over_root_pi{.hi = 1.1283791670955126, .lo = 1.533545961316588e-17};
 constexpr DoubleDouble inverse_root_pi{.hi = 0.5641895835477563, .lo = 7.66772980658294e-18};
 
-/// Where the Taylor series gives way to the continued fraction.
+/// Where erf's Taylor series gives way to 1 − erfc (erf is near 1 there,
+/// so the subtraction keeps erf's relative digits).
 constexpr double series_end = 2.5;
 
-/// The relative size of a term, or of a continued fraction's step from 1,
-/// below which the sum is done: under 2^-110.
+/// Where erfc's continued fraction starts: below it erfc is 1 − erf, whose
+/// relative error is erf's absolute one (about 1e-32 e^(u²)) over erfc,
+/// under 2e-31 below 1; above it that grew to 6e-28 at 2.49, so the
+/// fraction, slower there (357 terms at 1, 100 at 2, 68 at 2.5), keeps
+/// erfc's relative digits instead.
+constexpr double fraction_start = 1.0;
+
+/// The relative size of a term below which the series is done: under
+/// 2^-110.
 constexpr double done = 7.7e-34;
 
-/// The most terms or steps: a guard; the series needs about 60 at 2.5, the
-/// continued fraction about 50 there.
+/// The most terms of the series: a guard; it needs about 60 at 2.5.
 constexpr int most_terms = 200;
 
 /// Return erf(u) for |u| below series_end: (2/√π) Σ (−1)ⁿ u^(2n+1) / (n!
@@ -47,27 +54,26 @@ DoubleDouble erf_series(double u) {
     return sum * two_over_root_pi;
 }
 
-/// Return erfc(u) for u at least series_end: e^(−x) √x / √π / F, x = u²,
+/// Return erfc(u) for u at least fraction_start: e^(−x) √x / √π / F, x = u²,
 /// F = b₀ + a₁ / (b₁ + a₂ / (b₂ + …)), bₙ = x + 2n + ½, aₙ = −n (n − ½),
-/// Legendre's continued fraction for Γ(½, x), by Lentz's method.
-/// @param u The argument, at least series_end.
+/// Legendre's continued fraction for Γ(½, x), evaluated backward from a
+/// fixed depth (one division a term, its roundings damped as it goes;
+/// Lentz's forward product of hundreds of factors gathered 2e-29). The
+/// depth, 440 / x + 16, is past where Lentz's method found the fraction
+/// converged to 2^-110 (357 terms at 1, 100 at 2, 68 at 2.5, 20 at 6).
+/// @param u The argument, at least fraction_start.
 /// @return erfc(u).
 DoubleDouble erfc_fraction(double u) {
     const DoubleDouble x = two_prod(u, u);
     constexpr double half = 0.5;
     const auto b = [&](int n) { return x + (static_cast<double>(n + n) + half); };
-    DoubleDouble fraction = b(0);
-    DoubleDouble c = fraction;
-    DoubleDouble d{.hi = 0, .lo = 0};
-    for (int n = 1; n < most_terms; ++n) {
+    constexpr double depth_scale = 440;
+    constexpr int depth_floor = 16;
+    const int depth = static_cast<int>(std::ceil(depth_scale / x.hi)) + depth_floor;
+    DoubleDouble fraction = b(depth);
+    for (int n = depth; n >= 1; --n) {
         const double a = -static_cast<double>(n) * (n - half);
-        d = DoubleDouble{.hi = 1, .lo = 0} / (b(n) + (d * a));
-        c = b(n) + (DoubleDouble{.hi = a, .lo = 0} / c);
-        const DoubleDouble delta = c * d;
-        fraction = fraction * delta;
-        if (std::abs((delta.hi - 1) + delta.lo) <= done) {
-            break;
-        }
+        fraction = b(n - 1) + (DoubleDouble{.hi = a, .lo = 0} / fraction);
     }
     return ((exp_dd(-x) * u) * inverse_root_pi) / fraction;
 }
@@ -183,10 +189,10 @@ DoubleDouble erf_dd(double u) {
 }
 
 DoubleDouble erfc_dd(double u) {
-    if (u >= series_end) {
+    if (u >= fraction_start) {
         return erfc_fraction(u);
     }
-    if (u <= -series_end) {
+    if (u <= -fraction_start) {
         return DoubleDouble{.hi = 2, .lo = 0} - erfc_fraction(-u);
     }
     return DoubleDouble{.hi = 1, .lo = 0} - erf_series(u);

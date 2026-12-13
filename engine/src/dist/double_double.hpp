@@ -203,10 +203,12 @@ struct DoubleDouble {
 /// rounded to doubles).
 inline constexpr DoubleDouble log_two{.hi = 0.6931471805599453, .lo = 2.3190468138462996e-17};
 
-/// Return e^a in double-double, within 1e-31 + |a| · 2e-32 of it relative
-/// where it is a normal double (log 2's double-double error times k;
-/// measured against mpmath, 1e-29 at a = 700): a = k log 2 + r, |r| ≤
-/// log 2 / 2, k log 2 exact by two_prod; e^r as (1 + s)^(2^9), s = e^(r /
+/// log 2 − log_two, its third word (mpmath at 60 digits).
+inline constexpr double log_two_third = 5.707708438416212e-34;
+
+/// Return e^a in double-double, within 1e-31 of it relative where it is a
+/// normal double (measured against mpmath): a = k log 2 + r, |r| ≤ log 2 /
+/// 2, k log 2 in three words, exact by two_prod; e^r as (1 + s)^(2^9), s = e^(r /
 /// 2^9) − 1 by its Taylor series to degree 8 by Horner's rule, the
 /// coefficients 1/n! in double-double (|r / 2^9| < 6.8e-4, so the next term
 /// is below 1e-34 of it), then squared nine times in the form s ← 2s + s²,
@@ -235,7 +237,11 @@ inline constexpr DoubleDouble log_two{.hi = 0.6931471805599453, .lo = 2.31904681
         {.hi = 2.48015873015873e-05, .lo = 2.1511947866775882e-23},
     }};
     const double k = std::nearbyint(a.hi / log_two.hi);
-    DoubleDouble r = a - (log_two * k);
+    // k log 2 in three words, each product exact by two_prod but the
+    // last's, so the reduction adds under 1e-33 however large k is (log 2
+    // in two words, its low product rounded, left |a| · 2e-32).
+    DoubleDouble r =
+        ((a - two_prod(log_two.hi, k)) - two_prod(log_two.lo, k)) - (log_two_third * k);
     constexpr int halvings = 9;
     r = {.hi = std::ldexp(r.hi, -halvings), .lo = std::ldexp(r.lo, -halvings)};
     // s = r (1 + r (1/2! + r (1/3! + … + r / 8!))).
