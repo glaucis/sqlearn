@@ -66,6 +66,65 @@ TEST_CASE("t's known values") {
     CHECK(ulps(sq::dist::t(Kind::cdf, 1, not_whole), cdf_at_one) <= 8);
 }
 
+TEST_CASE("t's far tails past x = 1e150, where Boost squares x, are answered") {
+    // Each value is mpmath's at 60 digits: the tail
+    // mp.betainc(df/2, 1/2, 0, df/(df + x²), regularized=True)/2, the density
+    // exp(−(df + 1)/2 · log1p(x²/df) − log(df)/2 − log B(df/2, 1/2)); with
+    // df = 1, Cauchy's tail 1/(π x) to 1e-600. 1.02849115631634e199 is
+    // isf(1e-100, 0.5); below the doubles the answer is 0 (the density at
+    // 1e300 with df 0.5 is 1.6e-451, the tail at 1e200 with df 3 1.1e-600).
+    struct Value {
+        Kind kind;
+        double x;
+        double df;
+        double answer;
+    };
+    constexpr double x_half = 1.02849115631634e199;
+    constexpr double x_one = 3.1830988618379066e299;
+    constexpr std::array values = {
+        Value{Kind::sf, x_half, 0.5, 1e-100},
+        Value{Kind::cdf, -x_half, 0.5, 1e-100},
+        Value{Kind::cdf, x_half, 0.5, 1},
+        Value{Kind::sf, -x_half, 0.5, 1},
+        Value{Kind::logsf, x_half, 0.5, -230.25850929940458}, // log(1e-100)
+        Value{Kind::pdf, x_half, 0.5, 4.8614905138397863e-300},
+        Value{Kind::pdf, -x_half, 0.5, 4.8614905138397863e-300},
+        Value{Kind::sf, x_one, 1, 1e-300},
+        Value{Kind::cdf, -x_one, 1, 1e-300},
+        Value{Kind::sf, 1e300, 0.5, 3.207009754142229e-151},
+        Value{Kind::pdf, 1e300, 0.5, 0},
+        Value{Kind::sf, 1e200, 3, 0},
+    };
+    for (const Value &v : values) {
+        INFO(kind_name(v.kind) << "(" << v.x << ", " << v.df << ")");
+        CHECK(ulps(sq::dist::t(v.kind, v.x, v.df), v.answer) <= 16);
+    }
+}
+
+TEST_CASE("t's inverses past x = 1e150 are answered, ±∞ past the doubles") {
+    // mpmath's roots of the tail at 60 digits; p = 1e-300 with df 0.5 is
+    // about 1e600, past the largest double.
+    struct Value {
+        Kind kind;
+        double p;
+        double df;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{Kind::isf, 1e-100, 0.5, 1.02849115631634e199},
+        Value{Kind::ppf, 1e-100, 0.5, -1.02849115631634e199},
+        Value{Kind::isf, 1e-200, 1, 3.183098861837907e199},
+    };
+    for (const Value &v : values) {
+        INFO(kind_name(v.kind) << "(" << v.p << ", " << v.df << ")");
+        CHECK(ulps(sq::dist::t(v.kind, v.p, v.df), v.answer) <= 16);
+    }
+    constexpr double p_far = 1e-300;
+    constexpr double df_half = 0.5;
+    CHECK(sq::dist::t(Kind::ppf, p_far, df_half) == -inf);
+    CHECK(sq::dist::t(Kind::isf, p_far, df_half) == inf);
+}
+
 TEST_CASE("t answers its edges") {
     constexpr double df = 3;
     CHECK(sq::dist::t(Kind::cdf, -inf, df) == 0);

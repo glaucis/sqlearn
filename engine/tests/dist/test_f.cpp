@@ -178,6 +178,31 @@ TEST_CASE("F(1, d) at x is t(d)'s two tails at √x") {
     }
 }
 
+TEST_CASE("F's inverses past the doubles are their edges, 0 and ∞") {
+    // mpmath's roots of the tails at 60 digits: ppf(1e-300, 0.5, 10) is
+    // 2.9e-1200 and ppf(1e-300, 1.5, 10) 1.2e-400, below the doubles; by
+    // F(a, b)'s upper tail at x being F(b, a)'s lower tail at 1 / x, isf
+    // mirrors them past the largest double. Inside the doubles they stay
+    // answers: ppf(1e-300, 2, 1) is 1e-300.
+    struct Value {
+        Kind kind;
+        double p;
+        double dfn;
+        double dfd;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{Kind::ppf, 1e-300, 0.5, 10, 0},   Value{Kind::ppf, 1e-300, 1.5, 10, 0},
+        Value{Kind::ppf, 1e-300, 1, 1e9, 0},    Value{Kind::isf, 1e-300, 10, 0.5, inf},
+        Value{Kind::isf, 1e-300, 10, 1.5, inf}, Value{Kind::isf, 1e-300, 1e9, 1, inf},
+        Value{Kind::ppf, 1e-300, 2, 1, 1e-300}, Value{Kind::isf, 1e-300, 1, 2, 1e300},
+    };
+    for (const Value &v : values) {
+        INFO(kind_name(v.kind) << "(" << v.p << ", " << v.dfn << ", " << v.dfd << ")");
+        CHECK(ulps(f(v.kind, v.p, v.dfn, v.dfd), v.answer) <= 64);
+    }
+}
+
 TEST_CASE("F answers its edges") {
     constexpr double dfn = 3;
     constexpr double dfd = 7;

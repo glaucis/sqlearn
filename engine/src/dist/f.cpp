@@ -159,6 +159,74 @@ double logpdf(double x, double dfn, double dfd) {
     return log_density(x, dfn, dfd);
 }
 
+/// Below this x, F's lower quantile is sqlearn's (lower_far_inverse):
+/// Boost's root finder stops near the smallest normal double and answers a
+/// finite x where the answer lies below the doubles (ppf(1e-300, 0.5, 10)
+/// gave 4.5e-307 for 2.9e-1200).
+constexpr double near_zero = 1e-250;
+
+/// The largest log of (1 + a + b) ρ at which F's lower tail is its leading
+/// asymptote: the next terms are about that times it, below e^(−40) =
+/// 4e-18, under half an ULP.
+constexpr double asymptote_log = -40;
+
+/// Return the x whose lower tail under F(dfn, dfd) is r, where that x is
+/// below near_zero and the tail its leading asymptote: with a = dfn / 2,
+/// b = dfd / 2 and ρ = dfn x / dfd, the tail I_z(a, b), z = ρ / (1 + ρ), is
+/// ρ^a / (a B(a, b)) to within (1 + a + b) ρ of itself, so
+/// ρ = (r a B(a, b))^(1/a) and x = ρ dfd / dfn: by pow while that is a
+/// normal double (its error an ULP, r's and B's divided by a), else by its
+/// log; 0 below the doubles, honest. Nothing where the x is nearer, Boost's.
+/// @param r The lower tail's probability, inside (0, 1/2).
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The x, or nothing.
+std::optional<double> lower_far_inverse(double r, double dfn, double dfd) {
+    const double a = dfn / 2;
+    const double b = dfd / 2;
+    const double log_scale = std::log(a) + boost::math::lbeta(a, b, Policy());
+    const double log_rho = (std::log(r) + log_scale) / a;
+    const double log_x = log_rho + std::log(dfd) - std::log(dfn);
+    if (log_x >= std::log(near_zero) || log_rho + std::log1p(a + b) >= asymptote_log) {
+        return std::nullopt;
+    }
+    const double scale = a * boost::math::beta(a, b, Policy());
+    if (std::isfinite(scale) && scale >= std::numeric_limits<double>::min()) {
+        const double x = std::pow(r * scale, 1 / a) * (dfd / dfn);
+        if (x >= std::numeric_limits<double>::min()) {
+            return x;
+        }
+    }
+    return std::exp(log_x);
+}
+
+/// Return F's ppf or isf where its answer lies past the doubles' reach of
+/// Boost's root finder: the lower tail's x below near_zero
+/// (lower_far_inverse), and the upper tail's x above 1 / near_zero, by
+/// F(dfn, dfd)'s upper tail at x being F(dfd, dfn)'s lower tail at 1 / x
+/// (∞ where 1 / x passes the largest double). The tail's probability is p,
+/// or 1 − p, exact, for p above 1/2. Nothing elsewhere, Boost's.
+/// @param kind ppf or isf.
+/// @param p The probability, inside (0, 1).
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The answer, or nothing.
+std::optional<double> far_inverse(Kind kind, double p, double dfn, double dfd) {
+    constexpr double half = 0.5;
+    if (p == half) {
+        return std::nullopt;
+    }
+    const double r = p < half ? p : 1 - p;
+    // ppf below 1/2 and isf above it are in the lower tail.
+    if ((kind == Kind::ppf) == (p < half)) {
+        return lower_far_inverse(r, dfn, dfd);
+    }
+    if (const auto reciprocal = lower_far_inverse(r, dfd, dfn)) {
+        return 1 / *reciprocal;
+    }
+    return std::nullopt;
+}
+
 /// Answer `kind` inside the edges: x finite and above 0, p inside (0, 1).
 /// @param kind What it gives.
 /// @param x The value, or for ppf and isf the probability.
@@ -166,6 +234,11 @@ double logpdf(double x, double dfn, double dfd) {
 /// @param dfd The denominator's degrees of freedom, above 0 and finite.
 /// @return The answer.
 double inside(Kind kind, double x, double dfn, double dfd) {
+    if (is_inverse(kind)) {
+        if (const auto answer = far_inverse(kind, x, dfn, dfd)) {
+            return *answer;
+        }
+    }
     const FisherF dist(dfn, dfd);
     switch (kind) {
     case Kind::pdf:
