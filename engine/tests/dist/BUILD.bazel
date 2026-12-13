@@ -69,8 +69,9 @@ cc_binary(
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS,
 )
 
-# `long`, not the groups' `moderate` (300 s): about 20 s on macOS and Linux
-# arm64, but 299.5 s in MSVC's dev build on the Windows arm64 machine, the
+# `long`, not the groups' `moderate` (300 s): about 12 s on macOS and Linux
+# arm64, but 299.5 s and 630 s in MSVC's dev build on the Windows arm64
+# machine before each 50-digit answer was computed once (half the work), the
 # 50-digit arithmetic unoptimised.
 sq_launched_test(
     name = "reference_test",
