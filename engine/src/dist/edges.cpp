@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <optional>
 
 namespace sq::dist {
@@ -82,6 +83,17 @@ std::optional<double> half_line_edge(Kind kind, double x, double shape, double l
         return kind == Kind::pdf ? density : std::log(density);
     }
     return outside(kind, x > 0);
+}
+
+double power_of_product(double r, double factor, double sign, double divisor) {
+    constexpr int scale = 64;
+    const bool subnormal = r < std::numeric_limits<double>::min();
+    const int shift = subnormal ? scale : 0;
+    const double base = std::ldexp(r, shift) * factor;
+    const double exponent = sign / divisor;
+    const double remainder = -std::fma(divisor, exponent, -sign) / divisor;
+    const double log_base = std::log(base) - (shift * std::numbers::ln2);
+    return std::pow(base, exponent) * std::exp2(-shift * exponent) * std::exp(remainder * log_base);
 }
 
 } // namespace sq::dist

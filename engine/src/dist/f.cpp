@@ -192,7 +192,7 @@ std::optional<double> lower_far_inverse(double r, double dfn, double dfd) {
     }
     const double scale = a * boost::math::beta(a, b, Policy());
     if (std::isfinite(scale) && scale >= std::numeric_limits<double>::min()) {
-        const double x = std::pow(r * scale, 1 / a) * (dfd / dfn);
+        const double x = power_of_product(r, scale, 1, a) * (dfd / dfn);
         if (x >= std::numeric_limits<double>::min()) {
             return x;
         }

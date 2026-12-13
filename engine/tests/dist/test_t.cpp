@@ -114,6 +114,13 @@ TEST_CASE("t's inverses past x = 1e150 are answered, ±∞ past the doubles") {
         Value{Kind::isf, 1e-100, 0.5, 1.02849115631634e199},
         Value{Kind::ppf, 1e-100, 0.5, -1.02849115631634e199},
         Value{Kind::isf, 1e-200, 1, 3.183098861837907e199},
+        // A subnormal p keeps its digits: mpmath's root of
+        // mp.betainc(df/2, 1/2, 0, df/(df + x²), regularized=True)/2 = p at 80
+        // digits, p the double's exact value.
+        Value{Kind::ppf, 3e-321, 1.9, -3.3368195326300795e168},
+        Value{Kind::ppf, 1e-320, 1.9, -1.7703456919764462e168},
+        Value{Kind::ppf, 1e-320, 1.5, -1.1245089457671423e213},
+        Value{Kind::isf, 3e-321, 1.9, 3.3368195326300795e168},
     };
     for (const Value &v : values) {
         INFO(kind_name(v.kind) << "(" << v.p << ", " << v.df << ")");

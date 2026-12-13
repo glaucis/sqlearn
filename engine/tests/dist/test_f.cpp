@@ -192,10 +192,21 @@ TEST_CASE("F's inverses past the doubles are their edges, 0 and ∞") {
         double answer;
     };
     constexpr std::array values = {
-        Value{Kind::ppf, 1e-300, 0.5, 10, 0},   Value{Kind::ppf, 1e-300, 1.5, 10, 0},
-        Value{Kind::ppf, 1e-300, 1, 1e9, 0},    Value{Kind::isf, 1e-300, 10, 0.5, inf},
-        Value{Kind::isf, 1e-300, 10, 1.5, inf}, Value{Kind::isf, 1e-300, 1e9, 1, inf},
-        Value{Kind::ppf, 1e-300, 2, 1, 1e-300}, Value{Kind::isf, 1e-300, 1, 2, 1e300},
+        Value{Kind::ppf, 1e-300, 0.5, 10, 0},
+        Value{Kind::ppf, 1e-300, 1.5, 10, 0},
+        Value{Kind::ppf, 1e-300, 1, 1e9, 0},
+        Value{Kind::isf, 1e-300, 10, 0.5, inf},
+        Value{Kind::isf, 1e-300, 10, 1.5, inf},
+        Value{Kind::isf, 1e-300, 1e9, 1, inf},
+        Value{Kind::ppf, 1e-300, 2, 1, 1e-300},
+        Value{Kind::isf, 1e-300, 1, 2, 1e300},
+        // A subnormal p keeps its digits: mpmath's root of
+        // mp.betainc(dfn/2, dfd/2, 0, dfn x/(dfd + dfn x), regularized=True) = p
+        // (the upper tail's for isf) at 80 digits, p the double's exact value.
+        Value{Kind::ppf, 3e-321, 2.4, 10, 6.999840948777584e-268},
+        Value{Kind::ppf, 1e-320, 2.4, 10, 1.9095880413851218e-267},
+        Value{Kind::ppf, 1e-315, 2.4, 10, 2.8029179287270518e-263},
+        Value{Kind::isf, 3e-321, 10, 2.4, 1.4286038887421218e267},
     };
     for (const Value &v : values) {
         INFO(kind_name(v.kind) << "(" << v.p << ", " << v.dfn << ", " << v.dfd << ")");

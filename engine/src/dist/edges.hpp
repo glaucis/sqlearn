@@ -29,4 +29,24 @@ namespace sq::dist {
 /// @return The answer at an edge; nothing inside them.
 [[nodiscard]] std::optional<double> half_line_edge(Kind kind, double x, double shape, double limit);
 
+/// Return (r · factor)^(sign / divisor), where r may be subnormal and
+/// sign / divisor is not a double: the two roundings a plain pow would
+/// carry into a huge or tiny answer are taken out.
+/// - A subnormal r is scaled up by 2^64, exactly, and the power divided by
+///   2^(64 · exponent) after, so the product is never rounded to the
+///   subnormals' coarse grid before the power (raised to 1/a or −1/df, that
+///   rounding's whole relative error would reach the answer).
+/// - The exponent's rounding: e = sign / divisor as a double, and its
+///   remainder −(divisor · e − sign) / divisor, exact through std::fma,
+///   enters as exp(remainder · log(base)); otherwise e's half-ULP error
+///   would be multiplied by |log base|, some 700 at the bottom of the
+///   doubles.
+/// An answer past the doubles is 0 or ∞, honest.
+/// @param r A probability, positive, possibly subnormal.
+/// @param factor A positive finite factor.
+/// @param sign The exponent's numerator, 1 or −1.
+/// @param divisor The exponent's denominator, positive and finite.
+/// @return The power.
+[[nodiscard]] double power_of_product(double r, double factor, double sign, double divisor);
+
 } // namespace sq::dist

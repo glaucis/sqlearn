@@ -162,7 +162,7 @@ std::optional<double> far_inverse(Kind kind, double p, double df) {
     if (log_x < std::log(far_x) || !is_asymptotic(log_q, df)) {
         return std::nullopt;
     }
-    const double x = std::sqrt(df) * std::pow(r * divisor, -1 / df);
+    const double x = std::sqrt(df) * power_of_product(r, divisor, -1, df);
     // ppf below 1/2 and isf above it are in the lower tail.
     const bool lower = (kind == Kind::ppf) == (p < half);
     return lower ? -x : x;
