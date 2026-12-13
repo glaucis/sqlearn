@@ -110,28 +110,31 @@ trade-off.
 `validate_dist` (`validation/sqlearn/dist/`), claimed by the `dist` group: the
 32 distribution functions (`sqlearn_<d>_<k>`, the normal, t, chi² and F, each
 `pdf`, `logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf` and `isf`) held to
-Tomas's bar: every answer within 4 ULPs of the exact value at exactly the
-input given, in its own precision (for `ppf` and `isf`, in x), on every place
-(spec §4.4 of `docs/specs/native-engine-phase-3b.md`). Its exact values are
-mpmath's, computed once by `validation/sqlearn/dist/references.py` into the
-committed `dist.references.json.gz`, each at enough bits that two precisions
-round it to the same double and the same float; the writer's docstring has
-every expression. The grid hits what dense sweeps miss: x from the support's
-edge through the bulk into both tails, to probabilities of 1e-300 and their
-logs past that; degrees of freedom from 1e-3 to 1e10, whole and not; Boost's
-switch points; the selectors' F at (k − 1, n − k) with n up to 1e9; the points
-known past the bar; and float32 points of their own (measured once the FLOAT
-overloads exist, `FLOAT_GATED`). The gate needs no mpmath: it checks the
-file's grid version and digests against the writer's grid (a point changed
-without the references fails, naming the digest), runs each function's points
-through real SQL in one VALUES query, and fails on a point past the bar or one
-the function refuses, unless it is listed: `RULED` (Tomas's ruled corners,
-none yet) or `OPEN`, the open list of points still past the bar while part 2
-of Phase 3b brings each family to it. The open list only shrinks: a listed
-point within the bar fails until it is taken off, and one measured past its
-listed ULPs fails. On failure the gate prints the misses in the list's own
-form. `tests/engine/test_dist_references.py` runs the same points through
-sqlearn's `duckdb` on every place, Windows included, where no runner runs.
+Tomas's bar: every answer within 4 ULPs of the exact value at exactly the input
+given, in its own precision (for `ppf` and `isf`, in x), on every place (spec
+§4.4 of `docs/specs/native-engine-phase-3b.md`). Its exact values are mpmath's,
+computed once by `validation/sqlearn/dist/references.py` into the committed
+`dist.references.json.gz`, each at enough bits that two precisions round it to
+the same double and the same float; the writer's docstring has every expression.
+The grid hits what dense sweeps miss: x from the support's edge through the bulk
+into both tails, to probabilities of 1e-300 and their logs past that; degrees of
+freedom from 1e-3 to 1e10, whole and not; Boost's switch points; the selectors'
+F at (k − 1, n − k) with n up to 1e9; the points known past the bar; and float32
+points of their own (measured once the FLOAT overloads exist, `FLOAT_GATED`).
+The gate needs no mpmath: it checks the file's grid version and digests against
+the writer's (its points, and a digest of the source that computes the values: a
+point or an expression changed without the references fails, naming the digest),
+runs each function's points through real SQL in one VALUES query, and fails on a
+point past the bar or one the function refuses, unless it is listed: `RULED`
+(Tomas's ruled corners, none yet) or `OPEN`, the open list of points still past
+the bar while part 2 of Phase 3b brings each family to it. The open list only
+shrinks: a listed point within the bar fails until it is taken off, and one
+measured past its listed ULPs fails. On failure the gate prints the misses in
+the list's own form. `tests/validation/test_validate_dist.py` tests the gate's
+rules without DuckDB, and pins the list's length (9,319 when it began) and each
+function's entries, refusals and summed ULPs: each number only moves down.
+`tests/engine/test_dist_references.py` runs the same points through sqlearn's
+`duckdb` on every place, Windows included, where no runner runs.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

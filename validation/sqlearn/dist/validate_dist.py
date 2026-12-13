@@ -21,10 +21,14 @@ sqlearn reports them as its own bug, never NaN), fails unless it is listed:
   within the bar fails until it is taken off ("remove it from the open
   list"), and one measured past its listed ULPs fails until its number is
   raised with a reason. An entry of `platforms` holds there alone.
+  ``tests/validation/test_validate_dist.py`` pins the list's length and
+  each function's entries, refusals and summed ULPs, numbers that only move
+  down.
 
 Before measuring, the file is checked against the writer: its grid version,
-the digest of its points against the grid `references.grid` makes now, and
-the digest of its values; a file that drifted fails, naming the digests,
+the digest of the computing code (`references.method_digest`), the digest
+of its points and that method against the grid `references.grid` makes
+now, and the digest of its values; a file that drifted fails, naming the digests,
 and nothing is measured. ``tests/engine/test_dist_references.py`` runs the
 same points through the same functions on every place, Windows included,
 where no validation runner runs (part 8a's rulings 9 and 10).
@@ -148,12 +152,19 @@ def drift(data: dict[str, Any]) -> list[str]:
             f"dist.references.json.gz holds grid version {data.get('grid_version')}, "
             f"the writer's is {references.GRID_VERSION}.\n{fix}"
         )
+    method = references.method_digest()
+    if data.get("method_digest") != method:
+        out.append(
+            f"dist.references.json.gz's method digest {data.get('method_digest')} "
+            f"is not the writer's, {method}: how a value is computed changed "
+            f"without the references.\n{fix}"
+        )
     digest = references.grid_digest(references.grid())
     if data.get("grid_digest") != digest:
         out.append(
             f"dist.references.json.gz's grid digest {data.get('grid_digest')} is not "
-            f"the writer's grid's, {digest}: a point changed without the "
-            f"references.\n{fix}"
+            f"the writer's grid's, {digest}: a point or the method changed "
+            f"without the references.\n{fix}"
         )
     values = references.values_digest(data.get("rows", {}))
     if data.get("values_digest") != values:

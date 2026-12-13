@@ -283,9 +283,12 @@ to DOUBLE; NULL in, NULL out; NaN refused, and NaN out under
   (below). Fuzzing and the sanitizers stay where they run
   today (not on Windows).
 - **The mpmath references and their gate** (amended, the parent session's
-  call): mpmath's exact values (`mp.ncdf` and `erfc` for the normal;
-  `mp.betainc` regularised for t and F; `mp.gammainc` regularised for chi²;
-  the inverses by `mp.findroot`; each at enough digits that its rounding to
+  call): mpmath's exact values (`erfc` for the normal; for t and F the
+  regularised incomplete beta by Lentz's continued fraction, and for chi²
+  below its mean `hyp1f1`, above it `mp.gammainc`, all in mpmath's
+  arithmetic, as `mp.betainc` times out at 1e10 degrees of freedom and
+  `mp.gammainc` finds no convergence near a large shape's median; the
+  inverses by `mp.findroot`; each at enough digits that its rounding to
   double and to float is certain) are computed once by `just build local
   results` into a committed file under `validation/sqlearn/dist/`, on grids
   of every kind: x from the support's edge through the bulk into both tails

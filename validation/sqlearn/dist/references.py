@@ -95,7 +95,10 @@ from typing import Any
 
 GRID_VERSION = 1
 """Raised when the grid's rules change, not its points: a new version, a
-new file."""
+new file. A change to a point or to how a value is computed needs no new
+version: `grid_digest` holds the points and `method_digest`, so either makes
+the file stale, refused by the gate until ``just build local results``
+writes it again."""
 
 REFERENCES = Path(__file__).with_name("dist.references.json.gz")
 """The committed file: JSON, gzipped (the repository takes no file over
@@ -440,9 +443,53 @@ def _line(g: Group) -> str:
     return " ".join([g.precision, g.family, kind, *(a.hex() for a in g.args)])
 
 
+METHOD = (
+    "rounded",
+    "to_double",
+    "to_float",
+    "_log_ibeta_cf",
+    "_log1mexp",
+    "_ibeta_logs",
+    "_tails",
+    "_log_erfc",
+    "_norm",
+    "_t",
+    "_chi2",
+    "_f",
+    "_forward_values",
+    "_x_of",
+    "_root",
+    "_first_guess",
+    "_inverse_values",
+    "compute",
+    "START_BITS",
+    "MOST_BITS",
+    "MAX_TERMS",
+)
+"""What computes a value: the functions whose source, and the constants
+whose values, `method_digest` reads."""
+
+
+def method_digest() -> str:
+    """Return the digest of how the values are computed: the source of each
+    function of `METHOD` (line ends as LF, as a Windows checkout may give
+    CRLF) and the constants' values. An edit to an expression changes it, and
+    with it `grid_digest`."""
+    import inspect
+
+    module = sys.modules[__name__]
+    parts = []
+    for name in METHOD:
+        thing = getattr(module, name)
+        text = inspect.getsource(thing) if callable(thing) else repr(thing)
+        parts.append(f"{name}\n{text.replace(chr(13) + chr(10), chr(10))}")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
 def grid_digest(groups: list[Group]) -> str:
-    """Return the digest of the grid's points and its version."""
-    text = f"{GRID_VERSION}\n" + "\n".join(_line(g) for g in groups)
+    """Return the digest of the grid's points, its version and the method
+    that computes its values (`method_digest`)."""
+    text = f"{GRID_VERSION}\n{method_digest()}\n" + "\n".join(_line(g) for g in groups)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -878,10 +925,17 @@ Known = dict[tuple[str, str, bool, tuple[float, ...]], list[float]]
 
 
 def _known(path: Path) -> Known:
-    """Return the file's values by group, when it is of this grid version: a
-    group the grid keeps keeps its values, and only new groups are computed.
-    Empty otherwise."""
-    if not path.is_file() or read(path).get("grid_version") != GRID_VERSION:
+    """Return the file's values by group, when it is of this grid version
+    and computed by this method (`method_digest`): a group the grid keeps
+    keeps its values, and only new groups are computed. Empty otherwise: a
+    changed method computes every group again."""
+    if not path.is_file():
+        return {}
+    data = read(path)
+    if (data.get("grid_version"), data.get("method_digest")) != (
+        GRID_VERSION,
+        method_digest(),
+    ):
         return {}
     return {
         (precision, family, kind == "inverse", tuple(float(a) for a in args)): [
@@ -945,6 +999,7 @@ def write(path: Path = REFERENCES, *, force: bool = False) -> int:
         "grid_digest": f"incomplete: {len(whys)} groups missing"
         if whys
         else grid_digest(groups),
+        "method_digest": method_digest(),
         "values_digest": values_digest(rows),
         "mpmath": _mp().__version__,
         "most_bits": max([b.bits for b in bundles] + [old_bits]),
