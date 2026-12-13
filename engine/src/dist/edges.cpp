@@ -32,7 +32,7 @@ std::optional<double> inverse_edge(Kind kind, double p, double lowest) {
 
 /// Answer a kind of x below the support (or at its lower end, the density
 /// aside) or above it.
-/// @param kind One of pdf, logpdf, cdf, sf and logsf.
+/// @param kind One of pdf, logpdf, cdf, logcdf, sf and logsf.
 /// @param upper Whether x lies above the support, not below.
 /// @return The answer.
 double outside(Kind kind, bool upper) {
@@ -43,6 +43,8 @@ double outside(Kind kind, bool upper) {
         return -inf;
     case Kind::cdf:
         return upper ? 1.0 : 0.0;
+    case Kind::logcdf:
+        return upper ? 0.0 : -inf;
     case Kind::sf:
         return upper ? 0.0 : 1.0;
     case Kind::logsf:

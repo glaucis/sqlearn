@@ -1,6 +1,6 @@
 /// @file
-/// The 28 distribution functions, sqlearn_<family>_<kind>, built from one
-/// table: each family's parameters after x (or p), each of the seven kinds,
+/// The 32 distribution functions, sqlearn_<family>_<kind>, built from one
+/// table: each family's parameters after x (or p), each of the eight kinds,
 /// every argument DOUBLE (DuckDB casts any numeric type to it) and the result
 /// DOUBLE. DuckDB's executor reads the vectors, flat, constant or dictionary
 /// alike, and gives NULL for a row with a NULL argument without calling the
@@ -47,9 +47,9 @@ namespace {
 using dist::Family;
 using dist::Kind;
 
-/// The seven kinds, in the order the functions are registered.
-constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                              Kind::logsf, Kind::ppf,    Kind::isf};
+/// The eight kinds, in the order the functions are registered.
+constexpr std::array kinds = {Kind::pdf, Kind::logpdf, Kind::cdf, Kind::logcdf,
+                              Kind::sf,  Kind::logsf,  Kind::ppf, Kind::isf};
 
 /// A family and the SQL names of its parameters after x (or p).
 struct Shape {
@@ -63,7 +63,7 @@ constexpr std::array<std::string_view, 2> norm_parameters = {"mean", "sd"};
 constexpr std::array<std::string_view, 1> df_parameters = {"df"};
 constexpr std::array<std::string_view, 2> f_parameters = {"dfn", "dfd"};
 
-/// The four families, each with its parameters: the table the 28 are built
+/// The four families, each with its parameters: the table the 32 are built
 /// from.
 constexpr std::array shapes = {
     Shape{.family = Family::norm, .parameters = norm_parameters},

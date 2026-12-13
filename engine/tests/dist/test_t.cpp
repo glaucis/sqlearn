@@ -15,6 +15,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -132,6 +133,33 @@ TEST_CASE("t's inverses past x = 1e150 are answered, ±∞ past the doubles") {
     CHECK(sq::dist::t(Kind::isf, p_far, df_half) == inf);
 }
 
+TEST_CASE("t's logcdf, finite where the lower tail underflows") {
+    // mpmath at 50 digits on the same doubles: the log of the lower tail,
+    // mp.log(mp.betainc(df/2, 1/2, 0, df/(df + x²), regularized=True)/2) for
+    // x below 0 and the log of 1 less it above. At x = −1e40 with df 10 and
+    // at −1e200 with df 3 (past x = 1e150, where Boost squares x) the lower
+    // tail underflows (1.2e-396, 1.1e-600); at x = 10 it is near 1.
+    struct Value {
+        double x;
+        double df;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{.x = 2, .df = 3, .answer = -0.07220837598426774},
+        Value{.x = -2, .df = 3, .answer = -2.6640861743156115},
+        Value{.x = 10, .df = 3, .answer = -0.0010647661915896246},
+        Value{.x = -50, .df = 1000, .answer = -630.586713106949},
+        Value{.x = -1e40, .df = 10, .answer = -911.616301631296},
+        Value{.x = -1e200, .df = 3, .answer = -1381.4533323573828},
+    };
+    for (const Value &v : values) {
+        INFO("logcdf(" << v.x << ", " << v.df << ")");
+        const double answer = sq::dist::t(Kind::logcdf, v.x, v.df);
+        CHECK(std::isfinite(answer));
+        CHECK(ulps(answer, v.answer) <= 4);
+    }
+}
+
 TEST_CASE("t answers its edges") {
     constexpr double df = 3;
     CHECK(sq::dist::t(Kind::cdf, -inf, df) == 0);
@@ -144,6 +172,8 @@ TEST_CASE("t answers its edges") {
     CHECK(sq::dist::t(Kind::logpdf, -inf, df) == -inf);
     CHECK(sq::dist::t(Kind::logsf, inf, df) == -inf);
     CHECK(sq::dist::t(Kind::logsf, -inf, df) == 0);
+    CHECK(sq::dist::t(Kind::logcdf, -inf, df) == -inf);
+    CHECK(sq::dist::t(Kind::logcdf, inf, df) == 0);
     CHECK(sq::dist::t(Kind::ppf, 0, df) == -inf);
     CHECK(sq::dist::t(Kind::ppf, 1, df) == inf);
     CHECK(sq::dist::t(Kind::isf, 0, df) == inf);
@@ -211,7 +241,7 @@ TEST_CASE("t's smallest degrees of freedom are reported, never NaN") {
     }
 }
 
-TEST_CASE("t: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
+TEST_CASE("t: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inverts sf") {
     rc::prop("t's identities", [] {
         // Each drawn in thousandths: x in ±50 and df's log10 in [−2, 4].
         constexpr double thousandth = 1e-3;
@@ -232,6 +262,17 @@ TEST_CASE("t: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
             RC_ASSERT(std::abs(cdf + sf - 1) <= 4 * eps);
         }
         RC_ASSERT(sq::dist::t(Kind::cdf, x + step, df) >= cdf);
+
+        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
+        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
+        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
+        // 8ε) over cdf, up to 16ε.
+        constexpr double half = 0.5;
+        if (cdf >= std::numeric_limits<double>::min()) {
+            const double log_cdf = std::log(cdf);
+            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
+            RC_ASSERT(std::abs(sq::dist::t(Kind::logcdf, x, df) - log_cdf) <= within);
+        }
 
         constexpr double smallest_tail = 1e-300;
         if (sf >= smallest_tail) {

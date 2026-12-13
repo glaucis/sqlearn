@@ -7,7 +7,7 @@ require sqlearn
 statement ok
 PRAGMA enable_verification
 
-# Each of the seven names, its result DOUBLE, its answer within 1e-12 relative of
+# Each of the eight names, its result DOUBLE, its answer within 1e-12 relative of
 # mpmath's at 50 digits on the same doubles (x = 4.2; p = 0.975 for ppf, 0.01 for isf)
 query II
 SELECT typeof(sqlearn_f_pdf(4.2, 2, 97)), abs(sqlearn_f_pdf(4.2, 2, 97) - 0.016390439828836856) <= 1e-12 * 0.016390439828836856;
@@ -28,6 +28,19 @@ query II
 SELECT typeof(sqlearn_f_sf(4.2, 2, 97)), abs(sqlearn_f_sf(4.2, 2, 97) - 0.017809818123292832) <= 1e-12 * 0.017809818123292832;
 ----
 DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_f_logcdf(4.2, 2, 97)), abs(sqlearn_f_logcdf(4.2, 2, 97) - -0.01797032147999059) <= 1e-12 * 0.01797032147999059;
+----
+DOUBLE	true
+
+# The log of the lower tail stays finite where the tail underflows: F at x =
+# 1e-300 with 3 and 5 degrees of freedom, where the lower tail underflows
+# (1.6e-450): mp.log(mp.betainc(1.5, 2.5, 0, 3x/(3x + 5), regularized=True))
+query II
+SELECT sqlearn_f_cdf(1e-300, 3, 5) = 0, abs(sqlearn_f_logcdf(1e-300, 3, 5) - -1035.7071365546874) <= 1e-12 * 1035.7071365546874;
+----
+true	true
 
 query II
 SELECT typeof(sqlearn_f_logsf(4.2, 2, 97)), abs(sqlearn_f_logsf(4.2, 2, 97) - -4.028005393788138) <= 1e-12 * 4.028005393788138;
@@ -87,7 +100,17 @@ SELECT sqlearn_f_sf(4.2, 2, 97, 1);
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
 statement error
+SELECT sqlearn_f_logcdf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
 SELECT sqlearn_f_logsf(4.2, 2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_f_logcdf(4.2, 2, 97, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
@@ -144,6 +167,11 @@ SELECT sqlearn_f_sf(NULL, 2, 97) IS NULL, sqlearn_f_sf(4.2, NULL, 97) IS NULL, s
 true	true	true
 
 query III
+SELECT sqlearn_f_logcdf(NULL, 2, 97) IS NULL, sqlearn_f_logcdf(4.2, NULL, 97) IS NULL, sqlearn_f_logcdf(4.2, 2, NULL) IS NULL;
+----
+true	true	true
+
+query III
 SELECT sqlearn_f_logsf(NULL, 2, 97) IS NULL, sqlearn_f_logsf(4.2, NULL, 97) IS NULL, sqlearn_f_logsf(4.2, 2, NULL) IS NULL;
 ----
 true	true	true
@@ -176,6 +204,11 @@ true	true	true
 
 query III
 SELECT isnan(sqlearn_f_sf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_sf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_sf(4.2, 2, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_f_logcdf('NaN'::DOUBLE, 2, 97)), isnan(sqlearn_f_logcdf(4.2, 'NaN'::DOUBLE, 97)), isnan(sqlearn_f_logcdf(4.2, 2, 'NaN'::DOUBLE));
 ----
 true	true	true
 
@@ -226,6 +259,13 @@ statement error
 SELECT sqlearn_f_sf(4.2, 2, 0);
 ----
 Invalid Input Error: sqlearn_f_sf: dfd is 0
+Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
+
+statement error
+SELECT sqlearn_f_logcdf(4.2, 2, -0.5);
+----
+Invalid Input Error: sqlearn_f_logcdf: dfd is -0.5
 Why: an F distribution's denominator degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
 Fix: pass degrees of freedom above 0 and finite: in an F test, dfn is the number of groups less 1 and dfd the number of rows less the number of groups, so each needs more groups or more rows; leave out the rows of a test that has none (WHERE dfn > 0 AND dfd > 0)
 
@@ -291,6 +331,11 @@ SELECT sqlearn_f_sf('inf'::DOUBLE, 2, 97) = 0;
 true
 
 query I
+SELECT sqlearn_f_logcdf('inf'::DOUBLE, 2, 97) = 0;
+----
+true
+
+query I
 SELECT sqlearn_f_logsf('inf'::DOUBLE, 2, 97) = -'inf'::DOUBLE;
 ----
 true
@@ -326,6 +371,11 @@ SELECT sqlearn_f_sf(-1, 2, 97) = 1;
 true
 
 query I
+SELECT sqlearn_f_logcdf(-1, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
 SELECT sqlearn_f_logsf(-1, 2, 97) = 0;
 ----
 true
@@ -351,6 +401,11 @@ SELECT sqlearn_f_sf(-'inf'::DOUBLE, 2, 97) = 1;
 true
 
 query I
+SELECT sqlearn_f_logcdf(-'inf'::DOUBLE, 2, 97) = -'inf'::DOUBLE;
+----
+true
+
+query I
 SELECT sqlearn_f_logsf(-'inf'::DOUBLE, 2, 97) = 0;
 ----
 true
@@ -372,6 +427,11 @@ true
 
 query I
 SELECT sqlearn_f_sf(0, 2, 97) = 1;
+----
+true
+
+query I
+SELECT sqlearn_f_logcdf(0, 2, 97) = -'inf'::DOUBLE;
 ----
 true
 

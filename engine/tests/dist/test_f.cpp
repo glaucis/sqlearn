@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -214,6 +215,33 @@ TEST_CASE("F's inverses past the doubles are their edges, 0 and ∞") {
     }
 }
 
+TEST_CASE("F's logcdf, finite where the lower tail underflows") {
+    // mpmath at 50 digits on the same doubles:
+    // mp.log(mp.betainc(dfn/2, dfd/2, 0, dfn x/(dfn x + dfd),
+    // regularized=True)). At x = 1e-300 with (3, 5) the lower tail
+    // underflows (1.6e-450); at x = 100 it is near 1.
+    struct Value {
+        double x;
+        double dfn;
+        double dfd;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{.x = 4.2, .dfn = 2, .dfd = 97, .answer = -0.01797032147999059},
+        Value{.x = 0.5, .dfn = 2, .dfd = 97, .answer = -0.9367108363568132},
+        Value{.x = 100, .dfn = 3, .dfd = 5, .answer = -6.968868310313974e-05},
+        Value{.x = 1e-300, .dfn = 3, .dfd = 5, .answer = -1035.7071365546874},
+    };
+    for (const Value &v : values) {
+        INFO("logcdf(" << v.x << ", " << v.dfn << ", " << v.dfd << ")");
+        const double answer = f(Kind::logcdf, v.x, v.dfn, v.dfd);
+        CHECK(std::isfinite(answer));
+        CHECK(ulps(answer, v.answer) <= 4);
+    }
+    constexpr double tiny = 1e-300;
+    CHECK(f(Kind::cdf, tiny, 3, 5) == 0);
+}
+
 TEST_CASE("F answers its edges") {
     constexpr double dfn = 3;
     constexpr double dfd = 7;
@@ -222,12 +250,14 @@ TEST_CASE("F answers its edges") {
         CHECK(f(Kind::cdf, below, dfn, dfd) == 0);
         CHECK(f(Kind::sf, below, dfn, dfd) == 1);
         CHECK(f(Kind::logsf, below, dfn, dfd) == 0);
+        CHECK(f(Kind::logcdf, below, dfn, dfd) == -inf);
         CHECK(f(Kind::pdf, below, dfn, dfd) == 0);
         CHECK(f(Kind::logpdf, below, dfn, dfd) == -inf);
     }
     CHECK(f(Kind::cdf, inf, dfn, dfd) == 1);
     CHECK(f(Kind::sf, inf, dfn, dfd) == 0);
     CHECK(f(Kind::logsf, inf, dfn, dfd) == -inf);
+    CHECK(f(Kind::logcdf, inf, dfn, dfd) == 0);
     CHECK(f(Kind::pdf, inf, dfn, dfd) == 0);
     CHECK(f(Kind::logpdf, inf, dfn, dfd) == -inf);
 
@@ -236,6 +266,7 @@ TEST_CASE("F answers its edges") {
     CHECK(f(Kind::cdf, 0, dfn, dfd) == 0);
     CHECK(f(Kind::sf, 0, dfn, dfd) == 1);
     CHECK(f(Kind::logsf, 0, dfn, dfd) == 0);
+    CHECK(f(Kind::logcdf, 0, dfn, dfd) == -inf);
     CHECK(f(Kind::pdf, 0, 1, dfd) == inf);
     CHECK(f(Kind::pdf, 0, 2, dfd) == 1);
     CHECK(f(Kind::pdf, 0, 3, dfd) == 0);
@@ -282,8 +313,11 @@ namespace {
 /// sqlearn's bug (a precondition error), never answered NaN (Boost 1.93.0,
 /// found 2026-12-13): its incomplete beta answers ±28209 at x = 1 when one
 /// df is 1e10 and the other 1e300 or more; its power terms answer NaN at a
-/// tiny x when both are 1e300 or more; and its ibeta_inv finds no root for
-/// p ≤ 1e-300 with one df 1e-300.
+/// tiny x when both are 1e300 or more; its log of the incomplete beta
+/// (libeta, behind logcdf where the lower tail underflows) answers NaN at
+/// x = 1e-300 and the smallest double when dfn is 1e300 or more, and +10.2
+/// where its incomplete beta answers ±28209; and its ibeta_inv finds no root
+/// for p ≤ 1e-300 with one df 1e-300.
 constexpr std::array known_limits = {
     Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = 1e300},
     Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = most},
@@ -297,6 +331,33 @@ constexpr std::array known_limits = {
     Call{.kind = Kind::logsf, .first = 1, .parameter = 1e10, .second = most},
     Call{.kind = Kind::logsf, .first = 1, .parameter = 1e300, .second = 1e10},
     Call{.kind = Kind::logsf, .first = 1, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::logcdf, .first = 1, .parameter = 1e10, .second = 1e300},
+    Call{.kind = Kind::logcdf, .first = 1, .parameter = 1e10, .second = most},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 1e-300},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 1e-10},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 1},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 2},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 1e10},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = 1e300, .second = 1e300},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 1e-300},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 1e-10},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 1},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 2},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = 1e300},
+    Call{.kind = Kind::logcdf, .first = least, .parameter = most, .second = most},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = 1e-10},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = 1},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = 2},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = 1e10},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = 1e300},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = 1e300, .second = most},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = 1e-10},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = 1},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = 2},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = 1e300},
+    Call{.kind = Kind::logcdf, .first = 1e-300, .parameter = most, .second = most},
     Call{.kind = Kind::ppf, .first = 1e-300, .parameter = 1, .second = 1e-300},
     Call{.kind = Kind::ppf, .first = 1e-300, .parameter = 1e10, .second = 1e-300},
     Call{.kind = Kind::ppf, .first = least, .parameter = 1e10, .second = 1e-300},
@@ -363,7 +424,7 @@ TEST_CASE("F's known limits of Boost.Math are reported, never NaN") {
     }
 }
 
-TEST_CASE("F: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
+TEST_CASE("F: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inverts sf") {
     rc::prop("F's identities", [] {
         // Each drawn in thousandths: each df's log10 in [−2, 4], and x's
         // log10 in [−4, 4].
@@ -392,6 +453,17 @@ TEST_CASE("F: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
             RC_ASSERT(std::abs(cdf + sf - 1) <= sum_within);
         }
         RC_ASSERT(f(Kind::cdf, x + step, dfn, dfd) >= cdf);
+
+        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
+        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
+        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
+        // 8ε) over cdf, up to 16ε.
+        constexpr double half = 0.5;
+        if (cdf >= std::numeric_limits<double>::min()) {
+            const double log_cdf = std::log(cdf);
+            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
+            RC_ASSERT(std::abs(f(Kind::logcdf, x, dfn, dfd) - log_cdf) <= within);
+        }
 
         constexpr double smallest_tail = 1e-300;
         if (sf >= smallest_tail) {

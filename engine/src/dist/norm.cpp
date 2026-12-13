@@ -1,8 +1,9 @@
 /// @file
 /// The normal distribution over Boost.Math's standard normal, x standardised
 /// by sqlearn and every edge answered before Boost is called, and the far
-/// tail's logsf by an asymptotic series of its own, as scipy's log_ndtr
-/// (docs/specs/native-engine-phase-3b.md §4.2).
+/// tail's logsf by an asymptotic series of its own, as scipy's log_ndtr;
+/// logcdf is logsf at −z, the normal's symmetry, and log1p(−sf) where the
+/// lower tail is above 1/2 (docs/specs/native-engine-phase-3b.md §4.2).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
 #include "dist/checks.hpp"
@@ -85,8 +86,21 @@ double inverse(Kind kind, double p, double mean, double sd) {
     return mean + (sd * q);
 }
 
+/// Return the log of the standard normal's upper tail at z: the log of
+/// Boost's tail where that is at least smallest_direct_tail, else the far
+/// tail's series (log_far_tail), finite past the tail's underflow.
+/// @param z The standardised value, finite.
+/// @return The log of the tail.
+double log_upper_tail(double z) {
+    const double tail = boost::math::cdf(boost::math::complement(Standard(), z));
+    if (tail >= smallest_direct_tail) {
+        return std::log(tail);
+    }
+    return log_far_tail(z);
+}
+
 /// Answer `kind` at the standardised value z, by Boost's standard normal.
-/// @param kind One of pdf, logpdf, cdf, sf and logsf.
+/// @param kind One of pdf, logpdf, cdf, logcdf, sf and logsf.
 /// @param z (x − mean) / sd, finite.
 /// @param sd The standard deviation, above 0 and finite.
 /// @return The answer: the densities scaled by sd, the tails as they are.
@@ -105,15 +119,19 @@ double at(Kind kind, double z, double sd) {
         return boost::math::logpdf(standard, z) - std::log(sd);
     case Kind::cdf:
         return boost::math::cdf(standard, z);
+    case Kind::logcdf:
+        // Above the centre the lower tail is near 1, and the log of its
+        // complement, the upper tail below 1/2, keeps the digits of a log
+        // near 0; at or below it, the lower tail at z is the upper tail at
+        // −z, whose log is finite past its underflow.
+        if (z > 0) {
+            return std::log1p(-boost::math::cdf(boost::math::complement(standard, z)));
+        }
+        return log_upper_tail(-z);
     case Kind::sf:
         return boost::math::cdf(boost::math::complement(standard, z));
-    case Kind::logsf: {
-        const double tail = boost::math::cdf(boost::math::complement(standard, z));
-        if (tail >= smallest_direct_tail) {
-            return std::log(tail);
-        }
-        return log_far_tail(z);
-    }
+    case Kind::logsf:
+        return log_upper_tail(z);
     case Kind::ppf:
     case Kind::isf:
         break; // inverse()'s

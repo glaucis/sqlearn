@@ -1,4 +1,4 @@
-"""The 28 distribution functions through sqlearn's own duckdb module, the real
+"""The 32 distribution functions through sqlearn's own duckdb module, the real
 SQL path, on every platform, Windows included: each answers one known value
 within 1e-12 relative, and a refusal reaches Python as DuckDB's
 InvalidInputException with its Why: and Fix: lines
@@ -18,6 +18,7 @@ KNOWN = [
     ("norm", "pdf", (7.0, 5.0, 2.0), 0.12098536225957167),
     ("norm", "logpdf", (7.0, 5.0, 2.0), -2.112085713764618),
     ("norm", "cdf", (7.0, 5.0, 2.0), 0.8413447460685429),
+    ("norm", "logcdf", (7.0, 5.0, 2.0), -0.17275377902344988),
     ("norm", "sf", (7.0, 5.0, 2.0), 0.15865525393145705),
     ("norm", "logsf", (7.0, 5.0, 2.0), -1.8410216450092636),
     ("norm", "ppf", (0.975, 5.0, 2.0), 8.919927969080108),
@@ -25,6 +26,7 @@ KNOWN = [
     ("t", "pdf", (2.0, 3.0), 0.0675096606638929),
     ("t", "logpdf", (2.0, 3.0), -2.695484570397917),
     ("t", "cdf", (2.0, 3.0), 0.9303370157205784),
+    ("t", "logcdf", (2.0, 3.0), -0.07220837598426774),
     ("t", "sf", (2.0, 3.0), 0.0696629842794216),
     ("t", "logsf", (2.0, 3.0), -2.6640861743156115),
     ("t", "ppf", (0.975, 3.0), 3.1824463052837086),
@@ -32,6 +34,7 @@ KNOWN = [
     ("chi2", "pdf", (4.0, 3.0), 0.1079819330263761),
     ("chi2", "logpdf", (4.0, 3.0), -2.2257913526447273),
     ("chi2", "cdf", (4.0, 3.0), 0.7385358700508894),
+    ("chi2", "logcdf", (4.0, 3.0), -0.303085606692779),
     ("chi2", "sf", (4.0, 3.0), 0.2614641299491106),
     ("chi2", "logsf", (4.0, 3.0), -1.3414581752525645),
     ("chi2", "ppf", (0.975, 3.0), 9.348403604496147),
@@ -39,6 +42,7 @@ KNOWN = [
     ("f", "pdf", (4.2, 2.0, 97.0), 0.016390439828836856),
     ("f", "logpdf", (4.2, 2.0, 97.0), -4.1110570513920175),
     ("f", "cdf", (4.2, 2.0, 97.0), 0.9821901818767071),
+    ("f", "logcdf", (4.2, 2.0, 97.0), -0.01797032147999059),
     ("f", "sf", (4.2, 2.0, 97.0), 0.017809818123292832),
     ("f", "logsf", (4.2, 2.0, 97.0), -4.028005393788138),
     ("f", "ppf", (0.975, 2.0, 97.0), 3.8327917620793728),
@@ -47,14 +51,14 @@ KNOWN = [
 """(family, kind, arguments, mpmath's answer at 50 digits)."""
 
 
-def test_known_covers_the_28() -> None:
-    """Four families, seven kinds each, once."""
+def test_known_covers_the_32() -> None:
+    """Four families, eight kinds each, once."""
     assert {(family, kind) for family, kind, _, _ in KNOWN} == {
         (family, kind)
         for family in ("norm", "t", "chi2", "f")
-        for kind in ("pdf", "logpdf", "cdf", "sf", "logsf", "ppf", "isf")
+        for kind in ("pdf", "logpdf", "cdf", "logcdf", "sf", "logsf", "ppf", "isf")
     }
-    assert len(KNOWN) == 28
+    assert len(KNOWN) == 32
 
 
 @pytest.mark.parametrize(

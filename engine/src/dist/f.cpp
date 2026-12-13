@@ -1,6 +1,7 @@
 /// @file
 /// Fisher's F distribution over Boost.Math's, every edge answered before
-/// Boost is called (docs/specs/native-engine-phase-3b.md §4.2).
+/// Boost is called; logcdf the log of the lower tail, finite past the tail's
+/// underflow (docs/specs/native-engine-phase-3b.md §4.2).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
 #include "dist/checks.hpp"
@@ -227,6 +228,29 @@ std::optional<double> far_inverse(Kind kind, double p, double dfn, double dfd) {
     return std::nullopt;
 }
 
+/// Return the log of F's lower tail at x: log1p of the upper tail where the
+/// lower is above 1/2, so a log near 0 keeps its digits; the log of the
+/// lower tail where that is a normal double; and where it underflows, Boost's
+/// own log of it (boost::math::logcdf, its libeta: the log of the incomplete
+/// beta's power terms less the log of its continued fraction), never the log
+/// of an underflowed tail.
+/// @param x The value, finite and above 0.
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The log of the lower tail.
+double log_lower_tail(double x, double dfn, double dfd) {
+    constexpr double half = 0.5;
+    const FisherF dist(dfn, dfd);
+    const double lower = boost::math::cdf(dist, x);
+    if (lower > half) {
+        return std::log1p(-boost::math::cdf(boost::math::complement(dist, x)));
+    }
+    if (lower >= std::numeric_limits<double>::min()) {
+        return std::log(lower);
+    }
+    return boost::math::logcdf(dist, x);
+}
+
 /// Answer `kind` inside the edges: x finite and above 0, p inside (0, 1).
 /// @param kind What it gives.
 /// @param x The value, or for ppf and isf the probability.
@@ -247,6 +271,8 @@ double inside(Kind kind, double x, double dfn, double dfd) {
         return logpdf(x, dfn, dfd);
     case Kind::cdf:
         return boost::math::cdf(dist, x);
+    case Kind::logcdf:
+        return log_lower_tail(x, dfn, dfd);
     case Kind::sf:
         return boost::math::cdf(boost::math::complement(dist, x));
     case Kind::logsf:

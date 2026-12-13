@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <string_view>
@@ -98,6 +99,8 @@ TEST_CASE("the normal answers its edges") {
     CHECK(norm(Kind::logpdf, -inf, 0, 1) == -inf);
     CHECK(norm(Kind::logsf, inf, 0, 1) == -inf);
     CHECK(norm(Kind::logsf, -inf, 0, 1) == 0);
+    CHECK(norm(Kind::logcdf, -inf, 0, 1) == -inf);
+    CHECK(norm(Kind::logcdf, inf, 0, 1) == 0);
     CHECK(norm(Kind::ppf, 0, 0, 1) == -inf);
     CHECK(norm(Kind::ppf, 1, 0, 1) == inf);
     CHECK(norm(Kind::isf, 0, 0, 1) == inf);
@@ -144,6 +147,42 @@ TEST_CASE("the normal's far-tail logsf stays finite") {
     constexpr double log_tail_huge = -5.0000000000000000024e19;
     CHECK(ulps(norm(Kind::logsf, x_40, 0, 1), log_tail_40) <= 4);
     CHECK(ulps(norm(Kind::logsf, x_huge, 0, 1), log_tail_huge) <= 4);
+}
+
+TEST_CASE("the normal's logcdf, finite where the lower tail underflows") {
+    // mpmath at 50 digits on the same doubles: mp.log(mp.ncdf((x - mean) /
+    // sd)). At z = 1 and z = 5 the lower tail is near 1, its log tiny; at
+    // x = −40 and −1e10 the lower tail underflows, and its log is logsf's at
+    // +40 and +1e10, the normal's symmetry.
+    struct Value {
+        double x;
+        double mean;
+        double sd;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{.x = 7, .mean = 5, .sd = 2, .answer = -0.17275377902344988},
+        Value{.x = 3, .mean = 5, .sd = 2, .answer = -1.8410216450092636},
+        Value{.x = 5, .mean = 0, .sd = 1, .answer = -2.866516129637636e-07},
+        Value{.x = -37, .mean = 0, .sd = 1, .answer = -689.0305855768906},
+        Value{.x = -37.1, .mean = 0, .sd = 1, .answer = -692.7382807156233},
+        Value{.x = -40, .mean = 0, .sd = 1, .answer = -804.6084420137538},
+        Value{.x = -1e10, .mean = 0, .sd = 1, .answer = -5.0000000000000000024e19},
+    };
+    for (const Value &v : values) {
+        INFO("logcdf(" << v.x << ", " << v.mean << ", " << v.sd << ")");
+        const double answer = norm(Kind::logcdf, v.x, v.mean, v.sd);
+        CHECK(std::isfinite(answer));
+        // At z = 5 logcdf is log1p(−sf), and Boost's sf(5) is 13 ULPs off
+        // mpmath's (z / √2 rounded inside erfc, its error amplified by z²):
+        // logcdf carries exactly that error (log1p of mpmath's sf is 0 ULPs
+        // off), measured 13 ULPs, bound 16 until sf itself meets the bar.
+        constexpr std::uint64_t sf_bound = 16;
+        CHECK(ulps(answer, v.answer) <= (v.x == 5 ? sf_bound : 4));
+    }
+    constexpr double far = 40;
+    CHECK(norm(Kind::logcdf, -far, 0, 1) == norm(Kind::logsf, far, 0, 1));
+    CHECK(norm(Kind::cdf, -far, 0, 1) == 0);
 }
 
 TEST_CASE("the normal's far-tail logpdf stays finite") {
@@ -238,6 +277,17 @@ TEST_CASE("cdf + sf = 1 and ppf inverts cdf") {
         const double sf = norm(Kind::sf, x, mean, sd);
         RC_ASSERT(std::abs(cdf + sf - 1) <= 4 * eps);
 
+        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
+        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
+        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
+        // 8ε) over cdf, up to 16ε.
+        constexpr double half = 0.5;
+        if (cdf >= std::numeric_limits<double>::min()) {
+            const double log_cdf = std::log(cdf);
+            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
+            RC_ASSERT(std::abs(norm(Kind::logcdf, x, mean, sd) - log_cdf) <= within);
+        }
+
         // Each tail inverted where it is well conditioned: the lower tail
         // by ppf, the upper by isf. The bound is the inverse's error in z,
         // scaled by sd, and the rounding of the answer to x's own magnitude.
@@ -256,6 +306,11 @@ TEST_CASE("cdf + sf = 1 and ppf inverts cdf") {
 
 TEST_CASE("the SQL names") {
     CHECK(sq::dist::sql_name(sq::dist::Family::norm, Kind::logpdf) == "sqlearn_norm_logpdf");
+    CHECK(sq::dist::sql_name(sq::dist::Family::norm, Kind::logcdf) == "sqlearn_norm_logcdf");
+    CHECK(sq::dist::sql_name(sq::dist::Family::t, Kind::logcdf) == "sqlearn_t_logcdf");
+    CHECK(sq::dist::sql_name(sq::dist::Family::chi2, Kind::logcdf) == "sqlearn_chi2_logcdf");
+    CHECK(sq::dist::sql_name(sq::dist::Family::f, Kind::logcdf) == "sqlearn_f_logcdf");
+    CHECK(std::string(sq::dist::first_argument(Kind::logcdf)) == "x");
     CHECK(sq::dist::sql_name(sq::dist::Family::f, Kind::sf) == "sqlearn_f_sf");
     CHECK(sq::dist::sql_name(sq::dist::Family::chi2, Kind::isf) == "sqlearn_chi2_isf");
     CHECK(sq::dist::sql_name(sq::dist::Family::t, Kind::ppf) == "sqlearn_t_ppf");

@@ -1,7 +1,7 @@
 /// @file
 /// The distribution functions: for each family (normal, t, chi², F) its
-/// density, its log, its lower and upper tails, the upper tail's log, and
-/// the two inverses, as the sqlearn_<family>_<kind> SQL functions answer
+/// density, its log, its lower and upper tails, the tails' logs, and the two
+/// inverses, as the sqlearn_<family>_<kind> SQL functions answer
 /// them (docs/specs/native-engine-phase-3b.md §4.1, §4.2). NaN in any
 /// argument gives NaN; impossible parameters are refused with sqlearn's
 /// error, Why: and Fix:; values outside the support, or infinite, are
@@ -20,6 +20,7 @@ enum class Kind : std::uint8_t {
     pdf,    ///< The density at x.
     logpdf, ///< The density's natural log.
     cdf,    ///< P(X ≤ x).
+    logcdf, ///< The lower tail's natural log, finite where the tail underflows.
     sf,     ///< P(X > x), the upper tail itself, never 1 − cdf.
     logsf,  ///< The upper tail's natural log.
     ppf,    ///< The x with P(X ≤ x) = p.

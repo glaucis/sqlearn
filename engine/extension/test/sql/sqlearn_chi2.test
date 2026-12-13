@@ -7,7 +7,7 @@ require sqlearn
 statement ok
 PRAGMA enable_verification
 
-# Each of the seven names, its result DOUBLE, its answer within 1e-12 relative of
+# Each of the eight names, its result DOUBLE, its answer within 1e-12 relative of
 # mpmath's at 50 digits on the same doubles (x = 4; p = 0.975 for ppf, 0.01 for isf)
 query II
 SELECT typeof(sqlearn_chi2_pdf(4, 3)), abs(sqlearn_chi2_pdf(4, 3) - 0.1079819330263761) <= 1e-12 * 0.1079819330263761;
@@ -28,6 +28,19 @@ query II
 SELECT typeof(sqlearn_chi2_sf(4, 3)), abs(sqlearn_chi2_sf(4, 3) - 0.2614641299491106) <= 1e-12 * 0.2614641299491106;
 ----
 DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_chi2_logcdf(4, 3)), abs(sqlearn_chi2_logcdf(4, 3) - -0.303085606692779) <= 1e-12 * 0.303085606692779;
+----
+DOUBLE	true
+
+# The log of the lower tail stays finite where the tail underflows: chi² at x =
+# 1e-300 with 3 degrees of freedom, where the lower tail underflows (2.7e-451):
+# mp.log(mp.gammainc(1.5, 0, x/2, regularized=True))
+query II
+SELECT sqlearn_chi2_cdf(1e-300, 3) = 0, abs(sqlearn_chi2_logcdf(1e-300, 3) - -1037.4876954886333) <= 1e-12 * 1037.4876954886333;
+----
+true	true
 
 query II
 SELECT typeof(sqlearn_chi2_logsf(4, 3)), abs(sqlearn_chi2_logsf(4, 3) - -1.3414581752525645) <= 1e-12 * 1.3414581752525645;
@@ -87,7 +100,17 @@ SELECT sqlearn_chi2_sf(4, 3, 1);
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
 statement error
+SELECT sqlearn_chi2_logcdf(4);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
 SELECT sqlearn_chi2_logsf(4);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_chi2_logcdf(4, 3, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
@@ -144,6 +167,11 @@ SELECT sqlearn_chi2_sf(NULL, 3) IS NULL, sqlearn_chi2_sf(4, NULL) IS NULL;
 true	true
 
 query II
+SELECT sqlearn_chi2_logcdf(NULL, 3) IS NULL, sqlearn_chi2_logcdf(4, NULL) IS NULL;
+----
+true	true
+
+query II
 SELECT sqlearn_chi2_logsf(NULL, 3) IS NULL, sqlearn_chi2_logsf(4, NULL) IS NULL;
 ----
 true	true
@@ -176,6 +204,11 @@ true	true
 
 query II
 SELECT isnan(sqlearn_chi2_sf('NaN'::DOUBLE, 3)), isnan(sqlearn_chi2_sf(4, 'NaN'::DOUBLE));
+----
+true	true
+
+query II
+SELECT isnan(sqlearn_chi2_logcdf('NaN'::DOUBLE, 3)), isnan(sqlearn_chi2_logcdf(4, 'NaN'::DOUBLE));
 ----
 true	true
 
@@ -220,6 +253,13 @@ statement error
 SELECT sqlearn_chi2_sf(4, -0.5);
 ----
 Invalid Input Error: sqlearn_chi2_sf: df is -0.5
+Why: a chi² distribution's degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
+Fix: pass degrees of freedom above 0 and finite: a count of categories or constraints that comes to 0 or less leaves no test to make, and its rows can be left out (WHERE df > 0)
+
+statement error
+SELECT sqlearn_chi2_logcdf(4, 0);
+----
+Invalid Input Error: sqlearn_chi2_logcdf: df is 0
 Why: a chi² distribution's degrees of freedom are a positive finite number: at 0 or below it has no density, and infinite ones spread it to nothing
 Fix: pass degrees of freedom above 0 and finite: a count of categories or constraints that comes to 0 or less leaves no test to make, and its rows can be left out (WHERE df > 0)
 
@@ -285,6 +325,11 @@ SELECT sqlearn_chi2_sf('inf'::DOUBLE, 3) = 0;
 true
 
 query I
+SELECT sqlearn_chi2_logcdf('inf'::DOUBLE, 3) = 0;
+----
+true
+
+query I
 SELECT sqlearn_chi2_logsf('inf'::DOUBLE, 3) = -'inf'::DOUBLE;
 ----
 true
@@ -320,6 +365,11 @@ SELECT sqlearn_chi2_sf(-1, 3) = 1;
 true
 
 query I
+SELECT sqlearn_chi2_logcdf(-1, 3) = -'inf'::DOUBLE;
+----
+true
+
+query I
 SELECT sqlearn_chi2_logsf(-1, 3) = 0;
 ----
 true
@@ -345,6 +395,11 @@ SELECT sqlearn_chi2_sf(-'inf'::DOUBLE, 3) = 1;
 true
 
 query I
+SELECT sqlearn_chi2_logcdf(-'inf'::DOUBLE, 3) = -'inf'::DOUBLE;
+----
+true
+
+query I
 SELECT sqlearn_chi2_logsf(-'inf'::DOUBLE, 3) = 0;
 ----
 true
@@ -366,6 +421,11 @@ true
 
 query I
 SELECT sqlearn_chi2_sf(0, 3) = 1;
+----
+true
+
+query I
+SELECT sqlearn_chi2_logcdf(0, 3) = -'inf'::DOUBLE;
 ----
 true
 

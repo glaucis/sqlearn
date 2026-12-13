@@ -7,7 +7,7 @@ require sqlearn
 statement ok
 PRAGMA enable_verification
 
-# Each of the seven names, its result DOUBLE, its answer within 1e-12 relative of
+# Each of the eight names, its result DOUBLE, its answer within 1e-12 relative of
 # mpmath's at 50 digits on the same doubles (x = 2; p = 0.975 for ppf, 0.01 for isf)
 query II
 SELECT typeof(sqlearn_t_pdf(2, 3)), abs(sqlearn_t_pdf(2, 3) - 0.0675096606638929) <= 1e-12 * 0.0675096606638929;
@@ -28,6 +28,19 @@ query II
 SELECT typeof(sqlearn_t_sf(2, 3)), abs(sqlearn_t_sf(2, 3) - 0.0696629842794216) <= 1e-12 * 0.0696629842794216;
 ----
 DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_t_logcdf(2, 3)), abs(sqlearn_t_logcdf(2, 3) - -0.07220837598426774) <= 1e-12 * 0.07220837598426774;
+----
+DOUBLE	true
+
+# The log of the lower tail stays finite where the tail underflows: t at x =
+# -1e40 with 10 degrees of freedom, where the lower tail underflows (1.2e-396):
+# mp.log(mp.betainc(5, 1/2, 0, 10/(10 + x²), regularized=True)/2)
+query II
+SELECT sqlearn_t_cdf(-1e40, 10) = 0, abs(sqlearn_t_logcdf(-1e40, 10) - -911.616301631296) <= 1e-12 * 911.616301631296;
+----
+true	true
 
 query II
 SELECT typeof(sqlearn_t_logsf(2, 3)), abs(sqlearn_t_logsf(2, 3) - -2.6640861743156115) <= 1e-12 * 2.6640861743156115;
@@ -87,7 +100,17 @@ SELECT sqlearn_t_sf(2, 3, 1);
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
 statement error
+SELECT sqlearn_t_logcdf(2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
 SELECT sqlearn_t_logsf(2);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_t_logcdf(2, 3, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
@@ -144,6 +167,11 @@ SELECT sqlearn_t_sf(NULL, 3) IS NULL, sqlearn_t_sf(2, NULL) IS NULL;
 true	true
 
 query II
+SELECT sqlearn_t_logcdf(NULL, 3) IS NULL, sqlearn_t_logcdf(2, NULL) IS NULL;
+----
+true	true
+
+query II
 SELECT sqlearn_t_logsf(NULL, 3) IS NULL, sqlearn_t_logsf(2, NULL) IS NULL;
 ----
 true	true
@@ -176,6 +204,11 @@ true	true
 
 query II
 SELECT isnan(sqlearn_t_sf('NaN'::DOUBLE, 3)), isnan(sqlearn_t_sf(2, 'NaN'::DOUBLE));
+----
+true	true
+
+query II
+SELECT isnan(sqlearn_t_logcdf('NaN'::DOUBLE, 3)), isnan(sqlearn_t_logcdf(2, 'NaN'::DOUBLE));
 ----
 true	true
 
@@ -220,6 +253,13 @@ statement error
 SELECT sqlearn_t_sf(2, -0.5);
 ----
 Invalid Input Error: sqlearn_t_sf: df is -0.5
+Why: Student's t distribution's degrees of freedom are a positive finite number: at 0 or below it has no density, and as they grow without bound t becomes the standard normal
+Fix: pass degrees of freedom above 0 and finite (a sample of n rows gives n - 1, so it needs at least 2 rows); for infinite degrees of freedom, t's limit, call sqlearn_norm_* with mean 0 and sd 1
+
+statement error
+SELECT sqlearn_t_logcdf(2, 0);
+----
+Invalid Input Error: sqlearn_t_logcdf: df is 0
 Why: Student's t distribution's degrees of freedom are a positive finite number: at 0 or below it has no density, and as they grow without bound t becomes the standard normal
 Fix: pass degrees of freedom above 0 and finite (a sample of n rows gives n - 1, so it needs at least 2 rows); for infinite degrees of freedom, t's limit, call sqlearn_norm_* with mean 0 and sd 1
 
@@ -285,6 +325,11 @@ SELECT sqlearn_t_sf('inf'::DOUBLE, 3) = 0;
 true
 
 query I
+SELECT sqlearn_t_logcdf('inf'::DOUBLE, 3) = 0;
+----
+true
+
+query I
 SELECT sqlearn_t_logsf('inf'::DOUBLE, 3) = -'inf'::DOUBLE;
 ----
 true
@@ -316,6 +361,11 @@ true
 
 query I
 SELECT sqlearn_t_sf(-'inf'::DOUBLE, 3) = 1;
+----
+true
+
+query I
+SELECT sqlearn_t_logcdf(-'inf'::DOUBLE, 3) = -'inf'::DOUBLE;
 ----
 true
 

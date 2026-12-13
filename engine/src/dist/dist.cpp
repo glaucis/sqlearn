@@ -38,7 +38,7 @@ std::string_view family_name(Family family) {
 
 /// Return the kind's name as the SQL functions spell it.
 /// @param kind What it gives.
-/// @return "pdf", "logpdf", "cdf", "sf", "logsf", "ppf" or "isf".
+/// @return "pdf", "logpdf", "cdf", "logcdf", "sf", "logsf", "ppf" or "isf".
 std::string_view kind_name(Kind kind) {
     switch (kind) {
     case Kind::pdf:
@@ -47,6 +47,8 @@ std::string_view kind_name(Kind kind) {
         return "logpdf";
     case Kind::cdf:
         return "cdf";
+    case Kind::logcdf:
+        return "logcdf";
     case Kind::sf:
         return "sf";
     case Kind::logsf:
@@ -161,6 +163,7 @@ double checked(Family family, Kind kind, double answer, double lowest,
     case Kind::sf:
         possible = possible && answer >= 0 && answer <= 1;
         break;
+    case Kind::logcdf:
     case Kind::logsf:
         possible = possible && answer <= 0;
         break;

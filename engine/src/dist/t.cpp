@@ -1,6 +1,7 @@
 /// @file
 /// Student's t distribution over Boost.Math's, every edge answered before
-/// Boost is called (docs/specs/native-engine-phase-3b.md §4.2).
+/// Boost is called; logcdf the log of the lower tail, finite past the tail's
+/// underflow (docs/specs/native-engine-phase-3b.md §4.2).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
 #include "dist/checks.hpp"
@@ -168,6 +169,45 @@ std::optional<double> far_inverse(Kind kind, double p, double df) {
     return lower ? -x : x;
 }
 
+/// Return t's lower tail (cdf) or upper tail (sf) at x: sqlearn's own past
+/// |x| = far_x (far_tail), Boost's nearer.
+/// @param kind cdf or sf.
+/// @param x The value, finite.
+/// @param df The degrees of freedom, above 0 and finite.
+/// @return The tail.
+double tail(Kind kind, double x, double df) {
+    if (std::abs(x) >= far_x) {
+        return far_tail(kind, x, df);
+    }
+    const StudentsT dist(df);
+    return kind == Kind::cdf ? boost::math::cdf(dist, x)
+                             : boost::math::cdf(boost::math::complement(dist, x));
+}
+
+/// Return the log of t's lower tail at x: log1p of the upper tail where the
+/// lower is above 1/2, so a log near 0 keeps its digits; the log of the
+/// lower tail where that is a normal double; and where it underflows, Boost's
+/// own log of it (boost::math::logcdf), from the incomplete beta's logs (the
+/// log of its power terms less the log of its continued fraction), x² never
+/// formed past its overflow, never the log of an underflowed tail. Boost's
+/// log is not taken where the tail is a normal double: it uses another form
+/// of the incomplete beta there, a few ULPs further from the exact value
+/// (9 ULPs at x = −3.5, df = 0.27, against 3 for the log of the tail).
+/// @param x The value, finite.
+/// @param df The degrees of freedom, above 0 and finite.
+/// @return The log of the lower tail.
+double log_lower_tail(double x, double df) {
+    constexpr double half = 0.5;
+    const double lower = tail(Kind::cdf, x, df);
+    if (lower > half) {
+        return std::log1p(-tail(Kind::sf, x, df));
+    }
+    if (lower >= std::numeric_limits<double>::min()) {
+        return std::log(lower);
+    }
+    return boost::math::logcdf(StudentsT(df), x);
+}
+
 /// Answer `kind` inside the edges: x finite, p inside (0, 1).
 /// @param kind What it gives.
 /// @param x The value, or for ppf and isf the probability.
@@ -178,6 +218,8 @@ double inside(Kind kind, double x, double df) {
         if (const auto answer = far_inverse(kind, x, df)) {
             return *answer;
         }
+    } else if (kind == Kind::logcdf) {
+        return log_lower_tail(x, df);
     } else if (kind != Kind::logpdf && std::abs(x) >= far_x) {
         return far_tail(kind, x, df);
     }
@@ -189,6 +231,8 @@ double inside(Kind kind, double x, double df) {
         return logpdf(x, df);
     case Kind::cdf:
         return boost::math::cdf(dist, x);
+    case Kind::logcdf:
+        break; // log_lower_tail()'s
     case Kind::sf:
         return boost::math::cdf(boost::math::complement(dist, x));
     case Kind::logsf:

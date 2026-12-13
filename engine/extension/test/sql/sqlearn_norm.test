@@ -7,7 +7,7 @@ require sqlearn
 statement ok
 PRAGMA enable_verification
 
-# Each of the seven names, its result DOUBLE, its answer within 1e-12 relative of
+# Each of the eight names, its result DOUBLE, its answer within 1e-12 relative of
 # mpmath's at 50 digits on the same doubles (x = 7; p = 0.975 for ppf, 0.01 for isf)
 query II
 SELECT typeof(sqlearn_norm_pdf(7, 5, 2)), abs(sqlearn_norm_pdf(7, 5, 2) - 0.12098536225957167) <= 1e-12 * 0.12098536225957167;
@@ -28,6 +28,19 @@ query II
 SELECT typeof(sqlearn_norm_sf(7, 5, 2)), abs(sqlearn_norm_sf(7, 5, 2) - 0.15865525393145705) <= 1e-12 * 0.15865525393145705;
 ----
 DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_logcdf(7, 5, 2)), abs(sqlearn_norm_logcdf(7, 5, 2) - -0.17275377902344988) <= 1e-12 * 0.17275377902344988;
+----
+DOUBLE	true
+
+# The log of the lower tail stays finite where the tail underflows: the normal
+# at x = -40, where the lower tail underflows, logsf's at +40:
+# mp.log(mp.ncdf(-40))
+query II
+SELECT sqlearn_norm_cdf(-40, 0, 1) = 0, abs(sqlearn_norm_logcdf(-40, 0, 1) - -804.6084420137538) <= 1e-12 * 804.6084420137538;
+----
+true	true
 
 query II
 SELECT typeof(sqlearn_norm_logsf(7, 5, 2)), abs(sqlearn_norm_logsf(7, 5, 2) - -1.8410216450092636) <= 1e-12 * 1.8410216450092636;
@@ -87,7 +100,17 @@ SELECT sqlearn_norm_sf(7, 5, 2, 1);
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
 statement error
+SELECT sqlearn_norm_logcdf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
 SELECT sqlearn_norm_logsf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 5, 2, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
@@ -144,6 +167,11 @@ SELECT sqlearn_norm_sf(NULL, 5, 2) IS NULL, sqlearn_norm_sf(7, NULL, 2) IS NULL,
 true	true	true
 
 query III
+SELECT sqlearn_norm_logcdf(NULL, 5, 2) IS NULL, sqlearn_norm_logcdf(7, NULL, 2) IS NULL, sqlearn_norm_logcdf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
 SELECT sqlearn_norm_logsf(NULL, 5, 2) IS NULL, sqlearn_norm_logsf(7, NULL, 2) IS NULL, sqlearn_norm_logsf(7, 5, NULL) IS NULL;
 ----
 true	true	true
@@ -176,6 +204,11 @@ true	true	true
 
 query III
 SELECT isnan(sqlearn_norm_sf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE));
 ----
 true	true	true
 
@@ -227,6 +260,13 @@ statement error
 SELECT sqlearn_norm_logpdf(7, 'inf'::DOUBLE, 2);
 ----
 Invalid Input Error: sqlearn_norm_logpdf: mean is inf
+Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
+Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
+
+statement error
+SELECT sqlearn_norm_logcdf(7, -'inf'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: mean is -inf
 Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
 Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
 
@@ -285,6 +325,11 @@ SELECT sqlearn_norm_sf('inf'::DOUBLE, 5, 2) = 0;
 true
 
 query I
+SELECT sqlearn_norm_logcdf('inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
 SELECT sqlearn_norm_logsf('inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
 ----
 true
@@ -316,6 +361,11 @@ true
 
 query I
 SELECT sqlearn_norm_sf(-'inf'::DOUBLE, 5, 2) = 1;
+----
+true
+
+query I
+SELECT sqlearn_norm_logcdf(-'inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
 ----
 true
 

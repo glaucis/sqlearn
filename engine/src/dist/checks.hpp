@@ -53,9 +53,9 @@ void require_finite(Family family, Kind kind, std::string_view argument, double 
 void require_probability(Family family, Kind kind, double p);
 
 /// Return Boost's answer, or throw when no answer of the kind can be it:
-/// NaN, a cdf or sf outside [0, 1], a density below 0, a logsf above 0, an
-/// inverse below the support's lower end. Boost answers so only where its
-/// algorithms fail, at extreme parameters: sqlearn's bug to report, never
+/// NaN, a cdf or sf outside [0, 1], a density below 0, a logcdf or logsf
+/// above 0, an inverse below the support's lower end. Boost answers so only
+/// where its algorithms fail, at extreme parameters: sqlearn's bug to report, never
 /// an answer to give.
 /// @param family The distribution.
 /// @param kind What it gives.

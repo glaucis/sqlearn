@@ -1,6 +1,6 @@
 /// @file
 /// The dist group's exact references (#102's layer 1, spec §4.4 of
-/// docs/specs/native-engine-phase-3b.md): each of the 28 functions against
+/// docs/specs/native-engine-phase-3b.md): each of the 32 functions against
 /// the same Boost.Math distribution computed at 50 digits
 /// (Boost.Multiprecision's cpp_bin_float_50, through the same policy, its
 /// type changed), on a fixed grid, the double's error measured in ULPs of
@@ -219,7 +219,7 @@ struct Case {
 }
 
 /// Return the kind's answer at 50 digits from Boost's distribution `d`,
-/// the logs aside: they are made from the density and the upper tail
+/// the logs aside: they are made from the density and the tails
 /// (expected).
 /// @param d The distribution, on Real.
 /// @param kind What it gives: pdf, cdf, sf, ppf or isf.
@@ -242,6 +242,7 @@ template <class Distribution>
     case Kind::logpdf:
         return pdf(d, x);
     case Kind::cdf:
+    case Kind::logcdf:
         return cdf(d, x);
     case Kind::sf:
     case Kind::logsf:
@@ -255,8 +256,8 @@ template <class Distribution>
 }
 
 /// Return the reference's answer at 50 digits, the same Boost distribution
-/// as sqlearn's through the same policy: for logpdf the density, for logsf
-/// the upper tail, whose logs expected takes.
+/// as sqlearn's through the same policy: for logpdf the density, for logcdf
+/// the lower tail, for logsf the upper tail, whose logs expected takes.
 /// @param c The distribution.
 /// @param kind What it gives.
 /// @param x x, or p for ppf and isf.
@@ -290,7 +291,24 @@ template <class Distribution>
     // Each 50-digit answer once: the grid's quantiles are ppf's and isf's
     // too, logpdf takes pdf's density and logsf sf's tail (exact), and a
     // quantile at 50 digits with a df of 1e9 takes seconds.
-    const Kind base = kind == Kind::logpdf ? Kind::pdf : kind == Kind::logsf ? Kind::sf : kind;
+    const auto base_of = [](Kind k) {
+        switch (k) {
+        case Kind::logpdf:
+            return Kind::pdf;
+        case Kind::logcdf:
+            return Kind::cdf;
+        case Kind::logsf:
+            return Kind::sf;
+        case Kind::pdf:
+        case Kind::cdf:
+        case Kind::sf:
+        case Kind::ppf:
+        case Kind::isf:
+            break;
+        }
+        return k;
+    };
+    const Kind base = base_of(kind);
     using Key = std::tuple<Family, double, double, Kind, double>;
     static std::map<Key, std::optional<Real>> answers;
     const Key key{c.family, c.first, c.second, base, x};
@@ -353,7 +371,7 @@ void add_once(std::vector<double> &xs, double x) {
 enum class Verdict : std::uint8_t {
     measured,  ///< Its error is measured.
     reference, ///< Boost at 50 digits fails, or its answer is unreliable.
-    off_grid,  ///< Not on this kind's grid (logsf where sf is above 1/2).
+    off_grid,  ///< Not on this kind's grid (logsf or logcdf where its tail is above 1/2).
 };
 
 /// The expected double answer of a point, or why it has none.
@@ -412,6 +430,23 @@ struct Expected {
                                   : static_cast<double>(log(Real{rounded}))};
 }
 
+/// Return logcdf's expected answer from the 50-digit lower tail (expected).
+/// @param first Where.
+/// @param tail The lower tail at 50 digits.
+/// @return The expected answer, or the verdict that skips the point.
+[[nodiscard]] Expected expected_logcdf(double first, const Real &tail) {
+    if (tail > Real{largest_logsf_tail}) {
+        return {.verdict = Verdict::off_grid};
+    }
+    if (tail == 0) {
+        if (first <= 0) {
+            return {.value = -std::numeric_limits<double>::infinity()};
+        }
+        return {.verdict = Verdict::reference};
+    }
+    return {.value = static_cast<double>(log(tail))};
+}
+
 /// Return the double the double side should answer at a point, from the
 /// reference, or why the point is not measured.
 ///
@@ -428,6 +463,12 @@ struct Expected {
 ///   tail there. For t, chi² and F it is the log of the tail rounded to a
 ///   double, −∞ where that is 0 (spec §4.2); the normal's is the log of the
 ///   50-digit tail, finite past the underflow (its series).
+/// - logcdf is measured where the lower tail is at most 1/2: the log of the
+///   50-digit lower tail, finite past the underflow, for all four (spec §4.2
+///   as amended); −∞ at the support's edge, 0; a lower tail below
+///   cpp_bin_float_50's range elsewhere is skipped (Verdict::reference).
+///   Above 1/2 logcdf is log1p(−sf), its error sf's own, which sf's
+///   reference measures.
 /// @param c The distribution.
 /// @param kind What it gives.
 /// @param first x, or p for ppf and isf.
@@ -440,6 +481,8 @@ struct Expected {
     switch (kind) {
     case Kind::logpdf:
         return expected_logpdf(*exact_answer, first);
+    case Kind::logcdf:
+        return expected_logcdf(first, *exact_answer);
     case Kind::logsf:
         return expected_logsf(c, *exact_answer);
     case Kind::pdf:
@@ -586,7 +629,8 @@ struct Bound {
 };
 
 // The bounds, each with every df up to 1e3 and with a df of 1e9: 16 ULPs for
-// pdf, logpdf, cdf, sf and logsf, 64 for ppf and isf (the brief's), or where
+// pdf, logpdf, cdf, sf and logsf, 4 for logcdf (the amended spec's bar, §8),
+// 64 for ppf and isf (the brief's), or where
 // a function's measured worst on macOS, Linux or Windows is past that, the
 // measured worst rounded up to the next power of two, beside it the
 // measurement, its point and the reason. Each point named below, and every
@@ -620,6 +664,7 @@ constexpr std::array bounds = {
     // 0, 1) and norm_sf(37.0470962993612, 0, 1) (Task 1 measured 47 at
     // sf(10); scipy's is 35 there).
     Bound{.family = Family::norm, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::logcdf, .ulps = 4, .ulps_large = 0},
     Bound{.family = Family::norm, .kind = Kind::sf, .ulps = 1024, .ulps_large = 0},
     Bound{.family = Family::norm, .kind = Kind::logsf, .ulps = 16, .ulps_large = 0},
     Bound{.family = Family::norm, .kind = Kind::ppf, .ulps = 64, .ulps_large = 0},
@@ -633,6 +678,7 @@ constexpr std::array bounds = {
     // t_cdf(−54.291388553051746, 1e3) and t_sf(54.291388553051746, 1e3); 346
     // at t_cdf(−37.04710902029432, 1e9).
     Bound{.family = Family::t, .kind = Kind::cdf, .ulps = 512, .ulps_large = 512},
+    Bound{.family = Family::t, .kind = Kind::logcdf, .ulps = 4, .ulps_large = 4},
     Bound{.family = Family::t, .kind = Kind::sf, .ulps = 512, .ulps_large = 512},
     Bound{.family = Family::t, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16},
     // Boost's double inverse of the incomplete beta stops at its tolerance in
@@ -655,6 +701,19 @@ constexpr std::array bounds = {
     // a df of 1e9, 95718222 at chi2_cdf(998344117.6852958, 1e9) and 271085953
     // at chi2_sf(1000512773.722767, 1e9).
     Bound{.family = Family::chi2, .kind = Kind::cdf, .ulps = 256, .ulps_large = 134217728},
+    // With a df of 1e9 logcdf below 1/2 is the tail's log in parts (chi2.cpp's
+    // log_lower_tail), not the log of cdf (95718222 ULPs off there): 1499
+    // ULPs at chi2_logcdf(999926441.0465885, 1e9), from the rounding of
+    // Boost's lower_gamma_series over its 139876 terms (relative 1.8e-13; a
+    // compensated sum leaves 3e-14, the terms' own recurrence), not the
+    // prefix's. Every df up to 1e3 within 4 (3 measured). The skips: cdf at
+    // 50 digits below cpp_bin_float_50's range with a df of 1e9 at 1e-300, 1
+    // and 2, as logpdf's.
+    Bound{.family = Family::chi2,
+          .kind = Kind::logcdf,
+          .ulps = 4,
+          .ulps_large = 2048,
+          .reference = 3},
     Bound{.family = Family::chi2, .kind = Kind::sf, .ulps = 256, .ulps_large = 536870912},
     // With a df of 1e9: 3341392 ULPs at chi2_logsf(1000512773.722767, 1e9),
     // sf's error.
@@ -685,6 +744,15 @@ constexpr std::array bounds = {
     // 7162799 at f_cdf(0.007003914636513693, 1e9, 10) and 7163344 at
     // f_sf(142.7772969685658, 10, 1e9).
     Bound{.family = Family::f, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 8388608},
+    // logcdf below 1/2 is the log of cdf, which carries cdf's relative error
+    // as an absolute one: 15 ULPs at f_logcdf(0.9011539625970385, 1e3, 1e3)
+    // = −2.996, where Boost's f_cdf is 50 ULPs off (relative 6.9e-15; mpmath,
+    // the log of the exact cdf rounded 0 ULPs off); with a df of 1e9, 10445
+    // at f_logcdf(0.007003914636513693, 1e9, 10) = −690.8, f_cdf 7162799 ULPs
+    // off there (df × ε, above). The skips: the 50-digit cdf below
+    // cpp_bin_float_50's range, as logpdf's.
+    Bound{
+        .family = Family::f, .kind = Kind::logcdf, .ulps = 16, .ulps_large = 16384, .reference = 6},
     Bound{.family = Family::f, .kind = Kind::sf, .ulps = 1024, .ulps_large = 8388608},
     // With a df of 1e9: 10446 ULPs at f_logsf(142.7772969685658, 10, 1e9),
     // sf's error.
@@ -702,10 +770,10 @@ constexpr std::array bounds = {
     Bound{.family = Family::f, .kind = Kind::isf, .ulps = 128, .ulps_large = 1024, .reference = 1},
 };
 
-/// Check one family's seven functions against their bounds and skips.
+/// Check one family's eight functions against their bounds and skips.
 /// @param family The family.
 void check_family(Family family) {
-    // Each case with the x of its grid, made once for the seven functions.
+    // Each case with the x of its grid, made once for the eight functions.
     std::vector<std::pair<Case, std::vector<double>>> grid;
     for (const Case &c : cases(family)) {
         grid.emplace_back(c, x_grid(c));
@@ -737,18 +805,18 @@ void check_family(Family family) {
 
 } // namespace
 
-TEST_CASE("The normal's seven functions agree with Boost at 50 digits") {
+TEST_CASE("The normal's eight functions agree with Boost at 50 digits") {
     check_family(Family::norm);
 }
 
-TEST_CASE("t's seven functions agree with Boost at 50 digits") {
+TEST_CASE("t's eight functions agree with Boost at 50 digits") {
     check_family(Family::t);
 }
 
-TEST_CASE("chi²'s seven functions agree with Boost at 50 digits") {
+TEST_CASE("chi²'s eight functions agree with Boost at 50 digits") {
     check_family(Family::chi2);
 }
 
-TEST_CASE("F's seven functions agree with Boost at 50 digits") {
+TEST_CASE("F's eight functions agree with Boost at 50 digits") {
     check_family(Family::f);
 }

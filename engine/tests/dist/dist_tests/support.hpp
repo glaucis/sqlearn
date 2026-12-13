@@ -39,8 +39,8 @@ inline constexpr double most = std::numeric_limits<double>::max();
 inline constexpr double least = std::numeric_limits<double>::denorm_min();
 
 /// Every kind, in the order of the enumeration.
-inline constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                                     Kind::logsf, Kind::ppf,    Kind::isf};
+inline constexpr std::array kinds = {Kind::pdf, Kind::logpdf, Kind::cdf, Kind::logcdf,
+                                     Kind::sf,  Kind::logsf,  Kind::ppf, Kind::isf};
 
 /// Return whether the kind's first argument is a probability: ppf and isf.
 /// @param kind The kind.
@@ -76,6 +76,8 @@ inline constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind:
         return "logpdf";
     case Kind::cdf:
         return "cdf";
+    case Kind::logcdf:
+        return "logcdf";
     case Kind::sf:
         return "sf";
     case Kind::logsf:

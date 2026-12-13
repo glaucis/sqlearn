@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -77,6 +78,32 @@ TEST_CASE("chi²'s known values") {
     CHECK(ulps(chi2(Kind::cdf, half, not_whole), cdf_at_half) <= 8);
 }
 
+TEST_CASE("chi²'s logcdf, finite where the lower tail underflows") {
+    // mpmath at 50 digits on the same doubles:
+    // mp.log(mp.gammainc(df/2, 0, x/2, regularized=True)). At x = 1e-300 with
+    // df 3 the lower tail underflows (2.7e-451); at x = 40 it is near 1.
+    struct Value {
+        double x;
+        double df;
+        double answer;
+    };
+    constexpr std::array values = {
+        Value{.x = 4, .df = 3, .answer = -0.303085606692779},
+        Value{.x = 0.5, .df = 1.5, .answer = -1.0596987462661946},
+        Value{.x = 40, .df = 3, .answer = -1.0655090391021336e-08},
+        Value{.x = 1e-300, .df = 0.5, .answer = -172.7688969332716},
+        Value{.x = 1e-300, .df = 3, .answer = -1037.4876954886333},
+    };
+    for (const Value &v : values) {
+        INFO("logcdf(" << v.x << ", " << v.df << ")");
+        const double answer = chi2(Kind::logcdf, v.x, v.df);
+        CHECK(std::isfinite(answer));
+        CHECK(ulps(answer, v.answer) <= 4);
+    }
+    constexpr double tiny = 1e-300;
+    CHECK(chi2(Kind::cdf, tiny, 3) == 0);
+}
+
 TEST_CASE("chi² answers its edges") {
     constexpr double df = 3;
     // Below the support, and either infinity.
@@ -85,12 +112,14 @@ TEST_CASE("chi² answers its edges") {
         CHECK(chi2(Kind::cdf, below, df) == 0);
         CHECK(chi2(Kind::sf, below, df) == 1);
         CHECK(chi2(Kind::logsf, below, df) == 0);
+        CHECK(chi2(Kind::logcdf, below, df) == -inf);
         CHECK(chi2(Kind::pdf, below, df) == 0);
         CHECK(chi2(Kind::logpdf, below, df) == -inf);
     }
     CHECK(chi2(Kind::cdf, inf, df) == 1);
     CHECK(chi2(Kind::sf, inf, df) == 0);
     CHECK(chi2(Kind::logsf, inf, df) == -inf);
+    CHECK(chi2(Kind::logcdf, inf, df) == 0);
     CHECK(chi2(Kind::pdf, inf, df) == 0);
     CHECK(chi2(Kind::logpdf, inf, df) == -inf);
 
@@ -99,6 +128,7 @@ TEST_CASE("chi² answers its edges") {
     CHECK(chi2(Kind::cdf, 0, df) == 0);
     CHECK(chi2(Kind::sf, 0, df) == 1);
     CHECK(chi2(Kind::logsf, 0, df) == 0);
+    CHECK(chi2(Kind::logcdf, 0, df) == -inf);
     CHECK(chi2(Kind::pdf, 0, 1) == inf);
     constexpr double limit = 0.5;
     CHECK(chi2(Kind::pdf, 0, 2) == limit);
@@ -206,7 +236,7 @@ TEST_CASE("chi²'s known limits of Boost.Math are reported, never NaN") {
     }
 }
 
-TEST_CASE("chi²: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
+TEST_CASE("chi²: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inverts sf") {
     rc::prop("chi²'s identities", [] {
         // Each drawn in thousandths: df's log10 in [−2, 4], and x = df ·
         // 10^u, u in [−3, 2].
@@ -235,6 +265,22 @@ TEST_CASE("chi²: cdf + sf = 1, cdf rises, logsf is log(sf), isf inverts sf") {
             RC_ASSERT(std::abs(cdf + sf - 1) <= sum_within);
         }
         RC_ASSERT(chi2(Kind::cdf, x + step, df) >= cdf);
+
+        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
+        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
+        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
+        // 8ε) over cdf, up to 16ε. With df above 2000 (a shape above 1000)
+        // logcdf below 1/2 is the tail's log in parts, free of the error of
+        // about a ε cdf carries there (6384ε measured at df 2048), so the two
+        // are not compared.
+        constexpr double half = 0.5;
+        constexpr double largest_compared_df = 2000;
+        if (cdf >= std::numeric_limits<double>::min() &&
+            (cdf > half || df <= largest_compared_df)) {
+            const double log_cdf = std::log(cdf);
+            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
+            RC_ASSERT(std::abs(chi2(Kind::logcdf, x, df) - log_cdf) <= within);
+        }
 
         constexpr double smallest_tail = 1e-300;
         if (sf >= smallest_tail) {
