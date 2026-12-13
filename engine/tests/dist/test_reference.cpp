@@ -20,6 +20,7 @@
 #include "core/error.hpp"
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
+#include "reference_open_list.hpp"
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
 
@@ -142,8 +143,15 @@ namespace {
 
 using sq::dist::Family;
 using sq::dist::Kind;
+using sq::dist::testing::defect_ulps;
 using sq::dist::testing::is_inverse;
 using sq::dist::testing::kind_name;
+using sq::dist::testing::open_list;
+using sq::dist::testing::open_list_cap_total;
+using sq::dist::testing::open_list_caps;
+using sq::dist::testing::OpenListCap;
+using sq::dist::testing::OpenPoint;
+using sq::dist::testing::this_place;
 using sq::dist::testing::ulps;
 
 /// The degrees of freedom of the grid, for t, chi² and each of F's two.
@@ -167,9 +175,9 @@ constexpr std::array tail_ps = {1e-300, 1e-100, 1e-30, 1e-10, 0.05, 0.5, 0.95};
 /// The largest upper tail at which logsf is measured (expected_logsf).
 constexpr double largest_logsf_tail = 0.5;
 
-/// A degree of freedom from which Boost's double path loses about df × ε:
-/// the bounds' second column.
-constexpr double large_df = 1e9;
+/// The bar, in ULPs of the exact answer (in x for ppf and isf), for every
+/// function and every df, the df of 1e9 included (Tomas's, spec §2).
+constexpr std::uint64_t bar_ulps = 4;
 
 /// The normal's (mean, sd) pairs of the grid.
 constexpr std::array<std::array<double, 2>, 3> normals = {{{0.0, 1.0}, {2.5, 10.0}, {-1e3, 1e-3}}};
@@ -496,28 +504,21 @@ struct Expected {
 }
 // NOLINTEND(clang-analyzer-security.ArrayBound)
 
-/// Return whether a case has a degree of freedom of 1e9, where Boost's
-/// double path loses about df × ε (the bounds' second column).
-/// @param c The distribution.
-/// @return Whether it does.
-[[nodiscard]] bool is_large(const Case &c) {
-    return c.family != Family::norm && (c.first >= large_df || c.second >= large_df);
-}
-
-/// The largest error found, and where.
-struct Worst {
-    std::uint64_t ulps = 0; ///< The distance in ULPs.
+/// A point past the bar: a call, its distance from the reference, and what
+/// the two answered.
+struct Miss {
+    std::string call;       ///< The call as the SQL function reads it.
+    std::uint64_t ulps = 0; ///< The distance in ULPs; defect_ulps for a defect.
     std::string at;         ///< The call, its answer and the reference's.
 };
 
-/// A function's errors on the grid, and how many points each verdict took.
+/// A function's measure on the grid: the points, the skips and the misses.
 struct Measure {
-    Worst worst;                      ///< Over the cases with every df up to 1e3.
-    Worst worst_large;                ///< Over the cases with a df of 1e9.
-    std::size_t points = 0;           ///< The points measured.
-    std::size_t limits = 0;           ///< Refused by the double side.
-    std::size_t reference = 0;        ///< Failed or unreliable at 50 digits.
-    std::vector<std::string> defects; ///< The double side's wrong answers (is_defect).
+    std::size_t points = 0;    ///< The points measured.
+    std::size_t limits = 0;    ///< Refused by the double side.
+    std::size_t reference = 0; ///< Failed or unreliable at 50 digits.
+    std::uint64_t worst = 0;   ///< The largest distance, in ULPs.
+    std::vector<Miss> misses;  ///< The points past the bar, defects included.
 };
 
 /// Return a call as the SQL function reads it.
@@ -568,24 +569,27 @@ void measure(const Case &c, Kind kind, std::span<const double> xs, Measure &m) {
         if (!counted(want.verdict, m)) {
             continue;
         }
-        // A wrong answer at the doubles' edges has no distance in ULPs:
-        // listed, and the list must be empty.
+        const std::string call = call_name(c, kind, first);
+        // A wrong answer at the doubles' edges has no distance in ULPs: a miss
+        // of defect_ulps.
         if (is_defect(answer, want.value)) {
-            m.defects.push_back(std::format("{} = {}, at 50 digits {}", call_name(c, kind, first),
-                                            answer, want.value));
+            m.misses.push_back(
+                {.call = call,
+                 .ulps = defect_ulps,
+                 .at = std::format("{} = {}, at 50 digits {}", call, answer, want.value)});
             continue;
         }
         ++m.points;
-        const std::string call = call_name(c, kind, first);
         INFO(call << " = " << answer << ", at 50 digits " << want.value);
         REQUIRE(!std::isnan(answer));
         REQUIRE(!std::isnan(want.value));
         const std::uint64_t error = ulps(answer, want.value);
-        Worst &worst = is_large(c) ? m.worst_large : m.worst;
-        if (worst.at.empty() || error > worst.ulps) {
-            worst = {
-                .ulps = error,
-                .at = std::format("{} = {:.17g}, at 50 digits {:.17g}", call, answer, want.value)};
+        m.worst = std::max(m.worst, error);
+        if (error > bar_ulps) {
+            m.misses.push_back({.call = call,
+                                .ulps = error,
+                                .at = std::format("{} = {:.17g}, at 50 digits {:.17g}", call,
+                                                  answer, want.value)});
         }
     }
 }
@@ -618,162 +622,104 @@ void measure(const Case &c, Kind kind, std::span<const double> xs, Measure &m) {
     return out;
 }
 
-/// A function's bounds in ULPs and the skips measured on the grid.
-struct Bound {
+/// The functions of a family, in the order of the list.
+constexpr std::array kinds = {Kind::pdf, Kind::logpdf, Kind::cdf, Kind::logcdf,
+                              Kind::sf,  Kind::logsf,  Kind::ppf, Kind::isf};
+
+/// A function's skips measured on the grid.
+struct Skips {
     Family family = Family::norm; ///< The distribution.
     Kind kind = Kind::pdf;        ///< What it gives.
-    std::uint64_t ulps = 0;       ///< The bound with every df up to 1e3.
-    std::uint64_t ulps_large = 0; ///< The bound with a df of 1e9; 0 for the normal.
     std::size_t limits = 0;       ///< The double side's known limits on the grid.
     std::size_t reference = 0;    ///< Boost's failures at 50 digits on the grid.
 };
 
-// The bounds, each with every df up to 1e3 and with a df of 1e9: 16 ULPs for
-// pdf, logpdf, cdf, sf and logsf, 4 for logcdf (the amended spec's bar, §8),
-// 64 for ppf and isf (the brief's), or where
-// a function's measured worst on macOS, Linux or Windows is past that, the
-// measured worst rounded up to the next power of two, beside it the
-// measurement, its point and the reason. Each point named below, and every
-// function's worst on this grid (49 points), was checked against mpmath at
-// 80 digits (task 3's report of phase 3b, its fix round, holds the script):
-// at each the 50-digit answer, rounded to a double, was within 8.1e-17 of
-// mpmath's, so every error measured is the double path's own.
-//
-// With a df of 1e9, Boost's double path loses about df × ε (up to 6e-8 of
-// relative error), whatever the function: chi²'s pdf at x = 1000512773.722767
-// is 286673683 ULPs off (relative 4.75e-8; mpmath: the 50-digit answer right
-// to 1.9e-17). These are Boost.Math's double algorithms (its incomplete gamma
-// and beta for large parameters), not sqlearn's.
-//
-// The counts beside each bound: the points the double side refuses (known
-// limits, none on this grid: Boost's lie at dfs of 1e10 and more), and
-// those Boost at 50 digits fails or cannot hold (the density below
-// cpp_bin_float_50's range: chi² with a df of 1e9 at 1e-300, 1 and 2, F with
-// a dfn of 1e9 at 1e-300; F's ppf at p = 1e-300 with (2.5, 0.5), its isf with
-// (0.5, 2.5), Boost's evaluation error at 50 digits). No point may be a
-// defect (is_defect): the inverses past the doubles and t's tails past
-// x = 1e150, which this test found, are sqlearn's own now (t.cpp's
-// far_tail and far_inverse, f.cpp's far_inverse).
-constexpr std::array bounds = {
-    // z = (x − mean) / sd is rounded to a double, its error amplified by z²
-    // (1372 at z = 37) through exp(−z²/2): 893 ULPs at
-    // norm_pdf(−367.970962993612, 2.5, 10).
-    Bound{.family = Family::norm, .kind = Kind::pdf, .ulps = 1024, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::logpdf, .ulps = 16, .ulps_large = 0},
-    // The same rounding through erfc: 755 ULPs at norm_cdf(−37.0470962993612,
-    // 0, 1) and norm_sf(37.0470962993612, 0, 1) (Task 1 measured 47 at
-    // sf(10); scipy's is 35 there).
-    Bound{.family = Family::norm, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::logcdf, .ulps = 4, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::sf, .ulps = 1024, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::logsf, .ulps = 16, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::ppf, .ulps = 64, .ulps_large = 0},
-    Bound{.family = Family::norm, .kind = Kind::isf, .ulps = 64, .ulps_large = 0},
-    // The tail's argument (1 + x²/df) rounded, its error amplified by the
-    // tail's slope: 329 ULPs at t_pdf(−23.930617087826445, 1e3); 539 at
-    // t_pdf(−37.04710902029432, 1e9).
-    Bound{.family = Family::t, .kind = Kind::pdf, .ulps = 512, .ulps_large = 1024},
-    Bound{.family = Family::t, .kind = Kind::logpdf, .ulps = 16, .ulps_large = 16},
-    // The same through the incomplete beta: 444 ULPs at
-    // t_cdf(−54.291388553051746, 1e3) and t_sf(54.291388553051746, 1e3); 346
-    // at t_cdf(−37.04710902029432, 1e9).
-    Bound{.family = Family::t, .kind = Kind::cdf, .ulps = 512, .ulps_large = 512},
-    Bound{.family = Family::t, .kind = Kind::logcdf, .ulps = 4, .ulps_large = 4},
-    Bound{.family = Family::t, .kind = Kind::sf, .ulps = 512, .ulps_large = 512},
-    Bound{.family = Family::t, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16},
-    // Boost's double inverse of the incomplete beta stops at its tolerance in
-    // the far tail: 53696 ULPs (relative 1.2e-11) at t_ppf(1e-300, 10) =
-    // −2.5645257189179698e30, whose cdf is 1.00000000012e-300 (mpmath).
-    Bound{.family = Family::t, .kind = Kind::ppf, .ulps = 65536, .ulps_large = 64},
-    Bound{.family = Family::t, .kind = Kind::isf, .ulps = 65536, .ulps_large = 64},
-    // Boost's double path for a density at a tiny x or far in the tail: 475
-    // ULPs at chi2_pdf(1e-300, 2.5) (mpmath: 6.3e-14 off); with a df of 1e9,
-    // 286673683 at chi2_pdf(1000512773.722767, 1e9) (df × ε, above).
-    Bound{.family = Family::chi2, .kind = Kind::pdf, .ulps = 512, .ulps_large = 536870912},
-    // With a df of 1e9: 3341418 ULPs at chi2_logpdf(1000512773.722767, 1e9).
-    Bound{.family = Family::chi2,
-          .kind = Kind::logpdf,
-          .ulps = 16,
-          .ulps_large = 4194304,
-          .reference = 3},
-    // 214 ULPs at chi2_cdf(570.4494208964034, 1e3), 156 at
-    // chi2_sf(453.943082238799, 1), the incomplete gamma in its tails; with
-    // a df of 1e9, 95718222 at chi2_cdf(998344117.6852958, 1e9) and 271085953
-    // at chi2_sf(1000512773.722767, 1e9).
-    Bound{.family = Family::chi2, .kind = Kind::cdf, .ulps = 256, .ulps_large = 134217728},
-    // With a df of 1e9 logcdf below 1/2 is the tail's log in parts (chi2.cpp's
-    // log_lower_tail), not the log of cdf (95718222 ULPs off there): 1499
-    // ULPs at chi2_logcdf(999926441.0465885, 1e9), from the rounding of
-    // Boost's lower_gamma_series over its 139876 terms (relative 1.8e-13; a
-    // compensated sum leaves 3e-14, the terms' own recurrence), not the
-    // prefix's. With every df up to 1e3, within 4 on this grid alone (3
-    // measured, at chi2_logcdf(1.8738477677808791, 2.5)); off the grid it
-    // misses 4 by up to 65 ULPs (test_chi2.cpp pins each point found, the
-    // open list until Task 7). The skips: cdf at
-    // 50 digits below cpp_bin_float_50's range with a df of 1e9 at 1e-300, 1
-    // and 2, as logpdf's.
-    Bound{.family = Family::chi2,
-          .kind = Kind::logcdf,
-          .ulps = 4,
-          .ulps_large = 2048,
-          .reference = 3},
-    Bound{.family = Family::chi2, .kind = Kind::sf, .ulps = 256, .ulps_large = 536870912},
-    // With a df of 1e9: 3341392 ULPs at chi2_logsf(1000512773.722767, 1e9),
-    // sf's error.
-    Bound{.family = Family::chi2, .kind = Kind::logsf, .ulps = 16, .ulps_large = 4194304},
-    Bound{.family = Family::chi2, .kind = Kind::ppf, .ulps = 64, .ulps_large = 64},
-    // With a df of 1e9: 286 ULPs at chi2_isf(1e-300, 1e9).
-    Bound{.family = Family::chi2, .kind = Kind::isf, .ulps = 64, .ulps_large = 512},
-    // z = ρ / (1 + ρ) and y = 1 − z are rounded to doubles, their errors
-    // multiplied by the powers' exponents dfn/2 and dfd/2 (500 each) in
-    // z^(dfn/2) y^(dfd/2): 1018 ULPs at f_pdf(0.07290054305068289, 1e3, 1e3);
-    // with dfs of 1e9, 545841 at f_pdf(1.0023458114890615, 1e9, 1e9)
-    // (mpmath: 8.1e-11 off).
-    Bound{.family = Family::f, .kind = Kind::pdf, .ulps = 1024, .ulps_large = 1048576},
-    // The log of the density (1.47 there): the density's own error, some 35
-    // ULPs from its powers above, is an absolute error of the log, which at
-    // the log's small value 0.384 is 70 of its ULPs, at
-    // f_logpdf(1.1096882902429865, 1e3, 1e3); with dfs of 1e9, 15386 at
-    // f_logpdf(0.9995977543965189, 1e9, 1e9).
-    Bound{.family = Family::f,
-          .kind = Kind::logpdf,
-          .ulps = 128,
-          .ulps_large = 16384,
-          .reference = 6},
-    // The incomplete beta's power terms, z^(dfn/2) y^(dfd/2), carry the
-    // same roundings times exponents of 500: 875 ULPs at
-    // f_cdf(0.000170316522963427, 1e3, 0.5) (I_z(500, 0.25)), 590 at
-    // f_sf(13.717318941023068, 1e3, 1e3) (I_y(500, 500)); with a df of 1e9,
-    // 7162799 at f_cdf(0.007003914636513693, 1e9, 10) and 7163344 at
-    // f_sf(142.7772969685658, 10, 1e9).
-    Bound{.family = Family::f, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 8388608},
-    // logcdf below 1/2 is the log of cdf, which carries cdf's relative error
-    // as an absolute one: 15 ULPs at f_logcdf(0.9011539625970385, 1e3, 1e3)
-    // = −2.996, where Boost's f_cdf is 50 ULPs off (relative 6.9e-15; mpmath,
-    // the log of the exact cdf rounded 0 ULPs off); with a df of 1e9, 10445
-    // at f_logcdf(0.007003914636513693, 1e9, 10) = −690.8, f_cdf 7162799 ULPs
-    // off there (df × ε, above). The skips: the 50-digit cdf below
-    // cpp_bin_float_50's range, as logpdf's.
-    Bound{
-        .family = Family::f, .kind = Kind::logcdf, .ulps = 16, .ulps_large = 16384, .reference = 6},
-    Bound{.family = Family::f, .kind = Kind::sf, .ulps = 1024, .ulps_large = 8388608},
-    // With a df of 1e9: 10446 ULPs at f_logsf(142.7772969685658, 10, 1e9),
-    // sf's error.
-    Bound{.family = Family::f, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16384},
-    // Boost's double cdf at the answer, whose power z^(dfn/2) it takes at
-    // |dfn/2 · log z| of about 700 (y = 1 − z is 1.0 as a double there, its
-    // power 1): at the 50-digit x of f_ppf(1e-300, 2.5, 1e3) Boost's f_cdf
-    // is 1.24e-14 off, at f_ppf(1e-300, 2.5, 1e9)'s 3.4e-14 (mpmath; built
-    // with this policy); the inverse carries that error divided by the
-    // tail's slope 1.25, with its root finder's own: 134 ULPs (2.0e-14) at
-    // f_ppf(1e-300, 2.5, 1e3), 123 at f_isf(1e-300, 1e3, 2.5), its mirror;
-    // with a df of 1e9, 586 (8.8e-14) at f_ppf(1e-300, 2.5, 1e9), 540 at
-    // f_isf(1e-300, 1e9, 2.5).
-    Bound{.family = Family::f, .kind = Kind::ppf, .ulps = 256, .ulps_large = 1024, .reference = 1},
-    Bound{.family = Family::f, .kind = Kind::isf, .ulps = 128, .ulps_large = 1024, .reference = 1},
+// The skips, held to what was measured, so a new skip fails the test as surely
+// as a new error; a function not listed skips nothing. Limits: the points the
+// double side refuses (Boost's lie at dfs of 1e10 and more, none on this
+// grid). Reference: those Boost at 50 digits fails or cannot hold: the density
+// below cpp_bin_float_50's range (chi² with a df of 1e9 at 1e-300, 1 and 2, F
+// with a dfn of 1e9 at 1e-300), the cdf there for logcdf; F's ppf at
+// p = 1e-300 with (2.5, 0.5) and its isf with (0.5, 2.5), Boost's evaluation
+// error at 50 digits.
+constexpr std::array skips = {
+    Skips{.family = Family::chi2, .kind = Kind::logpdf, .reference = 3},
+    Skips{.family = Family::chi2, .kind = Kind::logcdf, .reference = 3},
+    Skips{.family = Family::f, .kind = Kind::logpdf, .reference = 6},
+    Skips{.family = Family::f, .kind = Kind::logcdf, .reference = 6},
+    Skips{.family = Family::f, .kind = Kind::ppf, .reference = 1},
+    Skips{.family = Family::f, .kind = Kind::isf, .reference = 1},
 };
 
-/// Check one family's eight functions against their bounds and skips.
+/// Return the skips a function is held to.
+/// @param family The family.
+/// @param kind What it gives.
+/// @return Its skips, 0 and 0 where it is not listed.
+[[nodiscard]] Skips skips_of(Family family, Kind kind) {
+    for (const Skips &s : skips) {
+        if (s.family == family && s.kind == kind) {
+            return s;
+        }
+    }
+    return {.family = family, .kind = kind};
+}
+
+/// Return whether an entry of the open list holds on this place.
+/// @param places The entry's places.
+/// @return Whether it does.
+[[nodiscard]] constexpr bool holds_here(std::uint8_t places) {
+    return (places & this_place) != 0;
+}
+
+/// Check one function against the bar, the open list and its skips: a point
+/// past the bar is listed, a listed point is past it still and no worse than
+/// recorded, and the skips are those measured. A failure of the first kind
+/// is printed as the entry to add.
+/// @param family The family.
+/// @param kind What it gives.
+/// @param grid The family's cases with the x of their grids.
+void check_function(Family family, Kind kind,
+                    const std::vector<std::pair<Case, std::vector<double>>> &grid) {
+    Measure m;
+    for (const auto &[c, xs] : grid) {
+        measure(c, kind, xs, m);
+    }
+    const std::string function = std::format("{}_{}", family_name(family), kind_name(kind));
+    INFO(function << ": " << m.points << " points; worst " << m.worst << " ULPs; skipped "
+                  << m.limits << " (known limits), " << m.reference << " (Boost at 50 digits)");
+    CHECK(m.points > 0);
+    const Skips want = skips_of(family, kind);
+    CHECK(m.limits == want.limits);
+    CHECK(m.reference == want.reference);
+    const std::string prefix = function + "(";
+    for (const Miss &miss : m.misses) {
+        const auto listed = std::ranges::find_if(open_list, [&](const OpenPoint &e) {
+            return e.call == miss.call && holds_here(e.places);
+        });
+        if (listed == open_list.end()) {
+            FAIL_CHECK(std::format("past {} ULPs and not on the open list, add: {{\"{}\", {}, "
+                                   "place::all}},   // {}",
+                                   bar_ulps, miss.call, miss.ulps, miss.at));
+        } else if (miss.ulps > listed->ulps) {
+            FAIL_CHECK(std::format("{} measures {} ULPs, worse than the {} recorded: {}", miss.call,
+                                   miss.ulps, listed->ulps, miss.at));
+        }
+    }
+    for (const OpenPoint &entry : open_list) {
+        if (!entry.call.starts_with(prefix) || !holds_here(entry.places)) {
+            continue;
+        }
+        const bool still_past = std::ranges::any_of(
+            m.misses, [&](const Miss &miss) { return miss.call == entry.call; });
+        if (!still_past) {
+            FAIL_CHECK(std::format("{} is within {} ULPs, or no longer measured: remove it from "
+                                   "the open list",
+                                   entry.call, bar_ulps));
+        }
+    }
+}
+
+/// Check one family's eight functions.
 /// @param family The family.
 void check_family(Family family) {
     // Each case with the x of its grid, made once for the eight functions.
@@ -781,28 +727,8 @@ void check_family(Family family) {
     for (const Case &c : cases(family)) {
         grid.emplace_back(c, x_grid(c));
     }
-    for (const Bound &bound : bounds) {
-        if (bound.family != family) {
-            continue;
-        }
-        Measure m;
-        for (const auto &[c, xs] : grid) {
-            measure(c, bound.kind, xs, m);
-        }
-        INFO(family_name(family) << "_" << kind_name(bound.kind) << ": " << m.points
-                                 << " points; worst " << m.worst.ulps << " ULPs at " << m.worst.at
-                                 << "; with a df of 1e9 " << m.worst_large.ulps << " ULPs at "
-                                 << m.worst_large.at << "; skipped " << m.limits
-                                 << " (known limits), " << m.reference << " (Boost at 50 digits)");
-        for (const std::string &defect : m.defects) {
-            UNSCOPED_INFO("defect: " << defect);
-        }
-        CHECK(m.points > 0);
-        CHECK(m.worst.ulps <= bound.ulps);
-        CHECK(m.worst_large.ulps <= bound.ulps_large);
-        CHECK(m.limits == bound.limits);
-        CHECK(m.reference == bound.reference);
-        CHECK(m.defects.empty());
+    for (const Kind kind : kinds) {
+        check_function(family, kind, grid);
     }
 }
 
@@ -822,4 +748,32 @@ TEST_CASE("chi²'s eight functions agree with Boost at 50 digits") {
 
 TEST_CASE("F's eight functions agree with Boost at 50 digits") {
     check_family(Family::f);
+}
+
+TEST_CASE("The open list is well formed and only shrinks") {
+    // The numbers only move down: an entry leaves when its point reaches the
+    // bar, and none joins. A cap is raised by no commit.
+    std::map<std::string, std::size_t> counts;
+    for (const OpenPoint &entry : open_list) {
+        INFO(entry.call);
+        CHECK(entry.ulps > bar_ulps);
+        const std::size_t paren = entry.call.find('(');
+        REQUIRE(paren != std::string_view::npos);
+        ++counts[std::string(entry.call.substr(0, paren))];
+        const auto same = std::ranges::count_if(open_list, [&](const OpenPoint &other) {
+            return other.call == entry.call && (other.places & entry.places) != 0;
+        });
+        CHECK(same == 1);
+        CHECK(entry.places != 0);
+    }
+    std::size_t total = 0;
+    for (const auto &[function, count] : counts) {
+        INFO(function);
+        const auto cap = std::ranges::find_if(
+            open_list_caps, [&](const OpenListCap &c) { return c.function == function; });
+        REQUIRE(cap != open_list_caps.end());
+        CHECK(count <= cap->entries);
+        total += count;
+    }
+    CHECK(total <= open_list_cap_total);
 }

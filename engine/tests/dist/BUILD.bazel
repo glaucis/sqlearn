@@ -52,7 +52,10 @@ cc_library(
 cc_binary(
     name = "test_reference",
     testonly = True,
-    srcs = ["test_reference.cpp"],
+    srcs = [
+        "reference_open_list.hpp",
+        "test_reference.cpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     linkopts = SQ_LINKOPTS,
