@@ -1,0 +1,271 @@
+/// @file
+/// Double-double arithmetic: a number carried as the unevaluated sum of two
+/// doubles, hi + lo with |lo| at most half an ULP of hi, about 106 bits, for
+/// the arguments the distributions form before a special function (the
+/// normal's (x − mean) / sd and z / √2, for one) where a double's rounding,
+/// magnified by the function, would cost the 4-ULP bar
+/// (docs/specs/native-engine-phase-3b.md §4.3). The error-free
+/// transformations are Knuth's two-sum and the product through std::fma
+/// (FMA contraction is off, ADR 0071: the only fused operation is the
+/// explicit one); the rest are the classic double-double algorithms (Dekker
+/// 1971; Bailey's QD), each with its error bound beside it, in units of
+/// u = 2^-53. Never `-ffast-math` (ADR 0063): it reassociates the sums these
+/// depend on. A result whose high part is not finite has a low part of 0,
+/// so an overflow gives ±∞, never NaN. The dist group's own.
+#pragma once
+
+#include <cmath>
+#include <limits>
+
+namespace sq::dist {
+
+/// A double-double: the number hi + lo, normalised (hi = hi + lo rounded).
+struct DoubleDouble {
+    double hi; ///< The leading double.
+    double lo; ///< The rounding error of hi, at most half an ULP of it.
+};
+
+/// Return `hi` and `lo` as they are when hi is finite, else hi and 0.
+/// @param hi The leading part.
+/// @param lo The trailing part.
+/// @return The double-double.
+[[nodiscard]] inline DoubleDouble finite_or_edge(double hi, double lo) noexcept {
+    return std::isfinite(hi) ? DoubleDouble{.hi = hi, .lo = lo} : DoubleDouble{.hi = hi, .lo = 0};
+}
+
+/// Return a + b exactly, for any a and b (Knuth's two-sum, six operations):
+/// hi = a + b rounded, lo its exact rounding error.
+/// @param a One double.
+/// @param b The other.
+/// @return a + b as a double-double, exact unless it overflows.
+[[nodiscard]] inline DoubleDouble two_sum(double a, double b) noexcept {
+    const double hi = a + b;
+    const double b_part = hi - a;
+    const double lo = (a - (hi - b_part)) + (b - b_part);
+    return finite_or_edge(hi, lo);
+}
+
+/// Return a + b exactly when |a| ≥ |b| or a is 0 (Dekker's fast two-sum,
+/// three operations).
+/// @param a The larger in magnitude.
+/// @param b The smaller.
+/// @return a + b as a double-double, exact unless it overflows.
+[[nodiscard]] inline DoubleDouble fast_two_sum(double a, double b) noexcept {
+    const double hi = a + b;
+    const double lo = b - (hi - a);
+    return finite_or_edge(hi, lo);
+}
+
+/// Return a · b exactly: hi = a · b rounded, lo = std::fma(a, b, −hi), its
+/// exact rounding error unless the product underflows (below about 2^-969
+/// lo itself rounds to the subnormals) or overflows.
+/// @param a One double.
+/// @param b The other.
+/// @return a · b as a double-double.
+[[nodiscard]] inline DoubleDouble two_prod(double a, double b) noexcept {
+    const double hi = a * b;
+    return finite_or_edge(hi, std::fma(a, b, -hi));
+}
+
+/// Return the double nearest the double-double.
+/// @param a The double-double.
+/// @return hi + lo rounded.
+[[nodiscard]] inline double to_double(DoubleDouble a) noexcept {
+    return a.hi + a.lo;
+}
+
+/// Return −a, exactly.
+/// @param a The double-double.
+/// @return Its negation.
+[[nodiscard]] inline DoubleDouble operator-(DoubleDouble a) noexcept {
+    return {.hi = -a.hi, .lo = -a.lo};
+}
+
+/// Return a + b, within 2u² of it relative to |a| + |b| (the accurate
+/// addition: both parts two-summed).
+/// @param a One double-double.
+/// @param b The other.
+/// @return The sum.
+[[nodiscard]] inline DoubleDouble operator+(DoubleDouble a, DoubleDouble b) noexcept {
+    const DoubleDouble high = two_sum(a.hi, b.hi);
+    const DoubleDouble low = two_sum(a.lo, b.lo);
+    DoubleDouble sum = fast_two_sum(high.hi, high.lo + low.hi);
+    sum = fast_two_sum(sum.hi, sum.lo + low.lo);
+    return finite_or_edge(sum.hi, sum.lo);
+}
+
+/// Return a + b, within 2u² of it relative to |a| + |b|.
+/// @param a The double-double.
+/// @param b The double.
+/// @return The sum.
+[[nodiscard]] inline DoubleDouble operator+(DoubleDouble a, double b) noexcept {
+    const DoubleDouble high = two_sum(a.hi, b);
+    return fast_two_sum(high.hi, high.lo + a.lo);
+}
+
+/// Return a − b.
+/// @param a The double-double.
+/// @param b The double-double taken from it.
+/// @return The difference.
+[[nodiscard]] inline DoubleDouble operator-(DoubleDouble a, DoubleDouble b) noexcept {
+    return a + (-b);
+}
+
+/// Return a − b.
+/// @param a The double-double.
+/// @param b The double taken from it.
+/// @return The difference.
+[[nodiscard]] inline DoubleDouble operator-(DoubleDouble a, double b) noexcept {
+    return a + (-b);
+}
+
+/// Return a · b, within 4u² of it relative (Bailey's product: the exact
+/// product of the highs, the cross terms added; lo · lo is below u²).
+/// @param a One double-double.
+/// @param b The other.
+/// @return The product.
+[[nodiscard]] inline DoubleDouble operator*(DoubleDouble a, DoubleDouble b) noexcept {
+    const DoubleDouble product = two_prod(a.hi, b.hi);
+    if (!std::isfinite(product.hi)) {
+        return product;
+    }
+    return fast_two_sum(product.hi, product.lo + ((a.hi * b.lo) + (a.lo * b.hi)));
+}
+
+/// Return a · b, within 3u² of it relative.
+/// @param a The double-double.
+/// @param b The double.
+/// @return The product.
+[[nodiscard]] inline DoubleDouble operator*(DoubleDouble a, double b) noexcept {
+    const DoubleDouble product = two_prod(a.hi, b);
+    if (!std::isfinite(product.hi)) {
+        return product;
+    }
+    return fast_two_sum(product.hi, product.lo + (a.lo * b));
+}
+
+/// Return a / b, within 4u² of it relative: the first quotient's remainder
+/// a − q · b formed exactly by std::fma (exact unless it underflows, below
+/// about 2^-969: scale both first where it might), then divided again.
+/// @param a The double-double dividend.
+/// @param b The double divisor, not 0.
+/// @return The quotient.
+[[nodiscard]] inline DoubleDouble operator/(DoubleDouble a, double b) noexcept {
+    const double first = a.hi / b;
+    if (!std::isfinite(first)) {
+        return {.hi = first, .lo = 0};
+    }
+    const double remainder = std::fma(-first, b, a.hi) + a.lo;
+    return fast_two_sum(first, remainder / b);
+}
+
+/// Return a / b, within 8u² of it relative: the first quotient's remainder
+/// a − q · b formed in double-double, then divided again.
+/// @param a The double-double dividend.
+/// @param b The double-double divisor, not 0.
+/// @return The quotient.
+[[nodiscard]] inline DoubleDouble operator/(DoubleDouble a, DoubleDouble b) noexcept {
+    const double first = a.hi / b.hi;
+    if (!std::isfinite(first)) {
+        return {.hi = first, .lo = 0};
+    }
+    const DoubleDouble remainder = a - (b * first);
+    return fast_two_sum(first, remainder.hi / b.hi);
+}
+
+/// Return √a, within 4u² of it relative (one Newton step from the double
+/// square root, its residual a − s² formed in double-double).
+/// @param a The double-double, at least 0.
+/// @return Its square root.
+[[nodiscard]] inline DoubleDouble sqrt(DoubleDouble a) noexcept {
+    const double root = std::sqrt(a.hi);
+    if (root == 0 || !std::isfinite(root)) {
+        return {.hi = root, .lo = 0};
+    }
+    const DoubleDouble residual = a - two_prod(root, root);
+    return fast_two_sum(root, residual.hi / (2 * root));
+}
+
+/// Return a², within 3u² of it relative.
+/// @param a The double-double.
+/// @return Its square.
+[[nodiscard]] inline DoubleDouble square(DoubleDouble a) noexcept {
+    const DoubleDouble product = two_prod(a.hi, a.hi);
+    if (!std::isfinite(product.hi)) {
+        return product;
+    }
+    return fast_two_sum(product.hi, product.lo + (2 * a.hi * a.lo));
+}
+
+/// log 2 in double-double (mpmath at 50 digits, the value and its remainder
+/// rounded to doubles).
+inline constexpr DoubleDouble log_two{.hi = 0.6931471805599453, .lo = 2.3190468138462996e-17};
+
+/// Return e^a in double-double, within 1e-31 + |a| · 2e-32 of it relative
+/// where it is a normal double (log 2's double-double error times k;
+/// measured against mpmath, 1e-29 at a = 700): a = k log 2 +
+/// r, |r| ≤ log 2 / 2, k log 2 exact by two_prod; e^r as (1 + s)^(2^10),
+/// s = e^(r / 2^10) − 1 by its Taylor series to r^12 / 12! (|r / 2^10| <
+/// 3.4e-4, so the next term is below 1e-50), then squared ten times in the
+/// form s ← 2s + s², which keeps s's digits; times 2^k. 0 below about −745,
+/// ∞ above about 709.8; a subnormal result keeps the subnormals' digits.
+/// @param a The exponent, a double-double.
+/// @return e^a.
+[[nodiscard]] inline DoubleDouble exp_dd(DoubleDouble a) noexcept {
+    constexpr double overflows = 709.8;
+    constexpr double underflows = -745.2;
+    if (a.hi > overflows) {
+        return {.hi = std::numeric_limits<double>::infinity(), .lo = 0};
+    }
+    if (a.hi < underflows) {
+        return {.hi = 0, .lo = 0};
+    }
+    const double k = std::nearbyint(a.hi / log_two.hi);
+    DoubleDouble r = a - (log_two * k);
+    constexpr int halvings = 10;
+    r = {.hi = std::ldexp(r.hi, -halvings), .lo = std::ldexp(r.lo, -halvings)};
+    DoubleDouble term = r;
+    DoubleDouble s = r;
+    constexpr int most_order = 12;
+    for (int n = 2; n <= most_order; ++n) {
+        term = (term * r) / static_cast<double>(n);
+        s = s + term;
+    }
+    constexpr double two = 2;
+    for (int i = 0; i < halvings; ++i) {
+        s = (s * two) + (s * s);
+    }
+    const DoubleDouble one_plus = s + 1.0;
+    const int power = static_cast<int>(k);
+    // In two steps, so 2^power itself never overflows or underflows first.
+    const int first = power / 2;
+    const auto scale = [](DoubleDouble v, int by) {
+        return DoubleDouble{.hi = std::ldexp(v.hi, by), .lo = std::ldexp(v.lo, by)};
+    };
+    const DoubleDouble scaled = scale(scale(one_plus, first), power - first);
+    return finite_or_edge(scaled.hi, scaled.lo);
+}
+
+/// Return log a in double-double, a positive and finite, within 1e-31 of
+/// it relative (measured against mpmath at 60 digits): a = m · 2^k, m in [√½, √2), k log 2 exact by
+/// two_prod; log m from the double log y = log(m.hi) and one Newton step,
+/// y + (m e^(−y) − 1), whose error is the square of the double's, below
+/// 2^-106.
+/// @param a The positive double-double.
+/// @return Its log.
+[[nodiscard]] inline DoubleDouble log_dd(DoubleDouble a) noexcept {
+    int exponent = 0;
+    const double mantissa_hi = std::frexp(a.hi, &exponent);
+    DoubleDouble m{.hi = mantissa_hi, .lo = std::ldexp(a.lo, -exponent)};
+    constexpr double root_half = 0.7071067811865476;
+    if (m.hi < root_half) {
+        constexpr double two = 2;
+        m = m * two;
+        --exponent;
+    }
+    const double y = std::log(m.hi);
+    const DoubleDouble step = (m * exp_dd({.hi = -y, .lo = 0})) - 1.0;
+    return (log_two * static_cast<double>(exponent)) + (step + y);
+}
+
+} // namespace sq::dist

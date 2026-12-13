@@ -18,7 +18,7 @@ LEAST = 5e-324
 NORM_CDF = "sqlearn_norm_cdf"
 WHERE = "macos-arm64"
 
-OPEN_TOTAL = 9319
+OPEN_TOTAL = 8916
 """The open list's length when the gate began (2026-12-13). It only moves
 down: each family's task of part 2 lowers it in the commit that takes its
 entries off, and Task 12 sets it to 0."""
@@ -40,14 +40,6 @@ OPEN_RECORDED: dict[str, tuple[int, int, int]] = {
     "sqlearn_f_pdf": (1131, 0, 265598447753849142),
     "sqlearn_f_ppf": (302, 6, 1731284746642729310),
     "sqlearn_f_sf": (586, 4, 10649308150858339669),
-    "sqlearn_norm_cdf": (82, 0, 18386),
-    "sqlearn_norm_isf": (1, 0, 15),
-    "sqlearn_norm_logcdf": (82, 0, 18382),
-    "sqlearn_norm_logpdf": (8, 0, 266),
-    "sqlearn_norm_logsf": (100, 0, 109016106587673499148),
-    "sqlearn_norm_pdf": (46, 0, 10120),
-    "sqlearn_norm_ppf": (2, 0, 17),
-    "sqlearn_norm_sf": (82, 0, 18376),
     "sqlearn_t_cdf": (112, 0, 10612900619),
     "sqlearn_t_isf": (70, 0, 456389641710321),
     "sqlearn_t_logcdf": (116, 0, 10612900647),

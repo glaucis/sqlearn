@@ -64,54 +64,7 @@ struct OpenListCap {
     std::size_t windows;       ///< Its entries holding on Windows.
 };
 
-inline constexpr std::array<OpenPoint, 696> open_list = {{
-    // norm_pdf
-    {"norm_pdf(-1000.0114640246884, -1000, 0.001)", 6, place::all},
-    {"norm_pdf(-1000.021273453561, -1000, 0.001)", 24, place::all},
-    {"norm_pdf(-1000.0370470962994, -1000, 0.001)", 311, place::all},
-    {"norm_pdf(-11.464024688443615, 0, 1)", 42, place::all},
-    {"norm_pdf(-112.14024688443615, 2.5, 10)", 34, place::all},
-    {"norm_pdf(-21.273453560965326, 0, 1)", 37, place::all},
-    {"norm_pdf(-210.23453560965325, 2.5, 10)", 68, place::all},
-    {"norm_pdf(-367.970962993612, 2.5, 10)", 893, place::all},
-    {"norm_pdf(-37.0470962993612, 0, 1)", 381, place::all},
-    {"norm_pdf(-6.361340902404057, 0, 1)", 10, place::all},
-    {"norm_pdf(-999.9629529037006, -1000, 0.001)", 311, place::all},
-    {"norm_pdf(-999.978726546439, -1000, 0.001)", 24, place::all},
-    {"norm_pdf(-999.9885359753116, -1000, 0.001)", 6, place::all},
-    {"norm_pdf(11.464024688443615, 0, 1)", 42, place::all},
-    {"norm_pdf(117.14024688443615, 2.5, 10)", 34, place::all},
-    {"norm_pdf(21.273453560965326, 0, 1)", 37, place::all},
-    {"norm_pdf(215.23453560965325, 2.5, 10)", 68, place::all},
-    {"norm_pdf(37.0470962993612, 0, 1)", 381, place::all},
-    {"norm_pdf(372.970962993612, 2.5, 10)", 893, place::all},
-    {"norm_pdf(6.361340902404057, 0, 1)", 10, place::all},
-    // norm_cdf
-    {"norm_cdf(-1000.0063613409025, -1000, 0.001)", 6, place::all},
-    {"norm_cdf(-1000.0114640246884, -1000, 0.001)", 24, place::all},
-    {"norm_cdf(-1000.021273453561, -1000, 0.001)", 110, place::all},
-    {"norm_cdf(-1000.0370470962994, -1000, 0.001)", 299, place::all},
-    {"norm_cdf(-11.464024688443615, 0, 1)", 128, place::all},
-    {"norm_cdf(-112.14024688443615, 2.5, 10)", 128, place::all},
-    {"norm_cdf(-21.273453560965326, 0, 1)", 204, place::all},
-    {"norm_cdf(-210.23453560965325, 2.5, 10)", 85, place::all},
-    {"norm_cdf(-367.970962993612, 2.5, 10)", 120, place::all},
-    {"norm_cdf(-37.0470962993612, 0, 1)", 755, place::all},
-    {"norm_cdf(-6.361340902404057, 0, 1)", 31, place::all},
-    {"norm_cdf(-61.113409024040564, 2.5, 10)", 23, place::all},
-    // norm_sf
-    {"norm_sf(-999.9629529037006, -1000, 0.001)", 299, place::all},
-    {"norm_sf(-999.978726546439, -1000, 0.001)", 110, place::all},
-    {"norm_sf(-999.9885359753116, -1000, 0.001)", 24, place::all},
-    {"norm_sf(-999.9936386590975, -1000, 0.001)", 6, place::all},
-    {"norm_sf(11.464024688443615, 0, 1)", 128, place::all},
-    {"norm_sf(117.14024688443615, 2.5, 10)", 128, place::all},
-    {"norm_sf(21.273453560965326, 0, 1)", 204, place::all},
-    {"norm_sf(215.23453560965325, 2.5, 10)", 85, place::all},
-    {"norm_sf(37.0470962993612, 0, 1)", 755, place::all},
-    {"norm_sf(372.970962993612, 2.5, 10)", 120, place::all},
-    {"norm_sf(6.361340902404057, 0, 1)", 31, place::all},
-    {"norm_sf(66.11340902404056, 2.5, 10)", 23, place::all},
+inline constexpr std::array<OpenPoint, 652> open_list = {{
     // t_pdf
     {"t_pdf(-1.6448536284752417, 1e+09)", 5, place::all},
     {"t_pdf(-1.8124611228116758, 10)", 5, place::all},
@@ -790,8 +743,7 @@ inline constexpr std::array<OpenPoint, 696> open_list = {{
 /// Each function's count of entries on each place, and the list's total: they
 /// equal the list's counts, so every fix lowers the list and these numbers
 /// together (a test holds each equal), and they only move down.
-inline constexpr std::array<OpenListCap, 24> open_list_caps = {{
-    {"norm_pdf", 20, 20, 20}, {"norm_cdf", 12, 12, 12}, {"norm_sf", 12, 12, 12},
+inline constexpr std::array<OpenListCap, 21> open_list_caps = {{
     {"t_pdf", 22, 22, 20},    {"t_cdf", 9, 9, 10},      {"t_sf", 9, 9, 10},
     {"t_ppf", 2, 2, 2},       {"t_isf", 2, 2, 2},       {"chi2_pdf", 16, 16, 16},
     {"chi2_logpdf", 6, 6, 6}, {"chi2_cdf", 11, 11, 11}, {"chi2_logcdf", 4, 4, 4},
@@ -800,6 +752,6 @@ inline constexpr std::array<OpenListCap, 24> open_list_caps = {{
     {"f_cdf", 91, 91, 91},    {"f_logcdf", 17, 17, 18}, {"f_sf", 98, 98, 101},
     {"f_logsf", 18, 18, 19},  {"f_ppf", 25, 25, 27},    {"f_isf", 24, 24, 27},
 }};
-inline constexpr std::size_t open_list_cap_total = 696;
+inline constexpr std::size_t open_list_cap_total = 652;
 
 } // namespace sq::dist::testing

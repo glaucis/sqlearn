@@ -19,6 +19,7 @@ sq_group(
         "chi2.cpp",
         "dist.cpp",
         "edges.cpp",
+        "erf.cpp",
         "f.cpp",
         "norm.cpp",
         "t.cpp",
@@ -26,14 +27,20 @@ sq_group(
     hdrs = [
         "checks.hpp",
         "dist.hpp",
+        "double_double.hpp",
         "edges.hpp",
+        "erf.hpp",
         "policy.hpp",
+        "refine.hpp",
     ],
     test_deps = ["//engine/tests/dist:support"],
     tests = [
         "//engine/tests/dist:test_chi2.cpp",
+        "//engine/tests/dist:test_double_double.cpp",
+        "//engine/tests/dist:test_erf.cpp",
         "//engine/tests/dist:test_f.cpp",
         "//engine/tests/dist:test_norm.cpp",
+        "//engine/tests/dist:test_refine.cpp",
         "//engine/tests/dist:test_t.cpp",
     ],
     deps = [

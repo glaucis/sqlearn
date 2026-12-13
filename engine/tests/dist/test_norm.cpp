@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <format>
 #include <limits>
@@ -72,20 +71,126 @@ TEST_CASE("the normal's known values") {
     CHECK(std::abs(norm(Kind::sf, far_x, 0, 1) - far_tail) <= far_within);
 
     // The upper tail itself, never 1 - cdf, which would give 0 (mpmath's
-    // mp.ncdf(-10) at 50 digits, rounded to the nearest double). Not within
-    // 4 ULPs: Boost computes erfc(x / √2), and the rounding of x / √2 alone,
-    // magnified by erfc's condition number 2 (x / √2)² = 100 there, costs
-    // tens of ULPs (Boost 47, scipy's norm.sf 35, measured 2026-12-13).
+    // mp.ncdf(-10) at 50 digits, rounded to the nearest double), within 4
+    // ULPs: z / √2 is formed in double-double and its low part carried into
+    // erfc by erfc's derivative (Boost's normal alone: 47 ULPs, z / √2's
+    // rounding magnified by erfc's condition number 2 (z / √2)² = 100).
     constexpr double ten = 10;
     constexpr double tail_at_ten = 7.619853024160525e-24;
-    constexpr std::uint64_t tail_ulps = 64;
-    CHECK(ulps(norm(Kind::sf, ten, 0, 1), tail_at_ten) <= tail_ulps);
+    CHECK(ulps(norm(Kind::sf, ten, 0, 1), tail_at_ten) <= 4);
 
     // The mean shifts and the standard deviation scales: (7 - 5) / 2 = 1.
     constexpr double x = 7;
     constexpr double mean = 5;
     constexpr double sd = 2;
     CHECK(norm(Kind::cdf, x, mean, sd) == norm(Kind::cdf, 1, 0, 1));
+}
+
+TEST_CASE("the normal within 4 ULPs where a double argument misses") {
+    // mpmath at 60 digits on exactly these doubles: z = (mp.mpf(x) − mean) /
+    // sd, then mp.npdf(z) / sd, mp.ncdf(±z), their logs, and the quantiles
+    // by mp.findroot of mp.log(mp.ncdf(±q)) against mp.log(p). The misses of part 1 (in ULPs): z
+    // formed as a double, its rounding magnified by the tail's condition number z² (pdf 893, cdf
+    // and sf 755), a tiny sd's remainder lost to the subnormals (pdf 2216, logpdf 67), logsf of a
+    // lower tail near 1 taken as log(sf) (4e18), and the quantiles' cancellation in mean + sd · q
+    // (ppf 12, isf 15).
+    struct Known {
+        Kind kind;
+        double x;
+        double mean;
+        double sd;
+        double answer;
+    };
+    constexpr double most_double = std::numeric_limits<double>::max();
+    constexpr std::array known = {
+        Known{.kind = Kind::pdf,
+              .x = -367.970962993612,
+              .mean = 2.5,
+              .sd = 10,
+              .answer = 3.707404977673737e-300},
+        Known{.kind = Kind::pdf,
+              .x = -37.0470962993612,
+              .mean = 0,
+              .sd = 1,
+              .answer = 3.707404977673347e-299},
+        Known{.kind = Kind::pdf,
+              .x = 5.000000000000001e-299,
+              .mean = 0,
+              .sd = 1e-300,
+              .answer = 5.4051492041913645e-244},
+        Known{.kind = Kind::pdf,
+              .x = 3.75e-299,
+              .mean = 0,
+              .sd = 1e-300,
+              .answer = 1.7282337322842073e-06},
+        Known{.kind = Kind::pdf,
+              .x = 99999.9625,
+              .mean = 100000.0,
+              .sd = 0.001,
+              .answer = 1.7282333550475355e-303},
+        Known{.kind = Kind::logpdf,
+              .x = 3.75e-299,
+              .mean = 0,
+              .sd = 1e-300,
+              .answer = -13.268410634990909},
+        Known{.kind = Kind::cdf,
+              .x = -37.0470962993612,
+              .mean = 0,
+              .sd = 1,
+              .answer = 9.999999999999524e-301},
+        Known{.kind = Kind::sf,
+              .x = 37.0470962993612,
+              .mean = 0,
+              .sd = 1,
+              .answer = 9.999999999999524e-301},
+        Known{.kind = Kind::cdf,
+              .x = -1000.0370470962994,
+              .mean = -1000,
+              .sd = 0.001,
+              .answer = 9.999999994894594e-301},
+        Known{.kind = Kind::cdf,
+              .x = 99999.963,
+              .mean = 100000.0,
+              .sd = 0.001,
+              .answer = 5.725571938248395e-300},
+        // x − mean past the largest double, z = 2 still.
+        Known{.kind = Kind::cdf,
+              .x = most_double,
+              .mean = -most_double,
+              .sd = most_double,
+              .answer = 0.9772498680518208},
+        Known{.kind = Kind::logsf, .x = -10, .mean = 0, .sd = 1, .answer = -7.619853024160525e-24},
+        Known{.kind = Kind::logsf, .x = -2.5, .mean = 0, .sd = 1, .answer = -0.006229025485860002},
+        Known{.kind = Kind::logcdf, .x = 10, .mean = 0, .sd = 1, .answer = -7.619853024160525e-24},
+        Known{.kind = Kind::logsf, .x = 37.5, .mean = 0, .sd = 1, .answer = -707.6689893175072},
+        Known{.kind = Kind::ppf, .x = 0.01, .mean = 5, .sd = 2, .answer = 0.3473042519183178},
+        Known{
+            .kind = Kind::isf, .x = 1e-50, .mean = -3.5, .sd = 0.25, .answer = 0.23333438369712226},
+        Known{.kind = Kind::ppf,
+              .x = 0.4999999990686774,
+              .mean = 0,
+              .sd = 1,
+              .answer = -2.3344794983332983e-09},
+        // Off the grid, from a sweep of random points: a density near 1,
+        // its log near 0 (a double log sd cost 32 ULPs), and a quantile
+        // whose mean and sd · q cancel to 1/8 (a double q cost 5).
+        Known{.kind = Kind::logpdf,
+              .x = 4.6906937646440425e-08,
+              .mean = -3.4941198143642804e-168,
+              .sd = 0.39830430774095327,
+              .answer = 0.0016004403308614895},
+        Known{.kind = Kind::ppf,
+              .x = 0.09878123297328556,
+              .mean = 345.29579942532314,
+              .sd = 307.47696814685844,
+              .answer = -50.896673491962794},
+    };
+    for (const Known &k : known) {
+        const double answer = norm(k.kind, k.x, k.mean, k.sd);
+        INFO(kind_name(k.kind) << "(" << k.x << ", " << k.mean << ", " << k.sd << ") = " << answer
+                               << ", " << ulps(answer, k.answer) << " ULPs");
+        CHECK(ulps(answer, k.answer) <= 4);
+    }
 }
 
 TEST_CASE("the normal answers its edges") {
@@ -173,12 +278,7 @@ TEST_CASE("the normal's logcdf, finite where the lower tail underflows") {
         INFO("logcdf(" << v.x << ", " << v.mean << ", " << v.sd << ")");
         const double answer = norm(Kind::logcdf, v.x, v.mean, v.sd);
         CHECK(std::isfinite(answer));
-        // At z = 5 logcdf is log1p(−sf), and Boost's sf(5) is 13 ULPs off
-        // mpmath's (z / √2 rounded inside erfc, its error amplified by z²):
-        // logcdf carries exactly that error (log1p of mpmath's sf is 0 ULPs
-        // off), measured 13 ULPs, bound 16 until sf itself meets the bar.
-        constexpr std::uint64_t sf_bound = 16;
-        CHECK(ulps(answer, v.answer) <= (v.x == 5 ? sf_bound : 4));
+        CHECK(ulps(answer, v.answer) <= 4);
     }
     constexpr double far = 40;
     CHECK(norm(Kind::logcdf, -far, 0, 1) == norm(Kind::logsf, far, 0, 1));
