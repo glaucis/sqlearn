@@ -689,10 +689,14 @@ constexpr std::array bounds = {
     // With a df of 1e9: 10446 ULPs at f_logsf(142.7772969685658, 10, 1e9),
     // sf's error.
     Bound{.family = Family::f, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16384},
-    // The tail's error from its power y^(dfd/2) = y^500 (above), carried
-    // into x divided by the tail's slope (its log rises as 1.25 log x): 134
-    // ULPs at f_ppf(1e-300, 2.5, 1e3), 123 at f_isf(1e-300, 1e3, 2.5), its
-    // mirror; with a df of 1e9, 586 at f_ppf(1e-300, 2.5, 1e9), 540 at
+    // Boost's double cdf at the answer, whose power z^(dfn/2) it takes at
+    // |dfn/2 · log z| of about 700 (y = 1 − z is 1.0 as a double there, its
+    // power 1): at the 50-digit x of f_ppf(1e-300, 2.5, 1e3) Boost's f_cdf
+    // is 1.24e-14 off, at f_ppf(1e-300, 2.5, 1e9)'s 3.4e-14 (mpmath; built
+    // with this policy); the inverse carries that error divided by the
+    // tail's slope 1.25, with its root finder's own: 134 ULPs (2.0e-14) at
+    // f_ppf(1e-300, 2.5, 1e3), 123 at f_isf(1e-300, 1e3, 2.5), its mirror;
+    // with a df of 1e9, 586 (8.8e-14) at f_ppf(1e-300, 2.5, 1e9), 540 at
     // f_isf(1e-300, 1e9, 2.5).
     Bound{.family = Family::f, .kind = Kind::ppf, .ulps = 256, .ulps_large = 1024, .reference = 1},
     Bound{.family = Family::f, .kind = Kind::isf, .ulps = 128, .ulps_large = 1024, .reference = 1},
