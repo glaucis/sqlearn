@@ -186,6 +186,12 @@ TEST_CASE("chi² within 4 ULPs where Boost misses") {
         Known{.kind = Kind::sf, .first = 0.5, .df = least, .answer = least},
         Known{.kind = Kind::logsf, .first = 0.5, .df = least, .answer = -745.0898889264722},
         Known{.kind = Kind::pdf, .first = 0.5, .df = least, .answer = least},
+        // At the largest df the inverses' roots lie within a few sd (2e154) of
+        // the mean, far below half an ULP of the largest double (2^970): they
+        // round to it, never to ∞.
+        Known{.kind = Kind::isf, .first = 0.3, .df = most, .answer = most},
+        Known{.kind = Kind::isf, .first = 1e-300, .df = most, .answer = most},
+        Known{.kind = Kind::ppf, .first = 0.7, .df = most, .answer = most},
         // The logcdf points Task 1 found: sqlearn's earlier log of the lower
         // tail, 17, 9, 8, 9, 9, 39, 15, 65, 17, 11, 19 and 15 ULPs (mpmath at
         // 50 digits, agreeing at 70).
@@ -241,7 +247,8 @@ TEST_CASE("chi² within 4 ULPs where Boost misses") {
     for (const Known &k : points) {
         INFO(kind_name(k.kind) << "(" << k.first << ", " << k.df << ")");
         const double answer = chi2(k.kind, k.first, k.df);
-        if (std::isinf(k.answer) || k.answer == 0) {
+        // Exact at 0 and the largest double: ∞ is only 1 ULP from it.
+        if (std::isinf(k.answer) || k.answer == 0 || k.answer == most) {
             CHECK(answer == k.answer);
         } else {
             CHECK(ulps(answer, k.answer) <= 4);
@@ -339,6 +346,41 @@ void check_extremes(double df) {
 }
 
 } // namespace
+
+TEST_CASE("chi² at the largest degrees of freedom answers what the exact values round to") {
+    // With df the largest double, a = df/2: below x = df every lower tail and
+    // density lies below the least double and their logs below −1.8e308 (a φ
+    // ≥ 1.6e309 up to x = 1e300); at x = df (λ = 1) each tail is ½ ∓
+    // 1/(3√(2πa)), which rounds to ½, and the density is 1/(2√(2πa)) to
+    // 1/(12a) (mpmath at 60 digits); every inverse inside (0, 1) rounds to
+    // the largest double.
+    constexpr std::array inside = {least, 1e-300, 1.0, 1e10, 1e300};
+    for (const double x : inside) {
+        INFO("x = " << x);
+        CHECK(chi2(Kind::pdf, x, most) == 0);
+        CHECK(chi2(Kind::logpdf, x, most) == -inf);
+        CHECK(chi2(Kind::cdf, x, most) == 0);
+        CHECK(chi2(Kind::logcdf, x, most) == -inf);
+        CHECK(chi2(Kind::sf, x, most) == 1);
+        CHECK(chi2(Kind::logsf, x, most) == 0);
+    }
+    constexpr double density_at_mean = 2.1039590755465564e-155;
+    constexpr double log_density_at_mean = -356.15686857017664;
+    constexpr double half = 0.5;
+    constexpr double log_half = -0.6931471805599453;
+    CHECK(ulps(chi2(Kind::pdf, most, most), density_at_mean) <= 4);
+    CHECK(ulps(chi2(Kind::logpdf, most, most), log_density_at_mean) <= 4);
+    CHECK(chi2(Kind::cdf, most, most) == half);
+    CHECK(chi2(Kind::sf, most, most) == half);
+    CHECK(chi2(Kind::logcdf, most, most) == log_half);
+    CHECK(chi2(Kind::logsf, most, most) == log_half);
+    constexpr std::array ps = {least, 1e-300, 0.3, 0.5, 0.7, 1 - eps};
+    for (const double p : ps) {
+        INFO("p = " << p);
+        CHECK(chi2(Kind::ppf, p, most) == most);
+        CHECK(chi2(Kind::isf, p, most) == most);
+    }
+}
 
 TEST_CASE("chi² with extreme degrees of freedom or x answers, never NaN, its density finite") {
     // The least df too, whose half rounds to 0 (Boost refused it), and the

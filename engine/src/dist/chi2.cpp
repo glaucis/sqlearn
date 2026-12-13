@@ -1049,7 +1049,8 @@ struct Search {
 };
 
 /// Return the answer where the step at x settles it: x itself at no miss;
-/// ∞ where x is the largest double and the root lies above; 0 or the least
+/// where x is the largest double and the root lies above, ∞ from half an
+/// ULP past it and the largest double below that; 0 or the least
 /// double where x is the least and the root lies below, as the root rounds;
 /// x + x du where du is below 2^-40 (Newton's next error, about du², is
 /// beneath the doubles). Else nothing.
@@ -1062,7 +1063,11 @@ std::optional<double> settled(double x, const Step &s) {
         return x;
     }
     if (x == std::numeric_limits<double>::max() && s.du > 0) {
-        return std::numeric_limits<double>::infinity();
+        // The root is about x e^du: ∞ only from half an ULP of the largest
+        // double past it (relative 2^-54), as it rounds; else the largest
+        // (at df = the largest double, the mean plus a few sd rounds there).
+        constexpr double half_ulp = 0x1p-54;
+        return s.du < half_ulp ? x : std::numeric_limits<double>::infinity();
     }
     const double least = std::numeric_limits<double>::denorm_min();
     if (x == least && s.du < 0) {
