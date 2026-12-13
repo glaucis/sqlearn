@@ -3,130 +3,84 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-12 · Branch: `main` (every part of the build loop merged, part
-7 at `e427680`; pushed on his word "Yes merge all") · Checks: on
-`build-loop-part-7` at the fix wave's `3e38f2c`,
-`just check local all`, `just verify local` and the Bazel tests of
-`//tests/validation/...`, `//tests/checks/...` and `//tests/githooks/...`
-passed; `just loop` passed on all three at `91c083b`; on GitHub at `91c083b`,
-`push.yml` green on all five places (run 48976240219) and the weekly run's full
-tier green on Linux and Windows (48963181428; macOS failed on its skip list,
-fixed in `9ee10e7`, not yet rerun)
+Updated: 2026-12-13 · Branch: `main`, clean; `origin/main` at `d29e4b8`, three
+local docs commits after it, not pushed (a push needs `just loop` to pass on
+the tip first, ADR 0094) · Checks: on `main` after part 7's merge, `just check
+local all` and `just verify local` passed; `just loop` passed on all three at
+`d29e4b8`; on GitHub at `d29e4b8`, `push.yml` green on all five places (run
+48987809092), `checks.yml` and the site green; the weekly run by hand green on
+every job, macOS's full tier included (49000026533)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
-called done; `just verify local deep` only on Tomas's word (ADR 0090, the
-testing page's table "When each tier runs")
+called done; `just loop` before a push; `just verify local deep` only on
+Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: all seven parts built and merged into `main`;
-nothing of it is in progress.** Part 7, merged at `e427680` (2026-12-12,
-subagent-driven on his word "All good use subagents", its GitHub runs on "Do
-those GitHub runs if needed"): `push.yml` runs `bazel.yml` by change on the five
-places on every branch push, then one cleaning; `weekly.yml` adds the full tier
-on the five, warm; the cleaner keeps `main`'s entries for good, a branch's 30
-days or until the branch is deleted, within 45 GB; the prune became a 6 GB trim.
-Read: ADR 0095, the archived plan
-`docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, the archived index
-plan's "Measured", part 7 (warm by change Linux x64 6.8 to 7.0 minutes against
-10; a by-change run after the full tier restored its entries, 744 of 838 tests
-cached on Linux). The first runs found three gaps of parts 1 to 6, fixed: a
-test's `just` creating the cache root in Bazel's sandbox, and two skip lists.
-The budget is $5 a month since 2026-12-12 (his change). The spec and the index
-plan are archived with it. Part 6, merged at `51de88a` on his word ("Yes")
-(2026-12-12, subagent-driven on his word "6 subagent driven. start"):
-`just loop` runs the Mac's nine stages, then the Linux machine's six, then
-Windows' three, stops at the first failure, and records each platform that
-passed the working tree's content in `.git/sqlearn-checks/passes/<tree>.json`
-(`validation/_passes.py`, `validation/_loop.py`, `just/loop.just`); the
-pre-commit hook trusts a macOS pass of the staged tree and runs the secrets scan
-alone; the pre-push hook refuses a push unless each pushed tip passed on all
-three. Read: ADR 0094, the archived plan
-`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, the index
-plan's "Measured", part 6 (warm 92 s end to end, 267 s after one live line of
-`error.cpp`, both under load 6 to 11). The pass mark met: a planted C++ test
-failure stopped the loop at stage 4; the closing docs commit ran the secrets
-scan alone; a push to a scratch remote was refused for an unrecorded tip and
-accepted for a recorded one. Every task reviewed, the branch reviewed whole (one
-Important: the loop now says whether its record is HEAD's content), the fix wave
-re-reviewed clean. **A push of `main` now needs `just loop` to pass on `main`'s
-tip on all three first** (the new pre-push hook). The merged branches
-`build-loop-part-1` to `build-loop-part-7` were deleted on his word
-(2026-12-12).
+**Nothing.** The build loop and its caches is done: all seven parts merged
+(spec `docs/specs/archived/build-loop.md`, index plan
+`docs/plans/archived/2026-12-10-build-loop.md` with every part's "Measured",
+ADRs 0091 to 0095). **Next, on Tomas's word of 2026-12-13 to continue in a
+fresh session: Phase 3b (#81), the distribution functions, starting with its
+design** (superpowers brainstorming, then the spec, then the plan; "Next up",
+item 2).
 
-Part 5, DuckDB built by Bazel, merged at `9de02e5` (2026-12-12): Bazel compiles
-DuckDB, its four extensions, duckdb-python, nanobind and the SQL runner in
-DuckDB's CMake unity groups with DuckDB's own flags (`SQ_DUCKDB_*` in
-`engine/bazel/flags.bzl`); the CMake step, ccache and its stores are gone;
-`//tests/validation:test__duckdb_lists` names each difference from DuckDB's
-CMake lists at a version bump. Read: ADR 0093, the archived plan
-`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, and the
-index plan `docs/plans/archived/2026-12-10-build-loop.md` ("Measured", part 5:
-warm 2.6 s Mac, 20.6 s Linux, 25.2 s Windows; a comment edit in the pins,
-`flags.bzl` or the Python packages rebuilds nothing of DuckDB).
+How work runs now, in one paragraph: `just loop` runs the day-to-day stages on
+the Mac (nine), then the Linux arm64 machine (six), then the Windows arm64 VM
+(three), stopping at the first failure, and records each platform that passed
+the working tree's content (`.git/sqlearn-checks/passes/`); the pre-commit hook
+trusts a macOS pass of the staged tree (running the secrets scan alone), the
+pre-push hook refuses a push until each pushed tip passed on all three (ADR
+0094). On GitHub every branch push runs `bazel.yml` by change on the five
+places (`push.yml`), each Monday the full tier on the five (`weekly.yml`), and
+the release three places cold; the Actions cleaner keeps `main`'s entries for
+good, a branch's 30 days or until it is deleted, within 45 GB; each place's
+entry is trimmed to 6 GB (ADR 0095). The Actions budget is $5 a month since
+2026-12-12 (his change), so the repository's 50 GB cache setting applies. DuckDB
+is built by Bazel in its unity groups (ADR 0093); `uv sync` compiles nothing and
+`just build local module` puts Bazel's module into `build/module/`.
 
-The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
-suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
-(SSH only; Parallels' Shared Profile and app sharing on, as he had them). Set up
-by part 4's first task: OpenSSH with the key `~/.config/sqlearn/windows_vm_key`
-(as `tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
-performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
-14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13, just
-1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache 4.14.3
-(ccache removed again on 2026-12-12, part 5); the clone `D:\src\sqlearn`; every
-step, version and size in `docs/architecture/setup.md`, "The Windows machine".
-`just test windows-vm engine python sql`: 155 pass, 425 skipped as incompatible
-(the targets of the two Python collection errors, `test__tools.py` and
-`test_linalg_benchmark.py`, and `wrapper_test` among them, so the errors never
-happen), `sql` left out by `just` on Windows, as on GitHub; the probe's answers
-and the pass mark in the index plan, "Measured", part 4. A session of the Claude
-app now reaches the VM.
-
-The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
-`sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
-(`sqlearn-linux-cache` 60 GB bound, four overlays of this checkout labelled
-`checkout`); `container`'s own builder `buildkit` stopped. Run it with
-`just test linux-vm engine python sql` (about 20 to 27 s warm).
-
-The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
-branches are cleaned up, and every session of the move is archived.
-
-What the move left, in one paragraph: `just` runs on Bazel (one Bazel run a
-command; `fast` Bazel's caches, `deep` every full-tier row afresh, `sweep`
-both compared); `uv sync` compiles nothing (our own build backend,
-`engine/backend/`), and `just build local module` puts Bazel's module into
-`build/module/`, which `.venv`'s `sqlearn.pth` names; GitHub's commands go
-through `bazel.yml` on five places (`macos-arm64`, `linux-x64`, `linux-arm64`,
-and Windows x64 and arm64, staged outside `everywhere` and the release);
-`checks.yml`, `site.yml`, `scan.yml`, `weekly.yml` and `release.yml` on Bazel;
-CMake builds none of our code (OpenBLAS's own build alone, and since part 5
-of the build loop no DuckDB step). Read: the archived index plan
-`docs/plans/archived/2026-12-03-bazel.md` (every part as built, "Measured",
-"Properties retired", "Waiting on Tomas"), the archived spec
-`docs/specs/archived/bazel.md`, and `docs/architecture/testing.md` for the
-commands as they are.
+The machines as left: the Windows VM (Parallels, Windows 11 26H2 arm64, 6 cores,
+8 GB, `10.211.55.5`, SSH with `~/.config/sqlearn/windows_vm_key`, the Dev Drive
+`D:`, the clone `D:\src\sqlearn`) suspended; the Linux machine `sqlearn-linux`
+(Apple's `container`, Ubuntu 24.04 arm64) stopped, its volumes kept. Every step,
+version and size: `docs/architecture/setup.md`, "The Windows machine" and the
+Linux machine's section. Once, the Windows VM stopped answering over SSH in the
+middle of a loop (exit 125); the loop run again passed.
 
 **Phase 3a (the linear algebra) is merged, all but its benchmark run**, which
 he put off (2026-12-03: "no do not run benchmarks for now"): `sqlearn_eigh`,
 `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
 `docs/specs/native-engine-phase-3a.md`, plan
 `docs/plans/2026-12-03-native-engine-phase-3a.md` (every task done but Task 8's
-run; both stay unarchived until it runs), ADR 0089. Phase 3b, the
-distributions, is next and not started.
+run; both stay unarchived until it runs), ADR 0089.
 
-- [verified] **The scan and the weekly check run on Bazel**: `scan.yml`
-  48014971615 and 48020425716 (with its source gate), `weekly.yml` 48137163398
-  by hand (2026-12-08); no Monday run of the weekly check is on record yet.
+- [verified] **The weekly run on Bazel**: by hand on 2026-12-08 (48137163398)
+  and 2026-12-12 (49000026533, the full tier on five places); no Monday run by
+  schedule on record yet.
 - [assumed] **A check reruns when a Clang package is rebuilt**: never tried
   with one conda-forge really built again (the tests fake it), nor under MSVC.
 - [assumed] **`just test linux ...` may take a 404** asking GitHub about a
-  run it has just started; the run goes on. `_remote` was rewritten in part 7
-  and not re-checked for it: look at `gh run list` before saying a run started
-  or failed.
+  run it has just started; the run goes on. Look at `gh run list` before saying
+  a run started or failed. Such a run needs the branch pushed, which also
+  starts `push.yml`, so the ref runs `bazel.yml` twice at once.
 
 ## Waiting on the user
 
+- **Part 7's rulings** (merged at `e427680`, his to overrule; the plan's
+  builder's calls are in ADR 0095): callers grant `actions: write` to each
+  place's `bazel.yml` call even with `clean: false` (GitHub checks a called
+  workflow's permissions before it runs); the trim runs before every save but
+  a cancelled or cold run's; `release.yml` cleans after its release, so a
+  failed cleaning cannot block it; a refused cache save still fails the run,
+  loudly; the 6 GB bound kept (entries measured 0.55 to 1.24 GB); the
+  downloads store carried in each entry given a stated bound, not a trim of
+  its own. Open from the build: the warm by-change run is about 7 to 8 minutes
+  on Linux and Windows x64 against the spec's hope of 3 to 5, most of it the
+  runner's preparing, the restore and the save; and the slowest place, macOS
+  (about 22 minutes by change, 2 hours 25 minutes in the full tier). Worth a
+  look? (since 2026-12-12)
 - **Part 6's rulings and questions** (merged at `51de88a`, his to overrule):
   The plan's builder's calls, now in ADR 0094, stay his to overrule. The
   agent's rulings while building, also his to overrule: the first key taken
