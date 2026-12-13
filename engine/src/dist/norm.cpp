@@ -7,6 +7,7 @@
 
 #include "dist/checks.hpp"
 #include "dist/dist.hpp"
+#include "dist/edges.hpp"
 
 #include <boost/math/distributions/complement.hpp>
 #include <boost/math/distributions/normal.hpp>
@@ -21,9 +22,6 @@
 namespace sq::dist {
 
 namespace {
-
-/// Infinity.
-constexpr double inf = std::numeric_limits<double>::infinity();
 
 /// The most terms of the far tail's series: at z ≥ 37 each shrinks the
 /// last by (2k − 1) / z² ≤ 0.06 for the first 40, far past ε of the sum
@@ -66,41 +64,6 @@ constexpr auto mean_why = "a normal distribution's mean is a finite number: one 
 constexpr auto mean_fix = "pass a finite mean: find where the infinite value comes from (an "
                           "overflow, a division by zero) and leave out its rows (WHERE "
                           "isfinite(mean))";
-
-/// Answer the edges, so Boost sees x finite and p inside (0, 1): x = ±∞,
-/// and p of 0 or 1 to ppf and isf.
-/// @param kind What it gives.
-/// @param x The value, not NaN, or for ppf and isf a probability in [0, 1].
-/// @return The answer at an edge; nothing inside them.
-std::optional<double> edge(Kind kind, double x) {
-    if (is_inverse(kind)) {
-        if (x != 0 && x != 1) {
-            return std::nullopt;
-        }
-        const bool lower_end = (kind == Kind::ppf) == (x == 0);
-        return lower_end ? -inf : inf;
-    }
-    if (!std::isinf(x)) {
-        return std::nullopt;
-    }
-    const bool upper = x > 0;
-    switch (kind) {
-    case Kind::pdf:
-        return 0.0;
-    case Kind::logpdf:
-        return -inf;
-    case Kind::cdf:
-        return upper ? 1.0 : 0.0;
-    case Kind::sf:
-        return upper ? 0.0 : 1.0;
-    case Kind::logsf:
-        return upper ? -inf : 0.0;
-    case Kind::ppf:
-    case Kind::isf:
-        break; // answered above
-    }
-    return std::nullopt;
-}
 
 /// The standard normal, which every call takes: sqlearn standardises x
 /// itself, since Boost's normal with a large sd overflows inside (sd · √2,
@@ -171,7 +134,7 @@ double inside(Kind kind, double x, double mean, double sd) {
     // x − mean may overflow, and the quotient past a tiny sd: an infinite
     // z is an edge of its own.
     const double z = (x - mean) / sd;
-    if (const auto answer = edge(kind, z)) {
+    if (const auto answer = line_edge(kind, z)) {
         return *answer;
     }
     return at(kind, z, sd);
@@ -186,7 +149,7 @@ double norm(Kind kind, double x, double mean, double sd) {
     require_positive(Family::norm, kind, "sd", sd, sd_why, sd_fix);
     require_finite(Family::norm, kind, "mean", mean, mean_why, mean_fix);
     require_probability(Family::norm, kind, x);
-    if (const auto answer = edge(kind, x)) {
+    if (const auto answer = line_edge(kind, x)) {
         return *answer;
     }
     return inside(kind, x, mean, sd);

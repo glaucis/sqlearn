@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <initializer_list> // IWYU pragma: keep (checked's arguments)
 #include <source_location>
 #include <string>
 #include <string_view>
@@ -92,7 +93,7 @@ std::string fill(std::string_view text, std::string_view by) {
 
 /// Throw the error of a Boost.Math error the policy hands to sqlearn: a
 /// bug of sqlearn's, since every edge is answered before Boost is called.
-/// @param kind Boost's error: domain, pole or evaluation.
+/// @param kind Boost's error: domain, pole, evaluation or rounding.
 /// @param function Boost's function, with its "%1%" placeholders.
 /// @param message Boost's message, with its "%1%" placeholder.
 /// @param value The value Boost reports.
@@ -147,6 +148,39 @@ void require_probability(Family family, Kind kind, double p) {
            "percentage not divided by 100, a sum of probabilities past 1)");
 }
 
+double checked(Family family, Kind kind, double answer, double lowest,
+               std::initializer_list<double> arguments, std::source_location where) {
+    bool possible = !std::isnan(answer);
+    switch (kind) {
+    case Kind::pdf:
+        possible = possible && answer >= 0;
+        break;
+    case Kind::logpdf:
+        break;
+    case Kind::cdf:
+    case Kind::sf:
+        possible = possible && answer >= 0 && answer <= 1;
+        break;
+    case Kind::logsf:
+        possible = possible && answer <= 0;
+        break;
+    case Kind::ppf:
+    case Kind::isf:
+        possible = possible && answer >= lowest;
+        break;
+    }
+    if (possible) {
+        return answer;
+    }
+    std::string shown;
+    for (const double argument : arguments) {
+        shown += std::format("{}{}", shown.empty() ? "" : ", ", argument);
+    }
+    throw core::PreconditionError(
+        std::format("Boost.Math answered {} for {}({})", answer, sql_name(family, kind), shown),
+        where);
+}
+
 } // namespace sq::dist
 
 namespace boost::math::policies {
@@ -164,11 +198,25 @@ T user_evaluation_error(const char *function, const char *message, const T &val)
     sq::dist::boost_error("evaluation", function, message, val);
 }
 
+template <class T, class TargetType>
+TargetType user_rounding_error(const char *function, const char *message, const T &val,
+                               const TargetType & /*t*/) {
+    sq::dist::boost_error("rounding", function, message, val);
+}
+
 template double user_domain_error<double>(const char *function, const char *message,
                                           const double &val);
 template double user_pole_error<double>(const char *function, const char *message,
                                         const double &val);
 template double user_evaluation_error<double>(const char *function, const char *message,
                                               const double &val);
+template double user_rounding_error<double, double>(const char *function, const char *message,
+                                                    const double &val, const double &t);
+template int user_rounding_error<double, int>(const char *function, const char *message,
+                                              const double &val, const int &t);
+template long user_rounding_error<double, long>(const char *function, const char *message,
+                                                const double &val, const long &t);
+template long long user_rounding_error<double, long long>(const char *function, const char *message,
+                                                          const double &val, const long long &t);
 
 } // namespace boost::math::policies

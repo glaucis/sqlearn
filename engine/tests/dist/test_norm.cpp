@@ -345,4 +345,35 @@ TEST_CASE("an error Boost reports is sqlearn's bug, never a crash") {
     check(user_domain_error<double>, "domain");
     check(user_pole_error<double>, "pole");
     check(user_evaluation_error<double>, "evaluation");
+    // The rounding error's handler, for each type Boost rounds a double to
+    // (trunc's double, itrunc's int, ltrunc's long, lltrunc's long long):
+    // never Boost's own exception.
+    using boost::math::policies::user_rounding_error;
+    const auto rounding = [](auto target) {
+        return [](const char *function, const char *message, const double &val) {
+            return static_cast<double>(user_rounding_error<double, decltype(target)>(
+                function, message, val, decltype(target){}));
+        };
+    };
+    check(rounding(0.0), "rounding");
+    check(rounding(0), "rounding");
+    check(rounding(0L), "rounding");
+    check(rounding(0LL), "rounding");
+}
+
+TEST_CASE("Boost's default policy reports through sqlearn's handlers too") {
+    // Boost's root finders, behind the t, chi² and F quantiles, raise their
+    // errors through Boost's default policy, not the caller's: policy.hpp
+    // sets that default to sqlearn's handlers, so no Boost exception escapes.
+    const boost::math::policies::policy<> fallback;
+    constexpr double value = 1;
+    CHECK_THROWS_AS(
+        boost::math::policies::raise_evaluation_error<double>(
+            "boost::math::tools::halley_iterate<%1%>", "No root near %1%", value, fallback),
+        sq::core::PreconditionError);
+    CHECK_THROWS_AS(boost::math::policies::raise_domain_error<double>(
+                        "boost::math::ibeta<%1%>", "Bad argument %1%", value, fallback),
+                    sq::core::PreconditionError);
+    CHECK(std::isinf(boost::math::policies::raise_overflow_error<double>("boost::math::tgamma<%1%>",
+                                                                         "Overflow", fallback)));
 }

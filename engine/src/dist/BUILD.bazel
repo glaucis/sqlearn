@@ -16,16 +16,24 @@ package(features = [
 sq_group(
     name = "dist",
     srcs = [
+        "chi2.cpp",
         "dist.cpp",
+        "edges.cpp",
+        "f.cpp",
         "norm.cpp",
+        "t.cpp",
     ],
     hdrs = [
         "checks.hpp",
         "dist.hpp",
+        "edges.hpp",
         "policy.hpp",
     ],
     tests = [
+        "//engine/tests/dist:test_chi2.cpp",
+        "//engine/tests/dist:test_f.cpp",
         "//engine/tests/dist:test_norm.cpp",
+        "//engine/tests/dist:test_t.cpp",
     ],
     deps = [
         "//engine/src/core",

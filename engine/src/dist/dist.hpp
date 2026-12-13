@@ -55,4 +55,32 @@ enum class Family : std::uint8_t {
 /// infinite, or p is outside [0, 1].
 [[nodiscard]] double norm(Kind kind, double x, double mean, double sd);
 
+/// Answer Student's t distribution's `kind` at `x` (p for ppf and isf).
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param df The degrees of freedom, above 0 and finite, whole or not.
+/// @return The answer; NaN when any argument is NaN.
+/// @throws sq::core::Error when df is not above 0 or is infinite (its fix
+/// names the normal, t's limit), or p is outside [0, 1].
+[[nodiscard]] double t(Kind kind, double x, double df);
+
+/// Answer the chi² distribution's `kind` at `x` (p for ppf and isf).
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param df The degrees of freedom, above 0 and finite, whole or not.
+/// @return The answer; NaN when any argument is NaN.
+/// @throws sq::core::Error when df is not above 0 or is infinite, or p is
+/// outside [0, 1].
+[[nodiscard]] double chi2(Kind kind, double x, double df);
+
+/// Answer Fisher's F distribution's `kind` at `x` (p for ppf and isf).
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The answer; NaN when any argument is NaN.
+/// @throws sq::core::Error when dfn or dfd is not above 0 or is infinite,
+/// or p is outside [0, 1].
+[[nodiscard]] double f(Kind kind, double x, double dfn, double dfd);
+
 } // namespace sq::dist
