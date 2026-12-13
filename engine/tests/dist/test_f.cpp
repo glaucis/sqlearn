@@ -7,19 +7,16 @@
 /// NaN, and the identities that tie the kinds together.
 #include "core/error.hpp"
 #include "dist/dist.hpp"
+#include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
 #include <rapidcheck/catch.h>
 
-#include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <cstdint>
-#include <format>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,58 +25,18 @@ namespace {
 
 using sq::dist::f;
 using sq::dist::Kind;
-
-/// The machine epsilon of a double.
-constexpr double eps = std::numeric_limits<double>::epsilon();
-
-/// Infinity.
-constexpr double inf = std::numeric_limits<double>::infinity();
-
-/// A quiet NaN.
-constexpr double not_a_number = std::numeric_limits<double>::quiet_NaN();
-
-/// Every kind, in the order of the enumeration.
-constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                              Kind::logsf, Kind::ppf,    Kind::isf};
-
-/// Return how many doubles lie between `a` and `b`, both finite: 0 when equal.
-/// @param a One double.
-/// @param b The other.
-/// @return The distance in units in the last place.
-std::uint64_t ulps(double a, double b) {
-    // Map each double onto a line of integers in the doubles' own order.
-    const auto line = [](double v) {
-        const auto bits = std::bit_cast<std::int64_t>(v);
-        return bits < 0 ? std::numeric_limits<std::int64_t>::min() - bits : bits;
-    };
-    const auto la = line(a);
-    const auto lb = line(b);
-    return la > lb ? static_cast<std::uint64_t>(la) - static_cast<std::uint64_t>(lb)
-                   : static_cast<std::uint64_t>(lb) - static_cast<std::uint64_t>(la);
-}
-
-/// Return the kind's name as its SQL function spells it.
-/// @param kind The kind.
-/// @return "pdf", "logpdf" and so on.
-std::string_view kind_name(Kind kind) {
-    switch (kind) {
-    case Kind::pdf:
-        return "pdf";
-    case Kind::logpdf:
-        return "logpdf";
-    case Kind::cdf:
-        return "cdf";
-    case Kind::sf:
-        return "sf";
-    case Kind::logsf:
-        return "logsf";
-    case Kind::ppf:
-        return "ppf";
-    case Kind::isf:
-        return "isf";
-    }
-    return "";
-}
+using sq::dist::testing::Call;
+using sq::dist::testing::check_density;
+using sq::dist::testing::eps;
+using sq::dist::testing::inf;
+using sq::dist::testing::is_inverse;
+using sq::dist::testing::is_known_limit;
+using sq::dist::testing::kind_name;
+using sq::dist::testing::kinds;
+using sq::dist::testing::least;
+using sq::dist::testing::most;
+using sq::dist::testing::not_a_number;
+using sq::dist::testing::ulps;
 
 /// Check that f(kind, first, dfn, dfd) refuses, naming `argument` and its
 /// value, with a reason and a fix.
@@ -91,20 +48,8 @@ std::string_view kind_name(Kind kind) {
 /// @param value The argument's value the message must hold.
 void check_refused(Kind kind, double first, double dfn, double dfd, std::string_view argument,
                    double value) {
-    const std::string name = std::format("sqlearn_f_{}", kind_name(kind));
-    INFO(name << " with " << argument << " = " << value);
-    try {
-        (void)f(kind, first, dfn, dfd);
-        FAIL("no refusal");
-    } catch (const sq::core::Error &error) {
-        const std::string what = error.what();
-        INFO(what);
-        CHECK(what.starts_with(name));
-        CHECK(what.find(argument) != std::string::npos);
-        CHECK(what.find(std::format("{}", value)) != std::string::npos);
-        CHECK_FALSE(error.why().empty());
-        CHECK_FALSE(error.fix().empty());
-    }
+    sq::dist::testing::check_refused(
+        "f", kind, [&] { return f(kind, first, dfn, dfd); }, argument, value);
 }
 
 } // namespace
@@ -161,15 +106,64 @@ TEST_CASE("F's density, never NaN where Boost's overflows") {
     constexpr double huge_dfd = 1e300;
     constexpr double at_one = 0.24197072451914334;
     CHECK(ulps(f(Kind::pdf, 1, 1, huge_dfd), at_one) <= 8);
-    // A subnormal x, where z = x / (1 + x) is below the normal doubles and
-    // the density is taken by its log: F(1, 1)'s is 1 / (π √x (1 + x))
-    // (1/(mp.pi*mp.sqrt(x)*(1+x)) at 50 digits, x the double 1e-310). Not
-    // within 8 ULPs: e^(log) turns the log's rounding, relative to the log's
-    // size 355, into the density's (measured 102 ULPs, 2026-12-13).
+    // A subnormal x, where z = x / (1 + x) is subnormal too: F(1, 1)'s
+    // density is 1 / (π √x (1 + x)) (1/(mp.pi*mp.sqrt(x)*(1+x)) at 50
+    // digits, x the double 1e-310). Not within 8 ULPs: z keeps some 50 bits
+    // and the prefix 1 / x is not a double, so the terms are divided by x
+    // (measured 11 ULPs, 2026-12-13).
     constexpr double tiny = 1e-310;
     constexpr double near_pole = 3.1830988618379116e+154;
-    constexpr std::uint64_t log_route_ulps = 128;
-    CHECK(ulps(f(Kind::pdf, tiny, 1, 1), near_pole) <= log_route_ulps);
+    constexpr std::uint64_t subnormal_ulps = 16;
+    CHECK(ulps(f(Kind::pdf, tiny, 1, 1), near_pole) <= subnormal_ulps);
+}
+
+TEST_CASE("F's density with the largest dfn or both dfs huge") {
+    // By its log in mpmath at 800 digits on the same doubles (the formula of
+    // the density test above). With dfn the largest double, ρ = dfn x / dfd
+    // passes 1 / DBL_MIN and y = 1 / (1 + ρ) is subnormal; the density is
+    // still the power terms' (measured 0 to 2 ULPs, 2026-12-13). Its log
+    // route once lost log z = −log1p(1/ρ) to 0 there, and answered 0.399,
+    // 1 and 0.5.
+    struct Known {
+        double x;
+        double dfd;
+        double density;
+    };
+    constexpr std::array known = {
+        Known{.x = 1, .dfd = 1, .density = 0.24197072451914334},
+        Known{.x = 1, .dfd = 2, .density = 0.36787944117144233},
+        Known{.x = 1e-300, .dfd = 1e-300, .density = 0.3032653298563167},
+    };
+    for (const Known &k : known) {
+        INFO("x = " << k.x << ", dfd = " << k.dfd);
+        CHECK(ulps(f(Kind::pdf, k.x, most, k.dfd), k.density) <= 8);
+    }
+    // Both 1e300 at x = 1e-300: the density is e^(−3.446946167685469e302),
+    // 0; Boost's power terms answer ∞ there, so its log comes of the
+    // formula, whose terms of 1e302 cancel to within ε of themselves.
+    constexpr double tiny = 1e-300;
+    constexpr double huge = 1e300;
+    constexpr double log_density = -3.446946167685469e+302;
+    constexpr double relative = 1e-12;
+    CHECK(f(Kind::pdf, tiny, huge, huge) == 0);
+    CHECK(std::abs(f(Kind::logpdf, tiny, huge, huge) / log_density - 1) <= relative);
+}
+
+TEST_CASE("the log densities stay finite where the densities underflow") {
+    // mpmath at 800 digits: log Γ((d+1)/2) − log Γ(d/2) − log(dπ)/2 −
+    // (d+1)/2 · log(1 + x²/d) for t; (k/2 − 1) log x − x/2 − (k/2) log 2 −
+    // log Γ(k/2) for chi²; F's formula above.
+    constexpr double far = 1e200;
+    constexpr double t_log = -1840.871738667524;
+    CHECK(sq::dist::t(Kind::pdf, far, 3) == 0);
+    CHECK(ulps(sq::dist::t(Kind::logpdf, far, 3), t_log) <= 8);
+    constexpr double chi2_x = 2000;
+    constexpr double chi2_log = -997.1184873034337;
+    CHECK(sq::dist::chi2(Kind::pdf, chi2_x, 3) == 0);
+    CHECK(ulps(sq::dist::chi2(Kind::logpdf, chi2_x, 3), chi2_log) <= 8);
+    constexpr double f_log = -1608.9046422000267;
+    CHECK(f(Kind::pdf, far, 3, 5) == 0);
+    CHECK(ulps(f(Kind::logpdf, far, 3, 5), f_log) <= 8);
 }
 
 TEST_CASE("F(1, d) at x is t(d)'s two tails at √x") {
@@ -248,79 +242,65 @@ TEST_CASE("F's refusals") {
 
 namespace {
 
-/// A call of f's.
-struct Call {
-    Kind kind;
-    double first;
-    double dfn;
-    double dfd;
-};
-
 /// The calls of the extremes' grid Boost.Math fails, each reported as
 /// sqlearn's bug (a precondition error), never answered NaN (Boost 1.93.0,
 /// found 2026-12-13): its incomplete beta answers ±28209 at x = 1 when one
 /// df is 1e10 and the other 1e300 or more; its power terms answer NaN at a
 /// tiny x when both are 1e300 or more; and its ibeta_inv finds no root for
 /// p ≤ 1e-300 with one df 1e-300.
-constexpr double most = std::numeric_limits<double>::max();
-constexpr double least = std::numeric_limits<double>::denorm_min();
 constexpr std::array known_limits = {
-    Call{.kind = Kind::cdf, .first = 1, .dfn = 1e10, .dfd = 1e300},
-    Call{.kind = Kind::cdf, .first = 1, .dfn = 1e10, .dfd = most},
-    Call{.kind = Kind::cdf, .first = 1, .dfn = 1e300, .dfd = 1e10},
-    Call{.kind = Kind::cdf, .first = 1, .dfn = most, .dfd = 1e10},
-    Call{.kind = Kind::sf, .first = 1, .dfn = 1e10, .dfd = 1e300},
-    Call{.kind = Kind::sf, .first = 1, .dfn = 1e10, .dfd = most},
-    Call{.kind = Kind::sf, .first = 1, .dfn = 1e300, .dfd = 1e10},
-    Call{.kind = Kind::sf, .first = 1, .dfn = most, .dfd = 1e10},
-    Call{.kind = Kind::logsf, .first = 1, .dfn = 1e10, .dfd = 1e300},
-    Call{.kind = Kind::logsf, .first = 1, .dfn = 1e10, .dfd = most},
-    Call{.kind = Kind::logsf, .first = 1, .dfn = 1e300, .dfd = 1e10},
-    Call{.kind = Kind::logsf, .first = 1, .dfn = most, .dfd = 1e10},
-    Call{.kind = Kind::pdf, .first = 1e-300, .dfn = most, .dfd = 1e300},
-    Call{.kind = Kind::pdf, .first = 1e-300, .dfn = most, .dfd = most},
-    Call{.kind = Kind::logpdf, .first = 1e-300, .dfn = most, .dfd = 1e300},
-    Call{.kind = Kind::logpdf, .first = 1e-300, .dfn = most, .dfd = most},
-    Call{.kind = Kind::ppf, .first = 1e-300, .dfn = 1, .dfd = 1e-300},
-    Call{.kind = Kind::ppf, .first = 1e-300, .dfn = 1e10, .dfd = 1e-300},
-    Call{.kind = Kind::ppf, .first = least, .dfn = 1e10, .dfd = 1e-300},
-    Call{.kind = Kind::isf, .first = 1e-300, .dfn = 1e-300, .dfd = 1e10},
-    Call{.kind = Kind::isf, .first = least, .dfn = 1e-300, .dfd = 1e10},
+    Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = 1e300},
+    Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = most},
+    Call{.kind = Kind::cdf, .first = 1, .parameter = 1e300, .second = 1e10},
+    Call{.kind = Kind::cdf, .first = 1, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::sf, .first = 1, .parameter = 1e10, .second = 1e300},
+    Call{.kind = Kind::sf, .first = 1, .parameter = 1e10, .second = most},
+    Call{.kind = Kind::sf, .first = 1, .parameter = 1e300, .second = 1e10},
+    Call{.kind = Kind::sf, .first = 1, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::logsf, .first = 1, .parameter = 1e10, .second = 1e300},
+    Call{.kind = Kind::logsf, .first = 1, .parameter = 1e10, .second = most},
+    Call{.kind = Kind::logsf, .first = 1, .parameter = 1e300, .second = 1e10},
+    Call{.kind = Kind::logsf, .first = 1, .parameter = most, .second = 1e10},
+    Call{.kind = Kind::ppf, .first = 1e-300, .parameter = 1, .second = 1e-300},
+    Call{.kind = Kind::ppf, .first = 1e-300, .parameter = 1e10, .second = 1e-300},
+    Call{.kind = Kind::ppf, .first = least, .parameter = 1e10, .second = 1e-300},
+    Call{.kind = Kind::isf, .first = 1e-300, .parameter = 1e-300, .second = 1e10},
+    Call{.kind = Kind::isf, .first = least, .parameter = 1e-300, .second = 1e10},
 };
 
-/// Return whether the call is one of the known limits.
-/// @param call The call.
-/// @return Whether it is.
-bool is_known_limit(const Call &call) {
-    return std::ranges::any_of(known_limits, [&](const Call &known) {
-        return known.kind == call.kind && known.first == call.first && known.dfn == call.dfn &&
-               known.dfd == call.dfd;
-    });
-}
-
 /// Check that F with these degrees of freedom answers each kind at each
-/// extreme x (p for ppf and isf), never NaN, the known limits aside.
+/// extreme x (p for ppf and isf), never NaN, the known limits aside; and
+/// its density and log density inside the support (check_density).
 /// @param dfn The numerator's degrees of freedom.
 /// @param dfd The denominator's degrees of freedom.
 void check_extremes(double dfn, double dfd) {
     constexpr std::array xs = {-most, -1.0, 0.0, least, 1e-300, 1.0, 1e10, 1e300, most};
     constexpr std::array ps = {0.0, least, 1e-300, 0.5, 1 - eps, 1.0};
     for (const Kind kind : kinds) {
-        const bool inverse = kind == Kind::ppf || kind == Kind::isf;
+        const bool inverse = is_inverse(kind);
         for (const double first :
              inverse ? std::span<const double>(ps) : std::span<const double>(xs)) {
-            if (is_known_limit({.kind = kind, .first = first, .dfn = dfn, .dfd = dfd})) {
+            if (is_known_limit(known_limits,
+                               {.kind = kind, .first = first, .parameter = dfn, .second = dfd})) {
                 continue;
             }
             INFO(kind_name(kind) << "(" << first << ", dfn = " << dfn << ", dfd = " << dfd << ")");
             CHECK(!std::isnan(f(kind, first, dfn, dfd)));
         }
     }
+    for (const double x : xs) {
+        if (x <= 0 || std::isinf(x)) {
+            continue;
+        }
+        INFO("density at " << x << ", dfn = " << dfn << ", dfd = " << dfd);
+        check_density(f(Kind::pdf, x, dfn, dfd), f(Kind::logpdf, x, dfn, dfd), dfn >= 2,
+                      dfn != most && dfd != most);
+    }
 }
 
 } // namespace
 
-TEST_CASE("F with extreme degrees of freedom or x answers, never NaN") {
+TEST_CASE("F with extreme degrees of freedom or x answers, never NaN, its density finite") {
     constexpr std::array dfs = {1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
     for (const double dfn : dfs) {
         for (const double dfd : dfs) {
@@ -331,9 +311,10 @@ TEST_CASE("F with extreme degrees of freedom or x answers, never NaN") {
 
 TEST_CASE("F's known limits of Boost.Math are reported, never NaN") {
     for (const Call &call : known_limits) {
-        INFO(kind_name(call.kind) << "(" << call.first << ", dfn = " << call.dfn
-                                  << ", dfd = " << call.dfd << ")");
-        CHECK_THROWS_AS(f(call.kind, call.first, call.dfn, call.dfd), sq::core::PreconditionError);
+        INFO(kind_name(call.kind) << "(" << call.first << ", dfn = " << call.parameter
+                                  << ", dfd = " << call.second << ")");
+        CHECK_THROWS_AS(f(call.kind, call.first, call.parameter, call.second),
+                        sq::core::PreconditionError);
     }
     // The smallest degrees of freedom, whose half (Boost's parameter) is 0:
     // the density and the inverses (the tails take a parameter of 0 as its

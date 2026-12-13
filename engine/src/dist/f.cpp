@@ -55,24 +55,52 @@ double product_ratio(double a, double b, double c) {
     return std::ldexp(ma * mb / mc, ea + eb - ec);
 }
 
-/// Return the log of F's density at x where z or y (density()'s) is below
-/// the normal doubles, which the power terms would take to 0 or lose
-/// digits of: each log from log ρ = log dfn + log x − log dfd, which never
-/// overflows, and log B by Boost's lbeta. Its terms are modest there (a
-/// tiny z or y leaves no huge term to cancel), so the log is good to a few
-/// ULPs of its own size, and the density, its exponential, to that size
-/// times as many (some hundred ULPs at a log of 355).
+/// Return a / (b · c) without an intermediate overflow or underflow: past
+/// the doubles the answer itself is ∞ or 0, honest.
+/// @param a A positive finite number.
+/// @param b Another.
+/// @param c A third.
+/// @return a / (b · c).
+double divided_by_product(double a, double b, double c) {
+    int ea = 0;
+    int eb = 0;
+    int ec = 0;
+    const double ma = std::frexp(a, &ea);
+    const double mb = std::frexp(b, &eb);
+    const double mc = std::frexp(c, &ec);
+    return std::ldexp(ma / (mb * mc), ea - eb - ec);
+}
+
+/// Return the log of F's density at x, by its formula in logs:
+/// (dfn/2) log z + (dfd/2) log y − log B(dfn/2, dfd/2) − log x, each log
+/// from log ρ = log dfn + log x − log dfd, which never overflows, and log B
+/// by Boost's lbeta. log z and log y come without a subtraction that
+/// cancels: the smaller of ρ and 1 / ρ, computed directly, enters through
+/// log1p, so a log of z or y near 0 keeps its digits even when dfn / 2 or
+/// dfd / 2 multiplies it by 1e308. With huge degrees of freedom its terms cancel, and it is good to
+/// ε times the largest of them, so it is taken only where density() cannot
+/// be: z or y 0, the power terms not finite, or the density itself below
+/// the normal doubles (logpdf).
 /// @param x The value, finite and above 0.
 /// @param dfn The numerator's degrees of freedom, above 0 and finite.
 /// @param dfd The denominator's degrees of freedom, above 0 and finite.
 /// @return The log of the density.
-double log_density_far(double x, double dfn, double dfd) {
+double log_density(double x, double dfn, double dfd) {
     const double log_rho = std::log(dfn) + std::log(x) - std::log(dfd);
-    // log(1 + ρ), from whichever of ρ and 1 / ρ is at most 1.
-    const double log_one_plus_rho =
-        log_rho <= 0 ? std::log1p(std::exp(log_rho)) : log_rho + std::log1p(std::exp(-log_rho));
-    const double log_z = log_rho - log_one_plus_rho;
-    const double log_y = -log_one_plus_rho;
+    // The smaller of ρ and 1 / ρ, as a double (s): its log1p is exact to ε
+    // where a log1p of e^(±log ρ) would carry log ρ's rounding, some 700ε,
+    // into it; its own log from s while s is a normal double, else from log
+    // ρ.
+    const bool above_one = log_rho > 0;
+    const double s = above_one ? divided_by_product(dfd, dfn, x) : product_ratio(dfn, x, dfd);
+    const double log_s = s >= std::numeric_limits<double>::min() ? std::log(s)
+                         : above_one                             ? -log_rho
+                                                                 : log_rho;
+    const double log_one_plus_s = std::log1p(s);
+    // ρ ≤ 1: z = s / (1 + s), y = 1 / (1 + s); ρ > 1: z = 1 / (1 + s),
+    // y = s / (1 + s).
+    const double log_z = above_one ? -log_one_plus_s : log_s - log_one_plus_s;
+    const double log_y = above_one ? log_s - log_one_plus_s : -log_one_plus_s;
     return ((dfn / 2) * log_z) + ((dfd / 2) * log_y) -
            boost::math::lbeta(dfn / 2, dfd / 2, Policy()) - std::log(x);
 }
@@ -83,8 +111,14 @@ double log_density_far(double x, double dfn, double dfd) {
 /// for finite arguments: with ρ = dfn x / dfd, z = ρ / (1 + ρ) and
 /// y = 1 − z = 1 / (1 + ρ), each to full precision, the density is
 /// z^(dfn/2) y^(dfd/2) / (B(dfn/2, dfd/2) x), the terms Boost combines in
-/// one pass, the 1 / x folded in as their prefix; by its log where z or y
-/// is below the normal doubles.
+/// one pass, the 1 / x folded in as their prefix. A subnormal z or y keeps
+/// some 50 bits, and its power's error is that times its exponent, small
+/// while the power is not itself 0. By its log (an exponential of a log of
+/// size L loses some L ULPs) where z or y underflows to 0, or where the
+/// power terms are not finite, which they
+/// are only by failing inside (∞ at x = 1e-300 with both degrees of freedom
+/// 1e300, where the density is e^(−3.4e302)): an answer past the largest
+/// double is then the log's, honest.
 /// @param x The value, finite and above 0.
 /// @param dfn The numerator's degrees of freedom, above 0 and finite.
 /// @param dfd The denominator's degrees of freedom, above 0 and finite.
@@ -93,18 +127,36 @@ double density(double x, double dfn, double dfd) {
     const double rho = product_ratio(dfn, x, dfd);
     const double y = 1 / (1 + rho);
     const double z = rho <= 1 ? rho * y : 1 / (1 + (1 / rho));
-    if (z < std::numeric_limits<double>::min() || y < std::numeric_limits<double>::min()) {
-        return std::exp(log_density_far(x, dfn, dfd));
+    if (z == 0 || y == 0) {
+        return std::exp(log_density(x, dfn, dfd));
     }
     using Lanczos = boost::math::lanczos::lanczos<double, Policy>::type;
     const double prefix = 1 / x;
-    if (std::isinf(prefix)) { // x below 1 / the largest double
-        return boost::math::detail::ibeta_power_terms(dfn / 2, dfd / 2, z, y, Lanczos(), true,
-                                                      Policy()) /
-               x;
+    const double terms = std::isinf(prefix) // x below 1 / the largest double
+                             ? boost::math::detail::ibeta_power_terms(dfn / 2, dfd / 2, z, y,
+                                                                      Lanczos(), true, Policy()) /
+                                   x
+                             : boost::math::detail::ibeta_power_terms(
+                                   dfn / 2, dfd / 2, z, y, Lanczos(), true, Policy(), prefix);
+    if (!std::isfinite(terms)) {
+        return std::exp(log_density(x, dfn, dfd));
     }
-    return boost::math::detail::ibeta_power_terms(dfn / 2, dfd / 2, z, y, Lanczos(), true, Policy(),
-                                                  prefix);
+    return terms;
+}
+
+/// Return the log of F's density at x: the log of density() where that is
+/// a finite normal double, its formula in logs where the density underflows
+/// or overflows, so the log stays finite there.
+/// @param x The value, finite and above 0.
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The log of the density.
+double logpdf(double x, double dfn, double dfd) {
+    const double value = density(x, dfn, dfd);
+    if (value >= std::numeric_limits<double>::min() && std::isfinite(value)) {
+        return std::log(value);
+    }
+    return log_density(x, dfn, dfd);
 }
 
 /// Answer `kind` inside the edges: x finite and above 0, p inside (0, 1).
@@ -119,7 +171,7 @@ double inside(Kind kind, double x, double dfn, double dfd) {
     case Kind::pdf:
         return density(x, dfn, dfd);
     case Kind::logpdf:
-        return std::log(density(x, dfn, dfd));
+        return logpdf(x, dfn, dfd);
     case Kind::cdf:
         return boost::math::cdf(dist, x);
     case Kind::sf:

@@ -27,7 +27,7 @@
   { include: ["@\".*/vecLib\\.framework/Headers/.*\"", "private", "<Accelerate/Accelerate.h>", "public"] },
   # Boost.Math: a distribution's header is the one to include; the special
   # functions, tools, constants and accessors its templates instantiate are
-  # its parts, whichever of the four distributions a source includes. A
+  # its parts, whichever of the distributions a source includes. A
   # source that calls a special function itself keeps its header with
   # `// IWYU pragma: keep` (engine/src/dist/f.cpp).
   { include: ["@<boost/math/(special_functions|tools|constants)/.*>", "private", "<boost/math/distributions/normal.hpp>", "public"] },
@@ -38,6 +38,8 @@
   { include: ["@<boost/math/distributions/(fwd|detail/.*)\\.hpp>", "private", "<boost/math/distributions/chi_squared.hpp>", "public"] },
   { include: ["@<boost/math/(special_functions|tools|constants)/.*>", "private", "<boost/math/distributions/fisher_f.hpp>", "public"] },
   { include: ["@<boost/math/distributions/(fwd|detail/.*)\\.hpp>", "private", "<boost/math/distributions/fisher_f.hpp>", "public"] },
+  { include: ["@<boost/math/(special_functions|tools|constants)/.*>", "private", "<boost/math/distributions/gamma.hpp>", "public"] },
+  { include: ["@<boost/math/distributions/(fwd|detail/.*)\\.hpp>", "private", "<boost/math/distributions/gamma.hpp>", "public"] },
   # Python's C API, whose one header to include is <Python.h>, is mapped by
   # the python3.8.imp include-what-you-use ships (engine/bazel/tidy.bzl).
 ]

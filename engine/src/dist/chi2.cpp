@@ -9,6 +9,7 @@
 
 #include <boost/math/distributions/chi_squared.hpp>
 #include <boost/math/distributions/complement.hpp>
+#include <boost/math/distributions/gamma.hpp>
 
 #include <cmath>
 #include <limits>
@@ -32,6 +33,23 @@ constexpr double limit_at_zero = 0.5;
 /// Chi², with sqlearn's policy.
 using ChiSquared = boost::math::chi_squared_distribution<double, Policy>;
 
+/// Return the log of chi²'s density at x: the log of Boost's density where
+/// that is a normal double, else Boost's own log density of the gamma
+/// distribution chi² is (shape df / 2, scale 2), finite where the density
+/// underflows. Boost's formula sums terms that cancel when df is huge, so
+/// it is taken only there, where the log is beyond −708 and that error
+/// small beside it.
+/// @param x The value, finite and above 0.
+/// @param df The degrees of freedom, above 0 and finite.
+/// @return The log of the density.
+double logpdf(double x, double df) {
+    const double value = boost::math::pdf(ChiSquared(df), x);
+    if (value >= std::numeric_limits<double>::min() && std::isfinite(value)) {
+        return std::log(value);
+    }
+    return boost::math::logpdf(boost::math::gamma_distribution<double, Policy>(df / 2, 2), x);
+}
+
 /// Answer `kind` inside the edges: x finite and above 0, p inside (0, 1).
 /// @param kind What it gives.
 /// @param x The value, or for ppf and isf the probability.
@@ -43,8 +61,7 @@ double inside(Kind kind, double x, double df) {
     case Kind::pdf:
         return boost::math::pdf(dist, x);
     case Kind::logpdf:
-        // Boost's own logpdf for this distribution is log(pdf) too.
-        return std::log(boost::math::pdf(dist, x));
+        return logpdf(x, df);
     case Kind::cdf:
         return boost::math::cdf(dist, x);
     case Kind::sf:

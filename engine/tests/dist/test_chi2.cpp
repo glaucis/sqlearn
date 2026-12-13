@@ -7,19 +7,15 @@
 /// never NaN, and the identities that tie the kinds together.
 #include "core/error.hpp"
 #include "dist/dist.hpp"
+#include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
 #include <rapidcheck/catch.h>
 
-#include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
-#include <cstdint>
-#include <format>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,58 +24,18 @@ namespace {
 
 using sq::dist::chi2;
 using sq::dist::Kind;
-
-/// The machine epsilon of a double.
-constexpr double eps = std::numeric_limits<double>::epsilon();
-
-/// Infinity.
-constexpr double inf = std::numeric_limits<double>::infinity();
-
-/// A quiet NaN.
-constexpr double not_a_number = std::numeric_limits<double>::quiet_NaN();
-
-/// Every kind, in the order of the enumeration.
-constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                              Kind::logsf, Kind::ppf,    Kind::isf};
-
-/// Return how many doubles lie between `a` and `b`, both finite: 0 when equal.
-/// @param a One double.
-/// @param b The other.
-/// @return The distance in units in the last place.
-std::uint64_t ulps(double a, double b) {
-    // Map each double onto a line of integers in the doubles' own order.
-    const auto line = [](double v) {
-        const auto bits = std::bit_cast<std::int64_t>(v);
-        return bits < 0 ? std::numeric_limits<std::int64_t>::min() - bits : bits;
-    };
-    const auto la = line(a);
-    const auto lb = line(b);
-    return la > lb ? static_cast<std::uint64_t>(la) - static_cast<std::uint64_t>(lb)
-                   : static_cast<std::uint64_t>(lb) - static_cast<std::uint64_t>(la);
-}
-
-/// Return the kind's name as its SQL function spells it.
-/// @param kind The kind.
-/// @return "pdf", "logpdf" and so on.
-std::string_view kind_name(Kind kind) {
-    switch (kind) {
-    case Kind::pdf:
-        return "pdf";
-    case Kind::logpdf:
-        return "logpdf";
-    case Kind::cdf:
-        return "cdf";
-    case Kind::sf:
-        return "sf";
-    case Kind::logsf:
-        return "logsf";
-    case Kind::ppf:
-        return "ppf";
-    case Kind::isf:
-        return "isf";
-    }
-    return "";
-}
+using sq::dist::testing::Call;
+using sq::dist::testing::check_density;
+using sq::dist::testing::eps;
+using sq::dist::testing::inf;
+using sq::dist::testing::is_inverse;
+using sq::dist::testing::is_known_limit;
+using sq::dist::testing::kind_name;
+using sq::dist::testing::kinds;
+using sq::dist::testing::least;
+using sq::dist::testing::most;
+using sq::dist::testing::not_a_number;
+using sq::dist::testing::ulps;
 
 /// Check that chi2(kind, first, df) refuses, naming `argument` and its
 /// value, with a reason and a fix.
@@ -89,20 +45,8 @@ std::string_view kind_name(Kind kind) {
 /// @param argument The argument's name the message must hold.
 /// @param value The argument's value the message must hold.
 void check_refused(Kind kind, double first, double df, std::string_view argument, double value) {
-    const std::string name = std::format("sqlearn_chi2_{}", kind_name(kind));
-    INFO(name << " with " << argument << " = " << value);
-    try {
-        (void)chi2(kind, first, df);
-        FAIL("no refusal");
-    } catch (const sq::core::Error &error) {
-        const std::string what = error.what();
-        INFO(what);
-        CHECK(what.starts_with(name));
-        CHECK(what.find(argument) != std::string::npos);
-        CHECK(what.find(std::format("{}", value)) != std::string::npos);
-        CHECK_FALSE(error.why().empty());
-        CHECK_FALSE(error.fix().empty());
-    }
+    sq::dist::testing::check_refused(
+        "chi2", kind, [&] { return chi2(kind, first, df); }, argument, value);
 }
 
 } // namespace
@@ -196,64 +140,63 @@ TEST_CASE("chi²'s refusals") {
 
 namespace {
 
-/// A call of chi2's.
-struct Call {
-    Kind kind;
-    double first;
-    double df;
-};
-
 /// The calls of the extremes' grid Boost.Math fails, each reported as
 /// sqlearn's bug (a precondition error), never answered NaN: its gamma_p_inv
 /// finds no root for the smallest p with 1e10 degrees of freedom, and its
 /// gamma_p_derivative answers NaN for the largest df (Boost 1.93.0, found
 /// 2026-12-13).
-constexpr double most = std::numeric_limits<double>::max();
-constexpr double least = std::numeric_limits<double>::denorm_min();
 constexpr std::array known_limits = {
-    Call{.kind = Kind::ppf, .first = least, .df = 1e10},
-    Call{.kind = Kind::pdf, .first = 1e10, .df = most},
-    Call{.kind = Kind::pdf, .first = 1e300, .df = most},
-    Call{.kind = Kind::pdf, .first = most, .df = most},
-    Call{.kind = Kind::logpdf, .first = 1e10, .df = most},
-    Call{.kind = Kind::logpdf, .first = 1e300, .df = most},
-    Call{.kind = Kind::logpdf, .first = most, .df = most},
+    Call{.kind = Kind::ppf, .first = least, .parameter = 1e10},
+    Call{.kind = Kind::pdf, .first = 1e10, .parameter = most},
+    Call{.kind = Kind::pdf, .first = 1e300, .parameter = most},
+    Call{.kind = Kind::pdf, .first = most, .parameter = most},
+    Call{.kind = Kind::logpdf, .first = 1e10, .parameter = most},
+    Call{.kind = Kind::logpdf, .first = 1e300, .parameter = most},
+    Call{.kind = Kind::logpdf, .first = most, .parameter = most},
 };
 
-/// Return whether the call is one of the known limits.
-/// @param call The call.
-/// @return Whether it is.
-bool is_known_limit(const Call &call) {
-    return std::ranges::any_of(known_limits, [&](const Call &known) {
-        return known.kind == call.kind && known.first == call.first && known.df == call.df;
-    });
+/// Check that chi² with these degrees of freedom answers each kind at each
+/// extreme x (p for ppf and isf), never NaN, the known limits aside; and its
+/// density and log density inside the support (check_density).
+/// @param df The degrees of freedom.
+void check_extremes(double df) {
+    constexpr std::array xs = {-most, -1.0, 0.0, least, 1e-300, 1.0, 1e10, 1e300, most};
+    constexpr std::array ps = {0.0, least, 1e-300, 0.5, 1 - eps, 1.0};
+    for (const Kind kind : kinds) {
+        for (const double first :
+             is_inverse(kind) ? std::span<const double>(ps) : std::span<const double>(xs)) {
+            if (is_known_limit(known_limits, {.kind = kind, .first = first, .parameter = df})) {
+                continue;
+            }
+            INFO(kind_name(kind) << "(" << first << ", df = " << df << ")");
+            CHECK(!std::isnan(chi2(kind, first, df)));
+        }
+    }
+    for (const double x : xs) {
+        const bool known =
+            is_known_limit(known_limits, {.kind = Kind::pdf, .first = x, .parameter = df}) ||
+            is_known_limit(known_limits, {.kind = Kind::logpdf, .first = x, .parameter = df});
+        if (x <= 0 || std::isinf(x) || known) {
+            continue;
+        }
+        INFO("density at " << x << ", df = " << df);
+        check_density(chi2(Kind::pdf, x, df), chi2(Kind::logpdf, x, df), df >= 2, df != most);
+    }
 }
 
 } // namespace
 
-TEST_CASE("chi² with extreme degrees of freedom or x answers, never NaN") {
+TEST_CASE("chi² with extreme degrees of freedom or x answers, never NaN, its density finite") {
     constexpr std::array dfs = {1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
-    constexpr std::array xs = {-most, -1.0, 0.0, least, 1e-300, 1.0, 1e10, 1e300, most};
-    constexpr std::array ps = {0.0, least, 1e-300, 0.5, 1 - eps, 1.0};
     for (const double df : dfs) {
-        for (const Kind kind : kinds) {
-            const bool inverse = kind == Kind::ppf || kind == Kind::isf;
-            for (const double first :
-                 inverse ? std::span<const double>(ps) : std::span<const double>(xs)) {
-                if (is_known_limit({.kind = kind, .first = first, .df = df})) {
-                    continue;
-                }
-                INFO(kind_name(kind) << "(" << first << ", df = " << df << ")");
-                CHECK(!std::isnan(chi2(kind, first, df)));
-            }
-        }
+        check_extremes(df);
     }
 }
 
 TEST_CASE("chi²'s known limits of Boost.Math are reported, never NaN") {
     for (const Call &call : known_limits) {
-        INFO(kind_name(call.kind) << "(" << call.first << ", df = " << call.df << ")");
-        CHECK_THROWS_AS(chi2(call.kind, call.first, call.df), sq::core::PreconditionError);
+        INFO(kind_name(call.kind) << "(" << call.first << ", df = " << call.parameter << ")");
+        CHECK_THROWS_AS(chi2(call.kind, call.first, call.parameter), sq::core::PreconditionError);
     }
     // The smallest degrees of freedom, whose half (Boost's parameter) is 0.
     for (const Kind kind : {Kind::pdf, Kind::cdf, Kind::sf, Kind::ppf}) {

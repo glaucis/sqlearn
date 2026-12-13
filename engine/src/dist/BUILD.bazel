@@ -29,6 +29,7 @@ sq_group(
         "edges.hpp",
         "policy.hpp",
     ],
+    test_deps = ["//engine/tests/dist:support"],
     tests = [
         "//engine/tests/dist:test_chi2.cpp",
         "//engine/tests/dist:test_f.cpp",

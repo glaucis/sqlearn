@@ -6,6 +6,7 @@
 /// the kinds together.
 #include "core/error.hpp"
 #include "dist/dist.hpp"
+#include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -13,11 +14,7 @@
 #include <rapidcheck/catch.h>
 
 #include <array>
-#include <bit>
 #include <cmath>
-#include <cstdint>
-#include <format>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,61 +22,19 @@
 namespace {
 
 using sq::dist::Kind;
-
-/// The machine epsilon of a double.
-constexpr double eps = std::numeric_limits<double>::epsilon();
-
-/// Infinity.
-constexpr double inf = std::numeric_limits<double>::infinity();
-
-/// A quiet NaN.
-constexpr double not_a_number = std::numeric_limits<double>::quiet_NaN();
-
-/// Every kind, in the order of the enumeration.
-constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                              Kind::logsf, Kind::ppf,    Kind::isf};
-
-/// Return how many doubles lie between `a` and `b`, both finite: 0 when equal.
-/// @param a One double.
-/// @param b The other.
-/// @return The distance in units in the last place.
-std::uint64_t ulps(double a, double b) {
-    // Map each double onto a line of integers in the doubles' own order.
-    const auto line = [](double v) {
-        const auto bits = std::bit_cast<std::int64_t>(v);
-        return bits < 0 ? std::numeric_limits<std::int64_t>::min() - bits : bits;
-    };
-    const auto la = line(a);
-    const auto lb = line(b);
-    return la > lb ? static_cast<std::uint64_t>(la) - static_cast<std::uint64_t>(lb)
-                   : static_cast<std::uint64_t>(lb) - static_cast<std::uint64_t>(la);
-}
-
-/// Return the kind's name as its SQL function spells it.
-/// @param kind The kind.
-/// @return "pdf", "logpdf" and so on.
-std::string_view kind_name(Kind kind) {
-    switch (kind) {
-    case Kind::pdf:
-        return "pdf";
-    case Kind::logpdf:
-        return "logpdf";
-    case Kind::cdf:
-        return "cdf";
-    case Kind::sf:
-        return "sf";
-    case Kind::logsf:
-        return "logsf";
-    case Kind::ppf:
-        return "ppf";
-    case Kind::isf:
-        return "isf";
-    }
-    return "";
-}
+using sq::dist::testing::check_density;
+using sq::dist::testing::eps;
+using sq::dist::testing::inf;
+using sq::dist::testing::is_inverse;
+using sq::dist::testing::kind_name;
+using sq::dist::testing::kinds;
+using sq::dist::testing::least;
+using sq::dist::testing::most;
+using sq::dist::testing::not_a_number;
+using sq::dist::testing::ulps;
 
 /// Check that t(kind, first, df) refuses, naming `argument` and its value,
-/// with a reason and a fix; the fix holding `in_fix` too.
+/// with a reason and a fix, the fix holding `in_fix` too.
 /// @param kind The kind.
 /// @param first Its first argument, x or p.
 /// @param df The degrees of freedom.
@@ -88,21 +43,8 @@ std::string_view kind_name(Kind kind) {
 /// @param in_fix What the fix must hold, or nothing.
 void check_refused(Kind kind, double first, double df, std::string_view argument, double value,
                    std::string_view in_fix = "") {
-    const std::string name = std::format("sqlearn_t_{}", kind_name(kind));
-    INFO(name << " with " << argument << " = " << value);
-    try {
-        (void)sq::dist::t(kind, first, df);
-        FAIL("no refusal");
-    } catch (const sq::core::Error &error) {
-        const std::string what = error.what();
-        INFO(what);
-        CHECK(what.starts_with(name));
-        CHECK(what.find(argument) != std::string::npos);
-        CHECK(what.find(std::format("{}", value)) != std::string::npos);
-        CHECK_FALSE(error.why().empty());
-        CHECK_FALSE(error.fix().empty());
-        CHECK(error.fix().find(in_fix) != std::string::npos);
-    }
+    sq::dist::testing::check_refused(
+        "t", kind, [&] { return sq::dist::t(kind, first, df); }, argument, value, in_fix);
 }
 
 } // namespace
@@ -168,20 +110,23 @@ TEST_CASE("t's refusals") {
     }
 }
 
-TEST_CASE("t with extreme degrees of freedom or x answers, never NaN") {
-    constexpr double most = std::numeric_limits<double>::max();
-    constexpr double least = std::numeric_limits<double>::denorm_min();
+TEST_CASE("t with extreme degrees of freedom or x answers, never NaN, its density finite") {
     constexpr std::array dfs = {1e-300, 1e-10, 1.0, 1e10, 1e300, most};
     constexpr std::array xs = {-most, -1e300, -1.0, -1e-300, 0.0, 1e-300, 1.0, 1e300, most};
     constexpr std::array ps = {0.0, least, 1e-300, 0.5, 1 - eps, 1.0};
     for (const double df : dfs) {
         for (const Kind kind : kinds) {
-            const bool inverse = kind == Kind::ppf || kind == Kind::isf;
+            const bool inverse = is_inverse(kind);
             for (const double first :
                  inverse ? std::span<const double>(ps) : std::span<const double>(xs)) {
                 INFO(kind_name(kind) << "(" << first << ", df = " << df << ")");
                 CHECK(!std::isnan(sq::dist::t(kind, first, df)));
             }
+        }
+        for (const double x : xs) {
+            INFO("density at " << x << ", df = " << df);
+            check_density(sq::dist::t(Kind::pdf, x, df), sq::dist::t(Kind::logpdf, x, df), true,
+                          df != most);
         }
     }
     // Huge degrees of freedom: the standard normal (mp.ncdf(1) at 50 digits).
@@ -193,7 +138,6 @@ TEST_CASE("t with extreme degrees of freedom or x answers, never NaN") {
 TEST_CASE("t's smallest degrees of freedom are reported, never NaN") {
     // Their half, Boost's parameter, is 0: Boost.Math's domain error,
     // reported as sqlearn's bug (a precondition error).
-    constexpr double least = std::numeric_limits<double>::denorm_min();
     for (const Kind kind : {Kind::pdf, Kind::logpdf, Kind::ppf, Kind::isf}) {
         INFO(kind_name(kind));
         const double first = 0.25;

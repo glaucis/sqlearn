@@ -1,12 +1,37 @@
 # The dist group's Catch2 sources, compiled into //engine/src/dist:test_dist
 # by sq_group (engine/bazel/group.bzl).
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_TEST_PROGRAM_COPTS")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
 
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/dist:__pkg__"],
+)
+
+# What the group's tests share (dist_tests/support.hpp), included by that
+# path; linked into //engine/src/dist:test_dist by its test_deps.
+cc_library(
+    name = "support",
+    testonly = True,
+    hdrs = ["dist_tests/support.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    local_defines = SQ_DEFINES,
+    strip_include_prefix = "/engine/tests/dist",
+    visibility = ["//engine/src/dist:__pkg__"],
+    deps = [
+        "//engine/src/core",
+        "//engine/src/dist",
+        "@catch2",
+    ],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

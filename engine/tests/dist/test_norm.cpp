@@ -7,6 +7,7 @@
 #include "core/error.hpp"
 #include "dist/dist.hpp"
 #include "dist/policy.hpp"
+#include "dist_tests/support.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -15,12 +16,10 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
-#include <limits>
 #include <numbers>
 #include <string>
 #include <string_view>
@@ -29,58 +28,15 @@ namespace {
 
 using sq::dist::Kind;
 using sq::dist::norm;
-
-/// The machine epsilon of a double.
-constexpr double eps = std::numeric_limits<double>::epsilon();
-
-/// Infinity.
-constexpr double inf = std::numeric_limits<double>::infinity();
-
-/// A quiet NaN.
-constexpr double not_a_number = std::numeric_limits<double>::quiet_NaN();
-
-/// Every kind, in the order of the enumeration.
-constexpr std::array kinds = {Kind::pdf,   Kind::logpdf, Kind::cdf, Kind::sf,
-                              Kind::logsf, Kind::ppf,    Kind::isf};
-
-/// Return how many doubles lie between `a` and `b`, both finite: 0 when equal.
-/// @param a One double.
-/// @param b The other.
-/// @return The distance in units in the last place.
-std::uint64_t ulps(double a, double b) {
-    // Map each double onto a line of integers in the doubles' own order.
-    const auto line = [](double v) {
-        const auto bits = std::bit_cast<std::int64_t>(v);
-        return bits < 0 ? std::numeric_limits<std::int64_t>::min() - bits : bits;
-    };
-    const auto la = line(a);
-    const auto lb = line(b);
-    return la > lb ? static_cast<std::uint64_t>(la) - static_cast<std::uint64_t>(lb)
-                   : static_cast<std::uint64_t>(lb) - static_cast<std::uint64_t>(la);
-}
-
-/// Return the kind's name as its SQL function spells it.
-/// @param kind The kind.
-/// @return "pdf", "logpdf" and so on.
-std::string_view kind_name(Kind kind) {
-    switch (kind) {
-    case Kind::pdf:
-        return "pdf";
-    case Kind::logpdf:
-        return "logpdf";
-    case Kind::cdf:
-        return "cdf";
-    case Kind::sf:
-        return "sf";
-    case Kind::logsf:
-        return "logsf";
-    case Kind::ppf:
-        return "ppf";
-    case Kind::isf:
-        return "isf";
-    }
-    return "";
-}
+using sq::dist::testing::eps;
+using sq::dist::testing::inf;
+using sq::dist::testing::is_inverse;
+using sq::dist::testing::kind_name;
+using sq::dist::testing::kinds;
+using sq::dist::testing::least;
+using sq::dist::testing::most;
+using sq::dist::testing::not_a_number;
+using sq::dist::testing::ulps;
 
 /// Check that norm(kind, first, mean, sd) refuses, naming `argument` and
 /// its value, with a reason and a fix.
@@ -92,20 +48,8 @@ std::string_view kind_name(Kind kind) {
 /// @param value The argument's value the message must hold.
 void check_refused(Kind kind, double first, double mean, double sd, std::string_view argument,
                    double value) {
-    const std::string name = std::format("sqlearn_norm_{}", kind_name(kind));
-    INFO(name << " with " << argument << " = " << value);
-    try {
-        (void)norm(kind, first, mean, sd);
-        FAIL("no refusal");
-    } catch (const sq::core::Error &error) {
-        const std::string what = error.what();
-        INFO(what);
-        CHECK(what.starts_with(name));
-        CHECK(what.find(argument) != std::string::npos);
-        CHECK(what.find(std::format("{}", value)) != std::string::npos);
-        CHECK_FALSE(error.why().empty());
-        CHECK_FALSE(error.fix().empty());
-    }
+    sq::dist::testing::check_refused(
+        "norm", kind, [&] { return norm(kind, first, mean, sd); }, argument, value);
 }
 
 } // namespace
@@ -269,7 +213,6 @@ TEST_CASE("the normal with a huge standard deviation answers, never NaN") {
     CHECK(norm(Kind::ppf, far_level, 0, widest) == inf);
     CHECK(norm(Kind::isf, far_level, 0, widest) == -inf);
     // x − mean past the largest double: an infinite z, an edge.
-    constexpr double most = std::numeric_limits<double>::max();
     CHECK(norm(Kind::cdf, most, -most, 1) == 1);
     CHECK(norm(Kind::sf, most, -most, 1) == 0);
     CHECK(norm(Kind::pdf, most, -most, 1) == 0);
