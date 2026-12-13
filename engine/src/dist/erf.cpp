@@ -179,6 +179,25 @@ double erfc_rounded(DoubleDouble u) {
     return to_double(u.hi < 0 ? DoubleDouble{.hi = 2, .lo = 0} - tail : tail);
 }
 
+DoubleDouble erfc_scaled(DoubleDouble u) {
+    // From 10, the asymptotic series 1/(u √π) Σ (−1)^n (2n − 1)!! t^n, t =
+    // 1/(2u²), to n = 18 (its next term below 1e-21 at 10); the rational's
+    // limit at ∞ is 1.2e-12 from 1/√π, so it ends there.
+    constexpr double asymptotic_from = 10;
+    if (u.hi < asymptotic_from) {
+        return erfc_rational(u.hi) / u;
+    }
+    constexpr int terms = 18;
+    const DoubleDouble one{.hi = 1, .lo = 0};
+    constexpr double two = 2;
+    const DoubleDouble t = one / (square(u) * two);
+    double inner = 1;
+    for (int n = terms; n >= 2; --n) {
+        inner = 1 - (((two * n) - 1) * t.hi * inner);
+    }
+    return ((one - (t * inner)) * inverse_root_pi) / u;
+}
+
 DoubleDouble erf_dd(double u) {
     if (std::abs(u) < series_end) {
         return erf_series(u);

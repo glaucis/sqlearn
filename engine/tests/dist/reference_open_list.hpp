@@ -64,75 +64,7 @@ struct OpenListCap {
     std::size_t windows;       ///< Its entries holding on Windows.
 };
 
-inline constexpr std::array<OpenPoint, 600> open_list = {{
-    // chi2_pdf
-    {"chi2_pdf(1000512773.722767, 1e+09)", 286673683, place::all},
-    {"chi2_pdf(1000951678.8290011, 1e+09)", 69868403, place::all},
-    {"chi2_pdf(1001657710.9644405, 1e+09)", 79115680, place::all},
-    {"chi2_pdf(103.2656981758432, 1000)", 183, place::all},
-    {"chi2_pdf(1311.303008280607, 1000)", 15, place::all},
-    {"chi2_pdf(1602.930213105142, 1000)", 65, place::all},
-    {"chi2_pdf(1e-300, 2.5)", 475, place::all},
-    {"chi2_pdf(2273.1360538541576, 1000)", 151, place::all},
-    {"chi2_pdf(322.93397028743493, 1000)", 95, place::all},
-    {"chi2_pdf(3672.366544556647, 1000)", 6, place::all},
-    {"chi2_pdf(570.4494208964034, 1000)", 319, place::all},
-    {"chi2_pdf(741.268071719353, 1000)", 32, place::all},
-    {"chi2_pdf(998344117.6852958, 1e+09)", 81344032, place::all},
-    {"chi2_pdf(999048923.2507614, 1e+09)", 75325790, place::all},
-    {"chi2_pdf(999487400.1757153, 1e+09)", 5561374, place::all},
-    {"chi2_pdf(999715538.4968599, 1e+09)", 27, place::all},
-    // chi2_logpdf
-    {"chi2_logpdf(1000512773.722767, 1e+09)", 3341418, place::all},
-    {"chi2_logpdf(1000951678.8290011, 1e+09)", 319706, place::all},
-    {"chi2_logpdf(1001657710.9644405, 1e+09)", 136055, place::all},
-    {"chi2_logpdf(998344117.6852958, 1e+09)", 139578, place::all},
-    {"chi2_logpdf(999048923.2507614, 1e+09)", 344241, place::all},
-    {"chi2_logpdf(999487400.1757153, 1e+09)", 64778, place::all},
-    // chi2_cdf
-    {"chi2_cdf(1000073561.2274694, 1e+09)", 292, place::all},
-    {"chi2_cdf(103.2656981758432, 1000)", 171, place::all},
-    {"chi2_cdf(3.940299136119061, 10)", 5, place::all},
-    {"chi2_cdf(322.93397028743493, 1000)", 89, place::all},
-    {"chi2_cdf(570.4494208964034, 1000)", 214, place::all},
-    {"chi2_cdf(741.268071719353, 1000)", 40, place::all},
-    {"chi2_cdf(998344117.6852958, 1e+09)", 95718222, place::all},
-    {"chi2_cdf(999048923.2507614, 1e+09)", 77102929, place::all},
-    {"chi2_cdf(999487400.1757153, 1e+09)", 5253352, place::all},
-    {"chi2_cdf(999715538.4968599, 1e+09)", 3723, place::all},
-    {"chi2_cdf(999999999.3333334, 1e+09)", 3094, place::all},
-    // chi2_logcdf
-    {"chi2_logcdf(999048923.2507614, 1e+09)", 8, place::all},
-    {"chi2_logcdf(999487400.1757153, 1e+09)", 27, place::all},
-    {"chi2_logcdf(999715538.4968599, 1e+09)", 136, place::all},
-    {"chi2_logcdf(999926441.0465885, 1e+09)", 1499, place::all},
-    // chi2_sf
-    {"chi2_sf(1000073561.2274694, 1e+09)", 4660, place::all},
-    {"chi2_sf(1000284514.1253508, 1e+09)", 3844, place::all},
-    {"chi2_sf(1000512773.722767, 1e+09)", 271085953, place::all},
-    {"chi2_sf(1000951678.8290011, 1e+09)", 71604307, place::all},
-    {"chi2_sf(1001657710.9644405, 1e+09)", 93300409, place::all},
-    {"chi2_sf(1311.303008280607, 1000)", 16, place::all},
-    {"chi2_sf(132.79989270501423, 1)", 32, place::all},
-    {"chi2_sf(1373.8726312223941, 1)", 35, place::all},
-    {"chi2_sf(1602.930213105142, 1000)", 43, place::all},
-    {"chi2_sf(2273.1360538541576, 1000)", 134, place::all},
-    {"chi2_sf(3672.366544556647, 1000)", 6, place::all},
-    {"chi2_sf(41.821456364761296, 1)", 18, place::all},
-    {"chi2_sf(453.943082238799, 1)", 156, place::all},
-    {"chi2_sf(999715538.4968599, 1e+09)", 6253, place::all},
-    {"chi2_sf(999999999.3333334, 1e+09)", 6187, place::all},
-    // chi2_logsf
-    {"chi2_logsf(1000073561.2274694, 1e+09)", 1456, place::all},
-    {"chi2_logsf(1000284514.1253508, 1e+09)", 140, place::all},
-    {"chi2_logsf(1000512773.722767, 1e+09)", 3341392, place::all},
-    {"chi2_logsf(1000951678.8290011, 1e+09)", 319699, place::all},
-    {"chi2_logsf(1001657710.9644405, 1e+09)", 136053, place::all},
-    {"chi2_logsf(999999999.3333334, 1e+09)", 6187, place::all},
-    // chi2_ppf
-    {"chi2_ppf(1e-300, 1e+09)", 58, place::all},
-    // chi2_isf
-    {"chi2_isf(1e-300, 1e+09)", 286, place::all},
+inline constexpr std::array<OpenPoint, 540> open_list = {{
     // f_pdf
     {"f_pdf(0.000170316522963427, 1000, 0.5)", 224, place::all},
     {"f_pdf(0.00033863531402919566, 1000, 1)", 337, place::all},
@@ -686,15 +618,7 @@ inline constexpr std::array<OpenPoint, 600> open_list = {{
 /// Each function's count of entries on each place, and the list's total: they
 /// equal the list's counts, so every fix lowers the list and these numbers
 /// together (a test holds each equal), and they only move down.
-inline constexpr std::array<OpenListCap, 16> open_list_caps = {{
-    {"chi2_pdf", 16, 16, 16},
-    {"chi2_logpdf", 6, 6, 6},
-    {"chi2_cdf", 11, 11, 11},
-    {"chi2_logcdf", 4, 4, 4},
-    {"chi2_sf", 15, 15, 15},
-    {"chi2_logsf", 6, 6, 6},
-    {"chi2_ppf", 1, 1, 1},
-    {"chi2_isf", 1, 1, 1},
+inline constexpr std::array<OpenListCap, 8> open_list_caps = {{
     {"f_pdf", 184, 184, 186},
     {"f_logpdf", 51, 51, 52},
     {"f_cdf", 91, 91, 91},
@@ -704,6 +628,6 @@ inline constexpr std::array<OpenListCap, 16> open_list_caps = {{
     {"f_ppf", 25, 25, 27},
     {"f_isf", 24, 24, 27},
 }};
-inline constexpr std::size_t open_list_cap_total = 600;
+inline constexpr std::size_t open_list_cap_total = 540;
 
 } // namespace sq::dist::testing

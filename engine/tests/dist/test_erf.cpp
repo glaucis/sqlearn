@@ -2,7 +2,8 @@
 /// The dist group's erf and erfc in double-double (dist/erf.hpp) against
 /// mpmath at 60 digits, each value and its remainder rounded to doubles:
 /// erf within 1e-31 of it relative and erfc within 2e-31, on both sides of the switch from the
-/// series to the continued fraction, in the far tail and below 0.
+/// series to the continued fraction, in the far tail and below 0; the scaled
+/// erfc within 2e-16 (1e-18 from 10).
 #include "dist/double_double.hpp"
 #include "dist/erf.hpp"
 #include "dist_tests/erfc_references.hpp"
@@ -146,4 +147,35 @@ TEST_CASE("erfc_dd keeps its relative digits from 0 to 27, in steps of 1/32") {
     }
     INFO("worst " << worst);
     CHECK(worst <= within);
+}
+
+TEST_CASE("the scaled erfc agrees with mpmath, within 2e-16 by the rational, 1e-18 past it") {
+    // mp.exp(u**2) * mp.erfc(u) at 50 digits, a double-double: Boost's
+    // rational over its four intervals (from ½, 1.5, 2.5 and 4.5), then the
+    // asymptotic series from 10 (where the rational would stray to 1.2e-12).
+    struct Scaled {
+        double u;
+        DoubleDouble value;
+    };
+    constexpr std::array known = {
+        Scaled{.u = 0.5, .value = {.hi = 0.6156903441929259, .lo = -2.312175868623341e-17}},
+        Scaled{.u = 0.75, .value = {.hi = 0.5069376502931449, .lo = -5.335681035462232e-17}},
+        Scaled{.u = 1.4999, .value = {.hi = 0.3216017795076341, .lo = 9.408553399343058e-18}},
+        Scaled{.u = 2.0, .value = {.hi = 0.25539567631050575, .lo = -4.276022290165946e-18}},
+        Scaled{.u = 3.0, .value = {.hi = 0.17900115118138996, .lo = -5.4272175920200274e-18}},
+        Scaled{.u = 4.5, .value = {.hi = 0.12248480427384142, .lo = -6.888693135744294e-18}},
+        Scaled{.u = 12.0, .value = {.hi = 0.04685422101489376, .lo = 1.3316767690684354e-18}},
+        Scaled{.u = 30.0, .value = {.hi = 0.01879588886141675, .lo = 8.878686195683187e-19}},
+        Scaled{.u = 1000.0, .value = {.hi = 0.0005641893014533876, .lo = 2.3118263082589717e-20}},
+        Scaled{.u = 100000000.0,
+               .value = {.hi = 5.641895835477562e-09, .lo = 3.2112571487601016e-25}},
+    };
+    constexpr double rational = 2e-16;
+    constexpr double asymptotic = 1e-18;
+    constexpr double asymptotic_from = 10;
+    for (const Scaled &k : known) {
+        INFO("u = " << k.u);
+        const DoubleDouble answer = sq::dist::erfc_scaled({.hi = k.u, .lo = 0});
+        CHECK(relative(answer, k.value) <= (k.u < asymptotic_from ? rational : asymptotic));
+    }
 }

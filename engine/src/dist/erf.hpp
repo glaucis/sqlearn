@@ -49,4 +49,19 @@ namespace sq::dist {
 /// @return erfc(u).
 [[nodiscard]] double erfc_rounded(DoubleDouble u);
 
+/// Return e^(u²) erfc(u), the scaled erfc, at a double-double u ≥ ½, for
+/// chi²'s uniform expansion, whose e^(−u²) is kept in logs. Below 10,
+/// Boost.Math's rational approximation of erfc(z) z e^(z²) (the one
+/// erfc_rounded() uses) at u's high part, its sum two-summed, over u in
+/// double-double: within 1.8e-16 of it relative (measured against mpmath
+/// over 2,700 points: 1.77e-16 near 0.55, under 1.3e-16 from 0.6, under
+/// 6e-17 from 1.5; the rounding of its P/Q in double, about a quarter of
+/// the sum below 1.5); its change over u's low part is below 2^-60 and left
+/// out. From 10, the asymptotic series in double-double, within 3e-19
+/// (measured, 300 points to 1e8; the rational strays to 1.2e-12 as u grows,
+/// its limit not quite 1/√π).
+/// @param u The argument, u.hi ≥ ½, finite.
+/// @return e^(u²) erfc(u), hi + lo.
+[[nodiscard]] DoubleDouble erfc_scaled(DoubleDouble u);
+
 } // namespace sq::dist

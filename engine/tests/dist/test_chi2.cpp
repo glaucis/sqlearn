@@ -1,11 +1,10 @@
 /// @file
-/// The dist group's chi² distribution: values known from mpmath at 50 digits,
-/// the edges answered before Boost is called (below the support and at 0,
+/// The dist group's chi² distribution: values known from mpmath, within 4
+/// ULPs where Boost missed, the edges answered first (below the support and at 0,
 /// where the density has a pole, a limit or a zero by its degrees of
 /// freedom), NaN in and NaN out, the refusals of impossible degrees of
 /// freedom, degrees of freedom that are not whole, extreme ones answered and
 /// never NaN, and the identities that tie the kinds together.
-#include "core/error.hpp"
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
 
@@ -16,7 +15,6 @@
 
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
@@ -26,12 +24,10 @@ namespace {
 
 using sq::dist::chi2;
 using sq::dist::Kind;
-using sq::dist::testing::Call;
 using sq::dist::testing::check_density;
 using sq::dist::testing::eps;
 using sq::dist::testing::inf;
 using sq::dist::testing::is_inverse;
-using sq::dist::testing::is_known_limit;
 using sq::dist::testing::kind_name;
 using sq::dist::testing::kinds;
 using sq::dist::testing::least;
@@ -105,73 +101,151 @@ TEST_CASE("chi²'s logcdf, finite where the lower tail underflows") {
     CHECK(chi2(Kind::cdf, tiny, 3) == 0);
 }
 
-TEST_CASE("chi²'s logcdf where it misses 4 ULPs, each pinned to its measured bound") {
-    // The open list until Task 3's gate holds it (Task 7 brings chi² to the
-    // bar). Each answer is mpmath's at 50 digits, agreeing at 70, on the same
-    // doubles: with a = df/2 and z = x/2, the log of the lower tail
-    // a·log(z) − z − mp.loggamma(a + 1) + mp.log(mp.hyp1f1(1, a + 1, z)), or
-    // mp.log1p(−mp.gammainc(a, z, mp.inf, regularized=True)) above 1/2. Each
-    // bound is the measured error (macOS, 2026-12-13) rounded up to a power
-    // of two, its cause beside it.
-    struct Miss {
-        double x;
+TEST_CASE("chi² within 4 ULPs where Boost misses") {
+    // mpmath on the same doubles (references.py's expressions, a = df/2 and
+    // z = x/2: below the mean a·log(z) − z − mp.loggamma(a + 1) +
+    // mp.log(mp.hyp1f1(1, a + 1, z)), above it mp.gammainc(a, z, mp.inf,
+    // regularized=True), each tail's log near 0 the log1p of the other; for
+    // df of 2000 and more near the mean Temme's expansion at full precision,
+    // its 18 coefficients exact rationals, agreeing with those at df = 2000
+    // to 1e-58; the inverses by mp.findroot on the tails' logs), at 200 bits
+    // plus twice |log2 df|, and at 160 more,
+    // agreeing. Beside each, what Boost's chi² answered (ULPs, or what it
+    // gave).
+    struct Known {
+        Kind kind;
+        double first;
         double df;
         double answer;
-        std::uint64_t bound;
     };
-    constexpr std::array misses = {
-        // sqlearn's log_lower_tail where cdf underflows, the prefix branch
-        // (log_regularised_gamma_prefix + log S, its terms' rounding): 17,
-        // 9, 8, 9 and 9 ULPs.
-        Miss{.x = 88.08364359156484,
-             .df = 1198.3150198079354,
-             .answer = -1012.956627310912,
-             .bound = 32},
-        Miss{.x = 20.33248226257436,
-             .df = 709.9803351004412,
-             .answer = -920.2886177545098,
-             .bound = 16},
-        Miss{.x = 9.665682347678546, .df = 500, .answer = -744.9999999992644, .bound = 8},
-        Miss{.x = 313.4221517335596,
-             .df = 1963.1002604767464,
-             .answer = -980.2295635464728,
-             .bound = 16},
-        Miss{.x = 434.3659999524565,
-             .df = 2289.81839412269,
-             .answer = -979.7329525341263,
-             .bound = 16},
-        // The parts form for a shape above 1000 where cdf is a normal double
-        // (the prefix's and the series' rounding, the series over many
-        // terms near the mean): 39, 15 and 65 ULPs.
-        Miss{.x = 9998.122944082967, .df = 1e4, .answer = -0.699999999999995, .bound = 64},
-        Miss{.x = 462.7097242725658, .df = 2001, .answer = -699.9999999976916, .bound = 16},
-        Miss{.x = 588913.8392949575,
-             .df = 589671.5660585676,
-             .answer = -1.415645180116379,
-             .bound = 128},
-        // The bulk, Boost's tails' own error: log(cdf), cdf 13 and 14 ULPs
-        // off, gives 17 and 11; log1p(−sf), sf 20 and 10 ULPs off, gives 19
-        // and 15.
-        Miss{.x = 26.70607864644633,
-             .df = 29.852720693429657,
-             .answer = -0.9977714429086946,
-             .bound = 32},
-        Miss{.x = 18.19943466836602,
-             .df = 24.977278158014254,
-             .answer = -1.7894829844117772,
-             .bound = 16},
-        Miss{.x = 28.756103565308038,
-             .df = 29.187367436715807,
-             .answer = -0.6688916000749288,
-             .bound = 32},
-        Miss{.x = 0.0711166608310321,
-             .df = 0.27614682725998474,
-             .answer = -0.3999916409217383,
-             .bound = 16},
+    constexpr std::array points = {
+        // A large df: Boost loses about df·ε: 286673683, 139578, 95718222,
+        // 93300409, 3341392, 1499 and 3094 ULPs.
+        Known{.kind = Kind::pdf,
+              .first = 1000512773.722767,
+              .df = 1e9,
+              .answer = 2.581770327090339e-34},
+        Known{.kind = Kind::logpdf,
+              .first = 998344117.6852958,
+              .df = 1e9,
+              .answer = -697.8697122363003},
+        Known{.kind = Kind::cdf,
+              .first = 998344117.6852958,
+              .df = 1e9,
+              .answer = 9.999999999544486e-301},
+        Known{.kind = Kind::sf,
+              .first = 1001657710.9644405,
+              .df = 1e9,
+              .answer = 1.0000000000304142e-300},
+        Known{.kind = Kind::logsf,
+              .first = 1000512773.722767,
+              .df = 1e9,
+              .answer = -69.0775527898353},
+        Known{.kind = Kind::logcdf,
+              .first = 999926441.0465885,
+              .df = 1e9,
+              .answer = -2.995732273552504},
+        Known{
+            .kind = Kind::cdf, .first = 999999999.3333334, .df = 1e9, .answer = 0.5000000000003537},
+        // Moderate df, Boost's own error: 475, 156, 214, 319 and 7 ULPs.
+        Known{.kind = Kind::pdf, .first = 1e-300, .df = 2.5, .answer = 4.638648042895004e-76},
+        Known{
+            .kind = Kind::sf, .first = 453.943082238799, .df = 1, .answer = 9.999999999999955e-101},
+        Known{.kind = Kind::cdf,
+              .first = 570.4494208964034,
+              .df = 1000,
+              .answer = 9.999999999999985e-31},
+        Known{.kind = Kind::pdf,
+              .first = 570.4494208964034,
+              .df = 1000,
+              .answer = 3.787916838238961e-31},
+        Known{.kind = Kind::cdf, .first = 0.0075, .df = 7.5, .answer = 4.803795742390535e-11},
+        // logsf past sf's underflow: Boost's log of 0, −∞.
+        Known{.kind = Kind::logsf, .first = 1e6, .df = 7.5, .answer = -499965.40031079075},
+        Known{.kind = Kind::logsf, .first = 1500, .df = 3, .answer = -746.5685151578195},
+        Known{.kind = Kind::logsf, .first = 1e300, .df = 2.5, .answer = -5e299},
+        // The least x with a small df: Boost answered 0 for cdf and logsf.
+        Known{.kind = Kind::cdf, .first = least, .df = 1e-3, .answer = 0.689162485827154},
+        Known{.kind = Kind::logsf, .first = least, .df = 1e-3, .answer = -1.1684849658007077},
+        // The inverses: 129, 1298, 165, 17, 58 and 286 ULPs; at the least p
+        // 1.8e12 and 1.3e10, and with df = 1e10 Boost found no root.
+        Known{.kind = Kind::ppf, .first = 0.75, .df = 0.01, .answer = 1.1597989856543723e-25},
+        Known{.kind = Kind::ppf, .first = 1e-100, .df = 1e9, .answer = 999048923.2507614},
+        Known{.kind = Kind::ppf, .first = least, .df = 3, .answer = 7.014185276908186e-216},
+        Known{.kind = Kind::isf, .first = 0.1, .df = 1e-3, .answer = 3.431988699168138e-92},
+        Known{.kind = Kind::ppf, .first = 1e-300, .df = 1e9, .answer = 998344117.6852958},
+        Known{.kind = Kind::isf, .first = 1e-300, .df = 1e9, .answer = 1001657710.9644405},
+        Known{.kind = Kind::isf, .first = least, .df = 1.5, .answer = 1485.16784168784},
+        Known{.kind = Kind::isf, .first = least, .df = 1e10, .answer = 10005441098.545345},
+        Known{.kind = Kind::ppf, .first = least, .df = 1e10, .answer = 9994560873.109709},
+        Known{.kind = Kind::isf, .first = 1e-300, .df = 1e-300, .answer = 0.1647440592414405},
+        // The extremes, where Boost refused: the largest df; the least df,
+        // whose half rounds to 0 (Q = a E1(z), a = 2.5e-324).
+        Known{.kind = Kind::pdf, .first = 1e10, .df = most, .answer = 0},
+        Known{.kind = Kind::logpdf, .first = 1e300, .df = most, .answer = -inf},
+        Known{.kind = Kind::sf, .first = 0.5, .df = least, .answer = least},
+        Known{.kind = Kind::logsf, .first = 0.5, .df = least, .answer = -745.0898889264722},
+        Known{.kind = Kind::pdf, .first = 0.5, .df = least, .answer = least},
+        // The logcdf points Task 1 found: sqlearn's earlier log of the lower
+        // tail, 17, 9, 8, 9, 9, 39, 15, 65, 17, 11, 19 and 15 ULPs (mpmath at
+        // 50 digits, agreeing at 70).
+        Known{.kind = Kind::logcdf,
+              .first = 88.08364359156484,
+              .df = 1198.3150198079354,
+              .answer = -1012.956627310912},
+        Known{.kind = Kind::logcdf,
+              .first = 20.33248226257436,
+              .df = 709.9803351004412,
+              .answer = -920.2886177545098},
+        Known{.kind = Kind::logcdf,
+              .first = 9.665682347678546,
+              .df = 500,
+              .answer = -744.9999999992644},
+        Known{.kind = Kind::logcdf,
+              .first = 313.4221517335596,
+              .df = 1963.1002604767464,
+              .answer = -980.2295635464728},
+        Known{.kind = Kind::logcdf,
+              .first = 434.3659999524565,
+              .df = 2289.81839412269,
+              .answer = -979.7329525341263},
+        Known{.kind = Kind::logcdf,
+              .first = 9998.122944082967,
+              .df = 1e4,
+              .answer = -0.699999999999995},
+        Known{.kind = Kind::logcdf,
+              .first = 462.7097242725658,
+              .df = 2001,
+              .answer = -699.9999999976916},
+        Known{.kind = Kind::logcdf,
+              .first = 588913.8392949575,
+              .df = 589671.5660585676,
+              .answer = -1.415645180116379},
+        Known{.kind = Kind::logcdf,
+              .first = 26.70607864644633,
+              .df = 29.852720693429657,
+              .answer = -0.9977714429086946},
+        Known{.kind = Kind::logcdf,
+              .first = 18.19943466836602,
+              .df = 24.977278158014254,
+              .answer = -1.7894829844117772},
+        Known{.kind = Kind::logcdf,
+              .first = 28.756103565308038,
+              .df = 29.187367436715807,
+              .answer = -0.6688916000749288},
+        Known{.kind = Kind::logcdf,
+              .first = 0.0711166608310321,
+              .df = 0.27614682725998474,
+              .answer = -0.3999916409217383},
     };
-    for (const Miss &m : misses) {
-        INFO("logcdf(" << m.x << ", " << m.df << ")");
-        CHECK(ulps(chi2(Kind::logcdf, m.x, m.df), m.answer) <= m.bound);
+    for (const Known &k : points) {
+        INFO(kind_name(k.kind) << "(" << k.first << ", " << k.df << ")");
+        const double answer = chi2(k.kind, k.first, k.df);
+        if (std::isinf(k.answer) || k.answer == 0) {
+            CHECK(answer == k.answer);
+        } else {
+            CHECK(ulps(answer, k.answer) <= 4);
+        }
     }
 }
 
@@ -241,24 +315,9 @@ TEST_CASE("chi²'s refusals") {
 
 namespace {
 
-/// The calls of the extremes' grid Boost.Math fails, each reported as
-/// sqlearn's bug (a precondition error), never answered NaN: its gamma_p_inv
-/// finds no root for the smallest p with 1e10 degrees of freedom, and its
-/// gamma_p_derivative answers NaN for the largest df (Boost 1.93.0, found
-/// 2026-12-13).
-constexpr std::array known_limits = {
-    Call{.kind = Kind::ppf, .first = least, .parameter = 1e10},
-    Call{.kind = Kind::pdf, .first = 1e10, .parameter = most},
-    Call{.kind = Kind::pdf, .first = 1e300, .parameter = most},
-    Call{.kind = Kind::pdf, .first = most, .parameter = most},
-    Call{.kind = Kind::logpdf, .first = 1e10, .parameter = most},
-    Call{.kind = Kind::logpdf, .first = 1e300, .parameter = most},
-    Call{.kind = Kind::logpdf, .first = most, .parameter = most},
-};
-
 /// Check that chi² with these degrees of freedom answers each kind at each
-/// extreme x (p for ppf and isf), never NaN, the known limits aside; and its
-/// density and log density inside the support (check_density).
+/// extreme x (p for ppf and isf), never NaN; and its density and log density
+/// inside the support (check_density).
 /// @param df The degrees of freedom.
 void check_extremes(double df) {
     constexpr std::array xs = {-most, -1.0, 0.0, least, 1e-300, 1.0, 1e10, 1e300, most};
@@ -266,18 +325,12 @@ void check_extremes(double df) {
     for (const Kind kind : kinds) {
         for (const double first :
              is_inverse(kind) ? std::span<const double>(ps) : std::span<const double>(xs)) {
-            if (is_known_limit(known_limits, {.kind = kind, .first = first, .parameter = df})) {
-                continue;
-            }
             INFO(kind_name(kind) << "(" << first << ", df = " << df << ")");
             CHECK(!std::isnan(chi2(kind, first, df)));
         }
     }
     for (const double x : xs) {
-        const bool known =
-            is_known_limit(known_limits, {.kind = Kind::pdf, .first = x, .parameter = df}) ||
-            is_known_limit(known_limits, {.kind = Kind::logpdf, .first = x, .parameter = df});
-        if (x <= 0 || std::isinf(x) || known) {
+        if (x <= 0 || std::isinf(x)) {
             continue;
         }
         INFO("density at " << x << ", df = " << df);
@@ -288,22 +341,12 @@ void check_extremes(double df) {
 } // namespace
 
 TEST_CASE("chi² with extreme degrees of freedom or x answers, never NaN, its density finite") {
-    constexpr std::array dfs = {1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
+    // The least df too, whose half rounds to 0 (Boost refused it), and the
+    // largest, where Boost's density answered NaN and its ppf at the least p
+    // with 1e10 found no root: sqlearn's own incomplete gamma answers them.
+    constexpr std::array dfs = {least, 1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
     for (const double df : dfs) {
         check_extremes(df);
-    }
-}
-
-TEST_CASE("chi²'s known limits of Boost.Math are reported, never NaN") {
-    for (const Call &call : known_limits) {
-        INFO(kind_name(call.kind) << "(" << call.first << ", df = " << call.parameter << ")");
-        CHECK_THROWS_AS(chi2(call.kind, call.first, call.parameter), sq::core::PreconditionError);
-    }
-    // The smallest degrees of freedom, whose half (Boost's parameter) is 0.
-    for (const Kind kind : {Kind::pdf, Kind::cdf, Kind::sf, Kind::ppf}) {
-        INFO(kind_name(kind));
-        constexpr double first = 0.5;
-        CHECK_THROWS_AS(chi2(kind, first, least), sq::core::PreconditionError);
     }
 }
 
@@ -326,37 +369,28 @@ TEST_CASE("chi²: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf 
         const double cdf = chi2(Kind::cdf, x, df);
         const double sf = chi2(Kind::sf, x, df);
 
-        // Within 8ε, not 4ε: Boost computes each tail on its own (gamma_p and gamma_q),
-        // each a few ULPs off, and their sum strays from 1 by up to 6ε
-        // (measured over 3 million draws of this property's ranges,
-        // 2026-12-13; RapidCheck found 5ε).
+        // Within 2ε: both tails come from one, the other its complement in
+        // double-double, so each is within an ULP of a pair summing to 1.
         constexpr double smallest_both = 1e-3;
-        constexpr double sum_within = 8 * eps;
+        constexpr double sum_within = 2 * eps;
         if (cdf >= smallest_both && sf >= smallest_both) {
             RC_ASSERT(std::abs(cdf + sf - 1) <= sum_within);
         }
         RC_ASSERT(chi2(Kind::cdf, x + step, df) >= cdf);
 
-        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
-        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
-        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
-        // 8ε) over cdf, up to 16ε. With df above 2000 (a shape above 1000)
-        // logcdf below 1/2 is the tail's log in parts, free of the error of
-        // about a ε cdf carries there (6384ε measured at df 2048), so the two
-        // are not compared.
-        constexpr double half = 0.5;
-        constexpr double largest_compared_df = 2000;
-        if (cdf >= std::numeric_limits<double>::min() &&
-            (cdf > half || df <= largest_compared_df)) {
+        // logcdf and logsf are within an ULP of the logs of the exact tails,
+        // and cdf and sf within an ULP of those tails: the log of either
+        // rounded tail differs by up to its relative rounding (2ε) beside
+        // the log's own ε|log|.
+        const auto log_within = [](double log_tail) { return 3 * eps * (1 + std::abs(log_tail)); };
+        if (cdf >= std::numeric_limits<double>::min()) {
             const double log_cdf = std::log(cdf);
-            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
-            RC_ASSERT(std::abs(chi2(Kind::logcdf, x, df) - log_cdf) <= within);
+            RC_ASSERT(std::abs(chi2(Kind::logcdf, x, df) - log_cdf) <= log_within(log_cdf));
         }
-
         constexpr double smallest_tail = 1e-300;
         if (sf >= smallest_tail) {
             const double log_sf = std::log(sf);
-            RC_ASSERT(std::abs(chi2(Kind::logsf, x, df) - log_sf) <= 2 * eps * std::abs(log_sf));
+            RC_ASSERT(std::abs(chi2(Kind::logsf, x, df) - log_sf) <= log_within(log_sf));
         }
         constexpr double largest_tail = 0.999;
         constexpr double within = 1e-10;
