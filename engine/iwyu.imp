@@ -40,6 +40,10 @@
   { include: ["@<boost/math/distributions/(fwd|detail/.*)\\.hpp>", "private", "<boost/math/distributions/fisher_f.hpp>", "public"] },
   { include: ["@<boost/math/(special_functions|tools|constants)/.*>", "private", "<boost/math/distributions/gamma.hpp>", "public"] },
   { include: ["@<boost/math/distributions/(fwd|detail/.*)\\.hpp>", "private", "<boost/math/distributions/gamma.hpp>", "public"] },
+  # Boost.Multiprecision (the exact references, engine/tests/dist): its
+  # number type's header is the one to include; its backends' and detail's
+  # headers are its parts.
+  { include: ["@<boost/multiprecision/(cpp_bin_float/|cpp_int/|cpp_int\\.hpp|detail/|traits/|fwd\\.hpp|integer\\.hpp|number\\.hpp).*>", "private", "<boost/multiprecision/cpp_bin_float.hpp>", "public"] },
   # Python's C API, whose one header to include is <Python.h>, is mapped by
   # the python3.8.imp include-what-you-use ships (engine/bazel/tidy.bzl).
 ]

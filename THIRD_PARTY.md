@@ -168,13 +168,17 @@ Notes:
 
 These build or test sqlearn's C++ and are never compiled into the wheel: the
 test programs and the benchmarks link them, in Bazel's builds of them alone
-(`engine/bazel/group.bzl`, `engine/bench/BUILD.bazel`). The Python tools of
-development (ruff, gersemi and the rest) are in `uv.lock`'s development groups,
-not here.
+(`engine/bazel/group.bzl`, `engine/bench/BUILD.bazel`,
+`engine/tests/dist/BUILD.bazel`: Boost.Multiprecision, with the Boost.Config it
+needs standalone, for the distribution functions' exact references alone). The
+Python tools of development (ruff, gersemi and the rest) are in `uv.lock`'s
+development groups, not here.
 
 | Library | Version | Licence | Licence text |
 | --- | --- | --- | --- |
 | Catch2 | 3.16.1 | BSL-1.0 | [LICENSE.txt](engine/third_party/catch2/LICENSE.txt) |
 | RapidCheck | commit `2c3c436` (no tags) | BSD-2-Clause | [LICENSE.md](engine/third_party/rapidcheck/LICENSE.md) |
 | nanobench | 4.6.0 | MIT | [LICENSE](engine/third_party/nanobench/LICENSE) |
+| Boost.Multiprecision | 1.93.0 (`a585504`) | BSL-1.0 | [LICENSE](engine/third_party/boost_multiprecision/LICENSE) |
+| Boost.Config | 1.93.0 (`369d933`) | BSL-1.0 | [LICENSE_1_0.txt](https://www.boost.org/LICENSE_1_0.txt) (its files' headers name it; the submodule has no licence file) |
 | Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |

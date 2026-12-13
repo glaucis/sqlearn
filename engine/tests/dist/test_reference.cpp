@@ -1,0 +1,735 @@
+/// @file
+/// The dist group's exact references (#102's layer 1, spec §4.4 of
+/// docs/specs/native-engine-phase-3b.md): each of the 28 functions against
+/// the same Boost.Math distribution computed at 50 digits
+/// (Boost.Multiprecision's cpp_bin_float_50, through the same policy, its
+/// type changed), on a fixed grid, the double's error measured in ULPs of
+/// the correctly rounded 50-digit answer (for ppf and isf, in x). They catch
+/// rounding errors of the double path, not mistakes of Boost's method, which
+/// both share; mpmath stays the independent witness (validate_dist).
+///
+/// A point is skipped, and counted, where the double side refuses it as one
+/// of Boost's known limits (core::PreconditionError, the families' own
+/// tests list them), or where Boost at 50 digits itself fails (its policy's
+/// handler, below): each count is held to what was measured, so a new skip
+/// fails the test as surely as a new error.
+// dist/policy.hpp sets Boost's default policy, so it comes before any Boost
+// header, Boost.Multiprecision's included.
+#include "dist/policy.hpp" // IWYU pragma: keep
+
+#include "core/error.hpp"
+#include "dist/dist.hpp"
+#include "dist_tests/support.hpp"
+
+#include <boost/multiprecision/cpp_bin_float.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view> // IWYU pragma: keep (kind_name's, streamed)
+#include <utility>
+#include <vector>
+
+namespace {
+
+/// The 50-digit type of the references.
+using Real = boost::multiprecision::cpp_bin_float_50;
+
+/// What the 50-digit side's policy handlers throw: Boost at 50 digits
+/// itself failed at the point, which is then skipped and counted.
+class ReferenceFailure : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+/// Throw ReferenceFailure naming Boost's error.
+/// @param what The error's kind.
+/// @param function Boost's function.
+/// @param message Boost's message.
+[[noreturn]] void reference_failure(const char *what, const char *function, const char *message) {
+    throw ReferenceFailure(std::format("{} error at 50 digits in {}: {}", what,
+                                       function == nullptr ? "?" : function,
+                                       message == nullptr ? "" : message));
+}
+
+} // namespace
+
+// The handlers sq::dist::Policy's user_error calls, at 50 digits: the
+// double's are dist.cpp's, which throw core::PreconditionError; these throw
+// ReferenceFailure, so a failure of the reference is never taken for one of
+// the double's. Declared before any Boost distribution header instantiates
+// a call of them.
+namespace boost::math::policies {
+template <>
+Real user_domain_error<Real>(const char *function, const char *message, const Real & /*val*/) {
+    reference_failure("domain", function, message);
+}
+template <>
+Real user_pole_error<Real>(const char *function, const char *message, const Real & /*val*/) {
+    reference_failure("pole", function, message);
+}
+template <>
+Real user_evaluation_error<Real>(const char *function, const char *message, const Real & /*val*/) {
+    reference_failure("evaluation", function, message);
+}
+template <>
+Real user_rounding_error<Real, Real>(const char *function, const char *message,
+                                     const Real & /*val*/, const Real & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+int user_rounding_error<Real, int>(const char *function, const char *message, const Real & /*val*/,
+                                   const int & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+long user_rounding_error<Real, long>(const char *function, const char *message,
+                                     const Real & /*val*/, const long & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+long long user_rounding_error<Real, long long>(const char *function, const char *message,
+                                               const Real & /*val*/, const long long & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+// Boost.Multiprecision rounds a float, or a long double, through Boost.Math's
+// default policy as it converts one (cpp_bin_float's assign_float), which
+// policy.hpp's default sends here too: a float on every place, a long double
+// where it is wider than a double (Linux on arm64 and x64).
+template <>
+float user_rounding_error<float, float>(const char *function, const char *message,
+                                        const float & /*val*/, const float & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+int user_rounding_error<float, int>(const char *function, const char *message,
+                                    const float & /*val*/, const int & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+long double user_rounding_error<long double, long double>(const char *function, const char *message,
+                                                          const long double & /*val*/,
+                                                          const long double & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+template <>
+int user_rounding_error<long double, int>(const char *function, const char *message,
+                                          const long double & /*val*/, const int & /*t*/) {
+    reference_failure("rounding", function, message);
+}
+} // namespace boost::math::policies
+
+#include <boost/math/distributions/chi_squared.hpp>
+#include <boost/math/distributions/complement.hpp>
+#include <boost/math/distributions/fisher_f.hpp>
+#include <boost/math/distributions/normal.hpp>
+#include <boost/math/distributions/students_t.hpp>
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+namespace {
+
+using sq::dist::Family;
+using sq::dist::Kind;
+using sq::dist::testing::is_inverse;
+using sq::dist::testing::kind_name;
+using sq::dist::testing::ulps;
+
+/// The degrees of freedom of the grid, for t, chi² and each of F's two.
+constexpr std::array dfs = {0.5, 1.0, 2.5, 10.0, 1e3, 1e9};
+
+/// The probabilities of the grid: ppf's and isf's p, and the tails the x
+/// grid reaches (x_grid).
+constexpr std::array ps = {1e-300, 1e-10, 0.05, 0.5, 0.95, 1 - 1e-10};
+
+/// The x of every chi² and F grid: the support's edge, 0 and 1e-300, and two
+/// points of the bulk.
+constexpr std::array edge_xs = {0.0, 1e-300, 1.0, 2.0};
+
+/// The standard units off the centre of every normal and t grid.
+constexpr std::array standard_units = {-2.0, -1.0, 1.0, 2.0};
+
+/// The probabilities whose 50-digit quantiles, in each tail, are x of the
+/// grid: the tails down to 1e-300 and the bulk.
+constexpr std::array tail_ps = {1e-300, 1e-100, 1e-30, 1e-10, 0.05, 0.5, 0.95};
+
+/// The largest upper tail at which logsf is measured (expected_logsf).
+constexpr double largest_logsf_tail = 0.5;
+
+/// A degree of freedom from which Boost's double path loses about df × ε:
+/// the bounds' second column.
+constexpr double large_df = 1e9;
+
+/// The normal's (mean, sd) pairs of the grid.
+constexpr std::array<std::array<double, 2>, 3> normals = {{{0.0, 1.0}, {2.5, 10.0}, {-1e3, 1e-3}}};
+
+/// A distribution and its parameters: the normal's mean and sd, t's and
+/// chi²'s df (second unused), F's dfn and dfd.
+struct Case {
+    Family family; ///< The distribution.
+    double first;  ///< The mean, df, or dfn.
+    double second; ///< The sd, or dfd; 0 for t and chi².
+};
+
+/// Return the family's SQL name.
+/// @param family The family.
+/// @return "norm", "t", "chi2" or "f".
+[[nodiscard]] std::string family_name(Family family) {
+    switch (family) {
+    case Family::norm:
+        return "norm";
+    case Family::t:
+        return "t";
+    case Family::chi2:
+        return "chi2";
+    case Family::f:
+        return "f";
+    }
+    return "";
+}
+
+/// Return the double answer, sqlearn's.
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param x x, or p for ppf and isf.
+/// @return The answer.
+[[nodiscard]] double ours(const Case &c, Kind kind, double x) {
+    switch (c.family) {
+    case Family::norm:
+        return sq::dist::norm(kind, x, c.first, c.second);
+    case Family::t:
+        return sq::dist::t(kind, x, c.first);
+    case Family::chi2:
+        return sq::dist::chi2(kind, x, c.first);
+    case Family::f:
+        return sq::dist::f(kind, x, c.first, c.second);
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+/// Return the kind's answer at 50 digits from Boost's distribution `d`,
+/// the logs aside: they are made from the density and the upper tail
+/// (expected).
+/// @param d The distribution, on Real.
+/// @param kind What it gives: pdf, cdf, sf, ppf or isf.
+/// @param x x, or p for ppf and isf.
+/// @return The answer at 50 digits.
+// NOLINTBEGIN(clang-analyzer-security.ArrayBound): the static analyser
+// follows Boost.Multiprecision's cpp_int arithmetic, under the 50-digit
+// functions and the logs called from here to expected's end, into an array
+// access past a limb buffer it cannot prove the size of
+// (cpp_int/add_unsigned.hpp, misc.hpp); the findings lie in Boost's
+// headers, reached from these lines alone.
+template <class Distribution>
+[[nodiscard]] Real exact(const Distribution &d, Kind kind, const Real &x) {
+    using boost::math::cdf;
+    using boost::math::complement;
+    using boost::math::pdf;
+    using boost::math::quantile;
+    switch (kind) {
+    case Kind::pdf:
+    case Kind::logpdf:
+        return pdf(d, x);
+    case Kind::cdf:
+        return cdf(d, x);
+    case Kind::sf:
+    case Kind::logsf:
+        return cdf(complement(d, x));
+    case Kind::ppf:
+        return quantile(d, x);
+    case Kind::isf:
+        return quantile(complement(d, x));
+    }
+    return Real{0};
+}
+
+/// Return the reference's answer at 50 digits, the same Boost distribution
+/// as sqlearn's through the same policy: for logpdf the density, for logsf
+/// the upper tail, whose logs expected takes.
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param x x, or p for ppf and isf.
+/// @return The answer at 50 digits.
+/// @throws ReferenceFailure when Boost at 50 digits fails.
+[[nodiscard]] Real reference(const Case &c, Kind kind, double x) {
+    using sq::dist::Policy;
+    const Real at{x};
+    switch (c.family) {
+    case Family::norm:
+        return exact(boost::math::normal_distribution<Real, Policy>(Real{c.first}, Real{c.second}),
+                     kind, at);
+    case Family::t:
+        return exact(boost::math::students_t_distribution<Real, Policy>(Real{c.first}), kind, at);
+    case Family::chi2:
+        return exact(boost::math::chi_squared_distribution<Real, Policy>(Real{c.first}), kind, at);
+    case Family::f:
+        return exact(
+            boost::math::fisher_f_distribution<Real, Policy>(Real{c.first}, Real{c.second}), kind,
+            at);
+    }
+    return Real{0};
+}
+
+/// Return the reference's answer, or nothing where Boost at 50 digits fails.
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param x x, or p for ppf and isf.
+/// @return The answer at 50 digits, or nothing.
+[[nodiscard]] std::optional<Real> try_reference(const Case &c, Kind kind, double x) {
+    try {
+        return reference(c, kind, x);
+    } catch (const ReferenceFailure &) {
+        return std::nullopt;
+    }
+}
+
+/// Add `x` to `xs` when it is finite and not there yet.
+/// @param xs The x so far.
+/// @param x The x.
+void add_once(std::vector<double> &xs, double x) {
+    if (std::isfinite(x) && std::ranges::find(xs, x) == xs.end()) {
+        xs.push_back(x);
+    }
+}
+
+/// Return the x of the grid for one distribution: the support's edge (0 and
+/// 1e-300 for chi² and F, whose support starts at 0), the bulk (the 50-digit
+/// quantiles at 0.05, 0.5 and 0.95, and 1 and 2 standard units off the
+/// centre), and both tails down to probabilities of 1e-300 (the 50-digit
+/// quantiles at 1e-300, 1e-100, 1e-30 and 1e-10 of each tail), each rounded
+/// to a double; an x past the doubles is left out.
+/// @param c The distribution.
+/// @return The x, each once.
+[[nodiscard]] std::vector<double> x_grid(const Case &c) {
+    std::vector<double> xs;
+    const auto add = [&xs](double x) { add_once(xs, x); };
+    if (c.family == Family::chi2 || c.family == Family::f) {
+        std::ranges::for_each(edge_xs, add);
+    } else {
+        // The normal's units are its sd; t's are 1.
+        const double centre = c.family == Family::norm ? c.first : 0.0;
+        const double unit = c.family == Family::norm ? c.second : 1.0;
+        for (const double k : standard_units) {
+            add(centre + k * unit);
+        }
+    }
+    // A quantile Boost cannot give at 50 digits gives no x: the grid is the
+    // rest.
+    for (const double p : tail_ps) {
+        for (const Kind kind : {Kind::ppf, Kind::isf}) {
+            if (const std::optional<Real> x = try_reference(c, kind, p)) {
+                add(static_cast<double>(*x));
+            }
+        }
+    }
+    return xs;
+}
+
+/// What a point of the grid gives.
+enum class Verdict : std::uint8_t {
+    measured,  ///< Its error is measured.
+    reference, ///< Boost at 50 digits fails, or its answer is unreliable.
+    off_grid,  ///< Not on this kind's grid (logsf where sf is above 1/2).
+};
+
+/// The expected double answer of a point, or why it has none.
+struct Expected {
+    Verdict verdict = Verdict::measured; ///< Whether it is measured.
+    double value = 0;                    ///< The answer, when measured.
+};
+
+/// Return whether a double is 0 or infinite: the doubles' edges.
+/// @param v The double.
+/// @return Whether it is.
+[[nodiscard]] bool at_an_edge(double v) {
+    return v == 0 || std::isinf(v);
+}
+
+/// Return logpdf's expected answer from the 50-digit density (expected).
+/// @param density The density at 50 digits.
+/// @param x Where.
+/// @return The expected answer, or the verdict that skips the point.
+[[nodiscard]] Expected expected_logpdf(const Real &density, double x) {
+    if (density == 0) {
+        if (x == 0) {
+            return {.value = -std::numeric_limits<double>::infinity()};
+        }
+        return {.verdict = Verdict::reference};
+    }
+    return {.value = static_cast<double>(log(density))};
+}
+
+/// Return logsf's expected answer from the 50-digit upper tail (expected).
+/// @param c The distribution.
+/// @param tail The upper tail at 50 digits.
+/// @return The expected answer, or the verdict that skips the point.
+[[nodiscard]] Expected expected_logsf(const Case &c, const Real &tail) {
+    if (tail > Real{largest_logsf_tail}) {
+        return {.verdict = Verdict::off_grid};
+    }
+    if (c.family == Family::norm) {
+        if (tail == 0) {
+            return {.verdict = Verdict::reference};
+        }
+        return {.value = static_cast<double>(log(tail))};
+    }
+    const auto rounded = static_cast<double>(tail);
+    return {.value = rounded == 0 ? -std::numeric_limits<double>::infinity()
+                                  : static_cast<double>(log(Real{rounded}))};
+}
+
+/// Return the double the double side should answer at a point, from the
+/// reference, or why the point is not measured.
+///
+/// - logpdf is the log of the 50-digit density, −∞ where the density is 0
+///   (chi² and F at 0 with a df, or a dfn, above 2); where the density lies
+///   below cpp_bin_float_50's range elsewhere (0 at 50 digits: chi² and F
+///   with a df of 1e9 at 1e-300, 1 or 2), the reference is unreliable and
+///   the point is skipped (Verdict::reference).
+/// - logsf is measured where the upper tail is at most 1/2. Above, it is
+///   the log of an sf near 1 (spec §4.2: the log of sf, never of 1 − cdf),
+///   whose rounding the log turns into a relative error of up to
+///   ε / |log sf| (at sf = 1 − 1e-30, log sf is −1e-30 and the double's 0):
+///   ill conditioned by its definition, and sf's own reference measures the
+///   tail there. For t, chi² and F it is the log of the tail rounded to a
+///   double, −∞ where that is 0 (spec §4.2); the normal's is the log of the
+///   50-digit tail, finite past the underflow (its series).
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param first x, or p for ppf and isf.
+/// @return The expected answer, or the verdict that skips the point.
+[[nodiscard]] Expected expected(const Case &c, Kind kind, double first) {
+    const std::optional<Real> exact_answer = try_reference(c, kind, first);
+    if (!exact_answer) {
+        return {.verdict = Verdict::reference};
+    }
+    switch (kind) {
+    case Kind::logpdf:
+        return expected_logpdf(*exact_answer, first);
+    case Kind::logsf:
+        return expected_logsf(c, *exact_answer);
+    case Kind::pdf:
+    case Kind::cdf:
+    case Kind::sf:
+    case Kind::ppf:
+    case Kind::isf:
+        return {.value = static_cast<double>(*exact_answer)};
+    }
+    return {.verdict = Verdict::reference};
+}
+// NOLINTEND(clang-analyzer-security.ArrayBound)
+
+/// Return whether a case has a degree of freedom of 1e9, where Boost's
+/// double path loses about df × ε (the bounds' second column).
+/// @param c The distribution.
+/// @return Whether it does.
+[[nodiscard]] bool is_large(const Case &c) {
+    return c.family != Family::norm && (c.first >= large_df || c.second >= large_df);
+}
+
+/// The largest error found, and where.
+struct Worst {
+    std::uint64_t ulps = 0; ///< The distance in ULPs.
+    std::string at;         ///< The call, its answer and the reference's.
+};
+
+/// A function's errors on the grid, and how many points each verdict took.
+struct Measure {
+    Worst worst;               ///< Over the cases with every df up to 1e3.
+    Worst worst_large;         ///< Over the cases with a df of 1e9.
+    std::size_t points = 0;    ///< The points measured.
+    std::size_t limits = 0;    ///< Refused by the double side.
+    std::size_t reference = 0; ///< Failed or unreliable at 50 digits.
+    std::size_t defects = 0;   ///< The double side's known wrong answers.
+};
+
+/// Return a call as the SQL function reads it.
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param first x, or p for ppf and isf.
+/// @return "f_sf(4.2, 2, 97)", for one.
+[[nodiscard]] std::string call_name(const Case &c, Kind kind, double first) {
+    const bool two = c.family == Family::norm || c.family == Family::f;
+    return std::format("{}_{}({}, {}{})", family_name(c.family), kind_name(kind), first, c.first,
+                       two ? std::format(", {}", c.second) : std::string{});
+}
+
+/// Count a point's verdict into `m`, and return whether it is measured.
+/// @param verdict The point's verdict.
+/// @param m What is measured so far.
+/// @return Whether the point is measured.
+[[nodiscard]] bool counted(Verdict verdict, Measure &m) {
+    switch (verdict) {
+    case Verdict::measured:
+        return true;
+    case Verdict::reference:
+        ++m.reference;
+        return false;
+    case Verdict::off_grid:
+        return false;
+    }
+    return false;
+}
+
+/// Measure the kind of the case's family at every point of its grid into
+/// `m`.
+/// @param c The distribution.
+/// @param kind What it gives.
+/// @param xs The x of its grid.
+/// @param m What is measured so far.
+void measure(const Case &c, Kind kind, std::span<const double> xs, Measure &m) {
+    const std::span<const double> firsts = is_inverse(kind) ? std::span<const double>(ps) : xs;
+    for (const double first : firsts) {
+        double answer = 0;
+        try {
+            answer = ours(c, kind, first);
+        } catch (const sq::core::PreconditionError &) {
+            ++m.limits;
+            continue;
+        }
+        const Expected want = expected(c, kind, first);
+        if (!counted(want.verdict, m)) {
+            continue;
+        }
+        // The double side's known wrong answers: exactly one of its answer
+        // and the reference's is at the doubles' edges (the bounds' defects).
+        if (at_an_edge(answer) != at_an_edge(want.value)) {
+            ++m.defects;
+            continue;
+        }
+        ++m.points;
+        const std::string call = call_name(c, kind, first);
+        INFO(call << " = " << answer << ", at 50 digits " << want.value);
+        REQUIRE(!std::isnan(answer));
+        REQUIRE(!std::isnan(want.value));
+        const std::uint64_t error = ulps(answer, want.value);
+        Worst &worst = is_large(c) ? m.worst_large : m.worst;
+        if (worst.at.empty() || error > worst.ulps) {
+            worst = {
+                .ulps = error,
+                .at = std::format("{} = {:.17g}, at 50 digits {:.17g}", call, answer, want.value)};
+        }
+    }
+}
+
+/// The cases of a family on the grid.
+/// @param family The family.
+/// @return Its cases.
+[[nodiscard]] std::vector<Case> cases(Family family) {
+    std::vector<Case> out;
+    switch (family) {
+    case Family::norm:
+        for (const auto &[mean, sd] : normals) {
+            out.push_back({.family = family, .first = mean, .second = sd});
+        }
+        break;
+    case Family::t:
+    case Family::chi2:
+        for (const double df : dfs) {
+            out.push_back({.family = family, .first = df, .second = 0});
+        }
+        break;
+    case Family::f:
+        for (const double dfn : dfs) {
+            for (const double dfd : dfs) {
+                out.push_back({.family = family, .first = dfn, .second = dfd});
+            }
+        }
+        break;
+    }
+    return out;
+}
+
+/// A function's bounds in ULPs and the skips measured on the grid.
+struct Bound {
+    Family family = Family::norm; ///< The distribution.
+    Kind kind = Kind::pdf;        ///< What it gives.
+    std::uint64_t ulps = 0;       ///< The bound with every df up to 1e3.
+    std::uint64_t ulps_large = 0; ///< The bound with a df of 1e9; 0 for the normal.
+    std::size_t limits = 0;       ///< The double side's known limits on the grid.
+    std::size_t reference = 0;    ///< Boost's failures at 50 digits on the grid.
+    std::size_t defects = 0;      ///< The double side's known wrong answers on the grid.
+};
+
+// The bounds, each with every df up to 1e3 and with a df of 1e9: 16 ULPs for
+// pdf, logpdf, cdf, sf and logsf, 64 for ppf and isf (the brief's), or where
+// a function's measured worst on macOS, Linux or Windows is past that, the
+// measured worst rounded up to the next power of two, beside it the
+// measurement, its point and the reason. Every reason was checked against
+// mpmath at 60 digits at the point named: the 50-digit answer was right to
+// about 1e-17, the double's error its own.
+//
+// With a df of 1e9, Boost's double path loses about df × ε (up to 6e-8 of
+// relative error), whatever the function: chi²'s pdf at x = 1000512773.722767
+// is 286673683 ULPs off (relative 4.75e-8; mpmath: the 50-digit answer right
+// to 1.9e-17). These are Boost.Math's double algorithms (its incomplete gamma
+// and beta for large parameters), not sqlearn's.
+//
+// The counts beside each bound: the points the double side refuses (known
+// limits, none on this grid: Boost's lie at dfs of 1e10 and more), those
+// Boost at 50 digits fails or cannot hold (the density below
+// cpp_bin_float_50's range: chi² with a df of 1e9 at 1e-300, 1 and 2, F with
+// a dfn of 1e9 at 1e-300; F's ppf at p = 1e-300 with (2.5, 0.5), its isf with
+// (0.5, 2.5), Boost's evaluation error at 50 digits), and the double side's
+// known wrong answers (defects), where exactly one of its answer and the
+// reference's is 0 or infinite:
+// - an inverse whose answer lies past the doubles answers a finite double
+//   near the limit: F's ppf at p = 1e-300 with a dfn of 0.5 or 1 (11 of
+//   them: 2.2e-308 to 4.5e-299, the answers about 1e-600 to 1e-1200, 0 as
+//   doubles), its isf likewise (11: 2.2e298 to 9e307 for +∞), t's ppf and isf
+//   at p = 1e-300 with a df of 0.5 (±4.74e153 for ±∞; the answer about
+//   1e600);
+// - t's pdf, cdf, sf and logsf past x = √(largest double), about 1.34e154,
+//   where Boost's double path squares x and the square overflows, answer 0
+//   (logsf −∞) though the answer is a double: with a df of 0.5 at ±1.03e199
+//   (the pdf 4.86e-300, the tail 1e-100), with a df of 1 at ±3.18e299 (the
+//   tail 1e-300).
+// Both break spec §4.3 ("an inverse past the largest double ±∞") or give 0
+// for a tail that is a double; brought to Tomas (task 3's report of phase
+// 3b), each count held here so a new one fails.
+constexpr std::array bounds = {
+    // z = (x − mean) / sd is rounded to a double, its error amplified by z²
+    // (1372 at z = 37) through exp(−z²/2): 893 ULPs at
+    // norm_pdf(−367.970962993612, 2.5, 10).
+    Bound{.family = Family::norm, .kind = Kind::pdf, .ulps = 1024, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::logpdf, .ulps = 16, .ulps_large = 0},
+    // The same rounding through erfc: 755 ULPs at norm_cdf(−37.0470962993612,
+    // 0, 1) and norm_sf(37.0470962993612, 0, 1) (Task 1 measured 47 at
+    // sf(10); scipy's is 35 there).
+    Bound{.family = Family::norm, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::sf, .ulps = 1024, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::logsf, .ulps = 16, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::ppf, .ulps = 64, .ulps_large = 0},
+    Bound{.family = Family::norm, .kind = Kind::isf, .ulps = 64, .ulps_large = 0},
+    // The tail's argument (1 + x²/df) rounded, its error amplified by the
+    // tail's slope: 329 ULPs at t_pdf(−23.930617087826445, 1e3); 539 at
+    // t_pdf(−37.04710902029432, 1e9).
+    Bound{.family = Family::t, .kind = Kind::pdf, .ulps = 512, .ulps_large = 1024, .defects = 2},
+    Bound{.family = Family::t, .kind = Kind::logpdf, .ulps = 16, .ulps_large = 16},
+    // The same through the incomplete beta: 444 ULPs at
+    // t_cdf(−54.291388553051746, 1e3) and t_sf(54.291388553051746, 1e3); 346
+    // at t_cdf(−37.04710902029432, 1e9).
+    Bound{.family = Family::t, .kind = Kind::cdf, .ulps = 512, .ulps_large = 512, .defects = 2},
+    Bound{.family = Family::t, .kind = Kind::sf, .ulps = 512, .ulps_large = 512, .defects = 2},
+    Bound{.family = Family::t, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16, .defects = 2},
+    // Boost's double inverse of the incomplete beta stops at its tolerance in
+    // the far tail: 53696 ULPs (relative 1.2e-11) at t_ppf(1e-300, 10) =
+    // −2.5645257189179698e30, whose cdf is 1.00000000012e-300 (mpmath).
+    Bound{.family = Family::t, .kind = Kind::ppf, .ulps = 65536, .ulps_large = 64, .defects = 1},
+    Bound{.family = Family::t, .kind = Kind::isf, .ulps = 65536, .ulps_large = 64, .defects = 1},
+    // Boost's double path for a density at a tiny x or far in the tail: 475
+    // ULPs at chi2_pdf(1e-300, 2.5) (mpmath: 6.3e-14 off); with a df of 1e9,
+    // 286673683 at chi2_pdf(1000512773.722767, 1e9) (df × ε, above).
+    Bound{.family = Family::chi2, .kind = Kind::pdf, .ulps = 512, .ulps_large = 536870912},
+    // With a df of 1e9: 3341418 ULPs at chi2_logpdf(1000512773.722767, 1e9).
+    Bound{.family = Family::chi2,
+          .kind = Kind::logpdf,
+          .ulps = 16,
+          .ulps_large = 4194304,
+          .reference = 3},
+    // 214 ULPs at chi2_cdf(570.4494208964034, 1e3), 156 at
+    // chi2_sf(453.943082238799, 1), the incomplete gamma in its tails; with
+    // a df of 1e9, 95718222 at chi2_cdf(998344117.6852958, 1e9) and 271085953
+    // at chi2_sf(1000512773.722767, 1e9).
+    Bound{.family = Family::chi2, .kind = Kind::cdf, .ulps = 256, .ulps_large = 134217728},
+    Bound{.family = Family::chi2, .kind = Kind::sf, .ulps = 256, .ulps_large = 536870912},
+    // With a df of 1e9: 3341392 ULPs at chi2_logsf(1000512773.722767, 1e9),
+    // sf's error.
+    Bound{.family = Family::chi2, .kind = Kind::logsf, .ulps = 16, .ulps_large = 4194304},
+    Bound{.family = Family::chi2, .kind = Kind::ppf, .ulps = 64, .ulps_large = 64},
+    // With a df of 1e9: 286 ULPs at chi2_isf(1e-300, 1e9).
+    Bound{.family = Family::chi2, .kind = Kind::isf, .ulps = 64, .ulps_large = 512},
+    // 1018 ULPs at f_pdf(0.07290054305068289, 1e3, 1e3); with dfs of 1e9,
+    // 545841 at f_pdf(1.0023458114890615, 1e9, 1e9) (mpmath: 8.1e-11 off).
+    Bound{.family = Family::f, .kind = Kind::pdf, .ulps = 1024, .ulps_large = 1048576},
+    // 70 ULPs at f_logpdf(1.1096882902429865, 1e3, 1e3), near its zero
+    // (0.384); with dfs of 1e9, 15386 at f_logpdf(0.9995977543965189, 1e9,
+    // 1e9).
+    Bound{.family = Family::f,
+          .kind = Kind::logpdf,
+          .ulps = 128,
+          .ulps_large = 16384,
+          .reference = 6},
+    // 875 ULPs at f_cdf(0.000170316522963427, 1e3, 0.5), 590 at
+    // f_sf(13.717318941023068, 1e3, 1e3); with a df of 1e9, 7162799 at
+    // f_cdf(0.007003914636513693, 1e9, 10) and 7163344 at
+    // f_sf(142.7772969685658, 10, 1e9).
+    Bound{.family = Family::f, .kind = Kind::cdf, .ulps = 1024, .ulps_large = 8388608},
+    Bound{.family = Family::f, .kind = Kind::sf, .ulps = 1024, .ulps_large = 8388608},
+    // With a df of 1e9: 10446 ULPs at f_logsf(142.7772969685658, 10, 1e9),
+    // sf's error.
+    Bound{.family = Family::f, .kind = Kind::logsf, .ulps = 16, .ulps_large = 16384},
+    // 134 ULPs at f_ppf(1e-300, 2.5, 1e3), 123 at f_isf(1e-300, 1e3, 2.5);
+    // with a df of 1e9, 586 at f_ppf(1e-300, 2.5, 1e9), 540 at
+    // f_isf(1e-300, 1e9, 2.5).
+    Bound{.family = Family::f,
+          .kind = Kind::ppf,
+          .ulps = 256,
+          .ulps_large = 1024,
+          .reference = 1,
+          .defects = 11},
+    Bound{.family = Family::f,
+          .kind = Kind::isf,
+          .ulps = 128,
+          .ulps_large = 1024,
+          .reference = 1,
+          .defects = 11},
+};
+
+/// Check one family's seven functions against their bounds and skips.
+/// @param family The family.
+void check_family(Family family) {
+    // Each case with the x of its grid, made once for the seven functions.
+    std::vector<std::pair<Case, std::vector<double>>> grid;
+    for (const Case &c : cases(family)) {
+        grid.emplace_back(c, x_grid(c));
+    }
+    for (const Bound &bound : bounds) {
+        if (bound.family != family) {
+            continue;
+        }
+        Measure m;
+        for (const auto &[c, xs] : grid) {
+            measure(c, bound.kind, xs, m);
+        }
+        INFO(family_name(family) << "_" << kind_name(bound.kind) << ": " << m.points
+                                 << " points; worst " << m.worst.ulps << " ULPs at " << m.worst.at
+                                 << "; with a df of 1e9 " << m.worst_large.ulps << " ULPs at "
+                                 << m.worst_large.at << "; skipped " << m.limits
+                                 << " (known limits), " << m.reference << " (Boost at 50 digits), "
+                                 << m.defects << " (defects)");
+        CHECK(m.points > 0);
+        CHECK(m.worst.ulps <= bound.ulps);
+        CHECK(m.worst_large.ulps <= bound.ulps_large);
+        CHECK(m.limits == bound.limits);
+        CHECK(m.reference == bound.reference);
+        CHECK(m.defects == bound.defects);
+    }
+}
+
+} // namespace
+
+TEST_CASE("The normal's seven functions agree with Boost at 50 digits") {
+    check_family(Family::norm);
+}
+
+TEST_CASE("t's seven functions agree with Boost at 50 digits") {
+    check_family(Family::t);
+}
+
+TEST_CASE("chi²'s seven functions agree with Boost at 50 digits") {
+    check_family(Family::chi2);
+}
+
+TEST_CASE("F's seven functions agree with Boost at 50 digits") {
+    check_family(Family::f);
+}

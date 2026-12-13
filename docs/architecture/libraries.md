@@ -131,6 +131,8 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Catch2 | Kept | The C++ test framework (ADR 0065); v3.16.1 of 2026-10-08 is the latest, no advisories. | — |
 | RapidCheck | Kept | Property tests of the C++, with Catch2; no tagged release exists, and the pinned commit 2c3c436 of 2026-10-05 is its newest on master, no advisories. | — |
 | nanobench | Kept | The C++ benchmarks' timer (ADR 0072); v4.6.0 of 2026-08-14 is the latest, no advisories. | — |
+| Boost.Multiprecision | Kept | Test-only, never linked into the module (`//engine/module:module_map_test` holds it): the distribution functions' exact references, the same Boost.Math distributions at 50 digits on `cpp_bin_float_50` (spec §4.4 of `docs/specs/native-engine-phase-3b.md`, #102's layer 1), seen by `//engine/tests/dist` alone; header-only, standalone with Boost.Config; BSL-1.0. boost-1.93.0 of 2026-12-12, Boost.Math's release. | — |
+| Boost.Config | Kept | Test-only: Boost.Multiprecision needs it standalone (Tomas, 2026-12-13), seen by Multiprecision alone; macros and headers, nothing compiled of its own; BSL-1.0. boost-1.93.0, the same release. | — |
 | Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | Kept | Mutation testing of the C++ groups (ADR 0065), which Apple clang cannot run; 0.39.1 of 2026-11-19 is the latest, no advisories. | — |
 
 ## Submodules
@@ -138,6 +140,8 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | boost_math | Kept | The distribution functions, as Boost.Math above. | — |
+| boost_config | Kept | Boost.Multiprecision's configuration, test-only, as Boost.Config above. | — |
+| boost_multiprecision | Kept | The distribution functions' exact references, test-only, as Boost.Multiprecision above. | — |
 | catch2 | Kept | The C++ test framework, as Catch2 above. | — |
 | cpptrace | Kept | Crash reports' stack frames, as cpptrace above. | — |
 | duckdb-python | Kept | The submodule that holds DuckDB itself and the Python module sqlearn builds on (ADR 0061). | — |

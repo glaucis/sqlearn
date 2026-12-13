@@ -16,7 +16,12 @@ cc_library(
     ]),
     defines = ["BOOST_MATH_STANDALONE"],
     includes = ["include"],
-    visibility = ["@sqlearn//engine/src/dist:__pkg__"],
+    # The group's, and its exact references' (test_reference.cpp, which
+    # computes the same distributions at 50 digits).
+    visibility = [
+        "@sqlearn//engine/src/dist:__pkg__",
+        "@sqlearn//engine/tests/dist:__pkg__",
+    ],
 )
 
 # Its licence, which THIRD_PARTY.md's Boost.Math row links and the licence

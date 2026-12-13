@@ -204,12 +204,14 @@ Tomas's rules (2026-12-13), with the agent's calls marked:
 - **Exact references in C++** (#102's layer 1): the same Boost functions at 50
   digits (Boost.Multiprecision's `cpp_bin_float_50`, test-only, also BSL-1.0 and
   standalone: a second submodule, `boostorg/multiprecision`, at the same Boost
-  release, linked by the tests alone, never the module; a check that the module
-  holds none of it) on a fixed grid, the double results measured in ULPs. They
-  catch rounding errors of the double path, not mistakes of Boost's method,
-  which both share (Tomas on #102); mpmath stays the independent witness. If
-  Boost.Multiprecision standalone does not build under the project's flags, the
-  builder brings that to Tomas, and layer 1 is the properties alone.
+  release, with Boost.Config, which it needs standalone (Tomas, 2026-12-13), a
+  third submodule, `boostorg/config`; linked by the tests alone, never the
+  module; a check that the module holds none of it) on a fixed grid, the double
+  results measured in ULPs. They catch rounding errors of the double path, not
+  mistakes of Boost's method, which both share (Tomas on #102); mpmath stays the
+  independent witness. If Boost.Multiprecision standalone does not build under
+  the project's flags, the builder brings that to Tomas, and layer 1 is the
+  properties alone.
 - **SQL tests** (sqllogictest), one file per distribution: every name and
   its argument count; NULL in, NULL out; NaN in, NaN out; every refusal's
   text; the support's edges and infinities of §4.2; a column of values in one
@@ -263,7 +265,8 @@ by Tomas.
 - `docs/specs/native-engine.md` §4 and `docs/architecture/engine-inventory.md`
   (`feature_selection/_scores.py`'s row): 3b built.
 - `THIRD_PARTY.md`, `NOTICE`, `docs/architecture/libraries.md` (Boost.Math;
-  Boost.Multiprecision as test-only); `docs/architecture/validation.md`
+  Boost.Multiprecision as test-only, with Boost.Config, which it needs
+  standalone (Tomas, 2026-12-13)); `docs/architecture/validation.md`
   (`validate_dist`); `docs/architecture/stores.md` only if the build adds a
   folder.
 - `engine/extension/BUILD.bazel`: the distribution sources on every place,
