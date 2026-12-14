@@ -44,26 +44,42 @@ using FloatPolicy =
 /// intermediate products in the subnormals).
 inline constexpr double smallest_logged = 1e-250;
 
-/// Return a tail's log from the tail, and from its complement where the
-/// tail is above ½: log T where T is at most ½ (its log at least log 2 in
-/// size, so T's relative error is the log's absolute error and at most 1.5
-/// times its relative), log1p(−U) where T is above ½ (U = 1 − T, below ½,
-/// computed as itself: its relative error is the log's). Nothing where T is
-/// below smallest_logged.
-/// @tparam Complement A callable returning U.
-/// @param tail T, to about 1e-11 relative.
-/// @param complement U's maker, called only where T is above ½.
+/// A tail whose rough log (its density's log and log x, the leading term's
+/// size) is below this lies far below smallest_logged (log 1e-250 is
+/// −575.6): its log is the float64 function's, handed on before Boost's
+/// tail is computed only to be dropped. The estimate decides cost alone:
+/// a call handed on wrongly is answered exactly all the same.
+inline constexpr double hopeless_log = -640;
+
+/// Return the log of the asked tail T, computing first the tail guessed to
+/// be the smaller (below ½), so most calls cost one tail: where T is that
+/// one, log T; where its complement U is, log1p(−U) (U computed as itself:
+/// its relative error is the log's). A misjudged guess (the first tail
+/// computed is above ½) costs the other tail too, and gives the same
+/// answer. log T is formed only where T is at most ½ (its log at least
+/// log 2 in size, so T's relative error is the log's absolute error and at
+/// most 1.5 times its relative) and at least smallest_logged; else nothing.
+/// @tparam Asked A callable returning T.
+/// @tparam Other A callable returning U = 1 − T.
+/// @param asked_is_small Whether T is guessed the smaller tail.
+/// @param asked T's maker.
+/// @param other U's maker.
 /// @return The log, or nothing.
-template <class Complement>
-[[nodiscard]] std::optional<double> log_of_tail(double tail, Complement complement) {
+template <class Asked, class Other>
+[[nodiscard]] std::optional<double> log_of_tail(bool asked_is_small, Asked asked, Other other) {
     constexpr double half = 0.5;
-    if (tail > half) {
-        return std::log1p(-complement());
+    const auto from_asked = [](double tail) -> std::optional<double> {
+        if (!(tail >= smallest_logged)) {
+            return std::nullopt;
+        }
+        return std::log(tail);
+    };
+    if (asked_is_small) {
+        const double tail = asked();
+        return tail <= half ? from_asked(tail) : std::log1p(-other());
     }
-    if (!(tail >= smallest_logged)) {
-        return std::nullopt;
-    }
-    return std::log(tail);
+    const double complement = other();
+    return complement <= half ? std::log1p(-complement) : from_asked(asked());
 }
 
 /// Return the log of a density from the density, where it is at least

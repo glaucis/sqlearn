@@ -12,8 +12,9 @@
 /// - logpdf: (a − 1) log x − x/2 − a log 2 − log Γ(a), a = ν/2, Boost's
 ///   log Γ, where its terms do not cancel past 1e4 times; else the log of
 ///   Boost's density (kernel.hpp's log_of_density).
-/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's tail, its other
-///   tail only where the tail is above ½.
+/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's two tails, the
+///   one on x's side of Wilson and Hilferty's median computed first, mostly
+///   alone.
 ///
 /// Measured on macOS arm64 (part 2's Task 9): within 0 float ULPs of
 /// mpmath's value at the 380 forward and 152 inverse float points, 54 and 19 handed on (ν = 1e10)
@@ -59,6 +60,31 @@ std::optional<double> log_density(double x, double df) {
                                 std::abs(power) + half_x + scale + std::abs(log_gamma));
 }
 
+/// Return a guess of chi²'s median, which side of it says which tail is
+/// the smaller: Wilson and Hilferty's ν(1 − 2/(9ν))³, 0 where ν is below
+/// 2/9 (the median is then far below 1). A wrong side near the median costs
+/// one more tail, not accuracy.
+/// @param df The degrees of freedom.
+/// @return The guess.
+double median_guess(double df) {
+    constexpr double two_ninths = 2.0 / 9.0;
+    const double c = 1 - (two_ninths / df);
+    return c > 0 ? df * c * c * c : 0;
+}
+
+/// Return whether the smaller tail at x is far past the doubles' normal
+/// range, by its leading term's size, the log density plus log x
+/// (kernel.hpp's hopeless_log): no Boost call is spent on a tail the
+/// float64 function answers. Near the median, where the log density's
+/// terms may cancel, the tail is not far.
+/// @param x The value, above 0 and finite.
+/// @param df The degrees of freedom.
+/// @return Whether it is.
+bool far(double x, double df) {
+    const auto log_density_at = log_density(x, df);
+    return log_density_at && *log_density_at + std::log(x) < hopeless_log;
+}
+
 /// Answer `kind` at v inside the support and df inside the kernel's range.
 /// @param kind What it gives.
 /// @param v The value, above 0 and finite, or the probability, inside (0, 1).
@@ -81,9 +107,14 @@ std::optional<double> inside(Kind kind, double v, double df) {
     case Kind::sf:
         return upper();
     case Kind::logcdf:
-        return log_of_tail(lower(), upper);
-    case Kind::logsf:
-        return log_of_tail(upper(), lower);
+    case Kind::logsf: {
+        const bool lower_small = v < median_guess(df);
+        if (lower_small == (kind == Kind::logcdf) && far(v, df)) {
+            return std::nullopt;
+        }
+        return kind == Kind::logcdf ? log_of_tail(lower_small, lower, upper)
+                                    : log_of_tail(!lower_small, upper, lower);
+    }
     case Kind::ppf:
         return finite(boost::math::quantile(d, v));
     case Kind::isf:

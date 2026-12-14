@@ -13,8 +13,8 @@
 /// - logpdf: log f(0) − (ν + 1)/2 · log1p(x²/ν), f(0) Boost's density at 0;
 ///   both terms at most 0 (f(0) < 1/√(2π)), so nothing cancels, and t's log
 ///   density has no zero to lose digits at.
-/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's tail, its other
-///   tail only where the tail is above ½.
+/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's two tails, the
+///   one on x's side of 0 (the smaller) computed first, mostly alone.
 ///
 /// Measured on macOS arm64 (part 2's Task 9): within 0 float ULPs of
 /// mpmath's value at the 424 forward and 152 inverse float points, 53 and 19 handed on (ν = 1e10)
@@ -41,6 +41,17 @@ namespace {
 constexpr double smallest_df = 1e-3;
 constexpr double largest_df = 1e7;
 
+/// Return whether the tail beyond v is far past the doubles' normal range,
+/// by the density's shape −(ν + 1)/2 · log1p(x²/ν) (kernel.hpp's
+/// hopeless_log): no Boost call is spent on a tail the float64 function
+/// answers.
+/// @param v The value, finite.
+/// @param df The degrees of freedom.
+/// @return Whether it is.
+bool far(double v, double df) {
+    return -((df + 1) / 2 * std::log1p(v * v / df)) < hopeless_log;
+}
+
 /// Answer `kind` at v inside the support and df inside the kernel's range.
 /// @param kind What it gives.
 /// @param v The value, finite, or the probability, inside (0, 1).
@@ -60,9 +71,15 @@ std::optional<double> inside(Kind kind, double v, double df) {
     case Kind::sf:
         return upper();
     case Kind::logcdf:
-        return log_of_tail(lower(), upper);
+        if (v < 0 && far(v, df)) {
+            return std::nullopt;
+        }
+        return log_of_tail(v < 0, lower, upper);
     case Kind::logsf:
-        return log_of_tail(upper(), lower);
+        if (v > 0 && far(v, df)) {
+            return std::nullopt;
+        }
+        return log_of_tail(v > 0, upper, lower);
     case Kind::ppf:
         return finite(boost::math::quantile(d, v));
     case Kind::isf:

@@ -77,7 +77,8 @@ double log_far_tail(double z) {
     return (-half * z * z) - std::log(z) - log_root_two_pi + std::log1p(series);
 }
 
-/// Return log Q(z): kernel.hpp's log_of_tail of Q(z), and past the
+/// Return log Q(z): kernel.hpp's log_of_tail of Q(z), Q guessed the smaller
+/// tail where z > 0, and past the
 /// doubles' normal range the asymptotic series.
 /// @param z The standardised value, finite.
 /// @return log Q(z).
@@ -85,7 +86,8 @@ double log_upper_tail(double z) {
     if (z >= far_z) {
         return log_far_tail(z);
     }
-    if (const auto answer = log_of_tail(upper_tail(z), [&] { return upper_tail(-z); })) {
+    if (const auto answer =
+            log_of_tail(z > 0, [&] { return upper_tail(z); }, [&] { return upper_tail(-z); })) {
         return *answer;
     }
     return log_far_tail(z);

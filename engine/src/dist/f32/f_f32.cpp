@@ -13,8 +13,8 @@
 ///   log1p(d₁x/d₂), a = d₁/2, b = d₂/2, log B by Boost's three log Γ, where
 ///   its terms do not cancel past 1e4 times; else the log of Boost's density
 ///   (kernel.hpp's log_of_density).
-/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's tail, its other
-///   tail only where the tail is above ½.
+/// - logcdf and logsf: kernel.hpp's log_of_tail of Boost's two tails, the
+///   one on x's side of a guessed median computed first, mostly alone.
 /// - ppf and isf: Boost's quantile where it is at most 1; above, 1 over the
 ///   other quantile of F with the degrees of freedom swapped (quantile()).
 ///
@@ -91,6 +91,39 @@ double quantile(bool upper, double p, double dfn, double dfd) {
     return 1 / other;
 }
 
+/// Return a guess of F's median, which side of it says which tail is the
+/// smaller: the ratio of the two chi² medians by Wilson and Hilferty,
+/// ((1 − 2/(9d₁)) / (1 − 2/(9d₂)))³, and 1 where a degree of freedom is
+/// below 2/9. A wrong side near the median costs one more tail, not
+/// accuracy.
+/// @param dfn The numerator's degrees of freedom.
+/// @param dfd The denominator's degrees of freedom.
+/// @return The guess.
+double median_guess(double dfn, double dfd) {
+    constexpr double two_ninths = 2.0 / 9.0;
+    const double n = 1 - (two_ninths / dfn);
+    const double d = 1 - (two_ninths / dfd);
+    if (!(n > 0 && d > 0)) {
+        return 1;
+    }
+    const double r = n / d;
+    return r * r * r;
+}
+
+/// Return whether the smaller tail at x is far past the doubles' normal
+/// range, by its leading term's size, the log density plus log x
+/// (kernel.hpp's hopeless_log): no Boost call is spent on a tail the
+/// float64 function answers. Near the median, where the log density's
+/// terms may cancel, the tail is not far.
+/// @param x The value, above 0 and finite.
+/// @param dfn The numerator's degrees of freedom.
+/// @param dfd The denominator's degrees of freedom.
+/// @return Whether it is.
+bool far(double x, double dfn, double dfd) {
+    const auto log_density_at = log_density(x, dfn, dfd);
+    return log_density_at && *log_density_at + std::log(x) < hopeless_log;
+}
+
 /// Answer `kind` at v inside the support and the degrees of freedom inside
 /// the kernel's range.
 /// @param kind What it gives.
@@ -115,9 +148,14 @@ std::optional<double> inside(Kind kind, double v, double dfn, double dfd) {
     case Kind::sf:
         return upper();
     case Kind::logcdf:
-        return log_of_tail(lower(), upper);
-    case Kind::logsf:
-        return log_of_tail(upper(), lower);
+    case Kind::logsf: {
+        const bool lower_small = v < median_guess(dfn, dfd);
+        if (lower_small == (kind == Kind::logcdf) && far(v, dfn, dfd)) {
+            return std::nullopt;
+        }
+        return kind == Kind::logcdf ? log_of_tail(lower_small, lower, upper)
+                                    : log_of_tail(!lower_small, upper, lower);
+    }
     case Kind::ppf:
     case Kind::isf:
         return finite(quantile(kind == Kind::isf, v, dfn, dfd));
