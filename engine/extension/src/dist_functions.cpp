@@ -52,10 +52,13 @@
 #include "duckdb/main/extension/extension_loader.hpp"
 #include "duckdb/main/setting_info.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -99,6 +102,16 @@ constexpr std::string_view nan_setting = "sqlearn_nan";
 constexpr std::string_view refuse_nan = "refuse";
 constexpr std::string_view propagate_nan = "propagate";
 
+/// Return `text` in lower case (ASCII), as the setting's values are read in
+/// any case.
+/// @param text The value given.
+/// @return It in lower case.
+std::string lowered(std::string text) {
+    std::ranges::transform(text, text.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
 /// Return whether this query's NaN arguments are answered with NaN
 /// (`sqlearn_nan` = 'propagate') and not refused (the default). It is read
 /// once a chunk, from the client's own settings, and a query's settings do
@@ -115,7 +128,7 @@ bool propagates_nan(duckdb::ExpressionState &state) {
                                                  value)) {
         return false;
     }
-    return value.ToString() == propagate_nan;
+    return lowered(value.ToString()) == propagate_nan;
 }
 
 /// Refuse a NaN argument, in sqlearn's form (the group's own primitive keeps
@@ -238,7 +251,8 @@ template <class Value> duckdb::scalar_function_t body(const Shape &shape, Kind k
             three<Value, &dist::f>(name, names, kind, state, args, result);
         };
     }
-    return nullptr;
+    throw core::PreconditionError("body: a family outside sqlearn's four",
+                                  std::source_location::current());
 }
 
 /// Build one overload of sqlearn_<family>_<kind>: x (or p) of `value_type`,
@@ -264,13 +278,17 @@ duckdb::ScalarFunction make_function(const Shape &shape, Kind kind,
     return made;
 }
 
-/// Refuse a value of `sqlearn_nan` that is neither of the two, at SET, in
+/// Refuse a value of `sqlearn_nan` that is neither of the two in any case
+/// ('Propagate' is 'propagate'), at SET, in
 /// sqlearn's form (an unset option is its default, 'refuse').
 /// @param value The value being set; a RESET gives the default.
 /// @throws duckdb::InvalidInputException when it is neither.
 void check_nan_setting(duckdb::ClientContext &, duckdb::SetScope, duckdb::Value &value) {
     const auto text = value.ToString();
-    if (text == refuse_nan || text == propagate_nan) {
+    const auto read = lowered(text);
+    if (read == refuse_nan || read == propagate_nan) {
+        // Kept in lower case, the form propagates_nan compares.
+        value = duckdb::Value(read);
         return;
     }
     throw duckdb::InvalidInputException(message(

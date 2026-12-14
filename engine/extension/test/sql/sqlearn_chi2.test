@@ -380,6 +380,32 @@ Invalid Input Error: sqlearn_nan: 'maybe' is neither 'refuse' nor 'propagate'
 Why: sqlearn_nan decides what a NaN argument of a sqlearn_* distribution function does: it is refused, or answered with NaN
 Fix: SET sqlearn_nan = 'refuse' (the default) or SET sqlearn_nan = 'propagate'
 
+# The value is read in any case: 'Propagate' propagates, 'REFUSE' refuses
+statement ok
+SET sqlearn_nan = 'Propagate';
+
+query I
+SELECT isnan(sqlearn_chi2_cdf('NaN'::DOUBLE, 3));
+----
+true
+
+statement ok
+SET sqlearn_nan = 'REFUSE';
+
+statement error
+SELECT sqlearn_chi2_cdf('NaN'::DOUBLE, 3);
+----
+Invalid Input Error: sqlearn_chi2_cdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SET sqlearn_nan = 'Maybe';
+----
+Invalid Input Error: sqlearn_nan: 'Maybe' is neither 'refuse' nor 'propagate'
+Why: sqlearn_nan decides what a NaN argument of a sqlearn_* distribution function does: it is refused, or answered with NaN
+Fix: SET sqlearn_nan = 'refuse' (the default) or SET sqlearn_nan = 'propagate'
+
 # 'refuse' is accepted, and the refusal stays
 statement ok
 SET sqlearn_nan = 'refuse';

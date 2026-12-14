@@ -154,6 +154,20 @@ SELECT sqlearn_norm_cdf(7, 5, 2) = sqlearn_norm_cdf(7::DECIMAL(4, 2), 5::BIGINT,
 ----
 true
 
+# A bare literal binds the DOUBLE overload: an integer literal (INTEGER_LITERAL)
+# and a decimal one (DECIMAL) alike, so 1.5 answers in DOUBLE
+query II
+SELECT typeof(sqlearn_norm_cdf(1, 0, 1)), typeof(sqlearn_norm_cdf(1.5, 0, 1));
+----
+DOUBLE	DOUBLE
+
+# A string literal as the value is refused at bind: VARCHAR casts to FLOAT and
+# to DOUBLE at the same cost, so neither overload is nearer (DuckDB's message)
+statement error
+SELECT sqlearn_norm_cdf('1.5', 0, 1);
+----
+<REGEX>:Binder Error: Could not choose a best candidate function for the function call "sqlearn_norm_cdf.*
+
 # Each of the eight names' FLOAT overload answers the float64 function at the
 # same value rounded to float (ADR 0087: until the benchmark shows a float32
 # kernel faster, the rounding serves; the gate holds it within 4 float ULPs
