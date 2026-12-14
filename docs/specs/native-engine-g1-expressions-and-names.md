@@ -6,7 +6,8 @@ related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, do
 ---
 # Native engine, Phase 4, G1: expressions and names
 
-Status: draft for Tomas's approval (designed with him on 2026-12-14). Issue
+Status: approved by Tomas (2026-12-14: "Yes I approve"); not built. Designed
+with him on 2026-12-14. Issue
 [#82](https://github.com/glaucis/sqlearn/issues/82). The first group of Phase 4
 of the [native engine spec](native-engine.md) (§4), as the
 [inventory](../architecture/engine-inventory.md) orders the groups.
