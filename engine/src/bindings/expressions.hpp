@@ -2,7 +2,10 @@
 /// The bridge between the engine's expression trees and DuckDB's Python
 /// expressions, which are Python objects of their own: a tree goes to Python
 /// node by node, through DuckDB's Python constructors, and comes back as its
-/// SQL text, parsed. The GIL must be held for each.
+/// SQL text, parsed. A node no Python builder can make goes as
+/// `duckdb.SQLExpression` of its SQL (the controller's ruling, Part 1's fix
+/// wave): the old sq.fn passed a user's expression through untouched. The
+/// GIL must be held for each.
 #pragma once
 
 #include "expr/tree.hpp"
@@ -18,11 +21,14 @@ namespace sq::bindings {
 /// @param tree The tree.
 /// @return A duckdb.Expression: a constant (or a constant list, or a cast of
 ///     one) as `duckdb.ConstantExpression` of its Python value whenever that
-///     prints back as the same tree; a column, a call, a cast, CASE,
-///     COALESCE, the comparison, conjunction and arithmetic operators by
-///     their constructors and Python's operators.
-/// @throws sq::core::Error When the tree holds a node the bridge does not
-///     carry: never text in place of a node.
+///     prints back as the same tree; a column, a call (DISTINCT for count,
+///     ORDER BY, FILTER and named arguments with it), a cast or TRY_CAST,
+///     CASE, COALESCE, IN, BETWEEN, LIKE and ILIKE (with ESCAPE), `||`,
+///     COLLATE, an index, a lambda, the comparison, conjunction and
+///     arithmetic operators by their constructors, methods and Python's
+///     operators; any other node as `duckdb.SQLExpression` of its SQL.
+/// @throws sq::core::Error When a node no builder makes has SQL that cannot
+///     be printed or does not parse back to it.
 [[nodiscard]] nanobind::object to_python(const duckdb::ParsedExpression &tree);
 
 /// Return the tree of a Python expression.

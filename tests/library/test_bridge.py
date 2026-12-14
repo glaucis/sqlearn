@@ -116,10 +116,70 @@ def test_each_node_kind_keeps_its_text(expression):
     assert str(engine._round_trip(expression)) == str(expression)
 
 
-def test_a_node_kind_the_bridge_does_not_carry_is_refused():
-    """A kind of node with no Python constructor here is an engine error."""
-    with pytest.raises(InternalError, match="does not carry"):
-        engine._round_trip(duckdb.SQLExpression("a BETWEEN 1 AND 2"))
+@pytest.mark.parametrize(
+    "expression",
+    [
+        C("a").try_cast("DOUBLE"),
+        F("ln", C("a").try_cast("DOUBLE")),
+        C("a").isin(K(1), K(2)),
+        C("a").isin(K(1)),
+        F("typeof", C("a")).isin(K("DOUBLE"), K("FLOAT")),
+        C("a").isnotin(K(1), K(2)),
+        C("a").between(K(1), K(2)),
+        ~C("a").between(K(1), C("b")),
+        C("a").like(K("x%")),
+        C("a").ilike(K("x%")),
+        ~C("a").like(K("x%")),
+        ~C("a").ilike(K("x%")),
+        C("a").like(K("x!%"), escape="!"),
+        C("a").ilike(K("x!%"), escape="!"),
+        C("a") ** 2,
+        C("a").concat(C("b")),
+        C("a").concat(C("b"), K("c")),
+        C("a").collate("nocase"),
+        C("a").n_unique(),
+        C("a").n_unique().where(C("b") > 1),
+        F("sum", C("a")).where(C("b") > 1),
+        F("first", C("a")).order_by(C("b")),
+        F("first", C("a")).order_by(C("b").desc(), C("c").asc().nulls_last()),
+        F("string_agg", C("a"), K(",")).order_by(C("b").nulls_first()).where(C("c")),
+        C("a")["f"],
+        C("a")[1],
+        duckdb.fn("round", C("x"), precision=1),
+        duckdb.fn(("main", "f"), C("x"), **{"a b": K(1)}),
+        F("list_transform", C("a"), duckdb.LambdaExpression("x", C("x") + 1)),
+        F("list_reduce", C("a"), duckdb.LambdaExpression(("x", "y"), C("x") * C("y"))),
+    ],
+    ids=str,
+)
+def test_every_node_python_can_build_keeps_its_text(expression):
+    """TRY_CAST, IN, BETWEEN, LIKE and ILIKE (with ESCAPE, and negated),
+    `**`, `||`, COLLATE, DISTINCT, FILTER, ORDER BY in a call, indexing and
+    named arguments and lambdas cross by DuckDB's Python builders, their text
+    unchanged."""
+    assert str(engine._round_trip(expression)) == str(expression)
+
+
+@pytest.mark.parametrize(
+    ("sql", "text"),
+    [
+        ("a IS DISTINCT FROM b", "(a IS DISTINCT FROM b)"),
+        ("a NOT LIKE 'x'", "(a !~~ 'x')"),
+        ("a GLOB 'x'", "(a ~~~ 'x')"),
+        ("a NOT ILIKE 'x'", "(a !~~* 'x')"),
+        ("sum(a) OVER (PARTITION BY b)", "sum(a) OVER (PARTITION BY b)"),
+        ("sum(DISTINCT a)", "sum(DISTINCT a)"),
+    ],
+)
+def test_a_node_only_sql_can_express_crosses_as_its_sql(sql, text):
+    """A node no Python builder makes crosses as `duckdb.SQLExpression` of
+    DuckDB's own text for it, the same tree, as the old sq.fn passed a
+    user's expression through untouched."""
+    once = engine._round_trip(duckdb.SQLExpression(sql))
+    assert str(once) == text
+    assert str(engine._round_trip(once)) == text
+    inside = engine._round_trip(F("coalesce_me", duckdb.SQLExpression(sql)))
+    assert str(inside) == f"coalesce_me((\n{text}\n))"
 
 
 def test_a_constant_python_cannot_hold_crosses_as_its_cast():
@@ -223,3 +283,25 @@ def test_a_lone_surrogate_in_a_name_is_the_users_mistake():
     with pytest.raises(SqlearnError) as raised:
         engine._quote("\ud800")
     assert users_mistake(raised).startswith("The name '\\ud800' is not valid text.")
+
+
+def test_an_arrow_lambda_crosses_as_python_writes_lambdas():
+    """`x -> x + 1` and `lambda x: x + 1` are one tree to DuckDB: the
+    arrow comes back as Python's LambdaExpression writes it."""
+    arrow = duckdb.SQLExpression("list_transform(a, x -> x + 1)")
+    assert (
+        str(engine._round_trip(arrow)) == 'list_transform("a", lambda "x": ("x" + 1))'
+    )
+
+
+def test_a_column_made_from_a_negated_constant_is_named_minus_5_today():
+    """Pinned for Task 13: `-K(5)` comes back as the constant -5, so a column
+    made from it without an alias is named `-5`, where the old text, and
+    the old name, was `(- 5)`."""
+    expression = -K(5)
+    assert expression.get_name() == "(- 5)"
+    crossed = engine._round_trip(expression)
+    assert crossed.get_name() == "-5"
+    rel = duckdb.sql("SELECT 1 AS a")
+    assert rel is not None
+    assert rel.select(crossed).columns == ["-5"]
