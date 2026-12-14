@@ -116,8 +116,9 @@ Unit read_unit(std::string_view rest) {
     return {.code_point = code_point, .size = found->size, .valid = true};
 }
 
-/// Append a code point, at most U+10FFFF, to `out` in UTF-8.
-void append_utf8(std::string &out, char32_t code_point) {
+/// Return a code point, at most U+10FFFF, in UTF-8.
+std::string utf8_of(char32_t code_point) {
+    std::string out;
     const auto size = static_cast<std::size_t>(std::ranges::count_if(
                           size_starts, [&](char32_t start) { return code_point >= start; })) +
                       1;
@@ -129,6 +130,7 @@ void append_utf8(std::string &out, char32_t code_point) {
         out.push_back(
             static_cast<char>(continuation_mark | (shifted(left - 1) & continuation_mask)));
     }
+    return out;
 }
 
 /// Return whether a code point lies in one of `runs`, sorted and apart.
@@ -160,18 +162,18 @@ bool final_sigma_at(std::span<const Unit> units, std::size_t at) {
     return next == after.end() || !cased(*next);
 }
 
-/// Append the lowercase of one well-formed code point.
-void append_lower(std::string &out, char32_t code_point) {
+/// Return the lowercase of one well-formed code point.
+std::string lower_of(char32_t code_point) {
     const auto it =
         std::ranges::lower_bound(lowercase_table, code_point, std::less{}, &Lowercase::from);
     if (it == lowercase_table.end() || it->from != code_point) {
-        append_utf8(out, code_point);
-        return;
+        return utf8_of(code_point);
     }
-    append_utf8(out, it->first);
+    std::string out = utf8_of(it->first);
     if (it->second != 0) {
-        append_utf8(out, it->second);
+        out += utf8_of(it->second);
     }
+    return out;
 }
 
 /// Return `<head>_<tail>`, or `<head>` for the tail `""`: a column and its
@@ -200,9 +202,9 @@ std::string lower(std::string_view utf8) {
         if (!unit.valid) {
             out.push_back(static_cast<char>(unit.code_point));
         } else if (unit.code_point == capital_sigma && final_sigma_at(units, i)) {
-            append_utf8(out, final_sigma);
+            out += utf8_of(final_sigma);
         } else {
-            append_lower(out, unit.code_point);
+            out += lower_of(unit.code_point);
         }
     }
     return out;

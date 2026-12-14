@@ -175,9 +175,9 @@ Plan plan_of(const Node &root) {
 /// Print cols' names, quoted by `quote`.
 /// @param names The names.
 /// @param quote How a name is quoted.
-/// @param out Where the text goes.
-void print_cols(const std::vector<std::string> &names, const Quote &quote, std::string &out) {
-    out += "cols(";
+/// @return The text, `cols(...)`.
+std::string print_cols(const std::vector<std::string> &names, const Quote &quote) {
+    std::string out = "cols(";
     bool first = true;
     for (const auto &name : names) {
         if (!first) {
@@ -187,6 +187,7 @@ void print_cols(const std::vector<std::string> &names, const Quote &quote, std::
         out += quote(name);
     }
     out += ')';
+    return out;
 }
 
 /// Return the text between a binary node's sides.
@@ -203,8 +204,9 @@ std::string_view infix(Op op) {
 /// Print a rule, names quoted by `quote`, with a stack of its own.
 /// @param root The rule's root.
 /// @param quote How a name is quoted.
-/// @param out Where the text goes.
-void print(const Node &root, const Quote &quote, std::string &out) {
+/// @return The text.
+std::string print(const Node &root, const Quote &quote) {
+    std::string out;
     using std::string_view_literals::operator""sv;
     // A node to print, or (when null) text to add.
     struct Item {
@@ -222,7 +224,7 @@ void print(const Node &root, const Quote &quote, std::string &out) {
         const auto &node = *item.node;
         switch (node.op) {
         case Op::cols:
-            print_cols(node.names, quote, out);
+            out += print_cols(node.names, quote);
             break;
         case Op::numeric:
             out += "numeric()"sv;
@@ -246,6 +248,7 @@ void print(const Node &root, const Quote &quote, std::string &out) {
             break;
         }
     }
+    return out;
 }
 
 /// Hash a pair of nodes' addresses, for equality's memory of pairs.
@@ -475,9 +478,7 @@ std::string Selector::repr() const {
 }
 
 std::string Selector::repr(const Quote &quote) const {
-    std::string out;
-    print(*node_, quote, out);
-    return out;
+    return print(*node_, quote);
 }
 
 std::size_t Selector::hash() const noexcept {
