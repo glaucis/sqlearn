@@ -127,11 +127,13 @@ Rules from the ADRs:
   `sqlearn` holds `sqlearn/`, `duckdb/` and the one binary with sqlearn's
   C++ inside. With numpy it is the whole runtime; anything else needs a
   written reason (0005, 0057, 0060, 0061).
-- The C++ is C++23, built by Bazel under `just`: Apple clang for the release and
-  everyday builds, the LLVM pixi locks for clang-tidy, clangd, the sanitizers
-  Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
-  for everything, the release wheel included (0008, 0084, 0085, 0090, spec §3.8
-  of `docs/specs/archived/native-engine-phase-1.md`). Our flags are in one file,
+- The C++ is C++23 until all three compilers have C++26; `std::mdspan` and
+  `std::flat_map` allowed (0097). It is built by Bazel under `just`: Apple clang
+  for the release and everyday builds, the LLVM pixi locks for clang-tidy,
+  clangd, the sanitizers Apple clang lacks, fuzzing, coverage and Mull; on
+  Linux, the Clang pixi locks for everything, the release wheel included (0008,
+  0084, 0085, 0090, spec §3.8 of
+  `docs/specs/archived/native-engine-phase-1.md`). Our flags are in one file,
   `engine/bazel/flags.bzl`; DuckDB is built by Bazel's own rules, in its unity
   groups, with its own flags, the `SQ_DUCKDB_*` family there (0093; its
   `-march=x86-64-v3` on Linux x64, Tomas's open question beside ADR 0062's safe

@@ -42,6 +42,7 @@ How sqlearn is built, licensed and checked.
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)
 - [0084: The tools are locked by pixi](0084-the-tools-are-locked-by-pixi.md)
 - [0085: Clang is Linux's only compiler](0085-clang-is-linuxs-only-compiler.md)
+- [0097: C++23 until every compiler has C++26](0097-cpp23-until-every-compiler-has-cpp26.md)
 - [0086: No bot opens update pull requests](0086-no-bot-opens-update-pull-requests.md)
 
 ## Documentation and learning

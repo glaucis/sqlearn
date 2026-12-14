@@ -2,11 +2,17 @@
 type: question
 tags: [cpp, cpp26, gcc, compilers, contracts, reflection]
 summary: "Whether sqlearn moves to C++26, and whether GCC can build it on every platform: how the C++23 rule was written, what was tested on 2026-12-01, and what would change the answer."
-related: [docs/specs/archived/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/questions/archived/tool-pinning.md]
+related: [docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/questions/archived/tool-pinning.md]
 ---
 # C++26, and GCC on every platform
 
-Open. Raised by Tomas on 2026-12-01: he wanted C++26, and was told Apple clang
+Answered 2026-12-14, archived: C++23 stays until every compiler has C++26 as a
+standard mode (Tomas: "If all compilers support 26 then yes. 26"); MSVC 19.52
+has no `/std:c++26`. `std::mdspan` and `std::flat_map` are allowed. The answer
+and the tests:
+[ADR 0097](../../adr/0097-cpp23-until-every-compiler-has-cpp26.md).
+
+Raised by Tomas on 2026-12-01: he wanted C++26, and was told Apple clang
 does not support it. The spec's §3.8 quotes him ("23 for now"); its reason and
 its condition ("once Apple clang has reflection and contracts") were the agent's
 and were repeated to him as his ruling. He does not hold them as his.

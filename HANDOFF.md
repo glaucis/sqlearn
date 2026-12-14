@@ -271,12 +271,6 @@ run; both stay unarchived until it runs), ADR 0089.
   are published but marked loaded (2.1 against the idle bound of 2.0, the
   Claude app's own load); the gram benchmark ran under load 5 to 9.5. Run
   `just bench local all` some time with the app closed? (since 2026-11-29)
-- **C++26 and `std::mdspan`/`std::flat_map`**: the C++23 rule's condition was
-  an agent's, not his; four options are in `docs/questions/cpp-26.md`. The
-  rule against mdspan and flat_map came of GCC 14, gone since 2026-12-01
-  (spec §3.8 of `docs/specs/archived/native-engine-phase-1.md`). `just
-  compilers` fails on Apple clang under `-std=c++26` ("'cstdio' file not
-  found"). Wanted before G1's spec. (since 2026-12-01)
 - **The disk**: three caches that are not sqlearn's build caches could go,
   about 5 GB: Homebrew's downloads (`brew cleanup`, 2.5 GB), rattler (the
   locked tools' download cache, 2 GB; only a later `bash tools/fetch.sh`
@@ -312,9 +306,9 @@ and cost (the runners are free: the repository is public).
    "Part 7, the tooling counted"). Between phases, on his word.
 4. **Phase 4 (#82), G1 to G12, one spec each**, in the inventory's order: G3
    brings `scale.standard`, `impute` and `encode.onehot` with it (the agent's
-   call, left to it by Tomas, 2026-12-03). Before G1's spec, his word on C++26
-   and `std::mdspan` (above). The seams for G2's and G3's specs are on #82,
-   #99 and #100.
+   call, left to it by Tomas, 2026-12-03). C++23 stays, `std::mdspan` and
+   `std::flat_map` allowed (ADR 0097, 2026-12-14). The seams for G2's and G3's
+   specs are on #82, #99 and #100.
 
 Later, in no order: #89 Windows (stage 3, then 4, paused; stages 1 and 2 are
 under Bazel since part 8; `docs/plans/2026-11-30-windows.md`; the comment on
@@ -409,6 +403,13 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **C++26, settled** (2026-12-14, ADR 0097, the question archived): his rule
+  "If all compilers support 26 then yes"; MSVC 19.52 has no `/std:c++26`
+  (only the experimental `/std:c++latest`), so C++23 stays until all three
+  compilers have it; `std::mdspan` and `std::flat_map` allowed now (Apple
+  clang 21 and MSVC tested; the Linux lock's libstdc++ 16.2.0). Apple clang's
+  `-std=c++26` itself works; reflection and contracts do not.
 
 - **Phase 3b, the distribution functions, built** (2026-12-13 to 2026-12-14,
   on `phase-3b-dist`, `d0c5bad` to `e820708` and this docs commit; ADR 0096):
