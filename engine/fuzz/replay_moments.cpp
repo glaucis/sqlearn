@@ -1,23 +1,28 @@
 /// @file
-/// Runs the files it is given, the kept corpus of the moments' fuzz target,
-/// through the property the target keeps (moments_property.hpp), so a case
+/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the
+/// moments' fuzz target, through the property the target keeps (moments_property.hpp), so a case
 /// the fuzzer found stays tested in every build with BLAS.
 #include "moments_property.hpp"
+#include "replay_inputs.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <span>
+#include <string> // NOLINT(misc-include-cleaner): path::string(), which IWYU names
+#include <string_view>
 #include <vector>
 
 namespace {
 
-/// Replay each file named on the command line.
+/// Replay each file named on the command line, and each file of each
+/// folder named there (replay_inputs.hpp).
 /// @param argc The number of arguments.
-/// @param argv The program's name, then the files.
+/// @param argv The program's name, then the files and folders.
 /// @return True when every input holds the property.
 /// @throws std::bad_alloc when there is no memory for an input.
 bool replay(int argc, char **argv) {
@@ -32,20 +37,23 @@ bool replay(int argc, char **argv) {
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
-    for (const char *path : arguments.subspan(1)) {
+    const auto files = sq::fuzz::replay_inputs("replay_moments", arguments.subspan(1), good);
+    for (const auto &path : files) {
         // NOLINTNEXTLINE(bugprone-signed-bitwise): the standard's own flag type
         std::ifstream in{path, std::ios::binary};
         if (!in) {
-            std::cerr << "replay_moments: cannot read " << path << "\n";
+            std::cerr << "replay_moments: cannot read " << path.string() << "\n";
             good = false;
             continue;
         }
         const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>{in}, {}};
         if (!sq::fuzz::moments_hold(bytes)) {
-            std::cerr << "replay_moments: " << path << ": the moments broke the property\n";
+            std::cerr << "replay_moments: " << path.string()
+                      << ": the moments broke the property\n";
             good = false;
         }
     }
+    sq::fuzz::say_replayed("replay_moments", files.size());
     return good;
 }
 
@@ -53,7 +61,7 @@ bool replay(int argc, char **argv) {
 
 /// Replay the files, never letting an exception out of main.
 /// @param argc The number of arguments.
-/// @param argv The program's name, then the files.
+/// @param argv The program's name, then the files and folders.
 /// @return 0 when every input holds the property, 1 when one does not, a
 ///         file cannot be read or memory runs out.
 int main(int argc, char **argv) {

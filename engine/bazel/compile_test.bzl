@@ -512,9 +512,12 @@ def sq_fuzz_target(name, groups, label, skip_flavors = {}):
     copies of `groups`, as every test program; its test,
     `:replay_<name>_test` (CTest's replay_<name>), runs it through the
     launcher (sq_launched_test) on every file of corpus/<name>/
-    (`:corpus_<name>`): each is in its data and on its command line, as on
-    the coverage gate's (//engine:coverage_test). `:replay_<name>_copies_test` holds that it
-    links no module copy of them.
+    (`:corpus_<name>`): each is in its data, so a file added or edited
+    reruns it, and the folder alone is on its command line, which the
+    replay walks (replay_inputs.hpp): 500 files' paths would pass Windows'
+    limit of 32,767 characters. The coverage gate (//engine:coverage_test,
+    macOS alone) still names each file. `:replay_<name>_copies_test` holds
+    that it links no module copy of them.
 
     Args:
         name: The target's name: fuzz_<name>.cpp, replay_<name>.cpp,
@@ -592,6 +595,7 @@ def sq_fuzz_target(name, groups, label, skip_flavors = {}):
         name = program,
         srcs = [
             "replay_{}.cpp".format(name),
+            "replay_inputs.hpp",
             header,
         ],
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -613,7 +617,9 @@ def sq_fuzz_target(name, groups, label, skip_flavors = {}):
         name = "replay_{}_test".format(name),
         run = ":" + program,
         programs = [":" + program],
-        args = ["$(rootpath {})".format(f) for f in corpus],
+        # The corpus's folder, its path in the runfiles tree (the package's
+        # own path: the corpus lies in the main repository).
+        args = ["{}/corpus/{}".format(native.package_name(), name)],
         data = corpus,
         size = "small",
         timeout = "moderate",
