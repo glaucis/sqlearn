@@ -161,6 +161,19 @@ def test_string_selects_collated_and_named_text_columns():
     assert sq.cols.numeric().resolve(schema_of(rel)) == ["n"]
 
 
+def test_string_selects_json_and_aliased_text_columns():
+    """Text is told by the type's id, as before: JSON (VARCHAR with an alias,
+    printed `JSON`) and a user's alias of VARCHAR are text."""
+    con = duckdb.connect()
+    con.sql("CREATE TYPE label AS VARCHAR")
+    rel = relation("SELECT '{}'::JSON AS j, 'x'::label AS l, 1 AS n", con)
+    assert str(rel.types[0]) == "JSON"
+    assert sq.cols.string().resolve(schema_of(rel)) == ["j", "l"]
+    assert sq.cols.string().may_match(rel.types[0])
+    assert not (~sq.cols.string()).may_match(rel.types[0])
+    assert not sq.cols.numeric().may_match(rel.types[0])
+
+
 def test_hostile_names_choose_their_exact_column():
     """A keyword, quotes, a dot, non-ASCII and names equal without case each
     choose their own column, and only it."""

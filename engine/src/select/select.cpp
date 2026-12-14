@@ -75,12 +75,13 @@ bool is_decimal(std::string_view type) {
     return digits(type, at) && at + 1 == type.size() && type.at(at) == ')';
 }
 
-/// Say whether a type is of a kind.
+/// Say whether a type is of a kind: numeric by its printed name, text by its
+/// id, as the old Python told them.
 /// @param kind The kind.
-/// @param type The type's name.
+/// @param type The type.
 /// @return True when it is.
-bool of_kind(Kind kind, std::string_view type) {
-    return kind == Kind::numeric ? is_numeric(type) : is_text(type);
+bool of_kind(Kind kind, const Type &type) {
+    return kind == Kind::numeric ? is_numeric(type.name) : is_text(type.id);
 }
 
 /// The refusal of a selector past max_size.
@@ -152,13 +153,13 @@ namespace {
 using Node = Selector::Node;
 
 /// Say whether a node chooses a column.
-bool matches(const Node &node, const std::string &name, std::string_view type);
+bool matches(const Node &node, const std::string &name, const Type &type);
 
 /// Say whether a column of a type could be chosen by a node.
-bool may(const Node &node, std::string_view type);
+bool may(const Node &node, const Type &type);
 
 /// Say whether every column of a type is chosen by a node.
-bool must(const Node &node, std::string_view type);
+bool must(const Node &node, const Type &type);
 
 /// A helper's visitor of a node's alternatives.
 template <class... Ts> struct overloaded : Ts... {
@@ -171,8 +172,8 @@ bool is_numeric(std::string_view type) {
     return std::ranges::find(numeric_types, type) != numeric_types.end() || is_decimal(type);
 }
 
-bool is_text(std::string_view type) {
-    return type == "VARCHAR" || type.starts_with("ENUM(");
+bool is_text(std::string_view id) {
+    return id == "varchar" || id == "enum";
 }
 
 std::string python_repr(std::string_view name) {
@@ -222,7 +223,7 @@ Selector Selector::string() {
 
 namespace {
 
-bool matches(const Node &node, const std::string &name, std::string_view type) {
+bool matches(const Node &node, const std::string &name, const Type &type) {
     return std::visit(
         overloaded{
             [&](const Node::Cols &cols) { return cols.set.contains(name); },
@@ -244,7 +245,7 @@ bool matches(const Node &node, const std::string &name, std::string_view type) {
         node.rule);
 }
 
-bool may(const Node &node, std::string_view type) {
+bool may(const Node &node, const Type &type) {
     return std::visit(overloaded{
                           [](const Node::Cols &) { return true; },
                           [&](const Node::ByKind &kind) { return of_kind(kind.kind, type); },
@@ -262,7 +263,7 @@ bool may(const Node &node, std::string_view type) {
                       node.rule);
 }
 
-bool must(const Node &node, std::string_view type) {
+bool must(const Node &node, const Type &type) {
     return std::visit(overloaded{
                           [](const Node::Cols &) { return false; },
                           [&](const Node::ByKind &kind) { return of_kind(kind.kind, type); },
@@ -373,7 +374,7 @@ std::vector<std::string> Selector::resolve(const Schema &schema) const {
     return out;
 }
 
-bool Selector::may_match(std::string_view type) const {
+bool Selector::may_match(const Type &type) const {
     return may(*node_, type);
 }
 

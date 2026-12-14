@@ -20,19 +20,42 @@ namespace {
 
 using sq::select::Schema;
 using sq::select::Selector;
+using sq::select::Type;
+
+/// Return a type by its printed name, with the id DuckDB gives it.
+/// @param name The type as `str(type)` prints it.
+/// @return The type.
+Type ty(const std::string &name) {
+    std::string id;
+    if (name.ends_with("[]")) {
+        id = "list";
+    } else if (name == "JSON") {
+        id = "varchar";
+    } else {
+        id = name.substr(0, name.find('('));
+        for (auto &c : id) {
+            if (c >= 'A' && c <= 'Z') {
+                c = static_cast<char>(c - 'A' + 'a');
+            }
+        }
+    }
+    return {.name = name, .id = id};
+}
 
 /// The old tests' schema.
 const Schema &schema() {
-    static const Schema columns{
-        {"id", "INTEGER"}, {"age", "DOUBLE"}, {"city", "VARCHAR"}, {"income", "BIGINT"}};
+    static const Schema columns{{"id", ty("INTEGER")},
+                                {"age", ty("DOUBLE")},
+                                {"city", ty("VARCHAR")},
+                                {"income", ty("BIGINT")}};
     return columns;
 }
 
 /// The types a generated column takes: numeric, text and neither.
-const std::vector<std::string> &types() {
-    static const std::vector<std::string> all{"INTEGER",   "DOUBLE",  "DECIMAL(2,1)",
-                                              "VARCHAR",   "BOOLEAN", "ENUM('a', 'b')",
-                                              "INTEGER[]", "UHUGEINT"};
+const std::vector<Type> &types() {
+    static const std::vector<Type> all{ty("INTEGER"),   ty("DOUBLE"),   ty("DECIMAL(2,1)"),
+                                       ty("VARCHAR"),   ty("BOOLEAN"),  ty("ENUM('a', 'b')"),
+                                       ty("INTEGER[]"), ty("UHUGEINT"), ty("JSON")};
     return all;
 }
 
@@ -54,9 +77,9 @@ constexpr int shapes = 7;
 /// A random schema of distinct names.
 rc::Gen<Schema> schemas() {
     return rc::gen::map(
-        rc::gen::container<std::vector<std::pair<std::size_t, std::string>>>(rc::gen::pair(
+        rc::gen::container<std::vector<std::pair<std::size_t, Type>>>(rc::gen::pair(
             rc::gen::inRange<std::size_t>(0, names().size()), rc::gen::elementOf(types()))),
-        [](const std::vector<std::pair<std::size_t, std::string>> &columns) {
+        [](const std::vector<std::pair<std::size_t, Type>> &columns) {
             Schema out;
             std::vector<bool> seen(names().size(), false);
             for (const auto &[index, type] : columns) {
@@ -105,13 +128,22 @@ TEST_CASE("numeric is every integer and float width and DECIMAL", "[select]") {
     }
 }
 
-TEST_CASE("text is VARCHAR and any ENUM", "[select]") {
-    CHECK(sq::select::is_text("VARCHAR"));
-    CHECK(sq::select::is_text("ENUM('a', 'b')"));
-    CHECK_FALSE(sq::select::is_text("VARCHAR[]"));
-    CHECK_FALSE(sq::select::is_text("INTEGER"));
-    CHECK_FALSE(sq::select::is_text("STRUCT(a VARCHAR)"));
+TEST_CASE("text is VARCHAR and any ENUM, by the type's id", "[select]") {
+    CHECK(sq::select::is_text("varchar"));
+    CHECK(sq::select::is_text("enum"));
+    CHECK_FALSE(sq::select::is_text("VARCHAR"));
+    CHECK_FALSE(sq::select::is_text("JSON"));
+    CHECK_FALSE(sq::select::is_text("list"));
+    CHECK_FALSE(sq::select::is_text("integer"));
+    CHECK_FALSE(sq::select::is_text("struct"));
     CHECK_FALSE(sq::select::is_text(""));
+}
+
+TEST_CASE("JSON, printed JSON, is text by its id", "[select]") {
+    const Schema json{{"j", ty("JSON")}, {"n", ty("INTEGER")}};
+    CHECK(Selector::string().resolve(json) == std::vector<std::string>{"j"});
+    CHECK(Selector::string().may_match(ty("JSON")));
+    CHECK_FALSE(Selector::numeric().may_match(ty("JSON")));
 }
 
 TEST_CASE("selectors resolve in schema order", "[select]") {
@@ -135,9 +167,10 @@ TEST_CASE("a name absent from the schema is left out", "[select]") {
 }
 
 TEST_CASE("a name chooses its exact column, hostile or equal without case", "[select]") {
-    const Schema hostile{{"select", "INTEGER"},   {"\"q\"", "INTEGER"},    {"a.b", "INTEGER"},
-                         {"\xC3\x96", "INTEGER"}, {"\xC3\xB6", "INTEGER"}, {"a", "INTEGER"},
-                         {"A", "INTEGER"}};
+    Schema hostile;
+    for (const auto *name : {"select", "\"q\"", "a.b", "\xC3\x96", "\xC3\xB6", "a", "A"}) {
+        hostile.emplace_back(name, ty("INTEGER"));
+    }
     for (const auto &[name, type] : hostile) {
         CHECK(Selector::cols({name}).resolve(hostile) == std::vector<std::string>{name});
     }
@@ -147,24 +180,24 @@ TEST_CASE("may_match is sound through every combination", "[select]") {
     const auto num = Selector::numeric();
     const auto text = Selector::string();
     const auto name = Selector::cols({"id"});
-    CHECK(num.may_match("INTEGER"));
-    CHECK_FALSE(text.may_match("INTEGER"));
-    CHECK(text.may_match("VARCHAR"));
-    CHECK((~num).may_match("VARCHAR"));
-    CHECK_FALSE((~num).may_match("DOUBLE"));
-    CHECK(Selector::cols({"a"}).may_match("INTEGER"));
-    CHECK((num - name).may_match("INTEGER"));
-    CHECK_FALSE((num & text).may_match("INTEGER"));
-    CHECK((num | text).may_match("VARCHAR"));
-    CHECK_FALSE((~(num | text)).may_match("VARCHAR"));
-    CHECK_FALSE((~(num & ~text)).may_match("INTEGER"));
-    CHECK((~(num & text)).may_match("INTEGER"));
-    CHECK_FALSE((num - ~text).may_match("INTEGER"));
-    CHECK_FALSE((~(num - text)).may_match("INTEGER"));
-    CHECK((~(num - name)).may_match("INTEGER"));
-    CHECK_FALSE((num - num).may_match("INTEGER"));
-    CHECK((~~num).may_match("INTEGER"));
-    CHECK((~(name & num)).may_match("INTEGER"));
+    CHECK(num.may_match(ty("INTEGER")));
+    CHECK_FALSE(text.may_match(ty("INTEGER")));
+    CHECK(text.may_match(ty("VARCHAR")));
+    CHECK((~num).may_match(ty("VARCHAR")));
+    CHECK_FALSE((~num).may_match(ty("DOUBLE")));
+    CHECK(Selector::cols({"a"}).may_match(ty("INTEGER")));
+    CHECK((num - name).may_match(ty("INTEGER")));
+    CHECK_FALSE((num & text).may_match(ty("INTEGER")));
+    CHECK((num | text).may_match(ty("VARCHAR")));
+    CHECK_FALSE((~(num | text)).may_match(ty("VARCHAR")));
+    CHECK_FALSE((~(num & ~text)).may_match(ty("INTEGER")));
+    CHECK((~(num & text)).may_match(ty("INTEGER")));
+    CHECK_FALSE((num - ~text).may_match(ty("INTEGER")));
+    CHECK_FALSE((~(num - text)).may_match(ty("INTEGER")));
+    CHECK((~(num - name)).may_match(ty("INTEGER")));
+    CHECK_FALSE((num - num).may_match(ty("INTEGER")));
+    CHECK((~~num).may_match(ty("INTEGER")));
+    CHECK((~(name & num)).may_match(ty("INTEGER")));
 }
 
 TEST_CASE("selectors print as the old Python's", "[select]") {

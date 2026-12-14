@@ -16,10 +16,21 @@
 
 namespace sq::select {
 
+/// A column's DuckDB type, as Python's `DuckDBPyType` gives it: the old
+/// Python told numeric by the printed name and text by the id, and so does
+/// this.
+struct Type {
+    /// The type as `str(type)` prints it: `INTEGER`, `DECIMAL(18,3)`,
+    /// `ENUM('a', 'b')`, `JSON` (an alias prints as itself).
+    std::string name;
+    /// The type's id, `type.id`: `integer`, `decimal`, `varchar`, `enum`
+    /// (`varchar` for JSON and for any alias of VARCHAR).
+    std::string id;
+};
+
 /// The columns at a point in a pipeline, in order: each one's name and its
-/// DuckDB type as Python's `str(type)` prints it (`INTEGER`,
-/// `DECIMAL(18,3)`, `ENUM('a', 'b')`).
-using Schema = std::vector<std::pair<std::string, std::string>>;
+/// type.
+using Schema = std::vector<std::pair<std::string, Type>>;
 
 /// Say whether a DuckDB type is numeric: an integer of any width, signed or
 /// unsigned, `FLOAT`, `DOUBLE`, or `DECIMAL(p,s)` of any precision.
@@ -27,11 +38,12 @@ using Schema = std::vector<std::pair<std::string, std::string>>;
 /// @return True for numeric.
 [[nodiscard]] bool is_numeric(std::string_view type);
 
-/// Say whether a DuckDB type is text: `VARCHAR`, collated or not (DuckDB
-/// prints a collated column's type as `VARCHAR`), or any `ENUM`.
-/// @param type The type's name, as `str(type)` prints it.
+/// Say whether a DuckDB type is text, as the old `dtype.id in {"varchar",
+/// "enum"}`: VARCHAR, collated or not, JSON, any alias of VARCHAR, and any
+/// ENUM.
+/// @param id The type's id, as `type.id` gives it.
 /// @return True for text.
-[[nodiscard]] bool is_text(std::string_view type);
+[[nodiscard]] bool is_text(std::string_view id);
 
 /// How a name is quoted in a selector's `repr`: Python's `repr(str)`.
 using Quote = std::function<std::string(std::string_view)>;
@@ -76,9 +88,9 @@ public:
 
     /// Say whether a column of this type could be chosen, for planning a
     /// column whose name is not yet known.
-    /// @param type The column's type, as `str(type)` prints it.
+    /// @param type The column's type.
     /// @return False only when no column of this type can be chosen.
-    [[nodiscard]] bool may_match(std::string_view type) const;
+    [[nodiscard]] bool may_match(const Type &type) const;
 
     /// Print the rule as the old Python did: `cols('a', 'b')`, `numeric()`,
     /// `string()`, `(a | b)`, `(a & b)`, `(a - b)`, `(~a)`.

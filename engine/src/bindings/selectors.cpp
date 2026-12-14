@@ -3,7 +3,7 @@
 /// with its operators, `to_selector` and the kinds, which
 /// `src/sqlearn/_selectors.py`'s `sq.cols` forwards to, as the old
 /// `sqlearn._selectors` had them. Types reach the C++ as Python's `str(type)`
-/// prints them; names are quoted in a `repr` by Python's own `repr`.
+/// prints them, with their `type.id`; names are quoted in a `repr` by Python's own `repr`.
 #include "bindings/guard.hpp"
 #include "select/select.hpp"
 
@@ -79,7 +79,17 @@ std::string python_quote(std::string_view name) {
     return nb::cast<std::string>(nb::repr(nb::str(name.data(), name.size())));
 }
 
-/// Return a schema of (name, type) pairs, each type as `str(type)` prints it.
+/// Return a column's type: `str(type)` and `type.id`.
+/// @param type A DuckDBPyType.
+/// @return Its printed name and its id.
+select::Type type_of(nb::handle type) {
+    // str(type), as a handle: nb::str of an object would take it as a str
+    // already.
+    return {.name = nb::cast<std::string>(nb::str(type)),
+            .id = nb::cast<std::string>(nb::str(type.attr("id")))};
+}
+
+/// Return a schema of (name, type) pairs, each type as type_of reads it.
 /// @param schema The pairs, as a relation's columns and types zip.
 /// @return The schema.
 select::Schema schema_of(nb::handle schema) {
@@ -92,12 +102,7 @@ select::Schema schema_of(nb::handle schema) {
         if (pair.size() != 2) {
             throw nb::type_error("a schema is a list of (name, type) pairs");
         }
-        const nb::object &name = pair.front();
-        const nb::object &type = pair.back();
-        // str(type), as a handle: nb::str of an object would take it as a
-        // str already.
-        out.emplace_back(text_of(name, "a column name"),
-                         nb::cast<std::string>(nb::str(nb::handle(type))));
+        out.emplace_back(text_of(pair.front(), "a column name"), type_of(pair.back()));
     }
     return out;
 }
@@ -234,8 +239,7 @@ void bind_types(nb::module_ &m) {
         .def(
             "may_match",
             [](Self self, nb::handle dtype) {
-                return guarded(
-                    [&] { return self.value.may_match(nb::cast<std::string>(nb::str(dtype))); });
+                return guarded([&] { return self.value.may_match(type_of(dtype)); });
             },
             nb::arg("dtype"),
             nb::sig("def may_match(self, dtype: duckdb.sqltypes.DuckDBPyType) -> bool"),
