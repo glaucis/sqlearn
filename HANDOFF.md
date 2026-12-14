@@ -3,15 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-14 · Branch: `phase-3b-dist`, 37 commits after `main`'s
+Updated: 2026-12-14 · Branch: `phase-3b-dist`, 45 commits after `main`'s
 `020ee8e`, not pushed; `origin/main` at `d29e4b8`, `main` five docs commits
 after it, not pushed (a push needs `just loop` to pass on the tip first, ADR
-0094) · Checks: on `phase-3b-dist` before its docs commit,
+0094) · Checks: after the final review's fix wave, `just fmt local all`,
 `just check local all`, `just check local links`,
 `just test local engine sql python`, `just validate local dist`,
-`just test local sanitize` (all five rows) and `just verify local` passed;
-`just loop` on the docs commit passed macOS and Linux arm64 and
-**failed on Windows arm64**: `//engine/fuzz:replay_dist_test` (below)
+`just test local fuzz`, `just test local sanitize` and `just verify local`
+passed; `just loop` on this commit passed macOS, Linux arm64 and Windows arm64
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -33,19 +32,17 @@ functions on Windows; fuzzed; the benchmark written, not run. Spec
 `docs/plans/2026-12-13-native-engine-phase-3b-part-2.md`, ADR 0096. Every task
 subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
 
-0. **`just loop` fails on Windows arm64** (2026-12-14, on the docs commit):
-   `//engine/fuzz:replay_dist_test`, new in Task 10, says `replay_dist: cannot
-   read engine/fuzz/corpus/dist/412c1f78584d9f2f2b6eab2571df6f1b1b599`, the
-   name cut short: very likely Windows' command line limit (32,767
-   characters), as the test passes its 500 corpus files as arguments (about
-   65 characters each). macOS and Linux arm64 passed. Not fixed (the docs
-   task's brief); the pre-push hook refuses the push until it is.
+0. **The final review's fix wave is done** (2026-12-14): the replays walk their
+   corpus folder (Windows' command line), the references' writer leaves no
+   worker, `dist.results.json` written from today's gate, the normal's `logpdf`
+   within 4 ULPs at its zeros in triple-double (his "No, fix it"), `sqlearn_nan`
+   in any case, the binding pinned, the comments current. Report:
+   `.superpowers/sdd/2026-12-13-native-engine-phase-3b-part-2/fix-wave-report.md`.
 1. **The push of `phase-3b-dist`, on his word**: it starts `push.yml` on the
    five places, about 7 to 22 minutes each, on free runners; it is what proves
    Linux x64 and Windows x64 (the gate's Python twin and the C++ references
    there, never measured yet), and every place's log is read.
-2. **The whole-branch review** (the most capable model), its fixes and the
-   re-review.
+2. **The re-review of the fix wave**.
 3. **The merge**, on his word.
 4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5), on
    his go-ahead: up to about 10 to 11 hours at 10 million rows (`ROWS`) under
