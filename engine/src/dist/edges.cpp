@@ -1,5 +1,5 @@
 /// @file
-/// The edges the families share, answered before Boost is called.
+/// The edges the families share, answered before any computation begins.
 #include "dist/edges.hpp"
 
 #include "dist/checks.hpp"

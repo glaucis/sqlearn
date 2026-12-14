@@ -3,10 +3,14 @@
 /// density, its log, its lower and upper tails, the tails' logs, and the two
 /// inverses, as the sqlearn_<family>_<kind> SQL functions answer
 /// them (docs/specs/native-engine-phase-3b.md §4.1, §4.2). NaN in any
-/// argument gives NaN; impossible parameters are refused with sqlearn's
-/// error, Why: and Fix:; values outside the support, or infinite, are
-/// answered. The pure core of the sqlearn_* distribution functions, over
-/// Boost.Math: it knows nothing of DuckDB.
+/// argument gives NaN here, the core's primitive: the SQL extension refuses
+/// a NaN argument by default and passes it through only under SET
+/// sqlearn_nan = 'propagate'. Impossible parameters are refused with
+/// sqlearn's error, Why: and Fix:; values outside the support, or infinite,
+/// are answered. The pure core of the sqlearn_* distribution functions,
+/// sqlearn's own algorithms with Boost.Math under a few of them (the
+/// normal's erf and erfc and their inverses, t's and chi²'s quantiles'
+/// starting points): it knows nothing of DuckDB.
 #pragma once
 
 #include <concepts>

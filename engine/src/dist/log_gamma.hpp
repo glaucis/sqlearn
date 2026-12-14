@@ -25,11 +25,14 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
 /// double-double: from 20, Stirling's series Σ B_2j / (2j (2j − 1)
 /// b^(2j − 1)) to j = 16, its first six coefficients in double-double (the
 /// first term left out below 5e-35 at 20; at 10 it was 1.5e-24); below 20,
-/// raised to it by Γ's recurrence. Measured against mpmath at 90 digits
-/// (600 points from 10 to 1e8, and the review's wider sweep): within 1.8e-30
-/// absolute below 20 (the recurrence's terms of about 20), 1.1e-34 from 20
-/// (truncation and rounding); before, with the coefficients from the third
-/// on in double and the series from 10, 9.3e-26 at 10.
+/// raised to it by Γ's recurrence. Measured against mpmath at 90 digits on
+/// 6,000 points (2026-12-14: 3,000 from 10 to 22, 3,000 from 10 to 1e8):
+/// 2.3e-30 absolute below 20 (the recurrence's terms of about 20), 1.5e-34
+/// from 20 (truncation and rounding). These are measurements, not bounds:
+/// the final review's wider sweep found errors up to about 4 times the
+/// first figures (1.8e-30 and 1.1e-34 on 600 points). Before, with the
+/// coefficients from the third on in double and the series from 10, 9.3e-26
+/// at 10.
 /// @param b The argument, at least 10.
 /// @return log Γ*(b).
 [[nodiscard]] DoubleDouble log_gamma_star(DoubleDouble b);
@@ -51,16 +54,18 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
 /// 16 term by term, Σ c_j q^(1 − 2j) ((1 + r)^(1 − 2j) − 1), r = d/q, each
 /// bracket by a recurrence relative to r (no difference of two series is
 /// formed). The series' first term left out is below 5e-35 of the value at
-/// 20, relative to d below 4e-33.
+/// 20; measured against mpmath at 90 digits on 4,000 points (q from 20 to
+/// 1e8, |d| up to q/4), within 2.6e-33 relative to d.
 /// @param q The argument, at least 20.
 /// @param d The step.
 /// @return The difference.
 [[nodiscard]] DoubleDouble log_gamma_star_shift(DoubleDouble q, double d);
 
 /// Return log Γ(b), b ≥ 10 in double-double: (b − ½) log b − b + ½ log(2π)
-/// + log Γ*(b) from 20, raised to it by Γ's recurrence below; within
-/// 1.2e-31 of it relative (measured against mpmath: the review's sweep,
-/// worst near b = 11; 7e-32 over my 600 points from 10 to 1e8).
+/// + log Γ*(b) from 20, raised to it by Γ's recurrence below. Measured
+/// against mpmath at 90 digits on 6,000 points (2026-12-14): 1.2e-31 of it
+/// relative, worst near b = 10.6 (7e-32 on the first 600 points); a
+/// measurement, not a bound, as log_gamma_star's.
 /// @param b The argument, at least 10.
 /// @return log Γ(b).
 [[nodiscard]] DoubleDouble log_gamma_large(DoubleDouble b);

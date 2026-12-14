@@ -6,14 +6,15 @@
 ///
 /// Double is computed in double (no promotion to long double), so every
 /// platform runs the same algorithm. sqlearn answers every edge (NaN, the
-/// support's ends, infinities, p of 0 or 1) before Boost is called, so an
+/// support's ends, infinities, p of 0 or 1) before any computation, so an
 /// overflow or an underflow Boost meets is an honest answer (±∞, 0), ignored.
 /// A domain, pole, evaluation or rounding error Boost still reports is
 /// sqlearn's bug, never Boost's own exception:
 /// its handlers (dist.cpp) throw core::PreconditionError, which the
 /// extension's guard turns into DuckDB's error, never a crash (ADR 0065).
 ///
-/// Boost's root finders (behind every t, chi² and F quantile) raise their
+/// Boost's root finders (behind t's quantile and chi²'s starting point;
+/// F's quantiles are sqlearn's own) raise their
 /// evaluation errors through Boost's default policy, not the caller's, and
 /// that default throws Boost's own exception. So the default is set here to
 /// match Policy, before any Boost header: its errors go to the same

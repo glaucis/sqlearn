@@ -8,11 +8,17 @@
 /// rounding errors of the double path, not mistakes of Boost's method, which
 /// both share; mpmath stays the independent witness (validate_dist).
 ///
-/// A point is skipped, and counted, where the double side refuses it as one
-/// of Boost's known limits (core::PreconditionError, the families' own
-/// tests list them), or where Boost at 50 digits itself fails (its policy's
-/// handler, below): each count is held to what was measured, so a new skip
-/// fails the test as surely as a new error.
+/// A point is skipped, and counted, where Boost at 50 digits itself fails or
+/// cannot hold the answer (its policy's handler, below; `skips` lists
+/// them), or where the double side refuses it (core::PreconditionError:
+/// none on this grid, so each such count is 0). A defect of the double side
+/// (an infinite answer against a finite reference, or 0 against a normal
+/// double) is no skip: it is a miss of defect_ulps, past any bar. logsf
+/// and logcdf are not measured where their tail is above 1/2
+/// (Verdict::off_grid): there the log is of a tail near 1, ill conditioned
+/// by its definition, and sf's and cdf's own references measure the tail.
+/// Each count is held to what was measured, so a new skip fails the test as
+/// surely as a new error.
 // dist/policy.hpp sets Boost's default policy, so it comes before any Boost
 // header, Boost.Multiprecision's included.
 #include "dist/policy.hpp" // IWYU pragma: keep

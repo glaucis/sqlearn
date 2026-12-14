@@ -1,5 +1,5 @@
 /// @file
-/// The edges the families share, answered by sqlearn before Boost is called,
+/// The edges the families share, answered by sqlearn before any computation,
 /// so Boost sees only a finite x inside the support and a p strictly inside
 /// (0, 1) (docs/specs/native-engine-phase-3b.md §4.2, §4.3). The dist
 /// group's own.

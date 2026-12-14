@@ -52,7 +52,7 @@ cc_library(
 )
 
 # The exact references (#102's layer 1, spec §4.4 of
-# docs/specs/native-engine-phase-3b.md): the 28 functions against the same
+# docs/specs/native-engine-phase-3b.md): the 32 functions against the same
 # Boost.Math distributions at 50 digits, on Boost.Multiprecision, which this
 # package alone sees (engine/bazel/third_party/boost_multiprecision.BUILD).
 # A program of its own beside the group's //engine/src/dist:test_dist, so

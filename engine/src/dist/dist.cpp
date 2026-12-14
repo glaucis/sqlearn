@@ -94,7 +94,8 @@ std::string fill(std::string_view text, std::string_view by) {
 }
 
 /// Throw the error of a Boost.Math error the policy hands to sqlearn: a
-/// bug of sqlearn's, since every edge is answered before Boost is called.
+/// bug of sqlearn's, since every edge is answered before any computation
+/// (Boost's or sqlearn's own) begins.
 /// @param kind Boost's error: domain, pole, evaluation or rounding.
 /// @param function Boost's function, with its "%1%" placeholders.
 /// @param message Boost's message, with its "%1%" placeholder.
@@ -180,7 +181,15 @@ double checked(Family family, Kind kind, double answer, double lowest,
         shown += std::format("{}{}", shown.empty() ? "" : ", ", argument);
     }
     throw core::PreconditionError(
-        std::format("Boost.Math answered {} for {}({})", answer, sql_name(family, kind), shown),
+        std::format("sqlearn computed the impossible answer {} for {}({})", answer,
+                    sql_name(family, kind), shown),
+        where);
+}
+
+void unreachable_kind(Family family, Kind kind, std::source_location where) {
+    throw core::PreconditionError(
+        std::format("{} reached a forward function's switch, which answers no inverse",
+                    sql_name(family, kind)),
         where);
 }
 

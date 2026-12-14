@@ -20,6 +20,12 @@ been measured. Run them with `just bench local distributions deep` and
 benchmark on an idle machine, `just bench local all`
 ([ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
 
+Times measured on Windows x64 are to be read apart from the other places': the
+functions fuse by `std::fma` alone
+([ADR 0071](../adr/0071-fused-multiply-add-only-on-purpose.md)), and MSVC
+without `/arch:AVX2` compiles it to the C runtime's software `fma`, correct but
+slow.
+
 ## What is measured
 
 **The functions**, by `validation/benchmarks/distributions.py`: each of the 64

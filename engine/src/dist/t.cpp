@@ -262,7 +262,8 @@ constexpr double small_a = 0.05;
 /// double-double with its digits relative to itself (about −2a log 2):
 /// its Taylor series Σ d_k a^k, d_1 = −2 log 2, d_k = (−1)^k (2^k − 2)
 /// ζ(k)/k from ψ^(k−1)(½) − ψ^(k−1)(1), to k = 25 (the next term below
-/// 1e-26 of it at a = 0.05; measured against mpmath: 5e-27); d_1 to d_3 in
+/// 1e-26 of it at a = 0.05; measured against mpmath: about 4e-21 of it
+/// relative); d_1 to d_3 in
 /// double-double.
 /// @param a The argument, at most 0.05.
 /// @return log(G(a)/√π).

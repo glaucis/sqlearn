@@ -743,9 +743,9 @@ double forward(Kind kind, double x, const Half &a, const Half &b) {
         return to_double(tail_log(tail(p, Precision::adaptive), true));
     case Kind::ppf:
     case Kind::isf:
-        break; // inverse()'s
+        break; // inverse()'s, never here
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    unreachable_kind(Family::f, kind);
 }
 
 /// Return log B(a, b) in double, for the inverses' start alone.

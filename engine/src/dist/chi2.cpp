@@ -694,9 +694,9 @@ double forward(Kind kind, double x, double df) {
         return to_double(tail_log(tail(p, df), true));
     case Kind::ppf:
     case Kind::isf:
-        break; // inverse()'s
+        break; // inverse()'s, never here
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    unreachable_kind(Family::chi2, kind);
 }
 
 /// Return log Γ(a) in double, a > 0, for the inverses' start alone.

@@ -52,14 +52,15 @@ void require_finite(Family family, Kind kind, std::string_view argument, double 
 /// @throws sq::core::Error when kind is ppf or isf and p is outside [0, 1].
 void require_probability(Family family, Kind kind, double p);
 
-/// Return Boost's answer, or throw when no answer of the kind can be it:
+/// Return the family's answer, sqlearn's own computation (Boost.Math under
+/// a few of its steps), or throw when no answer of the kind can be it:
 /// NaN, a cdf or sf outside [0, 1], a density below 0, a logcdf or logsf
-/// above 0, an inverse below the support's lower end. Boost answers so only
-/// where its algorithms fail, at extreme parameters: sqlearn's bug to report, never
-/// an answer to give.
+/// above 0, an inverse below the support's lower end. Such an answer comes
+/// only of an algorithm failing at extreme parameters: sqlearn's bug to
+/// report, never an answer to give.
 /// @param family The distribution.
 /// @param kind What it gives.
-/// @param answer Boost's answer.
+/// @param answer The family's answer.
 /// @param lowest The support's lower end: −∞ or 0.
 /// @param arguments The call's arguments, in the SQL function's order.
 /// @param where Where it was called.
@@ -68,5 +69,15 @@ void require_probability(Family family, Kind kind, double p);
 [[nodiscard]] double checked(Family family, Kind kind, double answer, double lowest,
                              std::initializer_list<double> arguments,
                              std::source_location where = std::source_location::current());
+
+/// Throw for a kind a family's forward switch never receives: ppf and isf,
+/// which its caller answers by the inverse first. Reaching it is sqlearn's
+/// bug, reported as core::PreconditionError, never undefined behaviour.
+/// @param family The distribution.
+/// @param kind The kind that should not have arrived.
+/// @param where Where it was reached.
+/// @throws sq::core::PreconditionError always.
+[[noreturn]] void unreachable_kind(Family family, Kind kind,
+                                   std::source_location where = std::source_location::current());
 
 } // namespace sq::dist

@@ -1,6 +1,6 @@
 /// @file
 /// The dist group's Student's t distribution: values known from mpmath at 50
-/// digits, the edges answered before Boost is called, NaN in and NaN out, the
+/// digits, the edges answered before any computation, NaN in and NaN out, the
 /// refusals of impossible degrees of freedom, degrees of freedom that are not
 /// whole, extreme ones answered and never NaN, and the identities that tie
 /// the kinds together.
