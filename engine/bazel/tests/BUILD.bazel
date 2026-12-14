@@ -1615,13 +1615,17 @@ sh_test(
     }),
 )
 
-# The crash group's tests alone leave the tysan flavour (its skip_flavors:
-# TypeSanitizer cannot see the kernel's writes of siginfo and ucontext),
-# every other group's run there.
+# The crash and dist groups' tests alone leave the tysan flavour (their
+# skip_flavors: TypeSanitizer cannot see the kernel's writes of siginfo and
+# ucontext; it reports a valid read of a global constexpr std::array's
+# element as an aliasing violation), every other group's run there.
 sq_left_out_test(
     name = "crash_out_of_tysan_test",
     flavor = "tysan",
-    left = ["crash"],
+    left = [
+        "crash",
+        "dist",
+    ],
     programs = _REPORT_LINES_PROGRAMS,
     target_compatible_with = ["@platforms//os:macos"],
 )

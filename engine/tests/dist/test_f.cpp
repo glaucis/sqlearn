@@ -10,7 +10,6 @@
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
 
-#include <catch2/catch_approx.hpp>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
@@ -22,6 +21,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
@@ -639,10 +639,21 @@ TEST_CASE("F near the mean at huge degrees of freedom answers, its tails summing
             }
         }
     }
-    // Symmetry at the mean: F(x; n, n) and F(1/x; n, n) are tails of each other.
-    constexpr double half = 0.5;
-    constexpr double near = 1e-9;
-    CHECK(f(Kind::cdf, 1.0, fuzzed, fuzzed) == Catch::Approx(half).epsilon(near));
+    // The fuzzed call's exact value, mpmath's at 200 bits (0 ULPs).
+    constexpr double fuzzed_x = 0.96875;
+    constexpr double fuzzed_logcdf = -4.656506373738827e266;
+    CHECK(ulps(f(Kind::logcdf, fuzzed_x, fuzzed, fuzzed), fuzzed_logcdf) <= 4);
+    // With equal degrees of freedom F(x) and 1/F are tails of each other:
+    // cdf(x) = sf(1/x), logcdf(x) = logsf(1/x), at x with an exact 1/x.
+    constexpr std::array<std::pair<double, double>, 3> inverses = {
+        std::pair{0.5, 2.0}, std::pair{0.25, 4.0}, std::pair{1.0, 1.0}};
+    for (const auto &[x, inverse] : inverses) {
+        for (const double df : dfs) {
+            INFO("x = " << x << ", dfn = dfd = " << df);
+            CHECK(ulps(f(Kind::cdf, x, df, df), f(Kind::sf, inverse, df, df)) <= 4);
+            CHECK(ulps(f(Kind::logcdf, x, df, df), f(Kind::logsf, inverse, df, df)) <= 4);
+        }
+    }
 }
 
 TEST_CASE("F: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inverts sf") {

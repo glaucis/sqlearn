@@ -93,6 +93,15 @@ sq_launched_test(
     timeout = "long",
     programs = [":test_reference"],
     run = ":test_reference",
+    # Out of tysan as the dist group is (its skip_flavors), and for a crash
+    # of the tool itself: TypeSanitizer's runtime (isAliasingLegal, from
+    # __tysan_instrument_with_shadow_update) segfaults, exit 139, in
+    # Boost.Multiprecision's static initialisation (constant_pi of
+    # cpp_bin_float<50>, add_unsigned.hpp:143), before any test runs.
+    target_compatible_with = select({
+        "//engine:flavor_tysan": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # clang-tidy and include-what-you-use on it, read from its compile.

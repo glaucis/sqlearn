@@ -499,7 +499,7 @@ def sq_sanitized_canary_test(name, canary, **kwargs):
         **kwargs
     )
 
-def sq_fuzz_target(name, groups, label):
+def sq_fuzz_target(name, groups, label, skip_flavors = {}):
     """A fuzz target's objects, program, fuzz test and merge run, and the replay of its corpus.
 
     The objects, `:fuzz_<name>_objects`, are fuzz_<name>.cpp compiled with
@@ -521,6 +521,8 @@ def sq_fuzz_target(name, groups, label):
             <name>_property.hpp and corpus/<name>/ are its files.
         groups: The groups the property's header includes.
         label: CTest's label of the replay (its group), kept as a tag.
+        skip_flavors: The flavours the replay's test leaves, each with why
+            (as sq_group's: its groups' tests leave it).
     """
     header = name + "_property.hpp"
     cc_library(
@@ -616,6 +618,10 @@ def sq_fuzz_target(name, groups, label):
         size = "small",
         timeout = "moderate",
         tags = [label],
+        target_compatible_with = select(
+            {Label("//engine:flavor_" + f): ["@platforms//:incompatible"] for f in skip_flavors} |
+            {"//conditions:default": []},
+        ),
     )
 
     # The run that fuzzes and merges into corpus/<name>/: bazel run alone.

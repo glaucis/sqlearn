@@ -33,6 +33,7 @@
 //engine/bench:hardening_modes_includes_hardening_extensive include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_fast include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_none include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/extension:sqlearn_extension_includes_dist_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_gram_function include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_linalg_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_sqlearn_extension include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -40,6 +41,7 @@
 //engine/fuzz:fuzz_linalg_objects_includes_fuzz_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_moments_objects_includes_fuzz_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_parse_version_objects_includes_fuzz_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_dist_includes_replay_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_linalg_includes_replay_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_moments_includes_replay_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_parse_version_includes_replay_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -55,6 +57,27 @@
 //engine/src/crash:crash_includes_report_directory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/crash:test_crash_includes_test_handler include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/crash:test_crash_includes_test_report_directory include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_beta_fraction include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_chi2 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_chi2_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_edges include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_erf include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_f include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_f_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_log_gamma include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_norm include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_norm_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_t include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_t_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_chi2 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_double_double include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_erf include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_f include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_norm include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_refine include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_t include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/gram:gram_includes_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/gram:test_gram_includes_test_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/linalg:linalg_includes_cholesky include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -79,6 +102,7 @@
 //engine/src/raw:test_raw_includes_test_hardening_modes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_includes_test_lapack include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_includes_test_signal_safe include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/dist:test_reference_includes_test_reference include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -267,6 +291,7 @@
 //engine/bench:hardening_modes_includes_hardening_extensive include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_fast include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_none include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/extension:sqlearn_extension_includes_dist_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_gram_function include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_linalg_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_sqlearn_extension include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -274,6 +299,7 @@
 //engine/fuzz:fuzz_linalg_objects_includes_fuzz_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_moments_objects_includes_fuzz_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_parse_version_objects_includes_fuzz_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_dist_includes_replay_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_linalg_includes_replay_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_moments_includes_replay_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_parse_version_includes_replay_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -289,6 +315,27 @@
 //engine/src/crash:crash_includes_report_directory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/crash:test_crash_includes_test_handler include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/crash:test_crash_includes_test_report_directory include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_beta_fraction include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_chi2 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_chi2_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_edges include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_erf include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_f include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_f_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_log_gamma include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_norm include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_norm_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_t include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:dist_includes_t_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_chi2 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_double_double include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_erf include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_f include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_f32 include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_norm include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_refine include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/dist:test_dist_includes_test_t include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/gram:gram_includes_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/gram:test_gram_includes_test_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/linalg:linalg_includes_cholesky include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -313,6 +360,7 @@
 //engine/src/raw:test_raw_includes_test_hardening_modes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_includes_test_lapack include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_includes_test_signal_safe include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/dist:test_reference_includes_test_reference include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)

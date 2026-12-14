@@ -51,6 +51,12 @@ sq_fuzz_target(
         "//engine/src/dist",
     ],
     label = "dist",
+    # As the dist group's tests (its skip_flavors): TypeSanitizer's false
+    # positive on a global constexpr std::array's element, which the replay
+    # reaches through fast_log_dd.
+    skip_flavors = {
+        "tysan": "the dist group's own (//engine/src/dist)",
+    },
 )
 
 # clang-tidy, a test a translation unit (engine/bazel/tidy.bzl): each

@@ -43,6 +43,20 @@ sq_group(
         "refine.hpp",
         "tail.hpp",
     ],
+    # The groups left out of tysan (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer reports a valid copy of an element of a " +
+                 "global constexpr std::array (double_double.hpp's 47-entry " +
+                 "table of DoubleDouble, read by fast_log_dd; 23 such " +
+                 "tables are in this group) as an aliasing violation: a " +
+                 "standalone program under the locked clang++ " +
+                 "-fsanitize=type -O1 with the project's hook, reading " +
+                 "`constexpr std::array<double, 3> t` at an index, is " +
+                 "reported, the same from a plain `constexpr double t[3]` " +
+                 "is not. The tool's false positive, not our code's: the " +
+                 "tables stay std::array. Its reference_test and " +
+                 "replay_dist leave tysan for it too",
+    },
     test_deps = ["//engine/tests/dist:support"],
     tests = [
         "//engine/tests/dist:test_chi2.cpp",
