@@ -46,3 +46,24 @@ TEST_CASE("quote always double-quotes and doubles inner quotes", "[expr]") {
     CHECK(quote("") == R"("")");
     CHECK(quote("é x.y") == "\"é x.y\"");
 }
+
+TEST_CASE("is_missing and target_stats keep a hostile name's exact bytes", "[expr]") {
+    using sq::expr::column;
+    using sq::expr::is_missing;
+    using sq::expr::target_stats;
+    using sq::expr::to_sql;
+    CHECK(to_sql(*is_missing(column("select"))) ==
+          R"((("select" IS NULL) OR isnan(CAST("select" AS DOUBLE))))");
+    CHECK(to_sql(*is_missing(column("a.b"))) ==
+          R"((("a.b" IS NULL) OR isnan(CAST("a.b" AS DOUBLE))))");
+    CHECK(to_sql(*is_missing(column("a b"))) ==
+          R"((("a b" IS NULL) OR isnan(CAST("a b" AS DOUBLE))))");
+    CHECK(to_sql(*is_missing(column("a\"b"))) ==
+          R"((("a""b" IS NULL) OR isnan(CAST("a""b" AS DOUBLE))))");
+    CHECK(to_sql(*is_missing(column("é"))) == R"((("é" IS NULL) OR isnan(CAST("é" AS DOUBLE))))");
+    CHECK(to_sql(*is_missing(column("A"))) == "((A IS NULL) OR isnan(CAST(A AS DOUBLE)))");
+    CHECK(to_sql(*target_stats(column("select"), column("a.b"), column("a b"))) ==
+          R"(__sqlearn_target_stats("select", "a.b", "a b"))");
+    CHECK(to_sql(*target_stats(column("a\"b"), column("é"), column("A"))) ==
+          R"(__sqlearn_target_stats("a""b", "é", A))");
+}

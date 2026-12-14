@@ -5,6 +5,7 @@ import duckdb
 import pytest
 
 from sqlearn import _native
+from sqlearn.errors import InternalError
 
 C = duckdb.ColumnExpression
 
@@ -29,7 +30,11 @@ def test_is_missing_catches_null_and_nan():
 
 
 def test_target_stats_prints_the_old_text():
-    """The grouped marker prints its three arguments, quoted."""
+    """The grouped marker prints its three arguments, quoted.
+
+    The old docstring showed them bare (`x, y, f`); the old runtime, which built
+    them with `duckdb.ColumnExpression`, already printed them quoted.
+    """
     x, y, f = (C(c) for c in "xyf")
     assert str(engine._target_stats(x, y, f)) == '__sqlearn_target_stats("x", "y", "f")'
 
@@ -61,5 +66,31 @@ def test_constant_keeps_the_text_of_its_constructor():
 
 def test_helpers_refuse_what_is_not_an_expression():
     """A string is not an expression: the engine refuses it, never reads it as SQL."""
-    with pytest.raises(Exception, match=r"not a duckdb\.Expression"):
+    with pytest.raises(InternalError, match=r"not a duckdb\.Expression"):
         engine._is_missing("a")
+
+
+HOSTILE = ["select", "a.b", "a b", 'a"b', "é", "A", "a"]
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_is_missing_keeps_a_hostile_name(name):
+    """The name reaches DuckDB exactly: the right rows come back."""
+    quoted = '"' + name.replace('"', '""') + '"'
+    text = str(engine._is_missing(C(name)))
+    assert text == f"(({quoted} IS NULL) OR isnan(CAST({quoted} AS DOUBLE)))"
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t AS SELECT * FROM (VALUES (1.0), (NULL)) v({quoted})")
+    assert con.table("t").select(engine._is_missing(C(name))).fetchall() == [
+        (False,),
+        (True,),
+    ]
+
+
+def test_target_stats_keeps_hostile_names():
+    """Each hostile name prints quoted, case kept."""
+    text = str(engine._target_stats(C("select"), C("a.b"), C('a"b')))
+    assert text == '__sqlearn_target_stats("select", "a.b", "a""b")'
+    assert str(engine._target_stats(C("A"), C("a"), C("é"))) == (
+        '__sqlearn_target_stats("A", "a", "é")'
+    )

@@ -616,12 +616,14 @@ void add_expressions(nb::module_ &m) {
           "Return the constant of a Python value, after its trip to the engine.");
     m.def("_quote", &quote_hook, nb::arg("name"),
           "Return a name as a SQL identifier, in double quotes.");
-    for (const auto &[name, marker] :
-         {std::pair{"_QUANTILE", expr::quantile_marker}, std::pair{"_MODE", expr::mode_marker},
-          std::pair{"_STD", expr::std_marker}, std::pair{"_VAR", expr::var_marker},
-          std::pair{"_TARGET_STATS", expr::target_stats_marker}}) {
-        m.attr(name) = py_str(std::string(marker));
-    }
+    guarded([&] {
+        for (const auto &[name, marker] :
+             {std::pair{"_QUANTILE", expr::quantile_marker}, std::pair{"_MODE", expr::mode_marker},
+              std::pair{"_STD", expr::std_marker}, std::pair{"_VAR", expr::var_marker},
+              std::pair{"_TARGET_STATS", expr::target_stats_marker}}) {
+            m.attr(name) = py_str(std::string(marker));
+        }
+    });
 }
 
 } // namespace sq::bindings
