@@ -70,10 +70,11 @@ std::string python_quote(std::string_view name) {
 /// @param type A DuckDBPyType.
 /// @return Its printed name and its id.
 select::Type type_of(nb::handle type) {
-    // str(type), as a handle: nb::str of an object would take it as a str
-    // already.
+    // str() of each, as a handle: nb::str of an object would take it as a
+    // str already, and MSVC builds no str from an attribute's accessor.
+    const nb::object id = type.attr("id");
     return {.name = utf8(nb::str(type), "type's name"),
-            .id = utf8(nb::str(type.attr("id")), "type's id")};
+            .id = utf8(nb::str(nb::handle(id)), "type's id")};
 }
 
 /// Return a schema of (name, type) pairs, each type as type_of reads it.
