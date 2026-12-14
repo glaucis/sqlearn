@@ -93,7 +93,6 @@ import os
 import struct
 import sys
 from collections.abc import Callable, Iterator
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -892,7 +891,12 @@ def _timed_out(*_: object) -> None:
 
 
 def _compute_or_why(g: Group) -> Bundle | str:
-    """Return g's references, or why there are none (a worker's own)."""
+    """Return g's references, or why there are none (a worker's own).
+
+    The bound is SIGALRM's, which only Unix has: the writer runs on macOS
+    and Linux, never on Windows (the gate, which only reads the file, runs
+    everywhere).
+    """
     import signal
 
     signal.signal(signal.SIGALRM, _timed_out)
@@ -1081,13 +1085,65 @@ def up_to_date(path: Path = REFERENCES) -> bool:
     ) == grid_digest(grid())
 
 
+PARENT_POLL_SECONDS = 0.5
+"""How often a worker asks whether the writer that started it still lives."""
+
+
+def _watch_parent(parent: int) -> None:
+    """Start a worker's watch on `parent`, the writer (the pool's initializer).
+
+    A writer killed outright (SIGKILL, a closed terminal) cleans nothing up:
+    its workers, orphaned, would compute every queued group to the end. A
+    daemon thread ends the worker as soon as its parent is no longer
+    `parent` (the orphan is adopted by another process).
+    """
+    import threading
+    import time
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(PARENT_POLL_SECONDS)
+        os._exit(1)
+
+    threading.Thread(target=watch, name="watch-parent", daemon=True).start()
+
+
+def _compute_all(todo: list[Group], total: int) -> list[Bundle | str]:
+    """Compute `todo` on every core but one, ending the workers whatever happens.
+
+    Ctrl-C, or any exception, terminates the workers and joins them before
+    it goes on up, so no queued group runs after the writer stops; a writer
+    killed outright leaves its workers to `_watch_parent`.
+    """
+    import multiprocessing
+
+    workers = max(1, (os.cpu_count() or 2) - 1)
+    got: list[Bundle | str] = []
+    pool = multiprocessing.Pool(
+        workers, initializer=_watch_parent, initargs=(os.getpid(),)
+    )
+    try:
+        for i, one in enumerate(pool.imap(_compute_or_why, todo, chunksize=4)):
+            got.append(one)
+            if (i + 1) % 2000 == 0:
+                print(f"{i + 1} of {total} groups", flush=True)  # noqa: T201
+        pool.close()
+    finally:
+        # After close() every result is in: terminate() ends idle workers.
+        pool.terminate()
+        pool.join()
+    return got
+
+
 def write(path: Path = REFERENCES, *, force: bool = False) -> int:
     """Compute every reference and write the file, unless it is up to date.
 
     Return 0, or 1 naming each group with no reference (two precisions
     that never agree, or a group past `GROUP_SECONDS`): the file is then
     written without them and marked incomplete, which the gate refuses and
-    the next write completes.
+    the next write completes. A Unix program: its bound on a group is
+    SIGALRM's (`_compute_or_why`). Stopped by Ctrl-C or killed, it leaves
+    no worker running (`_compute_all`).
     """
     if not force and up_to_date(path):
         print(f"{path.name}: up to date (grid version {GRID_VERSION})", flush=True)  # noqa: T201
@@ -1099,13 +1155,7 @@ def write(path: Path = REFERENCES, *, force: bool = False) -> int:
     kept = {g: b for g in groups if (b := _kept(g, known)) is not None}
     todo = [g for g in groups if g not in kept]
     print(f"{len(kept)} groups kept, {len(todo)} to compute", flush=True)  # noqa: T201
-    workers = max(1, (os.cpu_count() or 2) - 1)
-    got: list[Bundle | str] = []
-    with ProcessPoolExecutor(workers) as pool:
-        for i, one in enumerate(pool.map(_compute_or_why, todo, chunksize=4)):
-            got.append(one)
-            if (i + 1) % 2000 == 0:
-                print(f"{i + 1} of {len(groups)} groups", flush=True)  # noqa: T201
+    got = _compute_all(todo, len(groups))
     whys = [one for one in got if isinstance(one, str)]
     done = {b.group: b for b in got if isinstance(b, Bundle)}
     bundles = [kept.get(g) or done[g] for g in groups if g in kept or g in done]

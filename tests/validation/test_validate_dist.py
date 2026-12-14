@@ -231,3 +231,103 @@ def test_the_open_list_only_shrinks():
         assert count <= recorded[0], (function, count, recorded)
         assert errors <= recorded[1], (function, errors, recorded)
         assert total <= recorded[2], (function, total, recorded)
+
+
+_STALLED_WRITER = '''
+import os
+import sys
+import time
+from pathlib import Path
+
+from validation.sqlearn.dist import references
+
+FOLDER = Path(sys.argv[1])
+
+
+def stalled(g):
+    """A group that never finishes, saying which worker holds it."""
+    (FOLDER / f"worker-{os.getpid()}").write_text("", encoding="utf-8")
+    time.sleep(600)
+
+
+# At the top level, so a spawned worker (which runs this module first) has
+# them too.
+references.compute = stalled
+references.grid = lambda: [
+    references.Group("double", "norm", False, float(i), (0.0, 1.0)) for i in range(8)
+]
+
+if __name__ == "__main__":
+    references.write(FOLDER / "references.json.gz", force=True)
+'''
+
+
+def _children(parent: int) -> set[int]:
+    """Return the processes whose parent is `parent`, by ps."""
+    import subprocess
+
+    listed = subprocess.run(
+        ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True
+    ).stdout
+    return {
+        int(pid)
+        for pid, ppid in (line.split() for line in listed.splitlines() if line.strip())
+        if int(ppid) == parent
+    }
+
+
+def _alive(pid: int) -> bool:
+    """Tell whether `pid` still runs: a zombie, waiting to be reaped, does not."""
+    import os
+    import subprocess
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    state = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+    ).stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the writer is Unix's (SIGALRM)")
+@pytest.mark.parametrize("stop", ["SIGINT", "SIGKILL"])
+def test_the_writer_stopped_leaves_no_worker_running(tmp_path, stop):
+    """Ctrl-C or a kill of the writer ends every worker within seconds: none
+    goes on computing the queued groups."""
+    import os
+    import signal
+    import subprocess
+    import time
+
+    script = tmp_path / "stalled_writer.py"
+    script.write_text(_STALLED_WRITER, encoding="utf-8")
+    env = os.environ | {"PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    writer = subprocess.Popen(
+        [sys.executable, str(script), str(tmp_path)],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 60
+        while not list(tmp_path.glob("worker-*")):
+            assert writer.poll() is None, "the writer ended before any group began"
+            assert time.monotonic() < deadline, "no worker began a group in 60 s"
+            time.sleep(0.1)
+        workers = _children(writer.pid)
+        busy = {int(p.name.removeprefix("worker-")) for p in tmp_path.glob("worker-*")}
+        assert busy <= workers
+        writer.send_signal(getattr(signal, stop))
+        writer.wait(timeout=30)
+        deadline = time.monotonic() + 10
+        while (
+            left := {p for p in workers if _alive(p)}
+        ) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert not left, f"workers {sorted(left)} still run after the writer's {stop}"
+    finally:
+        if writer.poll() is None:
+            writer.kill()
+            writer.wait()
