@@ -7,7 +7,8 @@ related: [docs/questions/archived/cpp-26.md, docs/specs/archived/native-engine-p
 # 0097: C++23 until every compiler has C++26
 
 Status: accepted (2026-12-14). Tomas's rule: "If all compilers support 26 then
-yes. 26". The question it answers is archived:
+yes. 26"; told MSVC lacks it and what a later move would take, he confirmed:
+"So stay 23. Better safe then sorry." The question it answers is archived:
 [cpp-26.md](../questions/archived/cpp-26.md).
 
 ## Context
