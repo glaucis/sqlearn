@@ -541,7 +541,9 @@ the report for the domain they share. `engine/src/bindings` binds one type of
 its own, `Selector` (`selectors.cpp`), and counts its live instances in its
 place: `tests/library/test_selectors.py` makes a hundred selectors, drops them
 and checks the count is back where it was (`_native._live_selectors()`). A type
-bound later gets a count and a test of its own the same way.
+bound later gets a count and a test of its own the same way:
+`tests/engine/test_bound_types.py` holds the types counted (`Selector` alone)
+and fails, with a `Fix:` line, on any other type the bindings bind.
 
 **The C++ coverage.** The `coverage` row runs `//engine:coverage_test`
 (`engine/bazel/coverage.bzl`) in the `coverage` flavour (the locked LLVM, so its

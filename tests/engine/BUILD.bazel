@@ -38,6 +38,9 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "tags": ["check_stubs"],
         },
+        # The bindings' sources (engine/src/bindings), for the nanobind types
+        # of sqlearn's own.
+        "test_bound_types.py": {"data": ["//engine/src/bindings:sources"]},
         "test_crash_report.py": {"imports_sqlearn": True},
         # The 28 distribution functions through sqlearn's duckdb, on every
         # place, Windows included (no SQL test runs there).
