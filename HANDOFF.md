@@ -51,13 +51,14 @@ subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
    "the gate on every place" as written under "Just finished".
 2. **The re-review of the fix wave**: done, clean (2026-12-14).
 3. **The merge**: done, `2bbc762`.
-4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5), on
-   his go-ahead: up to about 10 to 11 hours at 10 million rows (`ROWS`) under
+4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5): put
+   aside for now (Tomas, 2026-12-14: "Can we leave benchmark aside for now?");
+   on his go-ahead: up to about 10 to 11 hours at 10 million rows (`ROWS`) under
    load, about a tenth at 1 million; it decides each float32 kernel's fate and
-   shows the shortfall against scipy (the trial: sqlearn on one thread about
-   10 times slower per value; against Boost, measured by the builders, t 4 to
-   5×, chi² 5 to 50×, F 8 to 30× forward and 12 to 37× in its inverses). The
-   spec and both plans stay unarchived until it runs.
+   shows the shortfall against scipy (the trial: sqlearn on one thread about 10
+   times slower per value; against Boost, measured by the builders, t 4 to 5×,
+   chi² 5 to 50×, F 8 to 30× forward and 12 to 37× in its inverses). The spec
+   and both plans stay unarchived until it runs.
 
 The build loop and its caches is done (spec `docs/specs/archived/build-loop.md`,
 ADRs 0091 to 0095).
