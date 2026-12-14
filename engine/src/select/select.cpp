@@ -1,39 +1,69 @@
 /// @file
-/// The column selectors: a tree of immutable nodes, shared between copies,
-/// walked to resolve, plan and print. Every walk is bounded by max_size, so
-/// none can exhaust the stack.
+/// The column selectors: a graph of immutable nodes, shared between copies
+/// and between the two sides of `s | s`. Every walk keeps its own stack, not
+/// the thread's, and the walks that answer for the whole rule (resolve,
+/// may_match, equality) visit each distinct node once; a node's hash is made
+/// with it. So any depth and any sharing work; repr alone prints the rule
+/// whole, as the old Python did.
 #include "select/select.hpp"
-
-#include "core/error.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-// std::hash, of the rule's text: misc-include-cleaner counts it used,
-// include-what-you-use takes it from <string>.
+// std::hash, of names and of nodes' addresses: misc-include-cleaner counts it
+// used, include-what-you-use takes it from <string> and <memory>.
 #include <functional> // IWYU pragma: keep
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace sq::select {
 
-namespace detail {
+/// One node of a selector's rule.
+struct Selector::Node {
+    /// What a node chooses by.
+    enum class Op : std::uint8_t { cols, numeric, string, either, both, except, negation };
 
-/// The kinds a selector chooses by.
-enum class Kind : std::uint8_t { numeric, string };
+    /// Make a node, its hash with it.
+    /// @param op What it chooses by.
+    /// @param names For cols, the names in the order given.
+    /// @param left The left side, or negation's inner selector.
+    /// @param right The right side.
+    Node(Op op, std::vector<std::string> names, std::shared_ptr<Node> left,
+         std::shared_ptr<Node> right);
 
-} // namespace detail
+    Node(const Node &) = delete;
+    Node(Node &&) = delete;
+    Node &operator=(const Node &) = delete;
+    Node &operator=(Node &&) = delete;
+
+    /// Free the node, taking apart every child it holds the last reference
+    /// to one at a time, so a deep rule is freed without deep recursion.
+    ~Node();
+
+    /// What it chooses by.
+    Op op;
+    /// For cols, the names in the order given, and as a set for lookup.
+    std::vector<std::string> names;
+    std::unordered_set<std::string> set;
+    /// The left side, or negation's inner selector; null for a leaf.
+    std::shared_ptr<Node> left;
+    /// The right side; null for a leaf and for negation.
+    std::shared_ptr<Node> right;
+    /// The rule's hash, equal for equal rules.
+    std::size_t hash;
+};
 
 namespace {
 
-using detail::Kind;
+using Node = Selector::Node;
+using Op = Node::Op;
 
 /// The integer and float types the old `_NUMERIC` held.
 constexpr std::array<std::string_view, 12> numeric_types{
@@ -75,98 +105,241 @@ bool is_decimal(std::string_view type) {
     return digits(type, at) && at + 1 == type.size() && type.at(at) == ')';
 }
 
-/// Say whether a type is of a kind: numeric by its printed name, text by its
-/// id, as the old Python told them.
-/// @param kind The kind.
+/// Say whether a type is of a node's kind: numeric by its printed name, text
+/// by its id, as the old Python told them.
+/// @param op numeric or string.
 /// @param type The type.
 /// @return True when it is.
-bool of_kind(Kind kind, const Type &type) {
-    return kind == Kind::numeric ? is_numeric(type.name) : is_text(type.id);
+bool of_kind(Op op, const Type &type) {
+    return op == Op::numeric ? is_numeric(type.name) : is_text(type.id);
 }
 
-/// The refusal of a selector past max_size.
-/// @return The user's error.
-core::UserError too_large() {
-    return {std::format("The selector combines more than {} selectors.", Selector::max_size),
-            "sqlearn walks a selector to resolve and print it, and a larger one would exhaust "
-            "its stack.",
-            "choose the columns with fewer combinations, for example by name with "
-            "sq.cols(...)."};
+/// Mix a value into a hash, as Boost's hash_combine does.
+/// @param seed The hash so far.
+/// @param value The value's hash.
+/// @return The two mixed.
+std::size_t combine(std::size_t seed, std::size_t value) {
+    constexpr std::size_t golden = 0x9e3779b97f4a7c15U;
+    constexpr std::size_t up = 6;
+    constexpr std::size_t down = 2;
+    return seed ^ (value + golden + (seed << up) + (seed >> down));
+}
+
+/// A rule's distinct nodes, each after its children, the root last, with
+/// each one's children's places in that order.
+struct Plan {
+    std::vector<const Node *> nodes;
+    std::vector<std::size_t> left;
+    std::vector<std::size_t> right;
+};
+
+/// Return the place of a node's child in a plan.
+/// @param child The child, or null.
+/// @param place Each placed node's place.
+/// @return Its place, or 0 for none.
+std::size_t place_of(const std::shared_ptr<Node> &child,
+                     const std::unordered_map<const Node *, std::size_t> &place) {
+    return child ? place.at(child.get()) : 0;
+}
+
+/// Return a rule's plan, walked with a stack of its own.
+/// @param root The rule's root.
+/// @return Its distinct nodes in post order.
+Plan plan_of(const Node &root) {
+    Plan plan;
+    std::unordered_map<const Node *, std::size_t> place;
+    // A node, and whether its children are done.
+    std::vector<std::pair<const Node *, bool>> stack{{&root, false}};
+    while (!stack.empty()) {
+        const auto [node, done] = stack.back();
+        stack.pop_back();
+        if (done) {
+            place.emplace(node, plan.nodes.size());
+            plan.nodes.push_back(node);
+            plan.left.push_back(place_of(node->left, place));
+            plan.right.push_back(place_of(node->right, place));
+        } else if (!place.contains(node)) { // else shared, and already placed
+            stack.emplace_back(node, true);
+            // A rule has no cycle, so a child pushed here is placed before
+            // its parent is, whichever path reached it first.
+            for (const auto *child : {node->right.get(), node->left.get()}) {
+                if (child != nullptr) {
+                    stack.emplace_back(child, false);
+                }
+            }
+        }
+    }
+    return plan;
+}
+
+/// Print cols' names, quoted by `quote`.
+/// @param names The names.
+/// @param quote How a name is quoted.
+/// @param out Where the text goes.
+void print_cols(const std::vector<std::string> &names, const Quote &quote, std::string &out) {
+    out += "cols(";
+    bool first = true;
+    for (const auto &name : names) {
+        if (!first) {
+            out += ", ";
+        }
+        first = false;
+        out += quote(name);
+    }
+    out += ')';
+}
+
+/// Return the text between a binary node's sides.
+/// @param op either, both or except.
+/// @return ` | `, ` & ` or ` - `.
+std::string_view infix(Op op) {
+    using std::string_view_literals::operator""sv;
+    if (op == Op::either) {
+        return " | "sv;
+    }
+    return op == Op::both ? " & "sv : " - "sv;
+}
+
+/// Print a rule, names quoted by `quote`, with a stack of its own.
+/// @param root The rule's root.
+/// @param quote How a name is quoted.
+/// @param out Where the text goes.
+void print(const Node &root, const Quote &quote, std::string &out) {
+    using std::string_view_literals::operator""sv;
+    // A node to print, or (when null) text to add.
+    struct Item {
+        const Node *node;
+        std::string_view text;
+    };
+    std::vector<Item> stack{{.node = &root, .text = {}}};
+    while (!stack.empty()) {
+        const auto item = stack.back();
+        stack.pop_back();
+        if (item.node == nullptr) {
+            out += item.text;
+            continue;
+        }
+        const auto &node = *item.node;
+        switch (node.op) {
+        case Op::cols:
+            print_cols(node.names, quote, out);
+            break;
+        case Op::numeric:
+            out += "numeric()"sv;
+            break;
+        case Op::string:
+            out += "string()"sv;
+            break;
+        case Op::negation:
+            out += "(~"sv;
+            stack.push_back({.node = nullptr, .text = ")"sv});
+            stack.push_back({.node = node.left.get(), .text = {}});
+            break;
+        case Op::either:
+        case Op::both:
+        case Op::except:
+            out += '(';
+            stack.push_back({.node = nullptr, .text = ")"sv});
+            stack.push_back({.node = node.right.get(), .text = {}});
+            stack.push_back({.node = nullptr, .text = infix(node.op)});
+            stack.push_back({.node = node.left.get(), .text = {}});
+            break;
+        }
+    }
+}
+
+/// Hash a pair of nodes' addresses, for equality's memory of pairs.
+struct PairHash {
+    std::size_t operator()(const std::pair<const Node *, const Node *> &pair) const noexcept {
+        return combine(std::hash<const Node *>{}(pair.first),
+                       std::hash<const Node *>{}(pair.second));
+    }
+};
+
+/// Say whether two rules are the same, with a stack of its own, each pair
+/// of nodes compared once.
+/// @param left One rule's root.
+/// @param right The other's.
+/// @return True when they are the same.
+bool same(const Node &left, const Node &right) {
+    std::unordered_set<std::pair<const Node *, const Node *>, PairHash> seen;
+    std::vector<std::pair<const Node *, const Node *>> stack{{&left, &right}};
+    while (!stack.empty()) {
+        const auto pair = stack.back();
+        stack.pop_back();
+        const auto [a, b] = pair;
+        if (a == b || !seen.insert(pair).second) {
+            continue;
+        }
+        if (a->op != b->op || a->hash != b->hash || a->names != b->names) {
+            return false;
+        }
+        if (a->left) {
+            stack.emplace_back(a->left.get(), b->left.get());
+        }
+        if (a->right) {
+            stack.emplace_back(a->right.get(), b->right.get());
+        }
+    }
+    return true;
+}
+
+/// Return the hash of a node from its parts.
+/// @param op What it chooses by.
+/// @param names For cols, its names.
+/// @param left Its left side, or null.
+/// @param right Its right side, or null.
+/// @return The hash.
+std::size_t hash_of(Op op, const std::vector<std::string> &names, const Node *left,
+                    const Node *right) {
+    auto seed = std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(op));
+    for (const auto &name : names) {
+        seed = combine(seed, std::hash<std::string>{}(name));
+    }
+    seed = combine(seed, left != nullptr ? left->hash : 0);
+    return combine(seed, right != nullptr ? right->hash : 0);
+}
+
+/// Return a new selector node.
+/// @param op What it chooses by.
+/// @param left Its left side, or negation's inner selector.
+/// @param right Its right side.
+/// @return The node.
+std::shared_ptr<Node> make(Op op, std::shared_ptr<Node> left = nullptr,
+                           std::shared_ptr<Node> right = nullptr) {
+    return std::make_shared<Node>(op, std::vector<std::string>{}, std::move(left),
+                                  std::move(right));
 }
 
 } // namespace
 
-namespace detail {
+Selector::Node::Node(Op op, std::vector<std::string> names, std::shared_ptr<Node> left,
+                     std::shared_ptr<Node> right)
+    : op(op), names(std::move(names)), set(this->names.begin(), this->names.end()),
+      left(std::move(left)), right(std::move(right)),
+      hash(hash_of(op, this->names, this->left.get(), this->right.get())) {}
 
-/// Names, in the order given; `set` holds them for lookup.
-struct Cols {
-    std::vector<std::string> names;
-    std::unordered_set<std::string> set;
-};
-
-/// A kind.
-struct ByKind {
-    Kind kind;
-};
-
-/// `left | right`.
-struct Or {
-    Selector left;
-    Selector right;
-};
-
-/// `left & right`.
-struct And {
-    Selector left;
-    Selector right;
-};
-
-/// `left - right`.
-struct Sub {
-    Selector left;
-    Selector right;
-};
-
-/// `~inner`.
-struct Not {
-    Selector inner;
-};
-
-} // namespace detail
-
-/// One node of a selector's rule.
-struct Selector::Node {
-    using Cols = detail::Cols;
-    using ByKind = detail::ByKind;
-    using Or = detail::Or;
-    using And = detail::And;
-    using Sub = detail::Sub;
-    using Not = detail::Not;
-
-    std::variant<Cols, ByKind, Or, And, Sub, Not> rule;
-    /// The selectors this node combines, itself included.
-    std::size_t size;
-};
-
-namespace {
-
-using Node = Selector::Node;
-
-/// Say whether a node chooses a column.
-bool matches(const Node &node, const std::string &name, const Type &type);
-
-/// Say whether a column of a type could be chosen by a node.
-bool may(const Node &node, const Type &type);
-
-/// Say whether every column of a type is chosen by a node.
-bool must(const Node &node, const Type &type);
-
-/// A helper's visitor of a node's alternatives.
-template <class... Ts> struct overloaded : Ts... {
-    using Ts::operator()...;
-};
-
-} // namespace
+Selector::Node::~Node() {
+    try {
+        std::vector<std::shared_ptr<Node>> pending;
+        pending.push_back(std::move(left));
+        pending.push_back(std::move(right));
+        while (!pending.empty()) {
+            auto node = std::move(pending.back());
+            pending.pop_back();
+            // The last reference: take its children before it goes, so its
+            // own destructor has none to free.
+            if (node && node.use_count() == 1) {
+                pending.push_back(std::move(node->left));
+                pending.push_back(std::move(node->right));
+            }
+        }
+        // NOLINTNEXTLINE(bugprone-empty-catch)
+    } catch (...) {
+        // No memory for the stack: what is left is freed as plain shared
+        // pointers free it, recursively.
+    }
+}
 
 bool is_numeric(std::string_view type) {
     return std::ranges::find(numeric_types, type) != numeric_types.end() || is_decimal(type);
@@ -206,168 +379,49 @@ std::string python_repr(std::string_view name) {
 }
 
 Selector Selector::cols(std::vector<std::string> names) {
-    std::unordered_set<std::string> set(names.begin(), names.end());
-    return Selector(std::make_shared<const Node>(
-        Node{.rule = Node::Cols{.names = std::move(names), .set = std::move(set)}, .size = 1}));
+    return Selector(std::make_shared<Node>(Op::cols, std::move(names), nullptr, nullptr));
 }
 
 Selector Selector::numeric() {
-    return Selector(
-        std::make_shared<const Node>(Node{.rule = Node::ByKind{Kind::numeric}, .size = 1}));
+    return Selector(make(Op::numeric));
 }
 
 Selector Selector::string() {
-    return Selector(
-        std::make_shared<const Node>(Node{.rule = Node::ByKind{Kind::string}, .size = 1}));
+    return Selector(make(Op::string));
 }
-
-namespace {
-
-bool matches(const Node &node, const std::string &name, const Type &type) {
-    return std::visit(
-        overloaded{
-            [&](const Node::Cols &cols) { return cols.set.contains(name); },
-            [&](const Node::ByKind &kind) { return of_kind(kind.kind, type); },
-            [&](const Node::Or &both) {
-                return matches(both.left.node(), name, type) ||
-                       matches(both.right.node(), name, type);
-            },
-            [&](const Node::And &both) {
-                return matches(both.left.node(), name, type) &&
-                       matches(both.right.node(), name, type);
-            },
-            [&](const Node::Sub &both) {
-                return matches(both.left.node(), name, type) &&
-                       !matches(both.right.node(), name, type);
-            },
-            [&](const Node::Not &one) { return !matches(one.inner.node(), name, type); },
-        },
-        node.rule);
-}
-
-bool may(const Node &node, const Type &type) {
-    return std::visit(overloaded{
-                          [](const Node::Cols &) { return true; },
-                          [&](const Node::ByKind &kind) { return of_kind(kind.kind, type); },
-                          [&](const Node::Or &both) {
-                              return may(both.left.node(), type) || may(both.right.node(), type);
-                          },
-                          [&](const Node::And &both) {
-                              return may(both.left.node(), type) && may(both.right.node(), type);
-                          },
-                          [&](const Node::Sub &both) {
-                              return may(both.left.node(), type) && !must(both.right.node(), type);
-                          },
-                          [&](const Node::Not &one) { return !must(one.inner.node(), type); },
-                      },
-                      node.rule);
-}
-
-bool must(const Node &node, const Type &type) {
-    return std::visit(overloaded{
-                          [](const Node::Cols &) { return false; },
-                          [&](const Node::ByKind &kind) { return of_kind(kind.kind, type); },
-                          [&](const Node::Or &both) {
-                              return must(both.left.node(), type) || must(both.right.node(), type);
-                          },
-                          [&](const Node::And &both) {
-                              return must(both.left.node(), type) && must(both.right.node(), type);
-                          },
-                          [&](const Node::Sub &both) {
-                              return must(both.left.node(), type) && !may(both.right.node(), type);
-                          },
-                          [&](const Node::Not &one) { return !may(one.inner.node(), type); },
-                      },
-                      node.rule);
-}
-
-/// Print a node, names quoted by `quote`.
-void print(const Node &node, const Quote &quote, std::string &out) {
-    const auto binary = [&](const Selector &left, std::string_view op, const Selector &right) {
-        out += '(';
-        print(left.node(), quote, out);
-        out += op;
-        print(right.node(), quote, out);
-        out += ')';
-    };
-    std::visit(overloaded{
-                   [&](const Node::Cols &cols) {
-                       out += "cols(";
-                       bool first = true;
-                       for (const auto &name : cols.names) {
-                           if (!first) {
-                               out += ", ";
-                           }
-                           first = false;
-                           out += quote(name);
-                       }
-                       out += ')';
-                   },
-                   [&](const Node::ByKind &kind) {
-                       out += kind.kind == Kind::numeric ? "numeric()" : "string()";
-                   },
-                   [&](const Node::Or &both) { binary(both.left, " | ", both.right); },
-                   [&](const Node::And &both) { binary(both.left, " & ", both.right); },
-                   [&](const Node::Sub &both) { binary(both.left, " - ", both.right); },
-                   [&](const Node::Not &one) {
-                       out += "(~";
-                       print(one.inner.node(), quote, out);
-                       out += ')';
-                   },
-               },
-               node.rule);
-}
-
-/// Say whether two nodes have the same rule.
-bool same(const Node &left, const Node &right) {
-    if (&left == &right) {
-        return true;
-    }
-    if (left.rule.index() != right.rule.index() || left.size != right.size) {
-        return false;
-    }
-    return std::visit(overloaded{
-                          [&](const Node::Cols &cols) {
-                              return cols.names == std::get<Node::Cols>(right.rule).names;
-                          },
-                          [&](const Node::ByKind &kind) {
-                              return kind.kind == std::get<Node::ByKind>(right.rule).kind;
-                          },
-                          [&](const Node::Or &both) {
-                              const auto &other = std::get<Node::Or>(right.rule);
-                              return both.left == other.left && both.right == other.right;
-                          },
-                          [&](const Node::And &both) {
-                              const auto &other = std::get<Node::And>(right.rule);
-                              return both.left == other.left && both.right == other.right;
-                          },
-                          [&](const Node::Sub &both) {
-                              const auto &other = std::get<Node::Sub>(right.rule);
-                              return both.left == other.left && both.right == other.right;
-                          },
-                          [&](const Node::Not &one) {
-                              return one.inner == std::get<Node::Not>(right.rule).inner;
-                          },
-                      },
-                      left.rule);
-}
-
-/// Return the size of a node combining `left` and `right`, refused past
-/// max_size.
-std::size_t combined(const Selector &left, const Selector &right) {
-    const auto size = left.size() + right.size() + 1;
-    if (size > Selector::max_size) {
-        throw too_large();
-    }
-    return size;
-}
-
-} // namespace
 
 std::vector<std::string> Selector::resolve(const Schema &schema) const {
+    const auto plan = plan_of(*node_);
+    std::vector<char> chosen(plan.nodes.size());
     std::vector<std::string> out;
     for (const auto &[name, type] : schema) {
-        if (matches(*node_, name, type)) {
+        for (std::size_t i = 0; i < plan.nodes.size(); ++i) {
+            const auto &node = *plan.nodes.at(i);
+            const bool left = node.left && chosen.at(plan.left.at(i)) != 0;
+            const bool right = node.right && chosen.at(plan.right.at(i)) != 0;
+            switch (node.op) {
+            case Op::cols:
+                chosen.at(i) = static_cast<char>(node.set.contains(name));
+                break;
+            case Op::numeric:
+            case Op::string:
+                chosen.at(i) = static_cast<char>(of_kind(node.op, type));
+                break;
+            case Op::either:
+                chosen.at(i) = static_cast<char>(left || right);
+                break;
+            case Op::both:
+                chosen.at(i) = static_cast<char>(left && right);
+                break;
+            case Op::except:
+                chosen.at(i) = static_cast<char>(left && !right);
+                break;
+            case Op::negation:
+                chosen.at(i) = static_cast<char>(!left);
+                break;
+            }
+        }
+        if (chosen.back() != 0) {
             out.push_back(name);
         }
     }
@@ -375,7 +429,45 @@ std::vector<std::string> Selector::resolve(const Schema &schema) const {
 }
 
 bool Selector::may_match(const Type &type) const {
-    return may(*node_, type);
+    // may: a column of the type could be chosen; must: every one is.
+    const auto plan = plan_of(*node_);
+    std::vector<char> may(plan.nodes.size());
+    std::vector<char> must(plan.nodes.size());
+    for (std::size_t i = 0; i < plan.nodes.size(); ++i) {
+        const auto &node = *plan.nodes.at(i);
+        const auto l = plan.left.at(i);
+        const auto r = plan.right.at(i);
+        bool can = false;
+        bool all = false;
+        switch (node.op) {
+        case Op::cols:
+            can = true;
+            break;
+        case Op::numeric:
+        case Op::string:
+            can = all = of_kind(node.op, type);
+            break;
+        case Op::either:
+            can = may.at(l) != 0 || may.at(r) != 0;
+            all = must.at(l) != 0 || must.at(r) != 0;
+            break;
+        case Op::both:
+            can = may.at(l) != 0 && may.at(r) != 0;
+            all = must.at(l) != 0 && must.at(r) != 0;
+            break;
+        case Op::except:
+            can = may.at(l) != 0 && must.at(r) == 0;
+            all = must.at(l) != 0 && may.at(r) == 0;
+            break;
+        case Op::negation:
+            can = must.at(l) == 0;
+            all = may.at(l) == 0;
+            break;
+        }
+        may.at(i) = static_cast<char>(can);
+        must.at(i) = static_cast<char>(all);
+    }
+    return may.back() != 0;
 }
 
 std::string Selector::repr() const {
@@ -388,12 +480,8 @@ std::string Selector::repr(const Quote &quote) const {
     return out;
 }
 
-std::size_t Selector::hash() const {
-    return std::hash<std::string>{}(repr());
-}
-
-std::size_t Selector::size() const noexcept {
-    return node_->size;
+std::size_t Selector::hash() const noexcept {
+    return node_->hash;
 }
 
 bool operator==(const Selector &left, const Selector &right) {
@@ -401,29 +489,19 @@ bool operator==(const Selector &left, const Selector &right) {
 }
 
 Selector operator|(const Selector &left, const Selector &right) {
-    const auto size = combined(left, right);
-    return Selector(
-        std::make_shared<const Node>(Node{.rule = Node::Or{left, right}, .size = size}));
+    return Selector(make(Op::either, left.node_, right.node_));
 }
 
 Selector operator&(const Selector &left, const Selector &right) {
-    const auto size = combined(left, right);
-    return Selector(
-        std::make_shared<const Node>(Node{.rule = Node::And{left, right}, .size = size}));
+    return Selector(make(Op::both, left.node_, right.node_));
 }
 
 Selector operator-(const Selector &left, const Selector &right) {
-    const auto size = combined(left, right);
-    return Selector(
-        std::make_shared<const Node>(Node{.rule = Node::Sub{left, right}, .size = size}));
+    return Selector(make(Op::except, left.node_, right.node_));
 }
 
 Selector operator~(const Selector &inner) {
-    const auto size = inner.size() + 1;
-    if (size > Selector::max_size) {
-        throw too_large();
-    }
-    return Selector(std::make_shared<const Node>(Node{.rule = Node::Not{inner}, .size = size}));
+    return Selector(make(Op::negation, inner.node_));
 }
 
 } // namespace sq::select

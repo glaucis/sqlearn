@@ -1,7 +1,6 @@
 /// @file
 /// The column selectors (ADR 0020): their kinds, their combinations' laws,
 /// their `repr`s and their resolution against a schema.
-#include "core/error.hpp"
 #include "select/select.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -227,26 +226,54 @@ TEST_CASE("selectors compare and hash by their rule", "[select]") {
     CHECK(Selector::cols({"a"}).hash() == Selector::cols({"a"}).hash());
 }
 
-TEST_CASE("a selector combining more than max_size is refused", "[select]") {
-    auto deep = Selector::numeric();
-    for (std::size_t i = 1; i < Selector::max_size; ++i) {
-        deep = ~deep;
+TEST_CASE("a selector of any depth resolves, plans, compares, prints and is freed", "[select]") {
+    constexpr int depth = 100'000;
+    const auto chain = [] {
+        auto out = Selector::numeric();
+        for (int i = 0; i < depth; ++i) {
+            out = out | Selector::cols({"city"});
+        }
+        return out;
+    };
+    const auto deep = chain();
+    CHECK(deep.resolve(schema()) == std::vector<std::string>{"id", "age", "city", "income"});
+    CHECK(deep.may_match(ty("BOOLEAN")));
+    CHECK_FALSE((deep - Selector::cols({"x"}) & Selector::string()).may_match(ty("BOOLEAN")));
+    const auto again = chain();
+    CHECK(deep == again);
+    CHECK(deep.hash() == again.hash());
+    CHECK_FALSE(deep == (again | Selector::numeric()));
+    const auto text = deep.repr();
+    CHECK(text.starts_with(std::string(depth, '(') + "numeric() | cols('city'))"));
+    CHECK(text.ends_with(" | cols('city'))"));
+
+    auto negated = Selector::numeric();
+    for (int i = 0; i <= depth; ++i) {
+        negated = ~negated;
     }
-    CHECK(deep.size() == Selector::max_size);
-    // 999 negations of numeric: its complement.
-    CHECK(deep.resolve(schema()) == std::vector<std::string>{"city"});
-    try {
-        (void)~deep;
-        FAIL("~ past max_size was not refused");
-    } catch (const sq::core::UserError &e) {
-        CHECK(std::string(e.message()) ==
-              "The selector combines more than 1000 selectors. Why: sqlearn walks a selector "
-              "to resolve and print it, and a larger one would exhaust its stack. Fix: choose "
-              "the columns with fewer combinations, for example by name with sq.cols(...).");
-    }
-    CHECK_THROWS_AS(deep | Selector::numeric(), sq::core::UserError);
-    CHECK_THROWS_AS(Selector::numeric() & deep, sq::core::UserError);
-    CHECK_THROWS_AS(deep - deep, sq::core::UserError);
+    // An odd number of negations of numeric: its complement.
+    CHECK(negated.resolve(schema()) == std::vector<std::string>{"city"});
+    CHECK_FALSE(negated.may_match(ty("INTEGER")));
+}
+
+TEST_CASE("a selector doubled 30 times shares its nodes and stays fast", "[select]") {
+    constexpr int doublings = 30;
+    const auto doubled = [] {
+        auto out = Selector::numeric() - Selector::cols({"id"});
+        for (int i = 0; i < doublings; ++i) {
+            out = out | out;
+        }
+        return out;
+    };
+    const auto s = doubled();
+    CHECK(s.resolve(schema()) == std::vector<std::string>{"age", "income"});
+    CHECK(s.may_match(ty("INTEGER")));
+    CHECK_FALSE(s.may_match(ty("VARCHAR")));
+    const auto t = doubled();
+    CHECK(s == t);
+    CHECK(s.hash() == t.hash());
+    CHECK_FALSE(s == (t & t));
+    CHECK((~s).resolve(schema()) == std::vector<std::string>{"id", "city"});
 }
 
 TEST_CASE("the combinations' laws hold on random schemas", "[select]") {

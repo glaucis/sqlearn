@@ -11,7 +11,6 @@ from duckdb.sqltypes import BIGINT, DOUBLE, INTEGER, VARCHAR, DuckDBPyType
 import sqlearn as sq
 from sqlearn import _native
 from sqlearn._selectors import Selector, to_selector
-from sqlearn.errors import SqlearnError
 
 SCHEMA = [("id", INTEGER), ("age", DOUBLE), ("city", VARCHAR), ("income", BIGINT)]
 
@@ -202,19 +201,45 @@ def test_selectors_are_values_copied_as_themselves():
     assert copy.deepcopy(s) == s
 
 
-def test_a_selector_too_large_is_refused():
-    """A selector combining more than 1000 selectors is the user's mistake."""
-    s = sq.cols.numeric()
-    for _ in range(999):
-        s = ~s
-    with pytest.raises(SqlearnError) as raised:
-        _ = ~s
-    assert str(raised.value) == (
-        "The selector combines more than 1000 selectors. Why: sqlearn walks a "
-        "selector to resolve and print it, and a larger one would exhaust its "
-        "stack. Fix: choose the columns with fewer combinations, for example by "
-        "name with sq.cols(...)."
-    )
+def test_a_selector_of_any_depth_works():
+    """No limit on depth: a chain of 100,000 combinations resolves, plans,
+    compares, hashes, prints and is freed without exhausting the stack."""
+
+    def chain() -> Selector:
+        s = sq.cols.numeric()
+        for _ in range(100_000):
+            s = s | sq.cols("city")
+        return s
+
+    deep = chain()
+    assert deep.resolve(SCHEMA) == ["id", "age", "city", "income"]
+    assert deep.may_match(VARCHAR)
+    assert deep == chain()
+    assert hash(deep) == hash(chain())
+    assert repr(deep).endswith(" | cols('city'))")
+    negated = sq.cols.numeric()
+    for _ in range(100_001):
+        negated = ~negated
+    assert negated.resolve(SCHEMA) == ["city"]
+    del deep, negated
+
+
+def test_a_selector_doubled_30_times_shares_its_nodes():
+    """`s | s` doubled 30 times resolves, plans, compares and hashes in time
+    linear in its distinct nodes, not in its 2**30 leaves."""
+
+    def doubled() -> Selector:
+        s = sq.cols.numeric() - sq.cols("id")
+        for _ in range(30):
+            s = s | s
+        return s
+
+    s = doubled()
+    assert s.resolve(SCHEMA) == ["age", "income"]
+    assert not s.may_match(VARCHAR)
+    assert s == doubled()
+    assert hash(s) == hash(doubled())
+    assert s != (s & s)
 
 
 def test_a_name_must_be_text():

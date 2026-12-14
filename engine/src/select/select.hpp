@@ -59,14 +59,12 @@ using Quote = std::function<std::string(std::string_view)>;
 
 /// A rule that chooses columns, resolved against a schema. An immutable
 /// value: copies share their nodes. Two selectors with the same rule are
-/// equal and print the same way.
+/// equal and print the same way. Any depth and size: every walk keeps its
+/// own stack, never the thread's, and visits each shared node once, so
+/// `s | s` doubled any number of times resolves, plans, compares and hashes
+/// in time linear in its distinct nodes (repr alone prints it whole).
 class Selector {
 public:
-    /// The most selectors one selector may combine, itself included: a
-    /// deeper one is refused, so resolving and printing stay within the
-    /// stack and in time linear in the rule.
-    static constexpr std::size_t max_size = 1000;
-
     /// Choose columns by name.
     /// @param names The names, kept in the order given for `repr`.
     /// @return The selector `cols('a', 'b')`.
@@ -103,12 +101,8 @@ public:
     [[nodiscard]] std::string repr(const Quote &quote) const;
 
     /// Return a hash, equal for equal selectors.
-    /// @return The hash of the rule's text.
-    [[nodiscard]] std::size_t hash() const;
-
-    /// Return how many selectors this one combines, itself included.
-    /// @return At least 1, at most max_size.
-    [[nodiscard]] std::size_t size() const noexcept;
+    /// @return The rule's hash, computed when its node was made.
+    [[nodiscard]] std::size_t hash() const noexcept;
 
     /// Say whether two selectors have the same rule.
     /// @param left One selector.
@@ -117,33 +111,26 @@ public:
     friend bool operator==(const Selector &left, const Selector &right);
 
     /// Choose what either chooses.
-    /// @throws core::UserError when the result would combine more than
-    ///     max_size selectors.
     friend Selector operator|(const Selector &left, const Selector &right);
 
     /// Choose what both choose.
-    /// @throws core::UserError past max_size.
     friend Selector operator&(const Selector &left, const Selector &right);
 
     /// Choose what `left` chooses and `right` does not.
-    /// @throws core::UserError past max_size.
     friend Selector operator-(const Selector &left, const Selector &right);
 
     /// Choose what `inner` does not.
-    /// @throws core::UserError past max_size.
     friend Selector operator~(const Selector &inner);
 
-    /// One node of a selector's rule, defined in select.cpp.
+    /// One node of a selector's rule, defined in select.cpp. Never changed
+    /// once made, but for its destructor, which takes its children apart
+    /// one by one so a deep rule is freed without deep recursion.
     struct Node;
 
-    /// Return the selector's root node, for select.cpp's walks.
-    /// @return The node, alive as long as this selector.
-    [[nodiscard]] const Node &node() const noexcept { return *node_; }
-
 private:
-    explicit Selector(std::shared_ptr<const Node> node) : node_(std::move(node)) {}
+    explicit Selector(std::shared_ptr<Node> node) : node_(std::move(node)) {}
 
-    std::shared_ptr<const Node> node_;
+    std::shared_ptr<Node> node_;
 };
 
 } // namespace sq::select
