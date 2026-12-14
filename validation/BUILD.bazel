@@ -60,6 +60,14 @@ filegroup(
     srcs = ["sqlearn/dist/dist.references.json.gz"],
 )
 
+# The gate's committed results, which //tests/validation:test_validate_dist
+# holds to the open list and the ruled corners (no case recorded while both
+# are empty).
+filegroup(
+    name = "dist_results",
+    srcs = ["sqlearn/dist/dist.results.json"],
+)
+
 # Copies each area's results and the environment from its runner test's last
 # passed outputs into the tree, the one writer of them under Bazel:
 #   tools/bin/bazel run //validation:results -- gram linalg

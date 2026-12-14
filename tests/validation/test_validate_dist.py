@@ -331,3 +331,28 @@ def test_the_writer_stopped_leaves_no_worker_running(tmp_path, stop):
         if writer.poll() is None:
             writer.kill()
             writer.wait()
+
+
+def test_the_committed_results_record_nothing_while_nothing_is_listed():
+    """dist.results.json is the gate's run of today: with the open list and
+    the ruled corners empty, no case is "recorded" (a listed point's), and
+    every one of the 32 functions has its case in both precisions."""
+    import json
+    from pathlib import Path
+
+    results = Path(validate_dist.__file__).with_name("dist.results.json")
+    cases = json.loads(results.read_text(encoding="utf-8"))["cases"]
+    if not validate_dist.OPEN and not validate_dist.RULED:
+        recorded = [c["step"] for c in cases if c["result"] == "recorded"]
+        assert recorded == [], (
+            f"{len(recorded)} cases recorded, but nothing is listed.\n"
+            "Fix: just build local module, then uv run --locked python -m "
+            "validation --write validation.sqlearn.dist.validate_dist"
+        )
+    gated = {(c["step"], c["type"]) for c in cases if c["result"] == "pass"}
+    functions = {
+        f"sqlearn_{family}_{kind}"
+        for family in references.FAMILIES
+        for kind in (*references.FORWARD, *references.INVERSE)
+    }
+    assert gated == {(f, t) for f in functions for t in ("DOUBLE", "FLOAT")}

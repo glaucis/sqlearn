@@ -206,7 +206,11 @@ sq_pytest_files(
         "test__words.py": {"writable": True},
         "test_duckdb_builds.py": {"imports_sqlearn": True},
         # The 4-ULP gate's rules, with no query; its module imports duckdb.
-        "test_validate_dist.py": {"imports_sqlearn": True},
+        # and its committed results (no case recorded while nothing is listed).
+        "test_validate_dist.py": {
+            "data": ["//validation:dist_results"],
+            "imports_sqlearn": True,
+        },
         # The benchmarks' pages, and Bazel's manifest of the groups
         # (//engine:groups, at engine/groups.json), which the bench queue
         # holds GROUPS to, and linalg's the programs' sources the queue
