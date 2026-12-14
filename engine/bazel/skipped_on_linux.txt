@@ -280,7 +280,9 @@
 //engine/bazel/tests:tsan_needs_clang_test tsan refused by MSVC's toolchain with its Fix: line, Windows' alone: MSVC's toolchain is there alone (engine/bazel/flags_test.bzl)
 //engine/tests/canary:msvc_leak MSVC's debug heap's leak check's canary, built in Windows' debug alone (engine/bazel/compile_test.bzl)
 //engine/bazel/duckdb/tests:runner_paths_test macOS's alone, where Apple clang builds the SQL runner: the locked LLVM's wrapper and run path name the checkout (engine/bazel/toolchain/llvm.bzl), on Linux too (task 6 of part 5 of the build loop measured the runner's -Wl,-rpath there)
+//engine/src/expr:expr_includes_helpers include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/expr:test_expr_includes_test_helpers include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_round_trip include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 
@@ -581,7 +583,9 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_duckdb_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/src/expr:expr_includes_helpers include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/expr:test_expr_includes_test_helpers include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_round_trip include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
