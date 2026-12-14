@@ -42,8 +42,12 @@ cc_library(
     srcs = [
         "connection.cpp",
         "module.cpp",
+        "warn.cpp",
     ],
-    hdrs = ["guard.hpp"],
+    hdrs = [
+        "guard.hpp",
+        "warn.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
@@ -88,6 +92,7 @@ sq_tidy_tests(
     srcs = [
         "connection.cpp",
         "module.cpp",
+        "warn.cpp",
     ],
     in_release = True,
     target = ":bindings",
@@ -99,7 +104,10 @@ sq_tidy_tests(
 # (engine/bazel/headers_twice.bzl).
 sq_headers_twice(
     name = "bindings_headers_twice",
-    hdrs = ["guard.hpp"],
+    hdrs = [
+        "guard.hpp",
+        "warn.hpp",
+    ],
     library = ":bindings",
     local_defines = SQ_DEFINES + _DEFINES,
 )

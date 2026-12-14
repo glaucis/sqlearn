@@ -53,3 +53,20 @@ TEST_CASE("a failed precondition's message carries no path of the build machine"
     CHECK(what.find('/') == std::string::npos);
     CHECK(what.find('\\') == std::string::npos);
 }
+
+TEST_CASE("a user's error reads as one line", "[core]") {
+    const sq::core::UserError error("q is 2.", "q is a share.", "Give q in 0 to 1.");
+    CHECK(error.message() == "q is 2. Why: q is a share. Fix: Give q in 0 to 1.");
+    CHECK(std::string(error.what()) == "q is 2.");
+    CHECK(error.why() == "q is a share.");
+    CHECK(error.fix() == "Give q in 0 to 1.");
+}
+
+TEST_CASE("a step's error is a user's error that names its step and position", "[core]") {
+    const sq::core::StepError error("It failed.", "A reason.", "A fix.", "scale", 3);
+    CHECK(error.step() == "scale");
+    CHECK(error.position() == 3);
+    CHECK(error.message() == "It failed. Why: A reason. Fix: A fix.");
+    const sq::core::UserError &as_user = error;
+    CHECK(as_user.message() == error.message());
+}

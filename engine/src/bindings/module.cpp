@@ -3,6 +3,8 @@
 /// in its nanobind domain (NB_DOMAIN=duckdb, from _duckdb_dependencies), so
 /// DuckDB's connection type and exception translators serve it too.
 #include "bindings/guard.hpp"
+#include "bindings/warn.hpp"
+#include "core/error.hpp"
 #include "core/version.hpp"
 #include "crash/handler.hpp"
 
@@ -25,9 +27,32 @@ void raise_internal(const std::string &message) {
     throw nb::python_error();
 }
 
+void raise_user(const std::string &message, const core::StepError *step) {
+    const nb::module_ errors = nb::module_::import_("sqlearn.errors");
+    const nb::str text(message.c_str(), message.size());
+    nb::object error;
+    if (step != nullptr) {
+        error = errors.attr("StepError")(text, nb::arg("step") = step->step(),
+                                         nb::arg("position") = step->position());
+    } else {
+        error = errors.attr("SqlearnError")(text);
+    }
+    PyErr_SetObject(error.type().ptr(), error.ptr());
+    throw nb::python_error();
+}
+
 } // namespace sq::bindings
 
 namespace {
+
+/// Raise the error `what`, `why` and `fix` make, so a test sees it cross.
+/// @param what What failed.
+/// @param why Why it failed.
+/// @param fix What the user can do about it.
+void raise_user_error_for_test(const std::string &what, const std::string &why,
+                               const std::string &fix) {
+    sq::bindings::guarded([&] { throw sq::core::UserError(what, why, fix); });
+}
 
 /// Return the build identity as a dictionary of its six fields.
 /// @return sqlearn_version, duckdb_version, duckdb_commit, compiler,
@@ -52,6 +77,24 @@ std::string describe() {
     return sq::bindings::guarded([] { return sq::core::describe(sq::core::build_identity()); });
 }
 
+/// Raise the step's error these make, so a test sees it cross.
+/// @param what What failed.
+/// @param why Why it failed.
+/// @param fix What the user can do about it.
+/// @param step The step's name.
+/// @param position The step's position, from 1.
+void raise_step_error_for_test(const std::string &what, const std::string &why,
+                               const std::string &fix, const std::string &step, int position) {
+    sq::bindings::guarded([&] { throw sq::core::StepError(what, why, fix, step, position); });
+}
+
+/// Issue a defaults-used warning, so a test sees where it is placed.
+/// @param message The warning's text.
+void warn_for_test(const std::string &message) {
+    sq::bindings::guarded(
+        [&] { sq::bindings::warn(sq::core::WarningKind::defaults_used, message); });
+}
+
 } // namespace
 
 /// The module sqlearn._native: PyInit__native, beside PyInit__duckdb.
@@ -67,5 +110,12 @@ NB_MODULE(_native, m) {
     m.def("describe", &describe,
           "Return the build in one line, as sq.version() and SELECT sqlearn_version()\n"
           "give it.");
+    m.def("_raise_user_error_for_test", &raise_user_error_for_test, nb::arg("what"), nb::arg("why"),
+          nb::arg("fix"), "Raise a user's error, as the engine does.");
+    m.def("_raise_step_error_for_test", &raise_step_error_for_test, nb::arg("what"), nb::arg("why"),
+          nb::arg("fix"), nb::arg("step"), nb::arg("position"),
+          "Raise a step's error, as the engine does.");
+    m.def("_warn_for_test", &warn_for_test, nb::arg("message"),
+          "Issue a DefaultsUsedWarning, as the engine does.");
     sq::bindings::add_connection(m);
 }

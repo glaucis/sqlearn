@@ -1,3 +1,9 @@
 sqlearn.__version__: str
 sqlearn.errors: module
+sqlearn.errors.DefaultsUsedWarning: type
+sqlearn.errors.InternalError: type
+sqlearn.errors.SqlearnError: type
+sqlearn.errors.SqlearnWarning: type
+sqlearn.errors.StepError(message: str, *, step: str, position: int) -> None
+sqlearn.errors.UndefinedMetricWarning: type
 sqlearn.version() -> str

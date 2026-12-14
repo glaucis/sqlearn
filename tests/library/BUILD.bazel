@@ -1,0 +1,18 @@
+# The library's Python tests under Bazel (engine/bazel/pytest.bzl): one target
+# a test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/library:all
+
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    options = {
+        # The errors cross the engine's binding: sqlearn is imported.
+        "test_errors.py": {"imports_sqlearn": True},
+    },
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

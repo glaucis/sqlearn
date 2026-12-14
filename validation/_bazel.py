@@ -232,7 +232,15 @@ PYTHON_EXCLUDED = {
     ),
     **{
         f"//tests{package}:{check}": why
-        for package in ("", "/checks", "/docs", "/engine", "/githooks", "/validation")
+        for package in (
+            "",
+            "/checks",
+            "/docs",
+            "/engine",
+            "/githooks",
+            "/library",
+            "/validation",
+        )
         for check, why in (
             ("format", _FORMATTED),
             ("lint", _LINTED),

@@ -2,6 +2,7 @@
 /// sqlearn's own C++ errors: what failed, why, and the fix.
 #pragma once
 
+#include <cstdint>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -55,6 +56,70 @@ public:
 private:
     std::string condition_;
     std::source_location where_;
+};
+
+/// A mistake of the user's, not of sqlearn's: what failed, why and the fix,
+/// as sqlearn's one-line messages say them. The bindings turn it into
+/// sqlearn.errors.SqlearnError.
+class UserError : public std::runtime_error {
+public:
+    /// Make an error from its three sentences, each with its own full stop.
+    /// @param what What failed.
+    /// @param why Why it failed.
+    /// @param fix What the user can do about it.
+    UserError(std::string what, std::string why, std::string fix)
+        : std::runtime_error(what), what_(std::move(what)), why_(std::move(why)),
+          fix_(std::move(fix)) {}
+
+    /// Return why it failed.
+    /// @return The reason, without its "Why:" label.
+    [[nodiscard]] const std::string &why() const noexcept { return why_; }
+
+    /// Return the fix.
+    /// @return The fix, without its "Fix:" label.
+    [[nodiscard]] const std::string &fix() const noexcept { return fix_; }
+
+    /// Return the message the user reads, on one line.
+    /// @return "<what> Why: <why> Fix: <fix>".
+    [[nodiscard]] std::string message() const { return what_ + " Why: " + why_ + " Fix: " + fix_; }
+
+private:
+    std::string what_;
+    std::string why_;
+    std::string fix_;
+};
+
+/// A user's error in one step of a pipeline, named by the step and its
+/// position. The bindings turn it into sqlearn.errors.StepError.
+class StepError : public UserError {
+public:
+    /// Make the error for a step.
+    /// @param what What failed.
+    /// @param why Why it failed.
+    /// @param fix What the user can do about it.
+    /// @param step The step's name.
+    /// @param position The step's position in the pipeline, counting from 1.
+    StepError(std::string what, std::string why, std::string fix, std::string step, int position)
+        : UserError(std::move(what), std::move(why), std::move(fix)), step_(std::move(step)),
+          position_(position) {}
+
+    /// Return the step's name.
+    /// @return The name given when the error was made.
+    [[nodiscard]] const std::string &step() const noexcept { return step_; }
+
+    /// Return the step's position.
+    /// @return Its place in the pipeline, counting from 1.
+    [[nodiscard]] int position() const noexcept { return position_; }
+
+private:
+    std::string step_;
+    int position_;
+};
+
+/// The warnings sqlearn's C++ can issue, each a class of sqlearn.errors.
+enum class WarningKind : std::uint8_t {
+    defaults_used,    ///< sqlearn.errors.DefaultsUsedWarning
+    undefined_metric, ///< sqlearn.errors.UndefinedMetricWarning
 };
 
 } // namespace sq::core

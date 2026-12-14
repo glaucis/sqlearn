@@ -23,8 +23,16 @@ namespace sq::bindings {
 /// @param message The full message, its Why: and Fix: lines included.
 [[noreturn]] void raise_internal(const std::string &message);
 
+/// Raise sqlearn.errors.SqlearnError (or StepError, when `step` is given) with
+/// `message` as the pending Python error, and throw so nanobind returns to
+/// Python. The GIL must be held.
+/// @param message The one-line message.
+/// @param step The step's name and position, when a step failed.
+[[noreturn]] void raise_user(const std::string &message, const core::StepError *step = nullptr);
+
 /// Run `body`, letting what Python and DuckDB raise pass as they are, and
-/// turning sqlearn's own errors and any other C++ exception into
+/// turning a user's error into sqlearn.errors.SqlearnError (StepError for a
+/// step's), sqlearn's own errors and any other C++ exception into
 /// sqlearn.errors.InternalError, so nothing crashes the interpreter.
 /// @param body The binding's work; it may release the GIL inside.
 /// @return What `body` returns.
@@ -39,6 +47,10 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
         throw; // DuckDB's translators, which the shared domain gives us
     } catch (const std::bad_alloc &) {
         throw; // nanobind's MemoryError
+    } catch (const core::StepError &e) {
+        raise_user(e.message(), &e);
+    } catch (const core::UserError &e) {
+        raise_user(e.message());
     } catch (const core::Error &e) {
         raise_internal(std::string(e.what()) + "\nWhy: " + e.why() + "\nFix: " + e.fix());
     } catch (const std::exception &e) {
