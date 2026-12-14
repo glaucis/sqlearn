@@ -669,7 +669,16 @@ Tail tail(const Point &p, double df) {
 /// @return The answer.
 double forward(Kind kind, double x, double df) {
     const Point p = point(x, df);
-    const auto log_density = [&] { return p.log_prefix - (p.log_z + log_two); };
+    // log f = (a − 1) log z − z − log Γ(a) − log 2 below a = 10, a − 1 exact
+    // by two_sum, so a log z and log z (each 139 at x = 1e-60) are never
+    // formed apart where f is near 1 (31,491 ULPs at df = 1.99 near x =
+    // 7e-61 before); else log D − log x.
+    const auto log_density = [&] {
+        if (!p.tiny && p.a < stirling_from) {
+            return (p.log_z * two_sum(p.a, -1.0)) - p.z - log_gamma(p.a) - log_two;
+        }
+        return p.log_prefix - (p.log_z + log_two);
+    };
     switch (kind) {
     case Kind::pdf:
         return to_double(exp_extended(log_density()));

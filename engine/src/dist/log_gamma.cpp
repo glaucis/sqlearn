@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <optional>
 
 namespace sq::dist {
 
@@ -18,31 +19,91 @@ constexpr DoubleDouble one{.hi = 1, .lo = 0};
 constexpr double two = 2;
 
 /// At most this a, log Γ(1 + a) is its Taylor series (log_gamma_1p).
-constexpr double taylor_end = 0.2;
+constexpr double taylor_end = 0.05;
 
 /// Above this p/q, log_gamma_star_step takes the two series' difference.
 constexpr double step_series = 0x1p-20;
 
 } // namespace
 
-DoubleDouble log_gamma_star(DoubleDouble b) {
-    // B_2j / (2j (2j − 1)) for j = 3 to 16 (mpmath at 60 digits).
-    constexpr std::array<double, 14> rest = {
-        0.0007936507936507937,  -0.0005952380952380953, 0.0008417508417508417,
-        -0.0019175269175269176, 0.00641025641025641,    -0.029550653594771242,
-        0.17964437236883057,    -1.3924322169059011,    13.402864044168393,
-        -156.84828462600203,    2193.1033333333335,     -36108.77125372499,
-        691472.268851313,       -15238221.539407415,
+namespace {
+
+/// From this argument on, Stirling's series is evaluated as it is; below,
+/// the argument is raised to it by Γ's recurrence: at 20 the series'
+/// first term left out (j = 17) is below 5e-35, at 10 it was 1.5e-24.
+constexpr double series_from = 20;
+
+/// Return log Γ*(b) for b ≥ series_from by Stirling's series to j = 16:
+/// its first six coefficients in double-double (each term from the seventh
+/// on is below 8e-20 at 20, so a double's rounding of them is below 1e-35),
+/// the rest by Horner's rule in double.
+/// @param b The argument, at least series_from.
+/// @return log Γ*(b).
+DoubleDouble stirling_series(DoubleDouble b) {
+    // B_2j / (2j (2j − 1)) for j = 1 to 6 in double-double, j = 7 to 16 in
+    // double (mpmath at 60 digits).
+    constexpr std::array<DoubleDouble, 6> exact = {{
+        {.hi = 0.08333333333333333, .lo = 4.625929269271485e-18},
+        {.hi = -0.002777777777777778, .lo = 1.0601087908747154e-19},
+        {.hi = 0.0007936507936507937, .lo = 6.883823317368282e-22},
+        {.hi = -0.0005952380952380953, .lo = 5.36938218754726e-20},
+        {.hi = 0.0008417508417508417, .lo = 3.6870174889237694e-20},
+        {.hi = -0.0019175269175269176, .lo = 1.0675702776872475e-19},
+    }};
+    constexpr std::array<double, 10> rest = {
+        0.00641025641025641, -0.029550653594771242, 0.17964437236883057, -1.3924322169059011,
+        13.402864044168393,  -156.84828462600203,   2193.1033333333335,  -36108.77125372499,
+        691472.268851313,    -15238221.539407415,
     };
-    constexpr DoubleDouble first{.hi = 0.08333333333333333, .lo = 4.625929269271485e-18};
-    constexpr DoubleDouble second{.hi = -0.002777777777777778, .lo = 1.0601087908747154e-19};
     const DoubleDouble inverse = one / b;
     const DoubleDouble inverse_square = square(inverse);
     double tail = 0;
     for (auto c = rest.rbegin(); c != rest.rend(); ++c) {
         tail = (tail * inverse_square.hi) + *c;
     }
-    return inverse * (first + (inverse_square * (second + (inverse_square * tail))));
+    DoubleDouble sum = DoubleDouble{.hi = tail, .lo = 0} * inverse_square;
+    for (auto c = exact.rbegin(); c != exact.rend(); ++c) {
+        sum = sum + *c;
+        if (c + 1 != exact.rend()) {
+            sum = sum * inverse_square;
+        }
+    }
+    return inverse * sum;
+}
+
+/// Return how many steps of Γ's recurrence raise b to series_from, and
+/// the log of their product b (b + 1) ⋯ (b + n − 1), each factor exact in
+/// double-double.
+struct Raised {
+    int steps;                ///< n.
+    DoubleDouble log_product; ///< log(b (b + 1) ⋯ (b + n − 1)).
+};
+
+/// Return b's raising to series_from (Raised).
+/// @param b The argument, above 0.
+/// @return n and the log of the product.
+Raised raise(DoubleDouble b) {
+    const int n = b.hi >= series_from ? 0 : static_cast<int>(std::ceil(series_from - b.hi));
+    DoubleDouble product = one;
+    for (int k = 0; k < n; ++k) {
+        product = product * (b + static_cast<double>(k));
+    }
+    return {.steps = n,
+            .log_product = n == 0 ? DoubleDouble{.hi = 0, .lo = 0} : fast_log_dd(product)};
+}
+
+} // namespace
+
+DoubleDouble log_gamma_star(DoubleDouble b) {
+    if (b.hi >= series_from) {
+        return stirling_series(b);
+    }
+    // Γ*(b) = Γ*(b + n) + (b + n − ½) log(b + n) − (b − ½) log b − n − log(b
+    // ⋯ (b + n − 1)).
+    const Raised r = raise(b);
+    const DoubleDouble raised = b + static_cast<double>(r.steps);
+    return stirling_series(raised) + ((raised - half) * fast_log_dd(raised)) -
+           ((b - half) * fast_log_dd(b)) - static_cast<double>(r.steps) - r.log_product;
 }
 
 DoubleDouble log_gamma_star_step(DoubleDouble q, double p) {
@@ -80,16 +141,31 @@ DoubleDouble log_gamma_star_step(DoubleDouble q, double p) {
 }
 
 DoubleDouble log_gamma_large(DoubleDouble b) {
-    return ((b - half) * fast_log_dd(b)) - b + half_log_two_pi + log_gamma_star(b);
+    const Raised r = raise(b);
+    const DoubleDouble raised = b + static_cast<double>(r.steps);
+    return ((raised - half) * fast_log_dd(raised)) - raised + half_log_two_pi +
+           stirling_series(raised) - r.log_product;
 }
 
 DoubleDouble log_gamma_1p(double a) {
-    if (a <= taylor_end) {
-        // (−1)^k ζ(k) / k for k = 4 to 31 (mpmath at 60 digits).
-        constexpr std::array<double, 28> rest = {
-            0.27058080842778454,  -0.20738555102867398,  0.1695571769974082,
-            -0.1440498967688461,  0.12550966952474304,   -0.11133426586956469,
-            0.1000994575127818,   -0.09095401714582904,  0.083353840546109,
+    if (std::abs(a) <= taylor_end) {
+        // (−1)^k ζ(k) / k for k = 2 to 12 in double-double (each term from
+        // the 13th on is below 1e-18 at a = 0.05, so a double's rounding of
+        // them is below 1e-34), 13 to 31 in double (mpmath at 60 digits).
+        constexpr std::array<DoubleDouble, 11> exact = {{
+            {.hi = 0.8224670334241132, .lo = 1.520336175199238e-17},
+            {.hi = -0.40068563438653143, .lo = 2.250747042487504e-18},
+            {.hi = 0.27058080842778454, .lo = 1.1871280107138412e-17},
+            {.hi = -0.20738555102867398, .lo = -4.099767328621813e-18},
+            {.hi = 0.1695571769974082, .lo = 2.2393851330167238e-18},
+            {.hi = -0.1440498967688461, .lo = -9.623140085232555e-18},
+            {.hi = 0.12550966952474304, .lo = -2.5214685384672305e-18},
+            {.hi = -0.11133426586956469, .lo = -4.643990572582924e-18},
+            {.hi = 0.1000994575127818, .lo = 2.6102404859583283e-18},
+            {.hi = -0.09095401714582904, .lo = -8.306705457691885e-19},
+            {.hi = 0.083353840546109, .lo = 2.963832603652642e-19},
+        }};
+        constexpr std::array<double, 19> rest = {
             -0.0769325164113522,  0.07143294629536133,   -0.06666870588242046,
             0.06250095514121304,  -0.058823978658684585, 0.055555767627403614,
             -0.05263167937961666, 0.05000004769810169,   -0.047619070330142226,
@@ -98,13 +174,14 @@ DoubleDouble log_gamma_1p(double a) {
             0.035714285847333355, -0.034482758684919304, 0.03333333336437758,
             -0.03225806453115042,
         };
-        constexpr DoubleDouble zeta2{.hi = 0.8224670334241132, .lo = 1.520336175199238e-17};
-        constexpr DoubleDouble zeta3{.hi = -0.40068563438653143, .lo = 2.250747042487504e-18};
         double tail = 0;
         for (auto c = rest.rbegin(); c != rest.rend(); ++c) {
             tail = (tail + *c) * a;
         }
-        const DoubleDouble inner = (((DoubleDouble{.hi = tail, .lo = 0} + zeta3) * a) + zeta2) * a;
+        DoubleDouble inner{.hi = tail, .lo = 0};
+        for (auto c = exact.rbegin(); c != exact.rend(); ++c) {
+            inner = (inner + *c) * a;
+        }
         return (inner - euler_gamma) * a;
     }
     const int n = static_cast<int>(std::ceil(stirling_from - a));
@@ -115,7 +192,31 @@ DoubleDouble log_gamma_1p(double a) {
     return log_gamma_large(two_sum(a, n)) - fast_log_dd(product);
 }
 
+namespace {
+
+/// Return log Γ(z) by Taylor's series about 1 or 2 where z is within
+/// taylor_end of either (z − 1 and z − 2 exact by Sterbenz): log Γ(1 + δ) =
+/// log_gamma_1p(δ), log Γ(2 + δ) = log1p(δ) + log_gamma_1p(δ), with digits
+/// relative to the value, which is 0 at both; nothing elsewhere.
+/// @param z The argument.
+/// @return log Γ(z), or nothing.
+std::optional<DoubleDouble> log_gamma_near_one_or_two(double z) {
+    if (std::abs(z - 1) <= taylor_end) {
+        return log_gamma_1p(z - 1);
+    }
+    if (std::abs(z - 2) <= taylor_end) {
+        const double delta = z - 2;
+        return log1p_dd({.hi = delta, .lo = 0}) + log_gamma_1p(delta);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 DoubleDouble log_gamma(double a) {
+    if (const auto near = log_gamma_near_one_or_two(a)) {
+        return *near;
+    }
     if (a <= taylor_end) {
         return log_gamma_1p(a) - fast_log_dd({.hi = a, .lo = 0});
     }
@@ -128,6 +229,9 @@ DoubleDouble log_gamma(double a) {
 }
 
 DoubleDouble log_gamma_any(double z, DoubleDouble log_z) {
+    if (const auto near = log_gamma_near_one_or_two(z)) {
+        return *near;
+    }
     if (z >= stirling_from) {
         return log_gamma_large({.hi = z, .lo = 0});
     }

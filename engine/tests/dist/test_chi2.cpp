@@ -256,6 +256,45 @@ TEST_CASE("chi² within 4 ULPs where Boost misses") {
     }
 }
 
+TEST_CASE("chi²'s log density around its zeros") {
+    // mpmath at 700 bits on the same doubles: (k/2 − 1) log x − x/2 − (k/2)
+    // log 2 − ln Γ(k/2). log f is formed as (a − 1) log z − z − log Γ(a) −
+    // log 2 with a − 1 exact and log Γ within about 1e-30 (before: 2.3e7
+    // ULPs at df = 1's zero, 1.3e7 at df = 0.5's).
+    struct Known {
+        double x;
+        double df;
+        double answer;
+    };
+    constexpr std::array within = {
+        Known{.x = 0.13856179721077178, .df = 1, .answer = -3.5189356284627635e-16},
+        Known{.x = 0.1385617972107716, .df = 1, .answer = 3.323088369135888e-16},
+        Known{.x = 0.13856179721077252, .df = 1, .answer = -3.4308043617656605e-15},
+        Known{.x = 0.13856179721074394, .df = 1, .answer = 1.1402394093035456e-13},
+        Known{.x = 0.13061645638817515, .df = 0.5, .answer = -2.1618035657407996e-16},
+        Known{.x = 0.1306164563881751, .df = 0.5, .answer = 1.3032038006256475e-16},
+        Known{.x = 0.1306164563881752, .df = 0.5, .answer = -5.626810932107245e-16},
+        Known{.x = 0.13061645638820288, .df = 0.5, .answer = -1.732932983065612e-13},
+    };
+    for (const Known &k : within) {
+        INFO("logpdf(" << k.x << ", " << k.df << ")");
+        CHECK(ulps(chi2(Kind::logpdf, k.x, k.df), k.answer) <= 4);
+    }
+    // The corner (test_f.cpp's, the band around each zero of log f, Tomas's
+    // to rule): the doubles nearest the zeros, held to their absolute error.
+    constexpr std::array corner = {
+        Known{.x = 0.1385617972107717, .df = 1, .answer = -9.79236296634387e-18},
+        Known{.x = 0.13856179721077172, .df = 1, .answer = -1.2382609625965472e-16},
+        Known{.x = 0.13856179721077166, .df = 1, .answer = 1.04241370326967e-16},
+        Known{.x = 0.13061645638817512, .df = 0.5, .answer = -4.2929988255757625e-17},
+    };
+    constexpr double absolute = 1e-30;
+    for (const Known &k : corner) {
+        INFO("logpdf(" << k.x << ", " << k.df << ")");
+        CHECK(std::abs(chi2(Kind::logpdf, k.x, k.df) - k.answer) <= absolute);
+    }
+}
+
 TEST_CASE("chi² answers its edges") {
     constexpr double df = 3;
     // Below the support, and either infinity.

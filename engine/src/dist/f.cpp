@@ -144,7 +144,7 @@ DoubleDouble log_gamma_dd(DoubleDouble z) {
 /// raised to q + n ≥ 10 by the recurrence (each step's log1p(p/(q + k))
 /// relative to p), then p log(q + n + p) + (q + n) (log1p(r) − r) − ½
 /// log1p(r) + Γ*(q + n + p) − Γ*(q + n), r = p/(q + n), each term relative
-/// to p; else the two log Γ's difference, whose error, about 4e-30, is
+/// to p; else the two log Γ's difference, whose error, about 3e-30, is
 /// small beside it then.
 /// @param q The argument.
 /// @param p The step.
@@ -331,7 +331,7 @@ Point point(double x, const Half &a, const Half &b) {
 /// Return log D at the point: set_stirling_power's where a and b are both
 /// at least 10; else a log y + b log w − log Γ(a) + (log Γ(b + a) − log
 /// Γ(b)) where a < 10 (the ratio's digits relative to a, log_gamma_ratio),
-/// the same with a and b swapped where b < 10 ≤ a; within about 1e-29 of
+/// the same with a and b swapped where b < 10 ≤ a; within about 3e-30 of
 /// its largest term.
 /// @param p The point.
 /// @return log D.
@@ -636,6 +636,36 @@ Tail tail(const Point &pt, Precision precision, bool *by_fraction = nullptr) {
     return {.log = log_power(pt) - fast_log_dd(fraction(f, precision)), .upper = !lower};
 }
 
+/// Return log f(x) at the point, its digits kept where f is near 1:
+/// - dfn = 2: f(x) = w^(b + 1), so −(b + 1) log1p(ρ) itself (f is 1 at 0).
+/// - a < 10: (a − 1) log x + a log(dfn/dfd) + (a + b) log w − log B(a, b),
+///   a − 1 exact by two_sum and log(dfn/dfd) from the two dfs' logs, so the
+///   terms log D − log x left to cancel (about 690 at x = 1e-300) are never
+///   formed apart: at dfn one ULP off 2 the log is (a − 1) log x, about
+///   1e-13, with its own digits (117,330 ULPs before), and near a zero of
+///   log f the terms are a few, within about 6e-31 of themselves (measured
+///   against mpmath at 63 zeros).
+/// - Else log D − log x (a ≥ 10 keeps a log y whole: a log(dfn/dfd) and
+///   a log w would each pass 1e303 at a = 1e300).
+/// @param p The point.
+/// @param x The value.
+/// @return log f(x).
+DoubleDouble log_density_at(const Point &p, double x) {
+    const Half &a = p.a;
+    const Half &b = p.b;
+    if (a.df == 2) {
+        return p.b_log_w + p.log_w;
+    }
+    const DoubleDouble log_x = fast_log_dd({.hi = x, .lo = 0});
+    if (a.value >= stirling_from) {
+        return log_power(p) - log_x;
+    }
+    const DoubleDouble log_beta_less =
+        log_gamma_ratio(b, a) - log_gamma_any(a.value, a.log); // −log B(a, b)
+    return (two_sum(a.value, -1.0) * log_x) + ((a.log - b.log) * a.value) + (p.log_w * a.value) +
+           p.b_log_w + log_beta_less;
+}
+
 /// Answer a forward kind at x above 0 and finite.
 /// @param kind What it gives.
 /// @param x The value.
@@ -644,11 +674,7 @@ Tail tail(const Point &pt, Precision precision, bool *by_fraction = nullptr) {
 /// @return The answer.
 double forward(Kind kind, double x, const Half &a, const Half &b) {
     const Point p = point(x, a, b);
-    // At dfn = 2, f(x) = w^(b + 1): exactly −(b + 1) log1p(ρ) in logs, its
-    // digits kept where f is near 1 (x near 0).
-    const auto log_density = [&] {
-        return a.df == 2 ? p.b_log_w + p.log_w : log_power(p) - fast_log_dd({.hi = x, .lo = 0});
-    };
+    const auto log_density = [&] { return log_density_at(p, x); };
     switch (kind) {
     case Kind::pdf:
         return to_double(exp_extended(log_density()));

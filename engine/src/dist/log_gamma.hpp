@@ -22,9 +22,14 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
                                               .lo = -3.8782941580672414e-17};
 
 /// Return log Γ*(b) = log Γ(b) − (b − ½) log b + b − ½ log(2π), b ≥ 10, in
-/// double-double: Stirling's series Σ B_2j / (2j (2j − 1) b^(2j − 1)) to j
-/// = 16, its first two coefficients in double-double; the truncation below
-/// 1.5e-24 at b = 10, less above (the next term's size).
+/// double-double: from 20, Stirling's series Σ B_2j / (2j (2j − 1)
+/// b^(2j − 1)) to j = 16, its first six coefficients in double-double (the
+/// first term left out below 5e-35 at 20; at 10 it was 1.5e-24); below 20,
+/// raised to it by Γ's recurrence. Measured against mpmath at 90 digits
+/// (600 points from 10 to 1e8): within 1.8e-30 absolute below 20 (the
+/// recurrence's terms of about 20), 5e-35 from 20; before, with the
+/// coefficients from the third on in double and the series from 10, 9.3e-26
+/// at 10.
 /// @param b The argument, at least 10.
 /// @return log Γ*(b).
 [[nodiscard]] DoubleDouble log_gamma_star(DoubleDouble b);
@@ -42,34 +47,40 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
 [[nodiscard]] DoubleDouble log_gamma_star_step(DoubleDouble q, double p);
 
 /// Return log Γ(b), b ≥ 10 in double-double: (b − ½) log b − b + ½ log(2π)
-/// + log Γ*(b), within about 2e-30 (its terms' roundings).
+/// + log Γ*(b) from 20, raised to it by Γ's recurrence below; within 7e-32
+/// of it relative (measured against mpmath, 600 points from 10 to 1e8).
 /// @param b The argument, at least 10.
 /// @return log Γ(b).
 [[nodiscard]] DoubleDouble log_gamma_large(DoubleDouble b);
 
-/// Return log Γ(1 + a), 0 < a < 10, in double-double.
-/// - a ≤ 0.2: its Taylor series −γ a + Σ_{k≥2} (−1)^k ζ(k) a^k / k to k =
-///   31 (the next term below 1e-23 of the first), the first three
-///   coefficients in double-double, so its digits are relative to itself
-///   (about −γ a) however small a is.
-/// - Above: log Γ(a + n) − log((a + 1) ⋯ (a + n − 1)), a + n in [10, 11),
-///   each factor exact by two_sum; within about 4e-30 absolute.
-/// @param a The argument, above 0 and below 10.
+/// Return log Γ(1 + a), −0.05 ≤ a < 10, in double-double.
+/// - |a| ≤ 0.05: its Taylor series −γ a + Σ_{k≥2} (−1)^k ζ(k) a^k / k to k
+///   = 31 (the next term below 1e-41 of the first), the coefficients to k =
+///   12 in double-double, so its digits are relative to itself (about −γ a)
+///   however small a is: within 3e-33 of it (measured against mpmath).
+/// - Above 0.05: log Γ(a + n) − log((a + 1) ⋯ (a + n − 1)), a + n in [10,
+///   11), each factor exact by two_sum; within 1.7e-30 absolute (measured,
+///   600 points).
+/// @param a The argument, at least −0.05 and below 10.
 /// @return log Γ(1 + a).
 [[nodiscard]] DoubleDouble log_gamma_1p(double a);
 
-/// Return log Γ(a), 0 < a < 10, in double-double: log_gamma_1p(a) − log a
-/// to a = 0.2; above, log Γ(a + n) − log(a (a + 1) ⋯ (a + n − 1)), one log
-/// fewer.
+/// Return log Γ(a), 0 < a < 10, in double-double: within 0.05 of 1 or 2,
+/// Taylor's series about them (relative to the value, 0 at both);
+/// log_gamma_1p(a) − log a to a = 0.05; above, log Γ(a + n) − log(a (a + 1)
+/// ⋯ (a + n − 1)), one log fewer.
 /// @param a The argument, above 0 and below 10.
 /// @return log Γ(a).
 [[nodiscard]] DoubleDouble log_gamma(double a);
 
-/// Return log Γ(z) for any z above 0 and finite, in double-double, within
-/// about 4e-30 absolute: log_gamma_large from 10; below, log Γ(z + n) −
-/// log z − log((z + 1) ⋯ (z + n − 1)), z + n in [10, 11), the factors
-/// exact by two_sum, log z given (from the degrees of freedom themselves,
-/// where z, their half, is rounded in the subnormals).
+/// Return log Γ(z) for any z above 0 and finite, in double-double: within
+/// 0.05 of 1 or 2, Taylor's series about them, relative to the value;
+/// log_gamma_large from 10; else log Γ(z + n) − log z − log((z + 1) ⋯ (z +
+/// n − 1)), z + n in [10, 11), the factors exact by two_sum, log z given
+/// (from the degrees of freedom themselves, where z, their half, is rounded
+/// in the subnormals). Measured against mpmath at 90 digits (1,200 points
+/// from 1e-8 to 10): within 2.6e-30 absolute; within 1.2e-25 before, at
+/// 0.525 to 0.6.
 /// @param z The argument, above 0.
 /// @param log_z log z.
 /// @return log Γ(z).

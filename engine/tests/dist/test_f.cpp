@@ -1,10 +1,12 @@
 /// @file
-/// The dist group's Fisher's F distribution: values known from mpmath at 50
-/// digits and F(1, d)'s tie to t(d), the edges answered before Boost is
-/// called (below the support and at 0, where the density has a pole, a limit
-/// or a zero by its numerator's degrees of freedom), NaN in and NaN out, the
-/// refusals of impossible degrees of freedom, extreme ones answered and never
-/// NaN, and the identities that tie the kinds together.
+/// The dist group's Fisher's F distribution: values known from mpmath and
+/// F(1, d)'s tie to t(d), within 4 ULPs; the log density where it is near 0
+/// (dfn next to 2, and the band of doubles around each zero, a corner held
+/// to 1e-30 absolute); the edges (below the support and at 0, where the
+/// density has a pole, a limit or a zero by its numerator's degrees of
+/// freedom), NaN in and NaN out, the refusals of impossible degrees of
+/// freedom, extreme ones answered and never NaN, and the identities that tie
+/// the kinds together.
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
 
@@ -297,6 +299,77 @@ TEST_CASE("F within 4 ULPs where a double argument or Boost misses") {
     constexpr double small_dfn = 0.001;
     constexpr double dfd = 5.5;
     CHECK(f(Kind::ppf, quarter, small_dfn, dfd) == 0);
+}
+
+TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
+    // mpmath at 700 bits on the same doubles: ((a − 1) log x + (a log(d1/d2)
+    // − ln B(a, b))) − (a + b) log1p(d1 x/d2). Where log f is near 0 its
+    // terms (about 690 at x = 1e-300, a few near a zero) cancel; they are
+    // formed with (a − 1) exact and log Γ within about 1e-30 (Stirling's
+    // series in double-double from 20). Before: 117,330 ULPs at dfn one ULP
+    // below 2, 1.2e8 at F(1, 5)'s zero.
+    struct Known {
+        double x;
+        double dfn;
+        double dfd;
+        double answer;
+    };
+    constexpr double below_two = 1.9999999999999998;
+    constexpr double above_two = 2.0000000000000004;
+    constexpr std::array within = {
+        Known{.x = 1e-300, .dfn = below_two, .dfd = 0.4715, .answer = 7.638311988612224e-14},
+        Known{.x = 1e-300, .dfn = below_two, .dfd = 0.5, .answer = 7.638772630053842e-14},
+        Known{.x = 1e-20, .dfn = below_two, .dfd = 0.4715, .answer = 4.804343849088644e-15},
+        Known{.x = 1e-20, .dfn = below_two, .dfd = 0.5, .answer = 4.808952681320313e-15},
+        Known{.x = 1e-300, .dfn = above_two, .dfd = 0.4715, .answer = -1.5276623977224448e-13},
+        Known{.x = 1e-300, .dfn = above_two, .dfd = 0.5, .answer = -1.5277545260107684e-13},
+        Known{.x = 1e-20, .dfn = above_two, .dfd = 0.4715, .answer = -9.608844951623735e-15},
+        Known{.x = 1e-20, .dfn = above_two, .dfd = 0.5, .answer = -9.618055362640626e-15},
+        // Around zeros of log f, 30 and more ULPs out (and each double of
+        // F(30, 1e4)'s and F(0.5, 2)'s but their zero's own).
+        Known{.x = 0.12435230976048262, .dfn = 1, .dfd = 5, .answer = -1.930959356100839e-15},
+        Known{.x = 0.12435230976048178, .dfn = 1, .dfd = 5, .answer = 1.904534133723053e-15},
+        Known{.x = 0.12435230976049608, .dfn = 1, .dfd = 5, .answer = -6.393810410825064e-14},
+        Known{.x = 0.12435230976186998, .dfn = 1, .dfd = 5, .answer = -6.392502362286429e-12},
+        Known{.x = 0.09539106607178865, .dfn = 0.5, .dfd = 2, .answer = -1.1444932232768947e-16},
+        Known{.x = 0.09539106607178863, .dfn = 0.5, .dfd = 2, .answer = 1.1224691348622975e-16},
+        Known{.x = 0.0953910660717886, .dfn = 0.5, .dfd = 2, .answer = 3.38943149300149e-16},
+        Known{.x = 0.09539106607180252, .dfn = 0.5, .dfd = 2, .answer = -1.1334921911137239e-13},
+        Known{.x = 0.713205898291791, .dfn = 30, .dfd = 1e4, .answer = -1.7645097185790078e-16},
+        Known{.x = 0.7132058982917912, .dfn = 30, .dfd = 1e4, .answer = 3.3611644239374953e-16},
+        Known{.x = 0.7132058982917909, .dfn = 30, .dfd = 1e4, .answer = -6.890183861095514e-16},
+        Known{.x = 0.7132058982917944, .dfn = 30, .dfd = 1e4, .answer = 1.520057145569146e-14},
+        Known{.x = 0.0859217631992127, .dfn = 1, .dfd = 1, .answer = -2.7727459514646444e-15},
+        Known{.x = 0.08592176319921187, .dfn = 1, .dfd = 1, .answer = 2.8395347619733846e-15},
+        Known{.x = 0.08592176319922616, .dfn = 1, .dfd = 1, .answer = -9.350461748537285e-14},
+    };
+    for (const Known &k : within) {
+        INFO("logpdf(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
+        CHECK(ulps(f(Kind::logpdf, k.x, k.dfn, k.dfd), k.answer) <= 4);
+    }
+    // The corner, Tomas's to rule: the doubles nearest each zero of log f,
+    // where its value (1e-17 here) is below its terms' double-double
+    // rounding (about 6e-31 of terms of a few) times 4 ULPs of it. Measured
+    // over 63 zeros of F and chi² (x0 ± 60 ULPs densely, then out to 1e6):
+    // within ±40 ULPs of each zero, 13 doubles past 4 ULPs at the median,
+    // 66 at most, 304,138 ULPs at worst (right at a zero); none past 60 ULPs
+    // out. Each is held to its absolute error instead.
+    constexpr std::array corner = {
+        Known{.x = 0.1243523097604822, .dfn = 1, .dfd = 5, .answer = -1.3212611188895888e-17},
+        Known{.x = 0.12435230976048221, .dfn = 1, .dfd = 5, .answer = -7.713750268596076e-17},
+        Known{.x = 0.12435230976048219, .dfn = 1, .dfd = 5, .answer = 5.071228030816898e-17},
+        Known{.x = 0.12435230976048224, .dfn = 1, .dfd = 5, .answer = -2.0498728568009047e-16},
+        Known{.x = 0.12435230976048216, .dfn = 1, .dfd = 5, .answer = 1.7856206330229874e-16},
+        Known{.x = 0.09539106607178864, .dfn = 0.5, .dfd = 2, .answer = -1.1012044207298716e-18},
+        Known{.x = 0.08592176319921228, .dfn = 1, .dfd = 1, .answer = 3.339440525436416e-17},
+        Known{.x = 0.0859217631992123, .dfn = 1, .dfd = 1, .answer = -6.014360663626964e-17},
+        Known{.x = 0.08592176319921227, .dfn = 1, .dfd = 1, .answer = 1.2693241714499798e-16},
+    };
+    constexpr double absolute = 1e-30;
+    for (const Known &k : corner) {
+        INFO("logpdf(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
+        CHECK(std::abs(f(Kind::logpdf, k.x, k.dfn, k.dfd) - k.answer) <= absolute);
+    }
 }
 
 TEST_CASE("F answers its edges") {
