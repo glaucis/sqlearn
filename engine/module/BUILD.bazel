@@ -26,8 +26,8 @@ load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registr
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED_WITHOUT_RUN_PATH")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
-# The groups, each linked through its module copy, `:<group>_module`: dist
-# and names on every place; gram and linalg where they are built, macOS and
+# The groups, each linked through its module copy, `:<group>_module`: dist,
+# names and select on every place; gram and linalg where they are built, macOS and
 # Linux, on their BLAS; on Windows neither (no BLAS until #89, ruling 10 of part 8a's plan). Written
 # once a kind of place; the module copies are derived, in the same order.
 _WITH_BLAS = [
@@ -38,6 +38,7 @@ _WITH_BLAS = [
     "linalg",
     "names",
     "raw",
+    "select",
 ]
 
 _WITHOUT_BLAS = [
@@ -46,6 +47,7 @@ _WITHOUT_BLAS = [
     "dist",
     "names",
     "raw",
+    "select",
 ]
 
 _GROUPS = sq_by_place(

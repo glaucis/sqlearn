@@ -159,6 +159,7 @@ _PASSED_ON = {
     "linalg": ["SQ_LINALG_VARIANTS"],
     "names": [],
     "raw": ["SQ_LINALG_VARIANTS"],
+    "select": [],
 }
 
 # The definitions a third-party library passes on to whatever compiles

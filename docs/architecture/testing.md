@@ -536,12 +536,12 @@ that it alone is out. No `MallocNanoZone=0` here: `leaks` reads every malloc
 zone.
 
 **nanobind's leak report.** nanobind reports, at exit, the instances of the
-types it binds that are still alive. `engine/src/bindings` binds no type of
-its own yet (no `nb::class_`, `nb::enum_` or `nb::exception`), so there is
-nothing of sqlearn's for it to report, and duckdb-python's Release build
-silences the report for the domain they share.
-`tests/engine/test_bound_types.py` fails once a type is bound, with a `Fix:`
-line: add a leak check for it then.
+types it binds that are still alive, but duckdb-python's Release build silences
+the report for the domain they share. `engine/src/bindings` binds one type of
+its own, `Selector` (`selectors.cpp`), and counts its live instances in its
+place: `tests/library/test_selectors.py` makes a hundred selectors, drops them
+and checks the count is back where it was (`_native._live_selectors()`). A type
+bound later gets a count and a test of its own the same way.
 
 **The C++ coverage.** The `coverage` row runs `//engine:coverage_test`
 (`engine/bazel/coverage.bzl`) in the `coverage` flavour (the locked LLVM, so its

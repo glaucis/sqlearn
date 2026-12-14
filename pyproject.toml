@@ -149,6 +149,9 @@ convention = "numpy"
 # The start-up check runs before the package's imports, since they import
 # duckdb, which the check is about (ADR 0061).
 "src/sqlearn/__init__.py" = ["E402"]
+# The stubs are nanobind's stubgen's, compared as it writes them (just check
+# local stubs): a bound class's __repr__ stays in them.
+"src/sqlearn/_native.pyi" = ["PYI029"]
 
 [tool.ruff.format]
 docstring-code-format = true

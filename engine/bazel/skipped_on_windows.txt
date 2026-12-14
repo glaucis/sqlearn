@@ -890,6 +890,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
 //engine/tests/canary:msvc_leak the debug heap's leak canary, MSVC's debug alone; this row is dev's (task 4 runs it in debug)
 //engine/tests/canary:tsan ThreadSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
@@ -954,8 +955,6 @@
 //tests/engine:test_backend_slow_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_bindings_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_bindings_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//tests/engine:test_bound_types_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//tests/engine:test_bound_types_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_crash_report the crash report on a POSIX signal, every test of it skipped on win32 today; Windows' crash report is stage 3 of #89 (SQ_WINDOWS_NOT_BUILT)
 //tests/engine:test_crash_report_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_crash_report_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -986,6 +985,8 @@
 //tests/library:test_helpers_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_names_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_selectors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_selectors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main__ the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test___main___py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main___py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -1513,6 +1514,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
 //engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
 //engine/tests/canary:tsan ThreadSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
@@ -1949,6 +1951,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
 //engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
 //engine/tests/canary:msvc_leak the debug heap's leak canary, MSVC's debug alone; this row is release's
@@ -2014,8 +2017,6 @@
 //tests/engine:test_backend_slow_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_bindings_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_bindings_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//tests/engine:test_bound_types_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
-//tests/engine:test_bound_types_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_crash_report the crash report on a POSIX signal, every test of it skipped on win32 today; Windows' crash report is stage 3 of #89 (SQ_WINDOWS_NOT_BUILT)
 //tests/engine:test_crash_report_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/engine:test_crash_report_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -2046,6 +2047,8 @@
 //tests/library:test_helpers_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_names_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_selectors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_selectors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main__ the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test___main___py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main___py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)

@@ -233,6 +233,7 @@ sq_groups_manifest(
         "//engine/src/linalg:linalg_layering",
         "//engine/src/names:names_layering",
         "//engine/src/raw:raw_layering",
+        "//engine/src/select:select_layering",
     ],
     shared = [
         "engine/src/bindings",

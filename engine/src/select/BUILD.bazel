@@ -1,0 +1,29 @@
+# The select group: the column selectors (ADR 0020,
+# docs/specs/native-engine-g1-expressions-and-names.md §4.3), rules over
+# names and DuckDB type names, `sq.cols` in Python. It knows no DuckDB, and
+# it builds on every place, Windows included.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "select",
+    srcs = ["select.cpp"],
+    hdrs = ["select.hpp"],
+    tests = ["//engine/tests/select:test_select.cpp"],
+    deps = ["//engine/src/core"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

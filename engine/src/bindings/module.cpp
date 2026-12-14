@@ -121,4 +121,5 @@ NB_MODULE(_native, m) {
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
     sq::bindings::add_names(m);
+    sq::bindings::add_selectors(m);
 }

@@ -44,6 +44,7 @@ cc_library(
         "expressions.cpp",
         "module.cpp",
         "names.cpp",
+        "selectors.cpp",
         "warn.cpp",
     ],
     hdrs = [
@@ -70,6 +71,7 @@ cc_library(
         "//engine/src/expr",
         "//engine/src/names:names_module",
         "//engine/src/raw:raw_module",
+        "//engine/src/select:select_module",
         "@duckdb_python//:binding_headers",
         "@duckdb_python//:duckdb_headers",
     ],
@@ -98,6 +100,7 @@ sq_tidy_tests(
         "expressions.cpp",
         "module.cpp",
         "names.cpp",
+        "selectors.cpp",
         "warn.cpp",
     ],
     in_release = True,
@@ -117,17 +120,6 @@ sq_headers_twice(
     ],
     library = ":bindings",
     local_defines = SQ_DEFINES + _DEFINES,
-)
-
-# The bindings' sources, which tests/engine/test_bound_types.py reads for a
-# nanobind type of sqlearn's own.
-filegroup(
-    name = "sources",
-    srcs = glob([
-        "**/*.cpp",
-        "**/*.hpp",
-    ]),
-    visibility = ["//tests/engine:__pkg__"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

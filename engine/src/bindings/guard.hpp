@@ -73,4 +73,10 @@ void add_connection(nanobind::module_ &m);
 /// @param m The _native module.
 void add_names(nanobind::module_ &m);
 
+/// Add `Selector`, `to_selector`, `numeric_columns` and `text_columns`, the
+/// column selectors, and
+/// `_live_selectors`, their leak check's hook, to the module.
+/// @param m The _native module.
+void add_selectors(nanobind::module_ &m);
+
 } // namespace sq::bindings

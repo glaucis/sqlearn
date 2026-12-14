@@ -1,4 +1,5 @@
 sqlearn.__version__: str
+sqlearn.cols(*names: str) -> sqlearn._native.Selector
 sqlearn.errors: module
 sqlearn.errors.DefaultsUsedWarning: type
 sqlearn.errors.InternalError: type
