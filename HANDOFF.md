@@ -4,7 +4,7 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-14 · Branch: `main`, Phase 3b merged at `2bbc762`
-(`phase-3b-dist` deleted); `origin/main` at `d29e4b8`, `main` 52 commits after
+(`phase-3b-dist` deleted); `origin/main` at `d29e4b8`, `main` 54 commits after
 it, not pushed (a push needs `just loop` to pass on the tip first, ADR 0094) ·
 Checks: `just loop` passed macOS, Linux arm64 and Windows arm64 on `bf67620`,
 whose tree the merge keeps unchanged; `just verify local` passed on `2bbc762`
