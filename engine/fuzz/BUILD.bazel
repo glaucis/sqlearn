@@ -44,6 +44,15 @@ sq_fuzz_target(
     label = "linalg",
 )
 
+sq_fuzz_target(
+    name = "dist",
+    groups = [
+        "//engine/src/core",
+        "//engine/src/dist",
+    ],
+    label = "dist",
+)
+
 # clang-tidy, a test a translation unit (engine/bazel/tidy.bzl): each
 # target's source from its objects' compile, each replay's from its
 # program's, in the flavour the command names.
@@ -57,6 +66,7 @@ sq_fuzz_target(
         ),
     )
     for name in [
+        "dist",
         "linalg",
         "moments",
         "parse_version",
@@ -72,6 +82,7 @@ sq_tier_test(
     name = "fuzz_tier_test",
     tag = "full",
     targets = [
+        "fuzz_dist_test",
         "fuzz_linalg_test",
         "fuzz_moments_test",
         "fuzz_parse_version_test",

@@ -355,6 +355,7 @@
 //engine/extension:sql_sqlearn_inv the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_solve the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_version the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
@@ -829,6 +830,7 @@
 //engine/extension:sql_sqlearn_inv the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_solve the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_version the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
@@ -1432,6 +1434,7 @@
 //engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
@@ -1854,6 +1857,7 @@
 //engine/extension:sql_sqlearn_inv the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_solve the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
 //engine/extension:sql_sqlearn_version the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10 of part 8a's plan)
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)

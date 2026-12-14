@@ -10,6 +10,7 @@
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
@@ -613,6 +614,35 @@ TEST_CASE("F answers the calls Boost.Math failed, and the least degrees of freed
         CHECK(!std::isnan(f(kind, half, least, 1)));
         CHECK(!std::isnan(f(kind, half, 1, least)));
     }
+}
+
+TEST_CASE("F near the mean at huge degrees of freedom answers, its tails summing to 1") {
+    // The fuzzer's input: logcdf(0.96875; 3.7e270, 3.7e270) was NaN, the
+    // asymptotic expansion's powers of w0 underflowing as its powers of z0²
+    // overflowed (from degrees of freedom of 1e100: cdf(0.96875; 1e100,
+    // 1e100) too).
+    constexpr double fuzzed = 3.6958690892803925e+270;
+    constexpr std::array dfs = {1e100, 1e150, 1e200, fuzzed, 1e300, most};
+    constexpr std::array xs = {0.5, 0.96875, 0.99999, 1.0, 1.03125, 2.0};
+    constexpr double sum_within = 1e-12;
+    for (const double df : dfs) {
+        for (const double x : xs) {
+            INFO("x = " << x << ", dfn = dfd = " << df);
+            const double cdf = f(Kind::cdf, x, df, df);
+            const double sf = f(Kind::sf, x, df, df);
+            CHECK(std::abs(cdf + sf - 1) <= sum_within);
+            for (const Kind kind : kinds) {
+                if (!is_inverse(kind)) {
+                    INFO(kind_name(kind));
+                    CHECK(!std::isnan(f(kind, x, df, df)));
+                }
+            }
+        }
+    }
+    // Symmetry at the mean: F(x; n, n) and F(1/x; n, n) are tails of each other.
+    constexpr double half = 0.5;
+    constexpr double near = 1e-9;
+    CHECK(f(Kind::cdf, 1.0, fuzzed, fuzzed) == Catch::Approx(half).epsilon(near));
 }
 
 TEST_CASE("F: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inverts sf") {

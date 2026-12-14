@@ -507,13 +507,19 @@ DoubleDouble basym_log(double p, double q, DoubleDouble f) {
                               root_pi_quarter;
     double j0 = near ? to_double(lead * exp_extended(f)) : to_double(lead);
     const double first = j0;
-    double j1 = e1;
-    double rest = k.d.at(0) * w0 * j1;
+    // Each J_n is carried times w0^n (J_n's own w0^n beside d_n), so far from
+    // the mean, where z0² is as large as 1e96, J_n (z0²)^n and w0^n do not
+    // overflow and underflow apart (0 · inf, NaN, at degrees of freedom of
+    // 1e100 and more): the products scale by z2 w0² a step, a few thousandths
+    // at most.
+    const double step_ratio = z2 * w0 * w0;
+    double j1 = e1 * w0; // J_1 w0^1
+    double rest = k.d.at(0) * j1;
     double s = 1;
     double hn = 1;
-    double w = w0;
-    double znm1 = z0.hi / e1 * half;
-    double zn = z2;
+    double znm1 =
+        z0.hi / e1 * half * w0 * w0; // z0^(n−1) w0^n at n = 2, as the loop's first uses it
+    double zn = z2 * w0 * w0 * w0;   // z0^n w0^(n+1) at n = 2
     for (int n = 2; n <= basym_most; n += 2) {
         const double level = n;
         hn *= h * h;
@@ -521,14 +527,12 @@ DoubleDouble basym_log(double p, double q, DoubleDouble f) {
         s += hn;
         BasymCoefficients::at(k.a0, n) = 2 * r1 * s / (level + 3);
         k.step(n);
-        j0 = (e1 * znm1) + ((level - 1) * j0);
-        j1 = (e1 * zn) + (level * j1);
-        znm1 *= z2;
-        zn *= z2;
-        w *= w0;
-        const double t0 = BasymCoefficients::at(k.d, n - 1) * w * j0;
-        w *= w0;
-        const double t1 = BasymCoefficients::at(k.d, n) * w * j1;
+        j0 = (e1 * znm1) + ((level - 1) * w0 * w0 * j0);
+        j1 = (e1 * zn) + (level * w0 * w0 * j1);
+        znm1 *= step_ratio;
+        zn *= step_ratio;
+        const double t0 = BasymCoefficients::at(k.d, n - 1) * j0;
+        const double t1 = BasymCoefficients::at(k.d, n) * j1;
         rest += t0 + t1;
         if (std::abs(t0) + std::abs(t1) <= negligible * (first + rest)) {
             break;

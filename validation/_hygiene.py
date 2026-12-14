@@ -40,7 +40,7 @@ MARKER = re.compile(rb"(<{7}|>{7}) ")
 SPACES = re.compile(rb"[ \t]+\r?$")
 """Whitespace at a line's end."""
 
-SPACED = ("*.md", "*.patch", "*.diff", "**/corpus/*")
+SPACED = ("*.md", "*.patch", "*.diff", "**/corpus/**")
 """Files where it has a meaning: a line break, a context line, an input."""
 
 ACCEPTED = (0, 2)

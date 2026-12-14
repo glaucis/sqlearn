@@ -36,6 +36,7 @@
 //engine/extension:sqlearn_extension_includes_gram_function include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_linalg_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_sqlearn_extension include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:fuzz_dist_objects_includes_fuzz_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_linalg_objects_includes_fuzz_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_moments_objects_includes_fuzz_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_parse_version_objects_includes_fuzz_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -269,6 +270,7 @@
 //engine/extension:sqlearn_extension_includes_gram_function include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_linalg_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/extension:sqlearn_extension_includes_sqlearn_extension include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:fuzz_dist_objects_includes_fuzz_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_linalg_objects_includes_fuzz_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_moments_objects_includes_fuzz_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:fuzz_parse_version_objects_includes_fuzz_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -455,6 +457,7 @@
 //engine/bazel/tests:sanitize_flavour_must_test_core the sanitized DuckDB's flavour, built on macOS alone (engine/bazel/sanitize.bzl)
 //engine/bazel/tests:sanitize_needs_llvm_test the sanitized DuckDB's flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_moments_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
@@ -662,6 +665,7 @@
 //engine/bazel/tests:sanitize_flavour_must_test_core the sanitized DuckDB's flavour, built on macOS alone (engine/bazel/sanitize.bzl)
 //engine/bazel/tests:sanitize_needs_llvm_test the sanitized DuckDB's flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_moments_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
@@ -868,6 +872,7 @@
 //engine/bazel/tests:sanitize_flavour_must_test_core the sanitized DuckDB's flavour, built on macOS alone (engine/bazel/sanitize.bzl)
 //engine/bazel/tests:sanitize_needs_llvm_test the sanitized DuckDB's flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_moments_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
@@ -1075,6 +1080,7 @@
 //engine/bazel/tests:sanitize_flavour_must_test_core the sanitized DuckDB's flavour, built on macOS alone (engine/bazel/sanitize.bzl)
 //engine/bazel/tests:sanitize_needs_llvm_test the sanitized DuckDB's flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/fuzz:fuzz_dist_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_linalg_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_moments_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
