@@ -1,12 +1,15 @@
 """The errors and warnings of sqlearn.errors, and the engine's user errors."""
 
+import sys
 import warnings
+from typing import Any
 
 import _duckdb
 import pytest
 
 from sqlearn import _native
 from sqlearn.errors import (
+    PACKAGE_FILES,
     DefaultsUsedWarning,
     InternalError,
     SqlearnError,
@@ -59,22 +62,60 @@ def test_a_step_error_from_the_engine_names_its_step():
     assert str(info.value) == "It failed. Why: A reason. Fix: A fix."
 
 
-def _a_function_of_sqlearn(engine):
-    """Stand for a function of sqlearn that calls the engine."""
-    engine._warn_for_test("a default was used")
+def _line() -> int:
+    """Return the line of the call to this function."""
+    return int(sys._getframe(1).f_lineno)
 
 
-def test_a_warning_from_the_engine_is_a_sqlearn_warning_placed_outside_sqlearn():
-    """The engine's warning is a DefaultsUsedWarning, placed at the caller's frame.
-
-    As ``warnings.warn(..., skip_file_prefixes=PACKAGE_FILES)`` places it: one
-    frame above the function that called the engine.
-    """
-    engine = _native.load(_duckdb.__file__)
+def _caught(call):
+    """Run `call` with every warning recorded, and return what it issued."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _a_function_of_sqlearn(engine)
+        call()
+    return caught
+
+
+def test_a_warning_from_a_function_of_sqlearn_is_placed_at_its_caller():
+    """A warning the engine raises under a sqlearn function lands on the user's call.
+
+    The helper is compiled under a file name inside the package, so it stands
+    for a Python function of sqlearn: the warning skips it, and the test fails
+    if the skip is dropped.
+    """
+    engine = _native.load(_duckdb.__file__)
+    namespace: dict[str, Any] = {}
+    source = "def f(engine):\n    engine._warn_for_test('a default was used')\n"
+    probe = PACKAGE_FILES[0] + "/_probe.py"
+    exec(compile(source, probe, "exec"), namespace)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        line = _line() + 1
+        namespace["f"](engine)
     assert len(caught) == 1
     assert caught[0].category is DefaultsUsedWarning
     assert str(caught[0].message) == "a default was used"
     assert caught[0].filename == __file__
+    assert caught[0].lineno == line
+
+
+def test_a_warning_the_engine_raises_directly_is_placed_at_the_users_line():
+    """With no function of sqlearn between, the warning is on the line that called."""
+    engine = _native.load(_duckdb.__file__)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        line = _line() + 1
+        engine._warn_for_test("a default was used")
+    assert len(caught) == 1
+    assert caught[0].category is DefaultsUsedWarning
+    assert caught[0].filename == __file__
+    assert caught[0].lineno == line
+
+
+def test_a_warning_from_the_engine_follows_the_default_filter_once_a_place():
+    """The registry of the user's module makes ``default`` show a place once."""
+    engine = _native.load(_duckdb.__file__)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("default")
+        for _ in range(3):
+            engine._warn_for_test("a default was used")
+    assert len(caught) == 1
