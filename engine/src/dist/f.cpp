@@ -693,8 +693,9 @@ DoubleDouble density_constant(const Half &a, const Half &b) {
 ///   terms log D − log x left to cancel (about 690 at x = 1e-300) are never
 ///   formed apart: at dfn one ULP off 2 the log is (a − 1) log x, about
 ///   1e-13, with its own digits (117,330 ULPs before), and near a zero of
-///   log f the terms are a few, within about 6e-31 of themselves (measured
-///   against mpmath at 63 zeros).
+///   log f the terms are a few, within about 2e-30 of themselves (the
+///   re-review's measurement over all dfn, 1.8 to 1.9e-30 at F's tangent
+///   zeros near dfn 10.597, dfd 1e6).
 /// - Else log D − log x (a ≥ 10 keeps a log y whole: a log(dfn/dfd) and
 ///   a log w would each pass 1e303 at a = 1e300).
 /// @param p The point.

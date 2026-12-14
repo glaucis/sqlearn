@@ -2,7 +2,7 @@
 /// The dist group's Fisher's F distribution: values known from mpmath and
 /// F(1, d)'s tie to t(d), within 4 ULPs; the log density where it is near 0
 /// (dfn next to 2, and the band of doubles around each zero, a corner held
-/// to 1e-30 absolute); the edges (below the support and at 0, where the
+/// to 2e-30 absolute); the edges (below the support and at 0, where the
 /// density has a pole, a limit or a zero by its numerator's degrees of
 /// freedom), NaN in and NaN out, the refusals of impossible degrees of
 /// freedom, extreme ones answered and never NaN, and the identities that tie
@@ -393,14 +393,22 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
     }
     // The corner, Tomas's to rule: the doubles nearest each zero of log f,
     // where its value (1e-17 here) is below its terms' double-double
-    // rounding (about 6e-31 of terms of a few) times 4 ULPs of it. Measured
-    // (each double within ±60 ULPs of the zero, then out to ±1e15) at 116
-    // zeros of F and chi²: dfn 0.1 to 1.98 and 3 to 1000, dfn → 2 from below
-    // (2(1 − 2^-53) to 1.9, five dfds each) and chi² df 0.1 to 1.99. Within
-    // 0.05 of dfn = 2 at most one double a zero, at most 7 ULPs (as here at
-    // 1.999999); elsewhere 13 doubles a zero at the median, 119 at most, all
-    // within ±59 ULPs of it, and 303,852 ULPs at worst, right at a zero
-    // where the exact log is about 1e-35. Each is held to its absolute error.
+    // rounding (up to about 2e-30) times 4 ULPs of it. Measured by the
+    // re-review over all dfn (each double near the zero, then out to ±1e15):
+    // within 0.05 of dfn = 2, at most 2 doubles past 4 ULPs a zero, band ±1,
+    // worst 118 ULPs (dfn 1.9000000000000001, dfd 1e6); generic zeros (dfn
+    // below 1.9 or above 2.05, dfd down to 1e-8), about 13 doubles a zero at
+    // the median, up to 237 (F(1.9, 1e-5): band ±118, worst 3,049), about
+    // 3.0e5 ULPs at worst right at an exact zero; and tangent zeros (dfn
+    // above 2 where F's peak density passes 1: dfn about 10.5971 at dfd 1e6,
+    // 13.4563 at 50, 30 at 16.659, 1000 at 11.008), where the two zeros merge
+    // into a double root and the band grows without bound near that curve
+    // (±1.0e8 to 1.8e8 ULPs at the double next to it, worst 3.5e10 with a
+    // below 10 and 1.6e11 in the Stirling branch; ±7.5e4 to 1.3e6 at dfn (1
+    // + 1e-10); ±18 to 56 at dfn (1 + 1e-3)), inherent to the double root.
+    // The absolute error is at most about 2e-30 everywhere measured (1.8 to
+    // 1.9e-30 at the tangent zeros near dfn 10.597, dfd 1e6). Each is held to
+    // its absolute error.
     constexpr std::array corner = {
         Known{.x = 0.1243523097604822, .dfn = 1, .dfd = 5, .answer = -1.3212611188895888e-17},
         Known{.x = 0.12435230976048221, .dfn = 1, .dfd = 5, .answer = -7.713750268596076e-17},
@@ -415,8 +423,14 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
               .dfn = 1.999999,
               .dfd = 3,
               .answer = -2.460105930929928e-22},
+        // A tangent zero: dfn 1e-6 above 10.597111481261781, where F(dfn,
+        // 1e6)'s peak density is 1; its two zeros are 0.0007 apart.
+        Known{.x = 0.8109147148826347,
+              .dfn = 10.597122078373262,
+              .dfd = 1e6,
+              .answer = -8.634469882001898e-21},
     };
-    constexpr double absolute = 1e-30;
+    constexpr double absolute = 2e-30;
     for (const Known &k : corner) {
         INFO("logpdf(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
         CHECK(std::abs(f(Kind::logpdf, k.x, k.dfn, k.dfd) - k.answer) <= absolute);

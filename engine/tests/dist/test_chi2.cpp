@@ -288,7 +288,7 @@ TEST_CASE("chi²'s log density around its zeros") {
         Known{.x = 0.13856179721077166, .df = 1, .answer = 1.04241370326967e-16},
         Known{.x = 0.13061645638817512, .df = 0.5, .answer = -4.2929988255757625e-17},
     };
-    constexpr double absolute = 1e-30;
+    constexpr double absolute = 2e-30;
     for (const Known &k : corner) {
         INFO("logpdf(" << k.x << ", " << k.df << ")");
         CHECK(std::abs(chi2(Kind::logpdf, k.x, k.df) - k.answer) <= absolute);
