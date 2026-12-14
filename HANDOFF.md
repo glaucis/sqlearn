@@ -3,14 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-14 · Branch: `phase-3b-dist`, 45 commits after `main`'s
-`020ee8e`, not pushed; `origin/main` at `d29e4b8`, `main` five docs commits
-after it, not pushed (a push needs `just loop` to pass on the tip first, ADR
-0094) · Checks: after the final review's fix wave, `just fmt local all`,
-`just check local all`, `just check local links`,
-`just test local engine sql python`, `just validate local dist`,
-`just test local fuzz`, `just test local sanitize` and `just verify local`
-passed; `just loop` on this commit passed macOS, Linux arm64 and Windows arm64
+Updated: 2026-12-14 · Branch: `main`, Phase 3b merged at `2bbc762`
+(`phase-3b-dist` deleted); `origin/main` at `d29e4b8`, `main` 52 commits after
+it, not pushed (a push needs `just loop` to pass on the tip first, ADR 0094) ·
+Checks: `just loop` passed macOS, Linux arm64 and Windows arm64 on `bf67620`,
+whose tree the merge keeps unchanged; `just verify local` passed on `2bbc762`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -19,16 +16,16 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 3b (#81), the distribution functions: built on `phase-3b-dist`,
-waiting on Tomas for the push.** The normal, t, chi² and F as 64 functions,
-`sqlearn_<d>_<kind>` with scipy's names, eight kinds (`pdf`, `logpdf`, `cdf`,
-`logcdf`, `sf`, `logsf`, `ppf`, `isf`), DOUBLE and FLOAT overloads; NaN refused
-unless `SET sqlearn_nan = 'propagate'`; every answer within 4 ULPs of mpmath's
-(open lists empty, two corners ruled by him); sqlearn's own code, Boost.Math
-only for starting guesses and the float32 kernels; the first `sqlearn_*`
-functions on Windows; fuzzed; the benchmark written, not run. Spec
-`docs/specs/native-engine-phase-3b.md` (amended, §8), plans
-`docs/plans/2026-12-13-native-engine-phase-3b.md` (part 1, the index) and
+**Phase 3b (#81), the distribution functions: merged into `main` at `2bbc762`
+(Tomas, 2026-12-14: "Merge locally"), not pushed.** The normal, t, chi² and F as
+64 functions, `sqlearn_<d>_<kind>` with scipy's names, eight kinds (`pdf`,
+`logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf`, `isf`), DOUBLE and FLOAT
+overloads; NaN refused unless `SET sqlearn_nan = 'propagate'`; every answer
+within 4 ULPs of mpmath's (open lists empty, two corners ruled by him);
+sqlearn's own code, Boost.Math only for starting guesses and the float32
+kernels; the first `sqlearn_*` functions on Windows; fuzzed; the benchmark
+written, not run. Spec `docs/specs/native-engine-phase-3b.md` (amended, §8),
+plans `docs/plans/2026-12-13-native-engine-phase-3b.md` (part 1, the index) and
 `docs/plans/2026-12-13-native-engine-phase-3b-part-2.md`, ADR 0096. Every task
 subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
 
@@ -37,13 +34,15 @@ subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
    worker, `dist.results.json` written from today's gate, the normal's `logpdf`
    within 4 ULPs at its zeros in triple-double (his "No, fix it"), `sqlearn_nan`
    in any case, the binding pinned, the comments current. Report:
-   `.superpowers/sdd/2026-12-13-native-engine-phase-3b-part-2/fix-wave-report.md`.
-1. **The push of `phase-3b-dist`, on his word**: it starts `push.yml` on the
-   five places, about 7 to 22 minutes each, on free runners; it is what proves
+   the commits `853f9eb` to `bf67620` (the build's working notes are deleted;
+   the rulings are in ADR 0096 and below).
+1. **The push of `main`, on his word**: it starts `push.yml` on the five
+   places, about 7 to 22 minutes each, on free runners; it is what proves
    Linux x64 and Windows x64 (the gate's Python twin and the C++ references
-   there, never measured yet), and every place's log is read.
-2. **The re-review of the fix wave**.
-3. **The merge**, on his word.
+   there, never measured yet), and every place's log is read. `just loop` must
+   pass on the tip first (this commit changes the tree).
+2. **The re-review of the fix wave**: done, clean (2026-12-14).
+3. **The merge**: done, `2bbc762`.
 4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5), on
    his go-ahead: up to about 10 to 11 hours at 10 million rows (`ROWS`) under
    load, about a tenth at 1 million; it decides each float32 kernel's fate and
