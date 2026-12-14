@@ -4,10 +4,12 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-14 · Branch: `main`, Phase 3b merged at `2bbc762`
-(`phase-3b-dist` deleted); `origin/main` at `d29e4b8`, `main` 54 commits after
-it, not pushed (a push needs `just loop` to pass on the tip first, ADR 0094) ·
-Checks: `just loop` passed macOS, Linux arm64 and Windows arm64 on `bf67620`,
-whose tree the merge keeps unchanged; `just verify local` passed on `2bbc762`
+(`phase-3b-dist` deleted); `origin/main` at `be9c0473` (pushed on his word),
+`main` one commit after it, the Windows skip list's fix, not pushed (a push
+needs `just loop` to pass on the tip first, ADR 0094) · Checks: `just loop`
+passed on all three on `be9c0473`; on GitHub (run 49239646969) `push.yml`
+green on Linux x64, Linux arm64 and macOS, red on both Windows places on the
+skip list alone; `just verify local` passed with the fix
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -36,11 +38,23 @@ subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
    in any case, the binding pinned, the comments current. Report:
    the commits `853f9eb` to `bf67620` (the build's working notes are deleted;
    the rulings are in ADR 0096 and below).
-1. **The push of `main`, on his word**: it starts `push.yml` on the five
-   places, about 7 to 22 minutes each, on free runners; it is what proves
-   Linux x64 and Windows x64 (the gate's Python twin and the C++ references
-   there, never measured yet), and every place's log is read. `just loop` must
-   pass on the tip first (this commit changes the tree).
+1. **The push of `main`**: done on his word ("Yes, push", 2026-12-14),
+   `be9c0473`, run 49239646969. Green on Linux x64 (20 minutes; the 4-ULP gate
+   `//validation:validate_dist_test` and the C++ references passed there),
+   Linux arm64 (15) and macOS (40); `checks.yml` and the site green. **Both
+   Windows places red on the skip list alone** (222 tests passed, none failed,
+   each; the C++ references, `//engine/tests/dist:reference_test`, passed on
+   both): Phase 3b's new tests were incompatible there and not listed
+   (`sql_sqlearn_{norm,t,chi2,f}`, `test_validate_dist`,
+   `test_distributions_benchmark`), and `fuzz_dist_test` listed in `[change]`
+   though full-tier only. Fixed in `engine/bazel/skipped_on_windows.txt`
+   (`[change]`, and `[dev]` and `[release]` with the Python twins, mirroring
+   gram's and linalg's lines), checked against both runs' downloaded BEP with
+   `validation._bazel_runs skipped ... --row change`; the full tier's rows are
+   proven only by the next weekly run. **Waiting: `just loop`, then the push,
+   on his word.** Found with it: the Python gate (`validate_dist_test`, tagged
+   `check`) is incompatible on Windows by design, so Windows' accuracy rests on
+   the C++ references alone, not "the gate on every place" as written below.
 2. **The re-review of the fix wave**: done, clean (2026-12-14).
 3. **The merge**: done, `2bbc762`.
 4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5), on
