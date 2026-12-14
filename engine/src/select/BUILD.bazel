@@ -17,7 +17,6 @@ sq_group(
     srcs = ["select.cpp"],
     hdrs = ["select.hpp"],
     tests = ["//engine/tests/select:test_select.cpp"],
-    deps = ["//engine/src/core"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
