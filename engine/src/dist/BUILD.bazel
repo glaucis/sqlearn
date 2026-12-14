@@ -42,6 +42,7 @@ sq_group(
         "policy.hpp",
         "refine.hpp",
         "tail.hpp",
+        "triple_double.hpp",
     ],
     # The groups left out of tysan (//engine/bazel/tests:crash_out_of_tysan_test).
     skip_flavors = {

@@ -1,6 +1,6 @@
 /// @file
 /// The dist group's normal distribution: values known from mpmath at 50
-/// digits, the edges answered before Boost is called, NaN in and NaN out, the
+/// digits, the edges answered before any computation, NaN in and NaN out, the
 /// refusals of impossible parameters, the far tail's logsf, and the identities
 /// that tie the kinds together; and the group's SQL names and its handlers
 /// of Boost's errors.
@@ -215,6 +215,177 @@ TEST_CASE("the normal within 4 ULPs where a double argument misses") {
         const double answer = norm(k.kind, k.x, k.mean, k.sd);
         INFO(kind_name(k.kind) << "(" << k.x << ", " << k.mean << ", " << k.sd << ") = " << answer
                                << ", " << ulps(answer, k.answer) << " ULPs");
+        CHECK(ulps(answer, k.answer) <= 4);
+    }
+}
+
+TEST_CASE("the normal's logpdf within 4 ULPs at and around its zeros") {
+    // Where z² = −log(2π sd²), −z²/2, log √(2π) and log sd cancel to a
+    // log near 0, below double-double's floor of about 1e-32 absolute: the
+    // first point was 145 ULPs off before the triple-double path. mpmath
+    // at 600 bits on exactly these doubles, −z²/2 − log sd − log(2π)/2; each
+    // zero's nearest double and 4 ULPs of x either side, for sd from 1e-300
+    // to near 1/√(2π), where the zero is at z = 0. Measured on 10,241 such
+    // points (±16 and ±8 ULPs around 182 zeros): within 0.5 ULP.
+    struct Known {
+        double x;      ///< The value.
+        double mean;   ///< The mean.
+        double sd;     ///< The standard deviation.
+        double answer; ///< mpmath's log density, rounded.
+    };
+    const std::array zeros = {
+        Known{.x = 0.22650865061146647, .mean = 0.0, .sd = 0.3, .answer = -5.893645638679744e-19},
+        Known{.x = 0.22650865061146636, .mean = 0.0, .sd = 0.3, .answer = 2.78827434531271e-16},
+        Known{.x = 0.22650865061146638, .mean = 0.0, .sd = 0.3, .answer = 2.0897323475748627e-16},
+        Known{.x = 0.2265086506114664, .mean = 0.0, .sd = 0.3, .answer = 1.3911903498370152e-16},
+        Known{.x = 0.22650865061146644, .mean = 0.0, .sd = 0.3, .answer = 6.926483520991678e-17},
+        Known{.x = 0.22650865061146647, .mean = 0.0, .sd = 0.3, .answer = -5.893645638679744e-19},
+        Known{.x = 0.2265086506114665, .mean = 0.0, .sd = 0.3, .answer = -7.044356433765274e-17},
+        Known{.x = 0.22650865061146652, .mean = 0.0, .sd = 0.3, .answer = -1.4029776411143752e-16},
+        Known{.x = 0.22650865061146655, .mean = 0.0, .sd = 0.3, .answer = -2.1015196388522229e-16},
+        Known{.x = 0.22650865061146658, .mean = 0.0, .sd = 0.3, .answer = -2.800061636590071e-16},
+        Known{.x = 1.3336481704465268, .mean = 1.5, .sd = 0.1, .answer = -1.631845737331105e-14},
+        Known{.x = 1.333648170446527, .mean = 1.5, .sd = 0.1, .answer = -1.2624704746135343e-14},
+        Known{.x = 1.3336481704465273, .mean = 1.5, .sd = 0.1, .answer = -8.930952118959641e-15},
+        Known{.x = 1.3336481704465275, .mean = 1.5, .sd = 0.1, .answer = -5.2371994917839435e-15},
+        Known{.x = 1.3336481704465277, .mean = 1.5, .sd = 0.1, .answer = -1.543446864608252e-15},
+        Known{.x = 1.333648170446528, .mean = 1.5, .sd = 0.1, .answer = 2.150305762567435e-15},
+        Known{.x = 1.3336481704465282, .mean = 1.5, .sd = 0.1, .answer = 5.844058389743117e-15},
+        Known{.x = 1.3336481704465284, .mean = 1.5, .sd = 0.1, .answer = 9.537811016918794e-15},
+        Known{.x = 1.3336481704465286, .mean = 1.5, .sd = 0.1, .answer = 1.3231563644094466e-14},
+        Known{.x = 0.08304345864712936, .mean = 0.0, .sd = 0.39, .answer = 2.6722342723396247e-17},
+        Known{.x = 0.08304345864712938, .mean = 0.0, .sd = 0.39, .answer = 1.9145357201161692e-17},
+        Known{.x = 0.08304345864712939, .mean = 0.0, .sd = 0.39, .answer = 1.1568371678927135e-17},
+        Known{.x = 0.0830434586471294, .mean = 0.0, .sd = 0.39, .answer = 3.991386156692576e-18},
+        Known{.x = 0.08304345864712942, .mean = 0.0, .sd = 0.39, .answer = -3.5855993655419835e-18},
+        Known{.x = 0.08304345864712943, .mean = 0.0, .sd = 0.39, .answer = -1.1162584887776545e-17},
+        Known{.x = 0.08304345864712945, .mean = 0.0, .sd = 0.39, .answer = -1.8739570410011106e-17},
+        Known{.x = 0.08304345864712946, .mean = 0.0, .sd = 0.39, .answer = -2.631655593224567e-17},
+        Known{.x = 0.08304345864712948, .mean = 0.0, .sd = 0.39, .answer = -3.389354145448023e-17},
+        Known{.x = -1.9965391282179847, .mean = -2.0, .sd = 0.001, .answer = 2.715724608641124e-12},
+        Known{.x = -1.9965391282179845, .mean = -2.0, .sd = 0.001, .answer = 1.947256701107331e-12},
+        Known{
+            .x = -1.9965391282179843, .mean = -2.0, .sd = 0.001, .answer = 1.1787887935734894e-12},
+        Known{.x = -1.996539128217984, .mean = -2.0, .sd = 0.001, .answer = 4.1032088603959816e-13},
+        Known{
+            .x = -1.9965391282179838, .mean = -2.0, .sd = 0.001, .answer = -3.5814702149434237e-13},
+        Known{
+            .x = -1.9965391282179836, .mean = -2.0, .sd = 0.001, .answer = -1.1266149290283322e-12},
+        Known{
+            .x = -1.9965391282179834, .mean = -2.0, .sd = 0.001, .answer = -1.8950828365623715e-12},
+        Known{.x = -1.9965391282179832, .mean = -2.0, .sd = 0.001, .answer = -2.66355074409646e-12},
+        Known{
+            .x = -1.996539128217983, .mean = -2.0, .sd = 0.001, .answer = -3.4320186516305977e-12},
+        Known{.x = -3.714449055687828e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = -6.939130138779828e-13},
+        Known{.x = -3.714449055687827e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = -4.968618823298703e-13},
+        Known{.x = -3.7144490556878267e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = -2.998107507817578e-13},
+        Known{.x = -3.714449055687826e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = -1.0275961923364539e-13},
+        Known{.x = -3.7144490556878256e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = 9.429151231446703e-14},
+        Known{.x = -3.714449055687825e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = 2.913426438625794e-13},
+        Known{.x = -3.7144490556878246e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = 4.883937754106918e-13},
+        Known{.x = -3.714449055687824e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = 6.854449069588041e-13},
+        Known{.x = -3.7144490556878235e-299,
+              .mean = 0.0,
+              .sd = 1e-300,
+              .answer = 8.824960385069164e-13},
+        Known{.x = 4.940202077663377e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = 9.939162241356021e-32},
+        Known{.x = 4.940202077663378e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = 7.371576653783136e-32},
+        Known{.x = 4.940202077663379e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = 4.8039910662102494e-32},
+        Known{.x = 4.9402020776633795e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = 2.2364054786373627e-32},
+        Known{.x = 4.94020207766338e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = -3.311801089355246e-33},
+        Known{.x = 4.940202077663381e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = -2.8987656965084124e-32},
+        Known{.x = 4.940202077663382e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = -5.4663512840813e-32},
+        Known{.x = 4.940202077663383e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = -8.033936871654189e-32},
+        Known{.x = 4.940202077663384e-09,
+              .mean = 0.0,
+              .sd = 0.39894228040143265,
+              .answer = -1.0601522459227077e-31},
+        Known{.x = 1.4999999999999991,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861583e-17},
+        Known{.x = 1.4999999999999993,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861474e-17},
+        Known{.x = 1.4999999999999996,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861397e-17},
+        Known{.x = 1.4999999999999998,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.24733783486135e-17},
+        Known{.x = 1.5, .mean = 1.5, .sd = 0.3989422804014327, .answer = -6.247337834861335e-17},
+        Known{.x = 1.5000000000000002,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.24733783486135e-17},
+        Known{.x = 1.5000000000000004,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861397e-17},
+        Known{.x = 1.5000000000000007,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861474e-17},
+        Known{.x = 1.5000000000000009,
+              .mean = 1.5,
+              .sd = 0.3989422804014327,
+              .answer = -6.247337834861583e-17},
+    };
+    for (const Known &k : zeros) {
+        const double answer = norm(Kind::logpdf, k.x, k.mean, k.sd);
+        INFO(
+            std::format("logpdf({}, {}, {}) = {} against {}", k.x, k.mean, k.sd, answer, k.answer));
         CHECK(ulps(answer, k.answer) <= 4);
     }
 }

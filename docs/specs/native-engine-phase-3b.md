@@ -406,4 +406,6 @@ The corners ruled while it was built, on the agent's measured numbers (the
 8. `logpdf` right at its zeros (chi² and F; ordinary zeros up to 237 doubles
    past 4 ULPs, ±118 ULPs wide; F's tangent double zeros, where its peak
    density is 1, a band without bound), held to 2e-30 absolute by named
-   points. Tomas, 2026-12-14: "Accept both corners".
+   points. Tomas, 2026-12-14: "Accept both corners". The normal's zeros are not
+   in it: they meet the bar, in triple-double (Tomas, 2026-12-14: "No, fix
+   it"; ADR 0096).

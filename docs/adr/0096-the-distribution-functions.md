@@ -41,20 +41,24 @@ and a strict bar: every answer within 4 ULPs of the exact one.
   arguments may be named (`df := 3`), as DuckDB allows (the agent's call,
   scipy-like).
 - **Two precisions, one name** (Tomas: "yes"): each name has a DOUBLE and a
-  FLOAT overload, chosen by the value argument (x, or p for `ppf` and
-  `isf`); the parameters stay DOUBLE in both. Integers and DECIMAL bind to
-  DOUBLE (DuckDB's implicit cast costs 104 against 110 to FLOAT, held by SQL
-  tests). A string literal as the value argument is refused at bind as
-  ambiguous between the two overloads ("add explicit type casts"), where one
-  overload would have cast it. 64 functions.
-- **float32 kernels of sqlearn's own** (Tomas: "yes"), one per family, each
-  within 1 float ULP of mpmath's on and off the grid. Until the benchmark
-  shows a kernel faster, the float64 function rounded to float serves the
-  FLOAT overload (ADR 0087: the same answer within the bounds); after it, a
-  kernel measured slower is removed. The kernels for t, chi² and F use
-  Boost.Math in double at 36 bits of precision, with sqlearn's own log tails
-  and log densities, and hand the hard regions to the float64 function (the
-  agent's call: "only the work a float32 answer needs").
+  FLOAT overload, chosen by the value argument (x, or p for `ppf` and `isf`);
+  the parameters stay DOUBLE in both. Integers and DECIMAL bind to DOUBLE
+  (DuckDB's implicit cast costs 104 against 110 to FLOAT, held by SQL tests),
+  bare literals too: `sqlearn_norm_cdf(1, 0, 1)` and
+  `sqlearn_norm_cdf(1.5, 0, 1)` answer in DOUBLE. A string literal as the value
+  argument is refused at bind as ambiguous between the two overloads ("add
+  explicit type casts"), where one overload would have cast it. 64 functions.
+- **float32 kernels of sqlearn's own** (Tomas: "yes"), one per family. What is
+  tested: each within 4 float ULPs of mpmath's on the gate's float points (the
+  bar), and within 1 float ULP of the float64 function's answer rounded to float
+  on and off the grid (`test_f32.cpp`); what was measured beyond that, while
+  they were built, was within 1 float ULP of mpmath's. Until the benchmark shows
+  a kernel faster, the float64 function rounded to float serves the FLOAT
+  overload (ADR 0087: the same answer within the bounds); after it, a kernel
+  measured slower is removed. The kernels for t, chi² and F use Boost.Math in
+  double at 36 bits of precision, with sqlearn's own log tails and log
+  densities, and hand the hard regions to the float64 function (the agent's
+  call: "only the work a float32 answer needs").
 - **NULL in any argument gives NULL. NaN is refused by default**, with `Why:`
   and `Fix:`, stopping the query (Tomas, reversing "NaN in, NaN out").
   `SET sqlearn_nan = 'propagate'` opts in to NaN in, NaN out for all 64 (Tomas:
@@ -90,6 +94,17 @@ and a strict bar: every answer within 4 ULPs of the exact one.
      zero of F, where its peak density is exactly 1, a band without bound).
      Each is held to 2e-30 absolute, named in `test_f.cpp` and
      `test_chi2.cpp`. Tomas, 2026-12-14: "Accept both corners".
+
+  **The normal's `logpdf` meets the bar at its zeros** (Tomas, 2026-12-14,
+  of adding it to the second corner: "No, fix it"). Where the double-double
+  sum of −z²/2, log √(2π) and log sd falls below 2^-40 of its terms, the log
+  density is formed again in triple-double, −(d² + sd² log(2π sd²)) / (2
+  sd²) with d = x − mean exact (`engine/src/dist/triple_double.hpp`): within
+  0.5 ULP of mpmath's on 10,241 points, ±16 and ±8 doubles around 182
+  zeros, sd from 5e-324 to 1/√(2π), results to 3.6e-31 (it was 145 ULPs off
+  at `sqlearn_norm_logpdf(0.22650865061146647, 0, 0.3)`); 64 of them named
+  in `test_norm.cpp`, held to 4 ULPs. The path costs a few hundred
+  operations, on those rows alone.
 - **The witnesses**: mpmath's exact values, computed once into the committed
   `validation/sqlearn/dist/dist.references.json.gz` (76,228 values: double
   and float points of all 32 names), held by `validate_dist` through real SQL

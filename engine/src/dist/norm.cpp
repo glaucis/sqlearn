@@ -1,6 +1,6 @@
 /// @file
 /// The normal distribution, to the 4-ULP bar (docs/specs/native-engine-
-/// phase-3b.md §2, §4.3). Every edge is answered before Boost is called.
+/// phase-3b.md §2, §4.3). Every edge is answered before any computation.
 /// z = (x − mean) / sd is formed in double-double, and so is z / √2: a
 /// double z's rounding, magnified by the tails' condition number z², cost
 /// up to 893 ULPs (part 1's measurement). Boost's erfc, accurate at an exact
@@ -20,10 +20,12 @@
 #include "dist/edges.hpp"
 #include "dist/erf.hpp"
 #include "dist/refine.hpp"
+#include "dist/triple_double.hpp"
 
 #include <boost/math/distributions/normal.hpp>  // IWYU pragma: keep (erf's parts, engine/iwyu.imp)
 #include <boost/math/special_functions/erf.hpp> // IWYU pragma: keep (erf, erfc, erf_inv, erfc_inv)
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -214,19 +216,77 @@ double density(DoubleDouble z, double sd) {
     return std::ldexp(to_double(product / mantissa), scale);
 }
 
+/// log 2π in three words (mpmath at 80 digits).
+constexpr TripleDouble log_two_pi{
+    .a = 1.8378770664093456, .b = -7.756588316134483e-17, .c = -2.647943193699614e-33};
+
+/// Return the log of the density where it is near 0, near a zero of it
+/// (z² = −log(2π sd²), only where sd < 1/√(2π)): there −z²/2, log √(2π)
+/// and log sd, each of order 1, cancel, and double-double's 2^-104 of them
+/// is past 4 ULPs of the result (sqlearn_norm_logpdf(0.22650865061146647,
+/// 0, 0.3), −5.9e-19, was 145 ULPs off). Formed as −(d² + sd² L) / (2 sd²),
+/// d = x − mean exact by two_sum and L = log(2π sd²) = log 2π + 2k log 2 +
+/// 2 log m in triple-double (sd = m 2^k, log m by log_mantissa_triple), d²
+/// and sd² exact by two_prod, after d and sd are scaled by 2^−k (exact), so
+/// a tiny sd's squares do not underflow; the sum is renormalised in
+/// triple-double, so it keeps its digits however far it cancels. Within 4
+/// ULPs wherever the result is above about 1e-30 (L's error, about 1e-46
+/// absolute, over the result's ULP); a few hundred operations, for these
+/// rows alone.
+/// @param x The value, finite.
+/// @param mean The mean, finite.
+/// @param sd The standard deviation, above 0, finite and below 1.
+/// @return The log of the density.
+double log_density_near_zero(double x, double mean, double sd) {
+    int k = 0;
+    double m = std::frexp(sd, &k);
+    constexpr double root_half = 0.7071067811865476;
+    if (m < root_half) {
+        m *= 2;
+        --k;
+    }
+    const DoubleDouble d = scaled(two_sum(x, -mean), -k);
+    const TripleDouble big_l = (log_two_pi + (log_two_triple * (2.0 * static_cast<double>(k)))) +
+                               (log_mantissa_triple(m) * 2.0);
+    const DoubleDouble d_square = two_prod(d.hi, d.hi);
+    const DoubleDouble d_cross = two_prod(d.hi, d.lo);
+    const DoubleDouble m_square = two_prod(m, m);
+    const DoubleDouble high_a = two_prod(m_square.hi, big_l.a);
+    const DoubleDouble high_b = two_prod(m_square.hi, big_l.b);
+    const DoubleDouble low_a = two_prod(m_square.lo, big_l.a);
+    constexpr double two = 2;
+    const TripleDouble numerator =
+        renormalize(std::array{d_square.hi, high_a.hi, d_square.lo, high_a.lo, two * d_cross.hi,
+                               high_b.hi, low_a.hi, two * d_cross.lo, high_b.lo, low_a.lo,
+                               d.lo * d.lo, m_square.hi * big_l.c, m_square.lo * big_l.b});
+    const DoubleDouble twice_m_square{.hi = two * m_square.hi, .lo = two * m_square.lo};
+    return -to_double(to_double_double(numerator) / twice_m_square);
+}
+
 /// Return the log of the density: −z²/2 − log √(2π) − log sd, summed in
 /// double-double, log sd too (log_dd), so a log near 0 keeps its digits
 /// (at sd = 1e-300, 690.8 of log sd and 703 of z²/2 leave 13: a double log
 /// sd alone cost 67 ULPs there; at sd = 0.398, a density near 1, 32).
+/// Where the sum is below 2^-40 of its terms, near a zero of the log,
+/// log_density_near_zero answers in triple-double instead.
 /// @param z The standardised value, finite.
+/// @param x The value, finite.
+/// @param mean The mean, finite.
 /// @param sd The standard deviation, above 0 and finite.
 /// @return The log of the density, −∞ where it is past the doubles.
-double log_density(DoubleDouble z, double sd) {
+double log_density(DoubleDouble z, double x, double mean, double sd) {
     const DoubleDouble exponent = minus_half_square(z);
     if (!std::isfinite(exponent.hi)) {
         return -std::numeric_limits<double>::infinity();
     }
-    return to_double(exponent - log_root_two_pi - log_dd({.hi = sd, .lo = 0}));
+    const DoubleDouble log_sd = log_dd({.hi = sd, .lo = 0});
+    const DoubleDouble sum = exponent - log_root_two_pi - log_sd;
+    const double terms = std::abs(exponent.hi) + log_root_two_pi.hi + std::abs(log_sd.hi);
+    constexpr double near_zero = 0x1p-40;
+    if (std::abs(sum.hi) < terms * near_zero && sd < 1) {
+        return log_density_near_zero(x, mean, sd);
+    }
+    return to_double(sum);
 }
 
 /// The SQL refusals' reasons and fixes of the normal's parameters.
@@ -255,7 +315,10 @@ constexpr auto mean_fix = "pass a finite mean: find where the infinite value com
 ///   √2 u.
 /// The corrections of the first two carry Newton's second order, u · δ²
 /// (erf'' / erf' = erfc'' / erfc' = −2u), so δ's own error is below
-/// 2^-106 of u.
+/// 2^-106 of u, where the residual is in double-double: in the second
+/// range from u = 1 where the mean and sd · q cannot cancel (may_cancel
+/// false), the residual is erfc_rounded's, within a double's few ULPs, and
+/// q is then accurate to a double alone, all the answer needs there.
 /// - r < 1e-280 (subnormal included), where erfc's double-double nears
 ///   the subnormals: log
 ///   of the tail (the far series, in double-double) = log r (log_dd), in
@@ -365,14 +428,16 @@ double inverse(Kind kind, double p, double mean, double sd) {
 /// Answer `kind` at the standardised value z.
 /// @param kind One of pdf, logpdf, cdf, logcdf, sf and logsf.
 /// @param z (x − mean) / sd in double-double, finite.
+/// @param x The value, finite (the log density near its zeros reads it).
+/// @param mean The mean, finite.
 /// @param sd The standard deviation, above 0 and finite.
 /// @return The answer: the densities scaled by sd, the tails as they are.
-double at(Kind kind, DoubleDouble z, double sd) {
+double at(Kind kind, DoubleDouble z, double x, double mean, double sd) {
     switch (kind) {
     case Kind::pdf:
         return density(z, sd);
     case Kind::logpdf:
-        return log_density(z, sd);
+        return log_density(z, x, mean, sd);
     case Kind::cdf:
         // The lower tail at z is the upper tail at −z.
         return upper_tail(-z);
@@ -384,9 +449,9 @@ double at(Kind kind, DoubleDouble z, double sd) {
         return log_upper_tail(z);
     case Kind::ppf:
     case Kind::isf:
-        break; // inverse()'s
+        break; // inverse()'s, never here
     }
-    return std::numeric_limits<double>::quiet_NaN();
+    unreachable_kind(Family::norm, kind);
 }
 
 /// Answer `kind` inside the edges: x finite, p inside (0, 1).
@@ -404,7 +469,7 @@ double inside(Kind kind, double x, double mean, double sd) {
     if (const auto answer = line_edge(kind, z.hi)) {
         return *answer;
     }
-    return at(kind, z, sd);
+    return at(kind, z, x, mean, sd);
 }
 
 } // namespace
