@@ -48,10 +48,12 @@
 /// 0.36).
 #include "dist/policy.hpp" // first: the policy before any distribution
 
+#include "dist/beta_fraction.hpp"
 #include "dist/checks.hpp"
 #include "dist/dist.hpp"
 #include "dist/double_double.hpp"
 #include "dist/edges.hpp"
+#include "dist/log_gamma.hpp"
 
 #include <boost/math/distributions/students_t.hpp>
 
@@ -181,177 +183,6 @@ DoubleDouble log_density_constant(double nu) {
     return (log_quotient * half) + gamma_ratio_series(raised) - log_two - half_log_pi;
 }
 
-/// Didonato and Morris's continued fraction for I_x(a, b) (BRATIO; Boost's
-/// ibeta_fraction2): I_x(a, b) = x^a y^b / (B(a, b) F), F = b_0 + a_1/(b_1 +
-/// a_2/(b_2 + …)). It converges where x < (a + 1)/(a + b + 2); its terms
-/// use y = 1 − x as given, so x near 1 costs no digits when y is formed
-/// well. Its terms are at most about a y + 2m (b_m) and m² (a_m), so none
-/// overflows for any a and b below the largest double.
-struct Fraction {
-    double a;       ///< The incomplete beta's a.
-    double b;       ///< Its b.
-    DoubleDouble x; ///< Its x.
-    DoubleDouble y; ///< 1 − x, formed apart.
-};
-
-/// One level of the fraction in double.
-struct Term {
-    double alpha; ///< a_m.
-    double beta;  ///< b_m.
-};
-
-/// Return the fraction's m-th terms in double (Boost's ibeta_fraction2_t's,
-/// its products reordered so none overflows when a or b is huge).
-/// @param f The fraction.
-/// @param m The level, at least 0 (a_0 is not used).
-/// @return a_m and b_m.
-Term term(const Fraction &f, int m) {
-    const double a = f.a;
-    const double b = f.b;
-    const double x = f.x.hi;
-    const double y = f.y.hi;
-    const double level = m;
-    const double denominator = a + (2 * level) - 1;
-    // Each factor bounded: with a or b huge, a x or b x is about x²/2.
-    const double alpha = (level * ((a + level - 1) / denominator)) *
-                         ((a + b + level - 1) * x / denominator) * ((b - level) * x);
-    const double beta =
-        level + (level * ((b - level) * x) / denominator) +
-        (((a + level) / (a + (2 * level) + 1)) * ((a * y) - (b * x) + 1 + (level * (2 - x))));
-    return {.alpha = alpha, .beta = beta};
-}
-
-/// Return a_m, m ≥ 1, in double-double, each sum of a and a whole number
-/// exact by two_sum.
-/// @param f The fraction.
-/// @param m The level, at least 1.
-/// @return a_m.
-DoubleDouble alpha_dd(const Fraction &f, int m) {
-    const double a = f.a;
-    const double b = f.b;
-    const double level = m;
-    const DoubleDouble denominator = two_sum(a, (2 * level) - 1);
-    const DoubleDouble first = (two_sum(a, level - 1) / denominator) * level;
-    const DoubleDouble second = ((two_sum(a, b) + (level - 1)) * f.x) / denominator;
-    return (first * second) * (f.x * two_sum(b, -level));
-}
-
-/// Return b_m in double-double.
-/// @param f The fraction.
-/// @param m The level, at least 0.
-/// @return b_m.
-DoubleDouble beta_dd(const Fraction &f, int m) {
-    const double a = f.a;
-    const double b = f.b;
-    const double level = m;
-    const DoubleDouble two{.hi = 2, .lo = 0};
-    const DoubleDouble inner = (f.y * a) - (f.x * b) + 1.0 + ((two - f.x) * level);
-    DoubleDouble beta = (two_sum(a, level) / two_sum(a, (2 * level) + 1)) * inner;
-    if (m > 0) {
-        beta = beta + (((f.x * two_sum(b, -level)) * level) / two_sum(a, (2 * level) - 1)) + level;
-    }
-    return beta;
-}
-
-/// The most levels the fraction is evaluated to: it needed at most 64 in
-/// double on mpmath's checks (near its region's edge); far more means
-/// arguments outside it, and the evaluation stops there.
-constexpr int most_levels = 10000;
-
-/// Return b_from + a_(from+1)/(b_(from+1) + …), the fraction below level
-/// `from`, by Lentz's method forward in double, to its convergence (a step
-/// within ε of 1): its error up to about 12ε, which the levels above damp.
-/// @param f The fraction.
-/// @param from The first level.
-/// @return The fraction below `from`.
-double lentz_tail(const Fraction &f, int from) {
-    constexpr double tiny = 1e-300;
-    double value = term(f, from).beta;
-    if (value == 0) {
-        value = tiny;
-    }
-    double c = value;
-    double d = 0;
-    for (int m = from + 1; m < from + most_levels; ++m) {
-        const Term t = term(f, m);
-        d = t.beta + (t.alpha * d);
-        d = d == 0 ? tiny : d;
-        c = t.beta + (t.alpha / c);
-        c = c == 0 ? tiny : c;
-        d = 1 / d;
-        const double delta = c * d;
-        value *= delta;
-        if (std::abs(delta - 1) <= std::numeric_limits<double>::epsilon()) {
-            return value;
-        }
-    }
-    return value;
-}
-
-/// Return the level at which Lentz's method converges in double.
-/// @param f The fraction.
-/// @return The level.
-int converged_level(const Fraction &f) {
-    constexpr double tiny = 1e-300;
-    double c = term(f, 0).beta;
-    c = c == 0 ? tiny : c;
-    double d = 0;
-    for (int m = 1; m < most_levels; ++m) {
-        const Term t = term(f, m);
-        d = t.beta + (t.alpha * d);
-        d = d == 0 ? tiny : d;
-        c = t.beta + (t.alpha / c);
-        c = c == 0 ? tiny : c;
-        d = 1 / d;
-        if (std::abs((c * d) - 1) <= std::numeric_limits<double>::epsilon()) {
-            return m;
-        }
-    }
-    return most_levels;
-}
-
-/// How F is evaluated: the everyday form, or the inverses' last residual.
-enum class Precision : std::uint8_t {
-    everyday, ///< Within about 0.1ε: two levels in double-double over Lentz's tail.
-    precise,  ///< Within about 1e-24: backward, the top twelve levels in double-double.
-};
-
-/// The fraction's levels in double-double, everyday.
-constexpr int everyday_levels = 2;
-/// The fraction's levels in double-double, precise.
-constexpr int precise_levels = 12;
-
-/// Return F in double-double.
-/// - Everyday: the top two levels in double-double over the rest by
-///   Lentz's method in double. Measured against mpmath on t's tails: within
-///   about 0.1ε (Lentz's 12ε damped by the two levels; with the whole
-///   fraction in double, backward, 2ε; forward, 12ε).
-/// - Precise: backward from twice the level Lentz converges at, plus 10,
-///   the top twelve levels in double-double, the rest in double.
-/// @param f The fraction.
-/// @param precision Which.
-/// @return F.
-DoubleDouble fraction(const Fraction &f, Precision precision) {
-    if (precision == Precision::everyday) {
-        DoubleDouble value{.hi = lentz_tail(f, everyday_levels), .lo = 0};
-        for (int m = everyday_levels; m > 0; --m) {
-            value = beta_dd(f, m - 1) + (alpha_dd(f, m) / value);
-        }
-        return value;
-    }
-    constexpr int margin = 10;
-    const int depth = (2 * converged_level(f)) + margin;
-    double value = term(f, depth).beta;
-    for (int m = depth; m > precise_levels; --m) {
-        value = term(f, m - 1).beta + (term(f, m).alpha / value);
-    }
-    DoubleDouble exact{.hi = value, .lo = 0};
-    for (int m = std::min(precise_levels, depth); m > 0; --m) {
-        exact = beta_dd(f, m - 1) + (alpha_dd(f, m) / exact);
-    }
-    return exact;
-}
-
 /// t at |x| > 0 and ν: the log density and the incomplete beta's arguments.
 struct Point {
     DoubleDouble log_density; ///< log f(x).
@@ -454,19 +285,6 @@ DoubleDouble log_small_gamma_ratio(double a) {
     }
     const DoubleDouble a_dd{.hi = a, .lo = 0};
     return ((((DoubleDouble{.hi = tail, .lo = 0} + d3) * a_dd + d2) * a_dd) + d1) * a_dd;
-}
-
-/// Return e^v − 1 in double-double for |v| < ¼: Taylor's series to v^20/20!
-/// (the next term below 1e-34), keeping a small v's digits.
-/// @param v The exponent, |v| < ¼.
-/// @return e^v − 1.
-DoubleDouble expm1_small(DoubleDouble v) {
-    constexpr int terms = 20;
-    DoubleDouble sum{.hi = 1, .lo = 0};
-    for (int n = terms; n > 1; --n) {
-        sum = ((sum * v) / static_cast<double>(n)) + 1.0;
-    }
-    return sum * v;
 }
 
 /// Return log Q on the far side for a ≤ 0.05, where ½ − P would lose Q's

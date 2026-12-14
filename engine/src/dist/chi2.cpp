@@ -49,6 +49,9 @@
 #include "dist/double_double.hpp"
 #include "dist/edges.hpp"
 #include "dist/erf.hpp"
+#include "dist/log_gamma.hpp"
+#include "dist/refine.hpp"
+#include "dist/tail.hpp"
 
 #include <boost/math/distributions/normal.hpp> // IWYU pragma: keep (gamma.hpp's parts, engine/iwyu.imp)
 #include <boost/math/special_functions/gamma.hpp> // IWYU pragma: keep (find_inverse_gamma)
@@ -57,7 +60,6 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <iterator>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -81,9 +83,7 @@ constexpr double half = 0.5;
 constexpr DoubleDouble one{.hi = 1, .lo = 0};
 constexpr double two = 2;
 
-/// Euler's γ, ½ log(2π) and 1/√(2π) in double-double (mpmath at 60 digits).
-constexpr DoubleDouble euler_gamma{.hi = 0.5772156649015329, .lo = -4.942915152430645e-18};
-constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728, .lo = -3.8782941580672414e-17};
+/// 1/√(2π) in double-double (mpmath at 60 digits).
 constexpr DoubleDouble inverse_root_two_pi{.hi = 0.3989422804014327, .lo = -2.49232720227773e-17};
 
 /// Below this shape a = df/2 every answer is first order in a: Q(a, z) =
@@ -93,9 +93,6 @@ constexpr DoubleDouble inverse_root_two_pi{.hi = 0.3989422804014327, .lo = -2.49
 /// loses nothing.
 constexpr double tiny_shape = 0x1p-80;
 
-/// From this shape on, log Γ is Stirling's series alone (log_gamma_star).
-constexpr double stirling_from = 10;
-
 /// Below this shape, and z at most alternating_end, the lower tail comes
 /// from its alternating series (alternating_tail).
 constexpr double small_shape = 1;
@@ -104,129 +101,12 @@ constexpr double small_shape = 1;
 /// e^z of the sum at most, so a fifth of a double-double's digits at most.
 constexpr double alternating_end = 1.5;
 
-/// At most this a, log Γ(1 + a) is its Taylor series (log_gamma_1p).
-constexpr double taylor_end = 0.2;
-
 /// From this shape on, Temme's uniform expansion near the mean.
 constexpr double temme_from = 20;
 
 /// Temme's expansion where φ = λ − 1 − log λ (λ = z/a) is at most this,
 /// |η| ≤ ½: λ in about [0.57, 1.6].
 constexpr double temme_phi = 0.125;
-
-/// Return log Γ*(b) = log Γ(b) − (b − ½) log b + b − ½ log(2π), b ≥ 10, in
-/// double-double: Stirling's series Σ B_2j / (2j (2j − 1) b^(2j − 1)) to j
-/// = 16, its first two coefficients in double-double; the truncation below
-/// 1.5e-24 at b = 10, less above (the next term's size).
-/// @param b The argument, at least 10.
-/// @return log Γ*(b).
-DoubleDouble log_gamma_star(DoubleDouble b) {
-    // B_2j / (2j (2j − 1)) for j = 3 to 16 (mpmath at 60 digits).
-    constexpr std::array<double, 14> rest = {
-        0.0007936507936507937,  -0.0005952380952380953, 0.0008417508417508417,
-        -0.0019175269175269176, 0.00641025641025641,    -0.029550653594771242,
-        0.17964437236883057,    -1.3924322169059011,    13.402864044168393,
-        -156.84828462600203,    2193.1033333333335,     -36108.77125372499,
-        691472.268851313,       -15238221.539407415,
-    };
-    constexpr DoubleDouble first{.hi = 0.08333333333333333, .lo = 4.625929269271485e-18};
-    constexpr DoubleDouble second{.hi = -0.002777777777777778, .lo = 1.0601087908747154e-19};
-    const DoubleDouble inverse = one / b;
-    const DoubleDouble inverse_square = square(inverse);
-    double tail = 0;
-    for (auto c = rest.rbegin(); c != rest.rend(); ++c) {
-        tail = (tail * inverse_square.hi) + *c;
-    }
-    return inverse * (first + (inverse_square * (second + (inverse_square * tail))));
-}
-
-/// Return log Γ(b), b ≥ 10 in double-double: (b − ½) log b − b + ½ log(2π)
-/// + log Γ*(b), within about 2e-30 (its terms' roundings).
-/// @param b The argument, at least 10.
-/// @return log Γ(b).
-DoubleDouble log_gamma_large(DoubleDouble b) {
-    return ((b - half) * fast_log_dd(b)) - b + half_log_two_pi + log_gamma_star(b);
-}
-
-/// Return log Γ(1 + a), 0 < a < 10, in double-double.
-/// - a ≤ 0.2: its Taylor series −γ a + Σ_{k≥2} (−1)^k ζ(k) a^k / k to k =
-///   31 (the next term below 1e-23 of the first), the first three
-///   coefficients in double-double, so its digits are relative to itself
-///   (about −γ a) however small a is.
-/// - Above: log Γ(a + n) − log((a + 1) ⋯ (a + n − 1)), a + n in [10, 11),
-///   each factor exact by two_sum; within about 4e-30 absolute.
-/// @param a The argument, above 0 and below 10.
-/// @return log Γ(1 + a).
-DoubleDouble log_gamma_1p(double a) {
-    if (a <= taylor_end) {
-        // (−1)^k ζ(k) / k for k = 4 to 31 (mpmath at 60 digits).
-        constexpr std::array<double, 28> rest = {
-            0.27058080842778454,  -0.20738555102867398,  0.1695571769974082,
-            -0.1440498967688461,  0.12550966952474304,   -0.11133426586956469,
-            0.1000994575127818,   -0.09095401714582904,  0.083353840546109,
-            -0.0769325164113522,  0.07143294629536133,   -0.06666870588242046,
-            0.06250095514121304,  -0.058823978658684585, 0.055555767627403614,
-            -0.05263167937961666, 0.05000004769810169,   -0.047619070330142226,
-            0.04545455629320467,  -0.04347826605304026,  0.04166666915034121,
-            -0.04000000119214014, 0.03846153903467518,   -0.037037037312989324,
-            0.035714285847333355, -0.034482758684919304, 0.03333333336437758,
-            -0.03225806453115042,
-        };
-        constexpr DoubleDouble zeta2{.hi = 0.8224670334241132, .lo = 1.520336175199238e-17};
-        constexpr DoubleDouble zeta3{.hi = -0.40068563438653143, .lo = 2.250747042487504e-18};
-        double tail = 0;
-        for (auto c = rest.rbegin(); c != rest.rend(); ++c) {
-            tail = (tail + *c) * a;
-        }
-        const DoubleDouble inner = (((DoubleDouble{.hi = tail, .lo = 0} + zeta3) * a) + zeta2) * a;
-        return (inner - euler_gamma) * a;
-    }
-    const int n = static_cast<int>(std::ceil(stirling_from - a));
-    DoubleDouble product = one;
-    for (int k = 1; k < n; ++k) {
-        product = product * two_sum(a, k);
-    }
-    return log_gamma_large(two_sum(a, n)) - fast_log_dd(product);
-}
-
-/// Return log Γ(a), 0 < a < 10, in double-double: log_gamma_1p(a) − log a
-/// to a = 0.2; above, log Γ(a + n) − log(a (a + 1) ⋯ (a + n − 1)), one log
-/// fewer.
-/// @param a The argument, above 0 and below 10.
-/// @return log Γ(a).
-DoubleDouble log_gamma(double a) {
-    if (a <= taylor_end) {
-        return log_gamma_1p(a) - fast_log_dd({.hi = a, .lo = 0});
-    }
-    const int n = static_cast<int>(std::ceil(stirling_from - a));
-    DoubleDouble product{.hi = a, .lo = 0};
-    for (int k = 1; k < n; ++k) {
-        product = product * two_sum(a, k);
-    }
-    return log_gamma_large(two_sum(a, n)) - fast_log_dd(product);
-}
-
-/// Return log(1 + m) − m, |m| ≤ ½ a double-double, within about 1e-30 of
-/// it relative: below |m| = 1/64 as −m s + 2 s³ (1/3 + s²/5 + … + s^16/19),
-/// s = m / (2 + m), in double-double (2 atanh s − m, its leading terms
-/// cancelled by hand, so nothing cancels: the next term below 1e-34 of
-/// it); above, log1p_dd(m) − m (which keeps all but 7 bits).
-/// @param m The argument, |m| ≤ ½.
-/// @return log(1 + m) − m.
-DoubleDouble log1p_minus(DoubleDouble m) {
-    constexpr double small = 1.0 / 64;
-    if (std::abs(m.hi) >= small) {
-        return log1p_dd(m) - m;
-    }
-    const DoubleDouble s = m / (m + two);
-    const DoubleDouble s_square = square(s);
-    constexpr int last = 19;
-    DoubleDouble sum = DoubleDouble{.hi = 1, .lo = 0} / static_cast<double>(last);
-    for (int k = last - 2; k >= 3; k -= 2) {
-        sum = (sum * s_square) + (one / static_cast<double>(k));
-    }
-    return ((s_square * s) * sum * two) - (m * s);
-}
 
 /// Chi² at a point: a = df/2, z = x/2, and what every tail is made of.
 struct Point {
@@ -274,68 +154,6 @@ Point point(double x, double df) {
     p.log_prefix = -p.a_phi + ((log_a - (half_log_two_pi * two)) * half) -
                    log_gamma_star({.hi = p.a, .lo = 0});
     return p;
-}
-
-/// One tail's log at a point, in double-double; the other tail and the
-/// values follow from it (Tail's functions), only those asked for.
-struct Tail {
-    DoubleDouble log; ///< log P or log Q.
-    bool upper;       ///< Whether it is Q's.
-};
-
-/// Return e^v − 1 in double-double for |v| < ¼: Taylor's series to v^20/20!
-/// (the next term below 1e-34), keeping a small v's digits.
-/// @param v The exponent, |v| < ¼.
-/// @return e^v − 1.
-DoubleDouble expm1_small(DoubleDouble v) {
-    constexpr int terms = 20;
-    DoubleDouble sum = one;
-    for (int n = terms; n > 1; --n) {
-        sum = ((sum * v) / static_cast<double>(n)) + 1.0;
-    }
-    return sum * v;
-}
-
-/// Below this |log T|, the other tail is −expm1(log T), Taylor's.
-constexpr double expm1_end = 0.25;
-
-/// Return the other tail's value: −expm1(log T) where T is near 1, so a
-/// small other tail keeps its digits; 1 − e^(log T) by exp_dd (within 1e-31)
-/// while T is above ½, the other tail below it then and its relative error
-/// that of e^(log T) times up to 3 (an inverse's condition can magnify
-/// exp_extended's 5e-19 past the bar: 3 ULPs seen at ppf(0.75, 0.001)); else
-/// by exp_extended.
-/// @param t The tail.
-/// @return The other tail.
-DoubleDouble other_value(const Tail &t) {
-    if (std::abs(t.log.hi) < expm1_end) {
-        return -expm1_small(t.log);
-    }
-    return one - (t.log.hi > -std::numbers::ln2 ? exp_dd(t.log) : exp_extended(t.log));
-}
-
-/// Return the asked-for tail's value: P (cdf) or Q (sf).
-/// @param t The tail known.
-/// @param upper Whether Q is asked for.
-/// @return Its value, within about 5e-19 of it relative (exp_extended).
-DoubleDouble tail_value(const Tail &t, bool upper) {
-    return t.upper == upper ? exp_extended(t.log) : other_value(t);
-}
-
-/// Return the asked-for tail's log: the known one's, or the other's, log1p(−T)
-/// where T is at most ½ (so a log near 0 keeps its digits), else the log of
-/// the other tail (at most ½).
-/// @param t The tail known.
-/// @param upper Whether log Q is asked for.
-/// @return The log.
-DoubleDouble tail_log(const Tail &t, bool upper) {
-    if (t.upper == upper) {
-        return t.log;
-    }
-    if (t.log.hi <= -std::numbers::ln2) {
-        return log1p_dd(-exp_extended(t.log));
-    }
-    return fast_log_dd(other_value(t));
 }
 
 /// The terms of the alternating series in double-double; the rest, each
@@ -980,103 +798,19 @@ double start(bool lower, double r, double df) {
     return tail_guess(lower, r, df);
 }
 
-/// The inverses' residual at x: the log miss and the step in u = log x.
-struct Step {
-    double miss; ///< log T − log r: rising with x for the lower tail, falling for the upper.
-    double du;   ///< Newton's step in u.
-};
-
 /// Return the target tail's miss and Newton's step at x.
 /// @param x The point, above 0 and finite.
 /// @param df The degrees of freedom.
 /// @param lower Whether the target is the lower tail.
 /// @param log_r log r.
 /// @return The step.
-Step step_at(double x, double df, bool lower, DoubleDouble log_r) {
+NewtonStep step_at(double x, double df, bool lower, DoubleDouble log_r) {
     const Point p = point(x, df);
     const DoubleDouble log_tail = tail_log(tail(p, df), !lower);
     const double miss = to_double(log_tail - log_r);
     // d log T / d log x = ± x f / T = ± D / T.
     const double slope = std::exp(to_double(p.log_prefix - log_tail));
     return {.miss = miss, .du = lower ? -miss / slope : miss / slope};
-}
-
-/// Newton's search for the root in x: the bracket the steps have found, and
-/// the best iterate (its miss the smallest).
-struct Search {
-    double below = 0;                                       ///< The root lies above.
-    double above = std::numeric_limits<double>::infinity(); ///< And below.
-    double best = 0;                                        ///< The best iterate.
-    Step best_step{.miss = std::numeric_limits<double>::infinity(), .du = 0}; ///< Its step.
-
-    /// Take in the step at x: the best iterate, and the bracket's side.
-    /// @param x The iterate.
-    /// @param s Its step.
-    void see(double x, const Step &s) {
-        if (std::abs(s.miss) < std::abs(best_step.miss) || std::isnan(best_step.miss)) {
-            best = x;
-            best_step = s;
-        }
-        // The root is above x where the step goes up.
-        if (s.du > 0) {
-            below = x;
-        } else {
-            above = x;
-        }
-    }
-
-    /// Return the next iterate from x: Newton's step, as x + x du under ¼
-    /// and x e^du above (at most e^40); outside the bracket, its halving in u
-    /// where both ends are known, else the largest step toward the root;
-    /// kept inside the doubles above 0.
-    /// @param x The iterate.
-    /// @param s Its step.
-    /// @return The next iterate.
-    [[nodiscard]] double next(double x, const Step &s) const {
-        constexpr double small_step = 0.25;
-        constexpr double largest_step = 40;
-        double to = std::abs(s.du) < small_step
-                        ? std::fma(x, s.du, x)
-                        : x * std::exp(std::clamp(s.du, -largest_step, largest_step));
-        if (to < below || to > above) {
-            to = below > 0 && std::isfinite(above)
-                     ? std::sqrt(below) * std::sqrt(above)
-                     : x * std::exp(s.du > 0 ? largest_step : -largest_step);
-        }
-        return std::clamp(to, std::numeric_limits<double>::denorm_min(),
-                          std::numeric_limits<double>::max());
-    }
-};
-
-/// Return the answer where the step at x settles it: x itself at no miss;
-/// where x is the largest double and the root lies above, ∞ from half an
-/// ULP past it and the largest double below that; 0 or the least
-/// double where x is the least and the root lies below, as the root rounds;
-/// x + x du where du is below 2^-40 (Newton's next error, about du², is
-/// beneath the doubles). Else nothing.
-/// @param x The iterate.
-/// @param s Its step.
-/// @return The answer, or nothing.
-std::optional<double> settled(double x, const Step &s) {
-    constexpr double converged = 0x1p-40;
-    if (s.miss == 0) {
-        return x;
-    }
-    if (x == std::numeric_limits<double>::max() && s.du > 0) {
-        // The root is about x e^du: ∞ only from half an ULP of the largest
-        // double past it (relative 2^-54), as it rounds; else the largest
-        // (at df = the largest double, the mean plus a few sd rounds there).
-        constexpr double half_ulp = 0x1p-54;
-        return s.du < half_ulp ? x : std::numeric_limits<double>::infinity();
-    }
-    const double least = std::numeric_limits<double>::denorm_min();
-    if (x == least && s.du < 0) {
-        return s.du < -std::numbers::ln2 ? 0 : least;
-    }
-    if (std::abs(s.du) < converged) {
-        return std::fma(x, s.du, x);
-    }
-    return std::nullopt;
 }
 
 /// Answer ppf or isf at p inside (0, 1): the x where the tail below ½ (the
@@ -1100,9 +834,9 @@ double inverse(Kind kind, double p, double df) {
     const DoubleDouble log_r = fast_log_dd({.hi = r, .lo = 0});
     constexpr int most_steps = 200;
     double x = start(lower, r, df);
-    Search search{.best = x};
+    NewtonSearch search{.best = x};
     for (int i = 0; i < most_steps; ++i) {
-        const Step s = step_at(x, df, lower, log_r);
+        const NewtonStep s = step_at(x, df, lower, log_r);
         search.see(x, s);
         if (const auto answer = settled(x, s)) {
             return *answer;
@@ -1113,7 +847,7 @@ double inverse(Kind kind, double p, double df) {
         }
         x = next;
     }
-    const Step &last = search.best_step;
+    const NewtonStep &last = search.best_step;
     constexpr double small_step = 0.25;
     return std::isfinite(last.du) && std::abs(last.du) < small_step
                ? std::fma(search.best, last.du, search.best)

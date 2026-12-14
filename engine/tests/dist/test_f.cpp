@@ -5,7 +5,6 @@
 /// or a zero by its numerator's degrees of freedom), NaN in and NaN out, the
 /// refusals of impossible degrees of freedom, extreme ones answered and never
 /// NaN, and the identities that tie the kinds together.
-#include "core/error.hpp"
 #include "dist/dist.hpp"
 #include "dist_tests/support.hpp"
 
@@ -16,7 +15,6 @@
 
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
@@ -31,7 +29,6 @@ using sq::dist::testing::check_density;
 using sq::dist::testing::eps;
 using sq::dist::testing::inf;
 using sq::dist::testing::is_inverse;
-using sq::dist::testing::is_known_limit;
 using sq::dist::testing::kind_name;
 using sq::dist::testing::kinds;
 using sq::dist::testing::least;
@@ -60,39 +57,40 @@ TEST_CASE("F's known values") {
     // mp.betainc(48.5, 1, 0, 97/(97 + 2*4.2), regularized=True) at 50 digits.
     constexpr double x = 4.2;
     constexpr double tail = 0.017809818123292832;
-    CHECK(ulps(f(Kind::sf, x, 2, 97), tail) <= 8);
+    CHECK(ulps(f(Kind::sf, x, 2, 97), tail) <= 4);
 
     // At 0 the whole distribution lies above, whatever dfd.
     constexpr double huge_dfd = 1e9;
     CHECK(f(Kind::sf, 0, 1, huge_dfd) == 1);
 
     // Far in the tail with a huge dfd: mpmath's log of the upper tail at
-    // (1e6; 3, 1e9) is −1497747.26 (by quadrature at 50 digits, below),
-    // far below the smallest double, so the honest answer is 0 and its log
-    // −∞, never NaN. Nearer, at (100; 3, 1e9), it is tiny and positive:
+    // (1e6; 3, 1e9) is −1497747.26 (by quadrature at 50 digits, below; the
+    // writer's continued fraction gives −1497747.260126589), far below the
+    // smallest double, so the tail is 0 and its log that finite number
+    // (spec §2), never −∞ or NaN. Nearer, at (100; 3, 1e9), it is tiny and
+    // positive:
     // log I^c_u(3/2, 5e8), u = 3x/(1e9 + 3x), by mp.quad of the integrand
     // t^(1/2)(1 − t)^(5e8 − 1) / B(3/2, 5e8) from u to 1, factored at u, at
     // 50 digits, checked against mp.betainc at (4.2; 2, 97).
     constexpr double far = 1e6;
     constexpr double three = 3;
     CHECK(f(Kind::sf, far, three, huge_dfd) == 0);
-    CHECK(f(Kind::logsf, far, three, huge_dfd) == -inf);
+    constexpr double far_log_tail = -1497747.260126589;
+    CHECK(ulps(f(Kind::logsf, far, three, huge_dfd), far_log_tail) <= 4);
     CHECK(f(Kind::cdf, far, three, huge_dfd) == 1);
     constexpr double near = 100;
-    // Not within 8 ULPs: the tail's condition number there, x · pdf / sf, is
-    // about dfn · x / 2 = 150, so the rounding of the incomplete beta's
-    // argument dfd / (dfd + dfn x) alone costs some 75 ULPs (measured 92
-    // ULPs, 2026-12-13; the reference the same at 50 and 70 digits).
+    // The tail's condition number there, x · pdf / sf, is about dfn · x / 2
+    // = 150: w = dfd / (dfd + dfn x) is formed in double-double, so its
+    // rounding is not carried into the tail (Boost's measured 92 ULPs).
     constexpr double near_tail = 9.948980710913312e-65;
-    constexpr std::uint64_t near_ulps = 128;
-    CHECK(ulps(f(Kind::sf, near, three, huge_dfd), near_tail) <= near_ulps);
+    CHECK(ulps(f(Kind::sf, near, three, huge_dfd), near_tail) <= 4);
 
     // The textbook critical value: the root of
     // mp.betainc(48.5, 1, 0, 97/(97 + 2*x), regularized=True) = 0.05 at 50
     // digits.
     constexpr double level = 0.05;
     constexpr double critical = 3.0901866751548606;
-    CHECK(ulps(f(Kind::isf, level, 2, 97), critical) <= 16);
+    CHECK(ulps(f(Kind::isf, level, 2, 97), critical) <= 4);
 }
 
 TEST_CASE("F's density, never NaN where Boost's overflows") {
@@ -100,22 +98,20 @@ TEST_CASE("F's density, never NaN where Boost's overflows") {
     // its log in mpmath at 400 digits (the huge terms cancel at d = 1e300).
     constexpr double x = 4.2;
     constexpr double density = 0.01639043982883686;
-    CHECK(ulps(f(Kind::pdf, x, 2, 97), density) <= 8);
-    CHECK(ulps(f(Kind::logpdf, x, 2, 97), std::log(density)) <= 8);
+    CHECK(ulps(f(Kind::pdf, x, 2, 97), density) <= 4);
+    CHECK(ulps(f(Kind::logpdf, x, 2, 97), std::log(density)) <= 4);
     // Boost's own F density gives NaN here ((d + n x)² overflows); the
     // limit of F(1, d) as d grows is chi²(1), the same to the double.
     constexpr double huge_dfd = 1e300;
     constexpr double at_one = 0.24197072451914334;
-    CHECK(ulps(f(Kind::pdf, 1, 1, huge_dfd), at_one) <= 8);
-    // A subnormal x, where z = x / (1 + x) is subnormal too: F(1, 1)'s
+    CHECK(ulps(f(Kind::pdf, 1, 1, huge_dfd), at_one) <= 4);
+    // A subnormal x, where y = x / (1 + x) is subnormal too: F(1, 1)'s
     // density is 1 / (π √x (1 + x)) (1/(mp.pi*mp.sqrt(x)*(1+x)) at 50
-    // digits, x the double 1e-310). Not within 8 ULPs: z keeps some 50 bits
-    // and the prefix 1 / x is not a double, so the terms are divided by x
-    // (measured 11 ULPs, 2026-12-13).
+    // digits, x the double 1e-310); its log comes of log ρ, never of the
+    // subnormal y (Boost's power terms: 11 ULPs).
     constexpr double tiny = 1e-310;
     constexpr double near_pole = 3.1830988618379116e+154;
-    constexpr std::uint64_t subnormal_ulps = 16;
-    CHECK(ulps(f(Kind::pdf, tiny, 1, 1), near_pole) <= subnormal_ulps);
+    CHECK(ulps(f(Kind::pdf, tiny, 1, 1), near_pole) <= 4);
 }
 
 TEST_CASE("F's density with the largest dfn or both dfs huge") {
@@ -137,17 +133,16 @@ TEST_CASE("F's density with the largest dfn or both dfs huge") {
     };
     for (const Known &k : known) {
         INFO("x = " << k.x << ", dfd = " << k.dfd);
-        CHECK(ulps(f(Kind::pdf, k.x, most, k.dfd), k.density) <= 8);
+        CHECK(ulps(f(Kind::pdf, k.x, most, k.dfd), k.density) <= 4);
     }
-    // Both 1e300 at x = 1e-300: the density is e^(−3.446946167685469e302),
-    // 0; Boost's power terms answer ∞ there, so its log comes of the
-    // formula, whose terms of 1e302 cancel to within ε of themselves.
+    // Both 1e300 at x = 1e-300: the density is e^(−3.4469461676854693e302),
+    // 0, its log within 4 ULPs (mpmath at 3000 bits: its terms of 1e302
+    // cancel; here a log1p(·) − (·) form of each keeps the difference).
     constexpr double tiny = 1e-300;
     constexpr double huge = 1e300;
-    constexpr double log_density = -3.446946167685469e+302;
-    constexpr double relative = 1e-12;
+    constexpr double log_density = -3.4469461676854693e+302;
     CHECK(f(Kind::pdf, tiny, huge, huge) == 0);
-    CHECK(std::abs(f(Kind::logpdf, tiny, huge, huge) / log_density - 1) <= relative);
+    CHECK(ulps(f(Kind::logpdf, tiny, huge, huge), log_density) <= 4);
 }
 
 TEST_CASE("the log densities stay finite where the densities underflow") {
@@ -157,14 +152,14 @@ TEST_CASE("the log densities stay finite where the densities underflow") {
     constexpr double far = 1e200;
     constexpr double t_log = -1840.871738667524;
     CHECK(sq::dist::t(Kind::pdf, far, 3) == 0);
-    CHECK(ulps(sq::dist::t(Kind::logpdf, far, 3), t_log) <= 8);
+    CHECK(ulps(sq::dist::t(Kind::logpdf, far, 3), t_log) <= 4);
     constexpr double chi2_x = 2000;
     constexpr double chi2_log = -997.1184873034337;
     CHECK(sq::dist::chi2(Kind::pdf, chi2_x, 3) == 0);
-    CHECK(ulps(sq::dist::chi2(Kind::logpdf, chi2_x, 3), chi2_log) <= 8);
+    CHECK(ulps(sq::dist::chi2(Kind::logpdf, chi2_x, 3), chi2_log) <= 4);
     constexpr double f_log = -1608.9046422000267;
     CHECK(f(Kind::pdf, far, 3, 5) == 0);
-    CHECK(ulps(f(Kind::logpdf, far, 3, 5), f_log) <= 8);
+    CHECK(ulps(f(Kind::logpdf, far, 3, 5), f_log) <= 4);
 }
 
 TEST_CASE("F(1, d) at x is t(d)'s two tails at √x") {
@@ -174,7 +169,7 @@ TEST_CASE("F(1, d) at x is t(d)'s two tails at √x") {
         for (const double x : xs) {
             INFO("x = " << x << ", d = " << d);
             const double two_tails = 2 * sq::dist::t(Kind::sf, std::sqrt(x), d);
-            CHECK(ulps(f(Kind::sf, x, 1, d), two_tails) <= 8);
+            CHECK(ulps(f(Kind::sf, x, 1, d), two_tails) <= 4);
         }
     }
 }
@@ -211,7 +206,7 @@ TEST_CASE("F's inverses past the doubles are their edges, 0 and ∞") {
     };
     for (const Value &v : values) {
         INFO(kind_name(v.kind) << "(" << v.p << ", " << v.dfn << ", " << v.dfd << ")");
-        CHECK(ulps(f(v.kind, v.p, v.dfn, v.dfd), v.answer) <= 64);
+        CHECK(ulps(f(v.kind, v.p, v.dfn, v.dfd), v.answer) <= 4);
     }
 }
 
@@ -240,6 +235,68 @@ TEST_CASE("F's logcdf, finite where the lower tail underflows") {
     }
     constexpr double tiny = 1e-300;
     CHECK(f(Kind::cdf, tiny, 3, 5) == 0);
+}
+
+TEST_CASE("F within 4 ULPs where a double argument or Boost misses") {
+    // mpmath on the same doubles (references.py's expressions, at 200 bits
+    // plus log2 of the larger degrees of freedom, checked 128 bits higher).
+    // Boost.Math, behind F before, missed each: dfn x / (dfn x + dfd)
+    // rounded to a double (sf 7.2e6 ULPs at (142.78; 10, 1e9)), its power
+    // terms at large degrees of freedom (5.5e5 near the mean of (1e9, 1e9),
+    // 1.6e3 to 1.9e3 at moderate ones), its log tails gone to −∞, its
+    // inverses at 1e-300 (130 to 220 ULPs) and its root finder ("no root"
+    // at ppf(1e-10; 1, 4), refusals at the least p).
+    struct Known {
+        Kind kind;
+        double x;
+        double dfn;
+        double dfd;
+        double answer;
+    };
+    constexpr std::array known = {
+        Known{Kind::sf, 142.7772969685658, 10, 1e9, 9.999999999999322e-301},
+        Known{Kind::cdf, 0.007003914636513693, 1e9, 10, 1.000000000000022e-300},
+        Known{Kind::pdf, 1.0023458114890615, 1e9, 1e9, 5.848201178641163e-295},
+        Known{Kind::sf, 1.0023458114890615, 1e9, 1e9, 9.99999999987654e-301},
+        Known{Kind::cdf, 0.9, 1e5, 1e10, 7.073187789512596e-119},
+        Known{Kind::cdf, 0.3, 1e5, 1e3, 2.639326509723944e-242},
+        Known{Kind::logcdf, 1.1, 1e5, 1e7, -3.084470511151967e-103},
+        Known{Kind::logsf, 0.1, 10, 989, -0.00017493828004720878},
+        Known{Kind::logsf, 0.01, 5.5, 1, -9.83289619428151e-05},
+        Known{Kind::pdf, 0.9, 1e5, 1e7, 4.6512433367568026e-114},
+        Known{Kind::logpdf, 1e-30, 2, 999999997, -1.0000000020000002e-30},
+        Known{Kind::logpdf, 1e-300, 2, 2, -2e-300},
+        Known{Kind::logsf, 1e300, 0.001, 5.5, -1884.560122912981},
+        Known{Kind::logcdf, least, 0.001, 0.001, -1.0653668055873968},
+        Known{Kind::sf, 1, 1e10, 1e7, 0.5000593816497296},
+        Known{Kind::cdf, 1, 1e10, 1e7, 0.49994061835027037},
+        Known{Kind::cdf, 0.9011539625970385, 1e3, 1e3, 0.049999999999999906},
+        Known{Kind::sf, 30, 50, 9949, 2.511161367294371e-260},
+        Known{Kind::pdf, 1e-300, 2.5, 1000, 1.4586533096122968e-75},
+        Known{Kind::isf, 0.75, 1e5, 0.001, 6.713390432834903e+246},
+        Known{Kind::ppf, 1e-300, 4, 99999995, 7.071067741154795e-151},
+        Known{Kind::ppf, 1e-300, 10, 89, 4.988549823270863e-61},
+        Known{Kind::ppf, 1e-10, 1, 4, 1.7777777777777778e-20},
+        Known{Kind::ppf, least, 4, 5, 1.3283524245164524e-162},
+        Known{Kind::isf, least, 1, 5.5, 1.3453934686536243e+118},
+        Known{Kind::ppf, 0.5, 0.5, 1000, 0.1748339421264142},
+        // Both 1e10 and 1e300 (the writer at 1157 bits): the tails ½ ± 1.9e-6,
+        // where Boost answered ±28209 and 0.
+        Known{Kind::pdf, 1, 1e10, 1e300, 28209.479176917655},
+        Known{Kind::cdf, 1, 1e10, 1e300, 0.5000018806319452},
+        Known{Kind::logsf, 1, 1e10, 1e300, -0.6931509418309092},
+        Known{Kind::cdf, 1, 1e300, 1e10, 0.4999981193680548},
+    };
+    for (const Known &k : known) {
+        INFO(kind_name(k.kind) << "(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
+        CHECK(ulps(f(k.kind, k.x, k.dfn, k.dfd), k.answer) <= 4);
+    }
+    // ppf(0.25; 0.001, 5.5) lies below the least double: 0 (Boost: 1650 ULPs
+    // off a subnormal).
+    constexpr double quarter = 0.25;
+    constexpr double small_dfn = 0.001;
+    constexpr double dfd = 5.5;
+    CHECK(f(Kind::ppf, quarter, small_dfn, dfd) == 0);
 }
 
 TEST_CASE("F answers its edges") {
@@ -309,16 +366,13 @@ TEST_CASE("F's refusals") {
 
 namespace {
 
-/// The calls of the extremes' grid Boost.Math fails, each reported as
-/// sqlearn's bug (a precondition error), never answered NaN (Boost 1.93.0,
-/// found 2026-12-13): its incomplete beta answers ±28209 at x = 1 when one
-/// df is 1e10 and the other 1e300 or more; its power terms answer NaN at a
-/// tiny x when both are 1e300 or more; its log of the incomplete beta
-/// (libeta, behind logcdf where the lower tail underflows) answers NaN at
-/// x = 1e-300 and the smallest double when dfn is 1e300 or more, and +10.2
-/// where its incomplete beta answers ±28209; and its ibeta_inv finds no root
-/// for p ≤ 1e-300 with one df 1e-300.
-constexpr std::array known_limits = {
+/// The calls of the extremes' grid Boost.Math failed (Boost 1.93.0, found
+/// 2026-12-13), each reported then as sqlearn's bug: its incomplete beta
+/// answered ±28209 at x = 1 when one df is 1e10 and the other 1e300 or
+/// more; its log of the incomplete beta (libeta) NaN at x = 1e-300 and the
+/// smallest double when dfn is 1e300 or more; and its ibeta_inv found no
+/// root for p ≤ 1e-300 with one df 1e-300. sqlearn's own F answers them.
+constexpr std::array former_limits = {
     Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = 1e300},
     Call{.kind = Kind::cdf, .first = 1, .parameter = 1e10, .second = most},
     Call{.kind = Kind::cdf, .first = 1, .parameter = 1e300, .second = 1e10},
@@ -366,8 +420,8 @@ constexpr std::array known_limits = {
 };
 
 /// Check that F with these degrees of freedom answers each kind at each
-/// extreme x (p for ppf and isf), never NaN, the known limits aside; and
-/// its density and log density inside the support (check_density).
+/// extreme x (p for ppf and isf), never NaN; and its density and log
+/// density inside the support (check_density).
 /// @param dfn The numerator's degrees of freedom.
 /// @param dfd The denominator's degrees of freedom.
 void check_extremes(double dfn, double dfd) {
@@ -377,10 +431,6 @@ void check_extremes(double dfn, double dfd) {
         const bool inverse = is_inverse(kind);
         for (const double first :
              inverse ? std::span<const double>(ps) : std::span<const double>(xs)) {
-            if (is_known_limit(known_limits,
-                               {.kind = kind, .first = first, .parameter = dfn, .second = dfd})) {
-                continue;
-            }
             INFO(kind_name(kind) << "(" << first << ", dfn = " << dfn << ", dfd = " << dfd << ")");
             CHECK(!std::isnan(f(kind, first, dfn, dfd)));
         }
@@ -398,7 +448,7 @@ void check_extremes(double dfn, double dfd) {
 } // namespace
 
 TEST_CASE("F with extreme degrees of freedom or x answers, never NaN, its density finite") {
-    constexpr std::array dfs = {1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
+    constexpr std::array dfs = {least, 1e-310, 1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, most};
     for (const double dfn : dfs) {
         for (const double dfd : dfs) {
             check_extremes(dfn, dfd);
@@ -406,21 +456,24 @@ TEST_CASE("F with extreme degrees of freedom or x answers, never NaN, its densit
     }
 }
 
-TEST_CASE("F's known limits of Boost.Math are reported, never NaN") {
-    for (const Call &call : known_limits) {
+TEST_CASE("F answers the calls Boost.Math failed, and the least degrees of freedom") {
+    for (const Call &call : former_limits) {
         INFO(kind_name(call.kind) << "(" << call.first << ", dfn = " << call.parameter
                                   << ", dfd = " << call.second << ")");
-        CHECK_THROWS_AS(f(call.kind, call.first, call.parameter, call.second),
-                        sq::core::PreconditionError);
+        double answer = not_a_number;
+        CHECK_NOTHROW(answer = f(call.kind, call.first, call.parameter, call.second));
+        CHECK(!std::isnan(answer));
     }
-    // The smallest degrees of freedom, whose half (Boost's parameter) is 0:
-    // the density and the inverses (the tails take a parameter of 0 as its
-    // limit, and answer).
-    for (const Kind kind : {Kind::pdf, Kind::ppf}) {
+    // The least degrees of freedom, whose half is 0: the tails to first
+    // order in it (a two-point limit with both least), the density and the
+    // inverses answered.
+    constexpr double half = 0.5;
+    CHECK(f(Kind::cdf, 1, least, least) == half);
+    CHECK(f(Kind::ppf, half, least, 1) == 0);
+    for (const Kind kind : kinds) {
         INFO(kind_name(kind));
-        constexpr double first = 0.5;
-        CHECK_THROWS_AS(f(kind, first, least, 1), sq::core::PreconditionError);
-        CHECK_THROWS_AS(f(kind, first, 1, least), sq::core::PreconditionError);
+        CHECK(!std::isnan(f(kind, half, least, 1)));
+        CHECK(!std::isnan(f(kind, half, 1, least)));
     }
 }
 
@@ -443,32 +496,28 @@ TEST_CASE("F: cdf + sf = 1, cdf rises, logcdf and logsf are their logs, isf inve
         const double cdf = f(Kind::cdf, x, dfn, dfd);
         const double sf = f(Kind::sf, x, dfn, dfd);
 
-        // Within 8ε, not 4ε: Boost computes each tail on its own (ibeta and ibetac),
-        // each a few ULPs off, and their sum strays from 1 by up to 6ε
-        // (measured over 3 million draws of this property's ranges,
-        // 2026-12-13; RapidCheck found 5ε).
+        // Within 2ε: both tails come from one, the other its complement in
+        // double-double, so each is within an ULP of a pair summing to 1.
         constexpr double smallest_both = 1e-3;
-        constexpr double sum_within = 8 * eps;
+        constexpr double sum_within = 2 * eps;
         if (cdf >= smallest_both && sf >= smallest_both) {
             RC_ASSERT(std::abs(cdf + sf - 1) <= sum_within);
         }
         RC_ASSERT(f(Kind::cdf, x + step, dfn, dfd) >= cdf);
 
-        // logcdf is log(cdf) where cdf is a normal double at most 1/2, within
-        // 2ε of it (the log's own rounding); above 1/2 logcdf is log1p(−sf),
-        // and log(cdf) differs from it by cdf + sf's distance from 1 (up to
-        // 8ε) over cdf, up to 16ε.
-        constexpr double half = 0.5;
+        // logcdf and logsf are within an ULP of the logs of the exact tails,
+        // and cdf and sf within an ULP of those tails: the log of either
+        // rounded tail differs by up to its relative rounding (2ε) beside
+        // the log's own ε|log|.
+        const auto log_within = [](double log_tail) { return 3 * eps * (1 + std::abs(log_tail)); };
         if (cdf >= std::numeric_limits<double>::min()) {
             const double log_cdf = std::log(cdf);
-            const double within = cdf <= half ? 2 * eps * std::abs(log_cdf) : 16 * eps;
-            RC_ASSERT(std::abs(f(Kind::logcdf, x, dfn, dfd) - log_cdf) <= within);
+            RC_ASSERT(std::abs(f(Kind::logcdf, x, dfn, dfd) - log_cdf) <= log_within(log_cdf));
         }
-
         constexpr double smallest_tail = 1e-300;
         if (sf >= smallest_tail) {
             const double log_sf = std::log(sf);
-            RC_ASSERT(std::abs(f(Kind::logsf, x, dfn, dfd) - log_sf) <= 2 * eps * std::abs(log_sf));
+            RC_ASSERT(std::abs(f(Kind::logsf, x, dfn, dfd) - log_sf) <= log_within(log_sf));
         }
         constexpr double largest_tail = 0.999;
         constexpr double within = 1e-10;

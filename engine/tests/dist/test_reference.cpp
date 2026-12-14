@@ -421,22 +421,16 @@ struct Expected {
 }
 
 /// Return logsf's expected answer from the 50-digit upper tail (expected).
-/// @param c The distribution.
 /// @param tail The upper tail at 50 digits.
 /// @return The expected answer, or the verdict that skips the point.
-[[nodiscard]] Expected expected_logsf(const Case &c, const Real &tail) {
+[[nodiscard]] Expected expected_logsf(const Real &tail) {
     if (tail > Real{largest_logsf_tail}) {
         return {.verdict = Verdict::off_grid};
     }
-    if (c.family == Family::norm) {
-        if (tail == 0) {
-            return {.verdict = Verdict::reference};
-        }
-        return {.value = static_cast<double>(log(tail))};
+    if (tail == 0) {
+        return {.verdict = Verdict::reference};
     }
-    const auto rounded = static_cast<double>(tail);
-    return {.value = rounded == 0 ? -std::numeric_limits<double>::infinity()
-                                  : static_cast<double>(log(Real{rounded}))};
+    return {.value = static_cast<double>(log(tail))};
 }
 
 /// Return logcdf's expected answer from the 50-digit lower tail (expected).
@@ -469,9 +463,11 @@ struct Expected {
 ///   whose rounding the log turns into a relative error of up to
 ///   ε / |log sf| (at sf = 1 − 1e-30, log sf is −1e-30 and the double's 0):
 ///   ill conditioned by its definition, and sf's own reference measures the
-///   tail there. For t, chi² and F it is the log of the tail rounded to a
-///   double, −∞ where that is 0 (spec §4.2); the normal's is the log of the
-///   50-digit tail, finite past the underflow (its series).
+///   tail there. For all four it is the log of the 50-digit tail, finite
+///   past the underflow (spec §2 and §4.2 as amended: a log tail is finite
+///   wherever its true value is a finite double; F's logsf(2; 1e9, 1e9) is
+///   −58891528.01, its tail e^(−5.9e7)); a tail below cpp_bin_float_50's
+///   range is skipped (Verdict::reference).
 /// - logcdf is measured where the lower tail is at most 1/2: the log of the
 ///   50-digit lower tail, finite past the underflow, for all four (spec §4.2
 ///   as amended); −∞ at the support's edge, 0; a lower tail below
@@ -493,7 +489,7 @@ struct Expected {
     case Kind::logcdf:
         return expected_logcdf(first, *exact_answer);
     case Kind::logsf:
-        return expected_logsf(c, *exact_answer);
+        return expected_logsf(*exact_answer);
     case Kind::pdf:
     case Kind::cdf:
     case Kind::sf:

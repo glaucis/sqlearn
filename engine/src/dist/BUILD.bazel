@@ -16,22 +16,27 @@ package(features = [
 sq_group(
     name = "dist",
     srcs = [
+        "beta_fraction.cpp",
         "chi2.cpp",
         "dist.cpp",
         "edges.cpp",
         "erf.cpp",
         "f.cpp",
+        "log_gamma.cpp",
         "norm.cpp",
         "t.cpp",
     ],
     hdrs = [
+        "beta_fraction.hpp",
         "checks.hpp",
         "dist.hpp",
         "double_double.hpp",
         "edges.hpp",
         "erf.hpp",
+        "log_gamma.hpp",
         "policy.hpp",
         "refine.hpp",
+        "tail.hpp",
     ],
     test_deps = ["//engine/tests/dist:support"],
     tests = [

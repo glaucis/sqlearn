@@ -35,9 +35,13 @@ z, w, y, u below formed in mpmath from the doubles given, never in doubles):
   other tail 1 minus it. mpmath's ``gammainc`` for P finds no convergence
   near the median of a large a, and for Q below the median it runs for
   minutes; logpdf = (a - 1) log x - z - a log 2 - lnΓ(a).
-- F with d₁ = dfn, d₂ = dfd: w = d₁x / (d₁x + d₂), 1 - w = d₂ / (d₁x + d₂);
-  cdf = I_w(d₁/2, d₂/2), sf = I_(1-w)(d₂/2, d₁/2); logpdf = (d₁ log(d₁x) +
-  d₂ log d₂ - (d₁ + d₂) log(d₁x + d₂)) / 2 - log x - ln B(d₁/2, d₂/2).
+- F with d₁ = dfn, d₂ = dfd, a = d₁/2, b = d₂/2: w = d₁x / (d₁x + d₂), 1 - w
+  = d₂ / (d₁x + d₂); cdf = I_w(a, b), sf = I_(1-w)(b, a); logpdf = ((a -
+  1) log x + (a log(d₁/d₂) - ln B(a, b))) - (a + b) log1p(d₁x/d₂), in that
+  order: at d₁ = 2 the first two terms are 0 exactly and the density's log
+  near x = 0 is -(1 + b) log1p(2x/d₂) (the density's own formula left it
+  to the rounding, and both precisions agreed on 0 for -2e-300; summed in
+  another order, -2e-97 was lost beside the constant's 7.6).
 - I_x(a, b), the regularised incomplete beta, is Lentz's continued fraction
   (Numerical Recipes' ``betacf``) times x^a (1-x)^b / (a B(a, b)), formed in
   logs, on the side where it converges fast (x < (a+1)/(a+b+2), else the
@@ -58,7 +62,8 @@ z, w, y, u below formed in mpmath from the doubles given, never in doubles):
   exactly, and of F with dfn = dfd, 1.
 
 Each value is computed at ``prec`` and at ``prec + 64`` bits, ``prec``
-starting at 160 and doubled until both round to the same double and the
+starting at 160 (for F's forward points, 160 plus log2 of the larger
+degrees of freedom, `_extra_bits`) and doubled until both round to the same double and the
 same float for every function of the point (`Bundle`): its rounding is then
 certain to the bar's needs. A point whose exact value lies past the
 largest double rounds to infinity, as the function must answer it.
@@ -276,9 +281,9 @@ TASK_1_POINTS: tuple[tuple[str, float, tuple[float, ...]], ...] = (
 """(family, x, params): the six kinds of each, the point's logcdf the one
 Task 1 measured."""
 
-# The extremes' grid points where Boost 1.93.0 fails (engine/tests/dist's
-# known_limits of test_f.cpp and test_chi2.cpp), each a forward or inverse
-# group.
+# The extremes' grid points where Boost 1.93.0 failed (engine/tests/dist's
+# former known limits of test_f.cpp and test_chi2.cpp, now answered by
+# sqlearn's own code), each a forward or inverse group.
 _F_LIMIT_DFDS = (1e-300, 1e-10, 1.0, 2.0, 1e10, 1e300, MOST)
 BEYOND: frozenset[tuple[str, bool, float, tuple[float, ...]]] = frozenset(
     {
@@ -301,7 +306,8 @@ values this writer cannot reach (its continued fraction runs past
 more and the other 1e-300, or chi² at the largest df and x), measured
 2026-12-13; mpmath's ``betainc`` answers 1 for both tails there. Far outside
 the spec's degrees of freedom (1e-3 to 1e10); kept off the grid, and so off
-the open list, the C++ tests' ``known_limits`` holding them as refusals."""
+the open list; the C++ tests check that sqlearn answers them (test_f.cpp's
+``former_limits``), never NaN."""
 
 EXTREME_FORWARD: tuple[tuple[str, float, tuple[float, ...]], ...] = (
     ("f", 1.0, (1e10, 1e300)),
@@ -461,6 +467,7 @@ METHOD = (
     "_root",
     "_first_guess",
     "_inverse_values",
+    "_extra_bits",
     "compute",
     "START_BITS",
     "MOST_BITS",
@@ -680,10 +687,12 @@ def _f(x: Any, d1: Any, d2: Any) -> dict[str, Any]:
     s = d1 * x + d2
     log_cdf, log_sf = _ibeta_logs(d1 / 2, d2 / 2, d1 * x / s, d2 / s)
     out = _tails(log_cdf, log_sf)
-    out["logpdf"] = (
-        (d1 * mp.log(d1 * x) + d2 * mp.log(d2) - (d1 + d2) * mp.log(s)) / 2
-        - mp.log(x)
-        - (mp.loggamma(d1 / 2) + mp.loggamma(d2 / 2) - mp.loggamma((d1 + d2) / 2))
+    a, b = d1 / 2, d2 / 2
+    constant = a * mp.log(d1 / d2) - (
+        mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b)
+    )
+    out["logpdf"] = ((a - 1) * mp.log(x) + constant) - (a + b) * mp.log1p(
+        d1 * x / d2
     )
     return out
 
@@ -820,10 +829,25 @@ START_BITS = 160
 MOST_BITS = 8192
 
 
+def _extra_bits(g: Group) -> int:
+    """Return the bits g starts with above `START_BITS`: for F's forward
+    groups, log2 of the larger degrees of freedom. Its terms then cancel
+    within the working precision, and 1 - w (or w) keeps its digits where it
+    is about 1/df beside 1; below that both precisions can agree on a value
+    the cancellation made (both tails 1/2 at x = 1 with dfd = 1e300 rounded
+    to a lower tail of 0). Not the inverses': their roots lie where the
+    fraction's own side keeps the digits, and more bits only move the
+    bracket's search, which at (5e-324; 1e10, 1e-300) then strays where
+    log1p(-I) of an I rounded past 1 is complex."""
+    if g.family != "f" or g.inverse:
+        return 0
+    return max(0, math.ceil(math.log2(max(g.params))))
+
+
 def compute(g: Group) -> Bundle:
     """Return g's references, at bits enough that two precisions agree."""
     mp = _mp()
-    bits = START_BITS
+    bits = START_BITS + _extra_bits(g)
     starts = None
     while bits <= MOST_BITS:
         seen = []

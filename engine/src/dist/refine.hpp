@@ -16,9 +16,12 @@
 
 #include "dist/double_double.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <numbers>
+#include <optional>
 
 namespace sq::dist {
 
@@ -94,6 +97,92 @@ template <class Function>
 [[nodiscard]] double refine_quantile(Function cdf_or_sf, double p, double start, int most_steps,
                                      Domain domain = {}) {
     return to_double(refine_root(cdf_or_sf, p, start, most_steps, domain));
+}
+
+/// An inverse's residual at x, where Newton's method runs in u = log x on
+/// a tail's log: the log miss and the step in u.
+struct NewtonStep {
+    double miss; ///< log T − log r: rising with x for the lower tail, falling for the upper.
+    double du;   ///< Newton's step in u.
+};
+
+/// Newton's search for the root in x: the bracket the steps have found, and
+/// the best iterate (its miss the smallest).
+struct NewtonSearch {
+    double below = 0;                                       ///< The root lies above.
+    double above = std::numeric_limits<double>::infinity(); ///< And below.
+    double best = 0;                                        ///< The best iterate.
+    NewtonStep best_step{.miss = std::numeric_limits<double>::infinity(), .du = 0}; ///< Its step.
+
+    /// Take in the step at x: the best iterate, and the bracket's side.
+    /// @param x The iterate.
+    /// @param s Its step.
+    void see(double x, const NewtonStep &s) {
+        if (std::abs(s.miss) < std::abs(best_step.miss) || std::isnan(best_step.miss)) {
+            best = x;
+            best_step = s;
+        }
+        // The root is above x where the step goes up.
+        if (s.du > 0) {
+            below = x;
+        } else {
+            above = x;
+        }
+    }
+
+    /// Return the next iterate from x: Newton's step, as x + x du under ¼
+    /// and x e^du above (at most e^40); outside the bracket, its halving in u
+    /// where both ends are known, else the largest step toward the root;
+    /// kept inside the doubles above 0.
+    /// @param x The iterate.
+    /// @param s Its step.
+    /// @return The next iterate.
+    [[nodiscard]] double next(double x, const NewtonStep &s) const {
+        constexpr double small_step = 0.25;
+        constexpr double largest_step = 40;
+        double to = std::abs(s.du) < small_step
+                        ? std::fma(x, s.du, x)
+                        : x * std::exp(std::clamp(s.du, -largest_step, largest_step));
+        if (to < below || to > above) {
+            to = below > 0 && std::isfinite(above)
+                     ? std::sqrt(below) * std::sqrt(above)
+                     : x * std::exp(s.du > 0 ? largest_step : -largest_step);
+        }
+        return std::clamp(to, std::numeric_limits<double>::denorm_min(),
+                          std::numeric_limits<double>::max());
+    }
+};
+
+/// Return the answer where the step at x settles it: x itself at no miss;
+/// where x is the largest double and the root lies above, ∞ from half an
+/// ULP past it and the largest double below that; 0 or the least
+/// double where x is the least and the root lies below, as the root rounds;
+/// x + x du where du is below 2^-40 (Newton's next error, about du², is
+/// beneath the doubles). Else nothing.
+/// @param x The iterate.
+/// @param s Its step.
+/// @return The answer, or nothing.
+[[nodiscard]] inline std::optional<double> settled(double x, const NewtonStep &s) {
+    constexpr double converged = 0x1p-40;
+    if (s.miss == 0) {
+        return x;
+    }
+    if (x == std::numeric_limits<double>::max() && s.du > 0) {
+        // The root is about x e^du: ∞ only from half an ULP of the largest
+        // double past it (relative 2^-54), as it rounds; else the largest
+        // (at chi²'s df = the largest double, the mean plus a few sd rounds
+        // there).
+        constexpr double half_ulp = 0x1p-54;
+        return s.du < half_ulp ? x : std::numeric_limits<double>::infinity();
+    }
+    const double least = std::numeric_limits<double>::denorm_min();
+    if (x == least && s.du < 0) {
+        return s.du < -std::numbers::ln2 ? 0 : least;
+    }
+    if (std::abs(s.du) < converged) {
+        return std::fma(x, s.du, x);
+    }
+    return std::nullopt;
 }
 
 } // namespace sq::dist
