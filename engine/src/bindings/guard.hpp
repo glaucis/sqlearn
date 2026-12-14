@@ -13,6 +13,7 @@
 #include <exception>
 #include <new>
 #include <string>
+#include <string_view>
 #include <typeinfo>
 #include <utility>
 
@@ -29,6 +30,15 @@ namespace sq::bindings {
 /// @param message The one-line message.
 /// @param step The step's name and position, when a step failed.
 [[noreturn]] void raise_user(const std::string &message, const core::StepError *step = nullptr);
+
+/// Return a Python str as UTF-8, every byte kept, a NUL included: the one
+/// way every binding reads a user's text. The GIL must be held.
+/// @param text The str.
+/// @param what What the text is, for a refusal: "column name".
+/// @return Its UTF-8.
+/// @throws nanobind::type_error When `text` is no str.
+/// @throws core::UserError When UTF-8 cannot hold it: a lone surrogate.
+[[nodiscard]] std::string utf8(nanobind::handle text, std::string_view what);
 
 /// Run `body`, letting what Python and DuckDB raise pass as they are, and
 /// turning a user's error into sqlearn.errors.SqlearnError (StepError for a

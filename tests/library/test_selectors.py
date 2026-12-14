@@ -11,6 +11,7 @@ from duckdb.sqltypes import BIGINT, DOUBLE, INTEGER, VARCHAR, DuckDBPyType
 import sqlearn as sq
 from sqlearn import _native
 from sqlearn._selectors import Selector, to_selector
+from sqlearn.errors import InternalError, SqlearnError
 
 SCHEMA = [("id", INTEGER), ("age", DOUBLE), ("city", VARCHAR), ("income", BIGINT)]
 
@@ -250,6 +251,21 @@ def test_a_name_must_be_text():
         sq.cols("a").resolve([(1, INTEGER)])  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError):
         to_selector([1])  # ty: ignore[invalid-argument-type]
+
+
+def test_a_lone_surrogate_in_a_name_is_the_users_mistake():
+    """A name Python holds but UTF-8 cannot: the user's error, not the engine's."""
+    for make in (
+        lambda: sq.cols("\ud800"),
+        lambda: to_selector(["a", "\ud800"]),
+        lambda: sq.cols("a").resolve([("\ud800", INTEGER)]),
+    ):
+        with pytest.raises(SqlearnError) as raised:
+            make()
+        assert not isinstance(raised.value, InternalError)
+        assert str(raised.value).startswith(
+            "The column name '\\ud800' is not valid text. Why: "
+        )
 
 
 def test_no_selector_outlives_its_last_reference():

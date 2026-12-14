@@ -43,6 +43,7 @@
 // templates, so no symbol of it is named here.
 #include <nanobind/stl/string.h> // IWYU pragma: keep
 
+#include <cstddef>
 #include <format>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
@@ -231,8 +232,41 @@ bool parses_to(const std::string &sql, const duckdb::ParsedExpression &node) {
 /// Return a Python object's text, every byte kept, a NUL included.
 /// @param object The object.
 /// @return `str(object)`, UTF-8.
+/// @throws core::UserError When UTF-8 cannot hold it.
 std::string text_of(nb::handle object) {
-    return nb::cast<std::string>(nb::str(object));
+    return utf8(nb::str(object), "expression's text");
+}
+
+/// Return a text cut to its first 80 bytes or so, for a message, never in
+/// the middle of a character.
+/// @param text The text, UTF-8.
+/// @return It whole, or its start and "...".
+std::string shortened(const std::string &text) {
+    constexpr std::size_t most = 80;
+    if (text.size() <= most) {
+        return text;
+    }
+    std::size_t end = most;
+    constexpr unsigned char continuation_mask = 0xC0;
+    constexpr unsigned char continuation = 0x80;
+    while (end > 0 &&
+           (static_cast<unsigned char>(text.at(end)) & continuation_mask) == continuation) {
+        --end;
+    }
+    return text.substr(0, end) + "...";
+}
+
+/// Return a reason as a sentence: a capital first, a full stop last.
+/// @param reason The reason, as DuckDB gave it.
+/// @return The sentence.
+std::string sentence(std::string reason) {
+    if (!reason.empty() && reason.front() >= 'a' && reason.front() <= 'z') {
+        reason.front() = static_cast<char>(reason.front() - 'a' + 'A');
+    }
+    if (!reason.ends_with('.')) {
+        reason += '.';
+    }
+    return reason;
 }
 
 /// Return `duckdb.ConstantExpression` of a value, or nothing when Python
@@ -571,10 +605,10 @@ nb::object constant_hook(nb::handle value) {
 }
 
 /// Return a name quoted as a SQL identifier.
-/// @param name The name.
+/// @param name The name, a str.
 /// @return It in double quotes, inner quotes doubled.
-nb::object quote_hook(const std::string &name) {
-    return guarded([&] { return py_str(expr::quote(name)); });
+nb::object quote_hook(nb::handle name) {
+    return guarded([&] { return py_str(expr::quote(utf8(name, "name"))); });
 }
 
 } // namespace
@@ -591,14 +625,26 @@ nb::object to_python(const duckdb::ParsedExpression &tree) {
 expr::Tree from_python(nb::handle expression) {
     const nb::object expression_type = nb::module_::import_("duckdb").attr("Expression");
     if (!nb::isinstance(expression, expression_type)) {
+        // ascii(), so no text Python holds can fail the message itself.
         throw core::Error(
-            std::format("the bridge was handed {}, which is not a duckdb.Expression",
-                        text_of(nb::repr(expression))),
+            std::format(
+                "the bridge was handed {}, which is not a duckdb.Expression",
+                nb::cast<std::string>(nb::module_::import_("builtins").attr("ascii")(expression))),
             "the bridge reads only DuckDB's expressions; a string or a value read as SQL "
             "would change what the user asked for",
             "please report it at https://github.com/glaucis/sqlearn/issues with this message");
     }
-    return expr::parse(text_of(expression));
+    const auto text = text_of(expression);
+    try {
+        return expr::parse(text);
+    } catch (const core::Error &error) {
+        // The user's expression, not sqlearn's text: their mistake.
+        throw core::UserError(
+            std::format("The expression {} does not parse in DuckDB.", shortened(text)),
+            sentence(error.why()),
+            "Nest it less deeply, as DuckDB reads at most 1000 levels: a long chain of + over "
+            "many columns, for example, can be one call, such as list_sum([...]).");
+    }
 }
 
 expr::Tree constant_from_python(nb::handle value) {
@@ -614,7 +660,7 @@ void add_expressions(nb::module_ &m) {
           "Return the grouped marker `__sqlearn_target_stats(x, y, fold)`.");
     m.def("_constant", &constant_hook, nb::arg("value").none(),
           "Return the constant of a Python value, after its trip to the engine.");
-    m.def("_quote", &quote_hook, nb::arg("name"),
+    m.def("_quote", &quote_hook, nb::arg("name"), nb::sig("def _quote(name: str) -> object"),
           "Return a name as a SQL identifier, in double quotes.");
     guarded([&] {
         for (const auto &[name, marker] :

@@ -28,7 +28,11 @@ namespace sq::bindings {
 /// Return the tree of a Python expression.
 /// @param expression A duckdb.Expression.
 /// @return Its tree: its text, as `str()` gives it, parsed.
-/// @throws sq::core::Error When its text is not one expression.
+/// @throws sq::core::Error When `expression` is no duckdb.Expression: a
+///     bug of sqlearn's, as only its own code hands the bridge a value.
+/// @throws sq::core::UserError When its text does not parse (DuckDB reads
+///     at most 1000 levels of nesting) or holds a lone surrogate: the
+///     user's expression, so the user's mistake.
 [[nodiscard]] expr::Tree from_python(nanobind::handle expression);
 
 /// Return the tree of a Python value as a constant.

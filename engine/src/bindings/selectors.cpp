@@ -48,26 +48,13 @@ struct BoundSelector {
     select::Selector value;
 };
 
-/// Return a Python str as UTF-8, refusing anything else as Python would.
-/// @param value The value.
-/// @param what What the value is, for the refusal.
-/// @return Its text.
-std::string text_of(nb::handle value, std::string_view what) {
-    if (!nb::isinstance<nb::str>(value)) {
-        const auto message = std::string(what) + " must be a str, not " +
-                             nb::cast<std::string>(nb::type_name(value.type()));
-        throw nb::type_error(message.c_str());
-    }
-    return nb::cast<std::string>(value);
-}
-
 /// Return the names in an iterable of str.
 /// @param names The names.
 /// @return Them, in order.
 std::vector<std::string> names_of(nb::handle names) {
     std::vector<std::string> out;
     for (const nb::handle name : names) {
-        out.push_back(text_of(name, "a column name"));
+        out.push_back(utf8(name, "column name"));
     }
     return out;
 }
@@ -85,8 +72,8 @@ std::string python_quote(std::string_view name) {
 select::Type type_of(nb::handle type) {
     // str(type), as a handle: nb::str of an object would take it as a str
     // already.
-    return {.name = nb::cast<std::string>(nb::str(type)),
-            .id = nb::cast<std::string>(nb::str(type.attr("id")))};
+    return {.name = utf8(nb::str(type), "type's name"),
+            .id = utf8(nb::str(type.attr("id")), "type's id")};
 }
 
 /// Return a schema of (name, type) pairs, each type as type_of reads it.
@@ -102,7 +89,7 @@ select::Schema schema_of(nb::handle schema) {
         if (pair.size() != 2) {
             throw nb::type_error("a schema is a list of (name, type) pairs");
         }
-        out.emplace_back(text_of(pair.front(), "a column name"), type_of(pair.back()));
+        out.emplace_back(utf8(pair.front(), "column name"), type_of(pair.back()));
     }
     return out;
 }
@@ -116,8 +103,7 @@ nb::object to_selector(nb::handle value) {
             return nb::borrow(value);
         }
         if (nb::isinstance<nb::str>(value)) {
-            return nb::cast(
-                BoundSelector(select::Selector::cols({text_of(value, "a column name")})));
+            return nb::cast(BoundSelector(select::Selector::cols({utf8(value, "column name")})));
         }
         return nb::cast(BoundSelector(select::Selector::cols(names_of(value))));
     });

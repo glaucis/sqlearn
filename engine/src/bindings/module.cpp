@@ -15,7 +15,10 @@
 // templates, so no symbol of it is named here.
 #include <nanobind/stl/string.h> // IWYU pragma: keep
 
+#include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 
 namespace nb = nanobind;
 
@@ -26,6 +29,28 @@ void raise_internal(const std::string &message) {
     const nb::str text(message.c_str(), message.size());
     PyErr_SetObject(cls.ptr(), text.ptr());
     throw nb::python_error();
+}
+
+std::string utf8(nb::handle text, std::string_view what) {
+    if (!nb::isinstance<nb::str>(text)) {
+        const auto message = std::format("a {} must be a str, not {}", what,
+                                         nb::cast<std::string>(nb::type_name(text.type())));
+        throw nb::type_error(message.c_str());
+    }
+    Py_ssize_t size = 0;
+    const char *data = PyUnicode_AsUTF8AndSize(text.ptr(), &size);
+    if (data == nullptr) {
+        PyErr_Clear(); // Python's UnicodeEncodeError, said again below
+        // ascii() shows the text in ASCII alone, the surrogate escaped.
+        const auto shown =
+            nb::cast<std::string>(nb::module_::import_("builtins").attr("ascii")(text));
+        throw core::UserError(
+            std::format("The {} {} is not valid text.", what, shown),
+            "It holds a lone surrogate (a code point from U+D800 to U+DFFF), which UTF-8, and so "
+            "DuckDB, cannot hold.",
+            "Remove the surrogate, for example with text.encode('utf-8', 'replace').decode().");
+    }
+    return {data, static_cast<std::size_t>(size)};
 }
 
 void raise_user(const std::string &message, const core::StepError *step) {

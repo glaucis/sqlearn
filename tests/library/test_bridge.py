@@ -1,7 +1,10 @@
 """The bridge between the engine's expression trees and DuckDB's Python ones."""
 
 import datetime
+import functools
+import operator
 import string
+import sys
 import uuid
 from decimal import Decimal
 
@@ -13,7 +16,7 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from sqlearn import _native
-from sqlearn.errors import InternalError
+from sqlearn.errors import InternalError, SqlearnError
 
 C = duckdb.ColumnExpression
 F = duckdb.FunctionExpression
@@ -180,3 +183,43 @@ def test_hostile_names_keep_their_text(first, second):
         C(first) + C(first.translate(_SWAP_ASCII)),
     ):
         assert str(engine._round_trip(expression)) == str(expression)
+
+
+def users_mistake(raised: pytest.ExceptionInfo[SqlearnError]) -> str:
+    """Return a user's error's message, checked to be one, on one line, in
+    the old form."""
+    assert not isinstance(raised.value, InternalError)
+    message = str(raised.value)
+    assert "\n" not in message
+    assert " Why: " in message
+    assert " Fix: " in message
+    assert message.endswith(".")
+    return message
+
+
+def test_an_expression_nested_past_duckdbs_limit_is_the_users_mistake():
+    """A sum of 1001 columns nests past DuckDB's 1000 levels: the user's
+    mistake, with DuckDB's reason and a fix, not an engine error."""
+    deep = functools.reduce(operator.add, [C(f"c{i}") for i in range(1001)])
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print this one.
+    sys.setrecursionlimit(10_000)
+    try:
+        with pytest.raises(SqlearnError) as raised:
+            engine._round_trip(deep)
+    finally:
+        sys.setrecursionlimit(limit)
+    message = users_mistake(raised)
+    assert message.startswith("The expression ((((")
+    assert "does not parse in DuckDB. Why: " in message
+    assert "Max expression depth limit of 1000 exceeded" in message
+
+
+def test_a_lone_surrogate_in_a_name_is_the_users_mistake():
+    """A column name Python holds but UTF-8 cannot is the user's mistake."""
+    with pytest.raises(SqlearnError) as raised:
+        engine._round_trip(F("ln", C("a\ud800")))
+    assert users_mistake(raised).startswith("The expression's text ")
+    with pytest.raises(SqlearnError) as raised:
+        engine._quote("\ud800")
+    assert users_mistake(raised).startswith("The name '\\ud800' is not valid text.")
