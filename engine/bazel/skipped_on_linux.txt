@@ -28,6 +28,7 @@
 //engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_buffer_includes_bench_buffer include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/bench:bench_dist_includes_bench_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:bench_hardening_includes_bench_hardening include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:bench_linalg_includes_bench_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_extensive include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -286,6 +287,7 @@
 //engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_buffer_includes_bench_buffer include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/bench:bench_dist_includes_bench_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:bench_hardening_includes_bench_hardening include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:bench_linalg_includes_bench_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/bench:hardening_modes_includes_hardening_extensive include-what-you-use runs on macOS alone, as today's `systems=macos`

@@ -337,6 +337,10 @@
 //engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -812,6 +816,10 @@
 //engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -1424,6 +1432,10 @@
 //engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -1839,6 +1851,10 @@
 //engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_dist_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library

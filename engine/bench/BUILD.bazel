@@ -113,6 +113,16 @@ _BENCHMARKS = {
         ],
         "macos_only": False,
     },
+    # The float32 kernels against the float64 function rounded
+    # (docs/benchmarks/distributions.md): the dist group needs no BLAS, but
+    # the benchmarks are not built on Windows, as no stage builds them.
+    "bench_dist": {
+        "deps": [
+            "//engine/src/core",
+            "//engine/src/dist",
+        ],
+        "macos_only": False,
+    },
     # What libc++'s hardening modes cost (docs/benchmarks/hardened-library.md):
     # libc++'s alone, so macOS's, as :hardening_modes.
     "bench_hardening": {
