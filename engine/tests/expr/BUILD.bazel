@@ -45,6 +45,7 @@ cc_binary(
     name = "test_expr",
     testonly = True,
     srcs = [
+        "test_helpers.cpp",
         "test_round_trip.cpp",
         "test_tree.cpp",
     ],
@@ -115,6 +116,7 @@ sq_launched_test(
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "test_helpers.cpp",
         "test_round_trip.cpp",
         "test_tree.cpp",
     ],

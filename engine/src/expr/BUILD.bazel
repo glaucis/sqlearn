@@ -31,8 +31,14 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 
 cc_library(
     name = "expr",
-    srcs = ["tree.cpp"],
-    hdrs = ["tree.hpp"],
+    srcs = [
+        "helpers.cpp",
+        "tree.cpp",
+    ],
+    hdrs = [
+        "helpers.hpp",
+        "tree.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
@@ -52,7 +58,10 @@ cc_library(
 # from the library's compile through the transition to release, the one
 # flavour it is built in.
 sq_tidy_tests(
-    srcs = ["tree.cpp"],
+    srcs = [
+        "helpers.cpp",
+        "tree.cpp",
+    ],
     in_release = True,
     target = ":expr",
 )

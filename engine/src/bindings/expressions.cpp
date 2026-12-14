@@ -11,6 +11,7 @@
 
 #include "bindings/guard.hpp"
 #include "core/error.hpp"
+#include "expr/helpers.hpp"
 #include "expr/tree.hpp"
 
 #include "duckdb/common/enum_util.hpp"
@@ -544,6 +545,38 @@ nb::object round_trip(nb::handle expression) {
     return guarded([&] { return to_python(*from_python(expression)); });
 }
 
+/// Return the missing-value test of an expression, as Python's.
+/// @param expression A duckdb.Expression.
+/// @return `is_missing` of it.
+nb::object is_missing_hook(nb::handle expression) {
+    return guarded([&] { return to_python(*expr::is_missing(from_python(expression))); });
+}
+
+/// Return the grouped marker of three expressions, as Python's.
+/// @param x The category's expression.
+/// @param y The target's.
+/// @param fold The fold's.
+/// @return `target_stats` of them.
+nb::object target_stats_hook(nb::handle x, nb::handle y, nb::handle fold) {
+    return guarded([&] {
+        return to_python(*expr::target_stats(from_python(x), from_python(y), from_python(fold)));
+    });
+}
+
+/// Return the constant of a Python value, as Python's.
+/// @param value Any value `duckdb.ConstantExpression` takes.
+/// @return The constant, after its trip through the engine.
+nb::object constant_hook(nb::handle value) {
+    return guarded([&] { return to_python(*constant_from_python(value)); });
+}
+
+/// Return a name quoted as a SQL identifier.
+/// @param name The name.
+/// @return It in double quotes, inner quotes doubled.
+nb::object quote_hook(const std::string &name) {
+    return guarded([&] { return py_str(expr::quote(name)); });
+}
+
 } // namespace
 
 nb::object to_python(const duckdb::ParsedExpression &tree) {
@@ -575,6 +608,20 @@ expr::Tree constant_from_python(nb::handle value) {
 void add_expressions(nb::module_ &m) {
     m.def("_round_trip", &round_trip, nb::arg("expression").none(),
           "Return the expression after its trip to the engine's tree and back.");
+    m.def("_is_missing", &is_missing_hook, nb::arg("x"),
+          "Return the expression of `x` being NULL or NaN.");
+    m.def("_target_stats", &target_stats_hook, nb::arg("x"), nb::arg("y"), nb::arg("fold"),
+          "Return the grouped marker `__sqlearn_target_stats(x, y, fold)`.");
+    m.def("_constant", &constant_hook, nb::arg("value").none(),
+          "Return the constant of a Python value, after its trip to the engine.");
+    m.def("_quote", &quote_hook, nb::arg("name"),
+          "Return a name as a SQL identifier, in double quotes.");
+    for (const auto &[name, marker] :
+         {std::pair{"_QUANTILE", expr::quantile_marker}, std::pair{"_MODE", expr::mode_marker},
+          std::pair{"_STD", expr::std_marker}, std::pair{"_VAR", expr::var_marker},
+          std::pair{"_TARGET_STATS", expr::target_stats_marker}}) {
+        m.attr(name) = py_str(std::string(marker));
+    }
 }
 
 } // namespace sq::bindings
