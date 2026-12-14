@@ -61,6 +61,7 @@ cc_binary(
         "//engine/src/expr",
         "@catch2",
         "@catch2//:catch2_main",
+        "@duckdb_python//:duckdb_headers",
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
     ],

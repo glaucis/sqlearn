@@ -5,6 +5,8 @@
 
 #include "core/error.hpp"
 
+#include "duckdb/common/types/value.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
@@ -40,4 +42,28 @@ TEST_CASE("a column's tree prints its name", "[expr]") {
 
 TEST_CASE("parse refuses two expressions", "[expr]") {
     CHECK_THROWS_AS(sq::expr::parse("a, b"), sq::core::Error);
+}
+
+TEST_CASE("parse refuses text that is no expression, saying why in plain words", "[expr]") {
+    try {
+        (void)sq::expr::parse("a +");
+        FAIL("parse(\"a +\") did not throw");
+    } catch (const sq::core::Error &error) {
+        const std::string &why = error.why();
+        CHECK_FALSE(why.empty());
+        CHECK(why.find('{') == std::string::npos);
+        CHECK_FALSE(why.starts_with("Parser Error"));
+    }
+}
+
+TEST_CASE("a parsed call prints as the call built from its parts", "[expr]") {
+    using sq::expr::to_sql;
+    CHECK(to_sql(*sq::expr::parse(R"(ln("my col"))")) ==
+          to_sql(*sq::expr::call("ln", vec(sq::expr::column("my col")))));
+}
+
+TEST_CASE("a constant's tree prints its literal", "[expr]") {
+    using sq::expr::to_sql;
+    CHECK(to_sql(*sq::expr::constant(duckdb::Value::INTEGER(3))) == "3");
+    CHECK(to_sql(*sq::expr::constant(duckdb::Value("it's"))) == "'it''s'");
 }

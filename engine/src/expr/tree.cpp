@@ -1,13 +1,14 @@
 /// @file
 /// The trees, each built by DuckDB's own expression classes and its parser
 /// without a database: parse() reads with DuckDB's built-in grammar, the
-/// same whatever connection later runs the SQL.
+/// same whatever connection later runs the SQL, and turns any exception of
+/// DuckDB's parser into sqlearn's error, its plain message the why.
 #include "expr/tree.hpp"
 
 #include "core/error.hpp"
 
 #include "duckdb/common/error_data.hpp"
-#include "duckdb/common/exception/parser_exception.hpp"
+#include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -48,7 +49,7 @@ Tree parse(std::string_view sql) {
     duckdb::vector<Tree> trees;
     try {
         trees = duckdb::Parser::GetBuiltinParser().ParseExpressionList(std::string(sql));
-    } catch (const duckdb::ParserException &error) {
+    } catch (const duckdb::Exception &error) {
         throw core::Error(std::format("the SQL expression '{}' does not parse", sql),
                           duckdb::ErrorData(error).RawMessage(),
                           "write one SQL expression, as it would stand in a SELECT list");
