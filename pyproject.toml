@@ -246,8 +246,10 @@ extend-exclude = [".git/", "uv.lock", ".codegraph/", ".ruff_cache/", ".rumdl_cac
 locale = "en"
 # The docs index writes a line of short hashes into each Markdown file's front
 # matter; they are not words. Nor are the short commit hashes the reviews of
-# earlier attempts cite.
-extend-ignore-re = ["(?m)^mdindex: \\[.*\\]$", "\\b[0-9a-f]{7,12}\\b"]
+# earlier attempts cite. Nor are C's hexadecimal floating literals, whose
+# digits typos reads as words (the float references' header,
+# engine/tests/dist/dist_tests/f32_references.hpp).
+extend-ignore-re = ["(?m)^mdindex: \\[.*\\]$", "\\b[0-9a-f]{7,12}\\b", "\\b0x[0-9a-f]*\\.[0-9a-f]*p[-+][0-9]+f?\\b"]
 
 [tool.typos.default.extend-words]
 # A word typos mistakes for a misspelling goes here once, mapped to itself.

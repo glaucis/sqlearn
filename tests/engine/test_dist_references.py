@@ -47,3 +47,11 @@ def test_the_file_covers_the_32_functions_in_both_precisions(
     by = references.points(data)
     for precision in references.PRECISIONS:
         assert set(by[precision]) == names
+
+
+def test_the_cpp_float_references_are_the_files(data: dict[str, Any]) -> None:
+    """The C++ header of the float points (test_f32.cpp's references) is the
+    one `references.write` makes from the committed file."""
+    assert references.FLOAT_HEADER.read_text(encoding="utf-8") == (
+        references.float_header(data)
+    ), "Fix: just build local results, then commit f32_references.hpp"

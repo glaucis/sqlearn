@@ -80,6 +80,56 @@ def test_each_function_answers_its_known_value(
     assert row[0] == pytest.approx(expected, rel=1e-12, abs=0)
 
 
+@pytest.mark.parametrize(
+    ("family", "kind", "arguments", "expected"),
+    KNOWN,
+    ids=[f"{family}_{kind}" for family, kind, _, _ in KNOWN],
+)
+def test_each_function_answers_a_float_with_the_float64_answer_rounded(
+    family: str, kind: str, arguments: tuple[float, ...], expected: float
+) -> None:
+    """sqlearn_<family>_<kind> with a FLOAT value gives a FLOAT: the float64
+    function's answer at the same value, rounded to float (ADR 0087, until a
+    float32 kernel is measured faster); the parameters stay DOUBLE."""
+    function = f"sqlearn_{family}_{kind}"
+    rest = ", ".join("?" for _ in arguments[1:])
+    row = (
+        duckdb.connect()
+        .execute(
+            f"SELECT typeof({function}(?::FLOAT, {rest})), "
+            f"{function}(?::FLOAT, {rest}), "
+            f"{function}(?::FLOAT::DOUBLE, {rest})::FLOAT",
+            [arguments[0], *arguments[1:]] * 3,
+        )
+        .fetchone()
+    )
+    assert row is not None
+    assert row[0] == "FLOAT"
+    assert row[1] == row[2]
+    assert row[1] == pytest.approx(expected, rel=1e-5, abs=0)
+
+
+@pytest.mark.parametrize(
+    ("value", "typed"),
+    [
+        ("7::DOUBLE", "DOUBLE"),
+        ("7::FLOAT", "FLOAT"),
+        ("7::INTEGER", "DOUBLE"),
+        ("7::BIGINT", "DOUBLE"),
+        ("7::DECIMAL(4, 1)", "DOUBLE"),
+    ],
+)
+def test_the_value_argument_chooses_the_precision(value: str, typed: str) -> None:
+    """A FLOAT value binds to the FLOAT overload; an integer or a DECIMAL to
+    the DOUBLE one, as a DOUBLE does."""
+    row = (
+        duckdb.connect()
+        .execute(f"SELECT typeof(sqlearn_norm_cdf({value}, 5, 2))")
+        .fetchone()
+    )
+    assert row == (typed,)
+
+
 def test_a_refusal_raises_invalid_input_with_why_and_fix() -> None:
     """t with no degrees of freedom is refused: DuckDB's InvalidInputException,
     the function's name first, then Why: and a Fix: naming the normal."""

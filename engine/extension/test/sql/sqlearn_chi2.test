@@ -139,11 +139,29 @@ SELECT sqlearn_chi2_isf(0.5, 3, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
-# Any numeric type is cast to DOUBLE: DECIMAL, BIGINT, FLOAT
-query II
-SELECT sqlearn_chi2_cdf(4, 3) = sqlearn_chi2_cdf(4::DECIMAL(4, 1), 3::BIGINT), sqlearn_chi2_cdf(4, 3) = sqlearn_chi2_cdf(4::FLOAT, 3::INTEGER);
+# Two overloads, chosen by the value argument (x, or p): a FLOAT gives a
+# FLOAT, a DOUBLE a DOUBLE; an integer or a DECIMAL binds to DOUBLE (in the
+# pinned DuckDB the implicit cast to DOUBLE costs 104 against 110 to FLOAT,
+# src/function/cast_rules.cpp); the parameters stay DOUBLE in both, any
+# numeric type cast to it
+query IIIIII
+SELECT typeof(sqlearn_chi2_cdf(4::FLOAT, 3)), typeof(sqlearn_chi2_cdf(4::DOUBLE, 3)), typeof(sqlearn_chi2_cdf(4::INTEGER, 3)), typeof(sqlearn_chi2_cdf(4::BIGINT, 3)), typeof(sqlearn_chi2_cdf(4::DECIMAL(4, 1), 3)), typeof(sqlearn_chi2_cdf(4::FLOAT, 3::FLOAT));
 ----
-true	true
+FLOAT	DOUBLE	DOUBLE	DOUBLE	DOUBLE	FLOAT
+
+query I
+SELECT sqlearn_chi2_cdf(4, 3) = sqlearn_chi2_cdf(4::DECIMAL(4, 2), 3::BIGINT);
+----
+true
+
+# Each of the eight names' FLOAT overload answers the float64 function at the
+# same value rounded to float (ADR 0087: until the benchmark shows a float32
+# kernel faster, the rounding serves; the gate holds it within 4 float ULPs
+# of mpmath's)
+query IIIIIIII
+SELECT typeof(sqlearn_chi2_pdf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_pdf(4::FLOAT, 3) = sqlearn_chi2_pdf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_logpdf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_logpdf(4::FLOAT, 3) = sqlearn_chi2_logpdf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_cdf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_cdf(4::FLOAT, 3) = sqlearn_chi2_cdf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_logcdf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_logcdf(4::FLOAT, 3) = sqlearn_chi2_logcdf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_sf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_sf(4::FLOAT, 3) = sqlearn_chi2_sf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_logsf(4::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_logsf(4::FLOAT, 3) = sqlearn_chi2_logsf(4::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_ppf(0.975::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_ppf(0.975::FLOAT, 3) = sqlearn_chi2_ppf(0.975::FLOAT::DOUBLE, 3)::FLOAT, typeof(sqlearn_chi2_isf(0.01::FLOAT, 3)) = 'FLOAT' AND sqlearn_chi2_isf(0.01::FLOAT, 3) = sqlearn_chi2_isf(0.01::FLOAT::DOUBLE, 3)::FLOAT;
+----
+true	true	true	true	true	true	true	true
 
 # NULL in any argument gives NULL
 query II

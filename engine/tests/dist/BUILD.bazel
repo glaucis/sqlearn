@@ -22,6 +22,13 @@ exports_files(
     visibility = ["//engine/src/dist:__pkg__"],
 )
 
+# The float points' references, which //tests/engine:test_dist_references
+# checks are the committed file's.
+exports_files(
+    ["dist_tests/f32_references.hpp"],
+    visibility = ["//tests/engine:__pkg__"],
+)
+
 # What the group's tests share (dist_tests/support.hpp), included by that
 # path; linked into //engine/src/dist:test_dist by its test_deps.
 cc_library(
@@ -29,6 +36,7 @@ cc_library(
     testonly = True,
     hdrs = [
         "dist_tests/erfc_references.hpp",
+        "dist_tests/f32_references.hpp",
         "dist_tests/support.hpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,

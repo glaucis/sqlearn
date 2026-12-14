@@ -139,11 +139,63 @@ SELECT sqlearn_norm_isf(0.5, 5, 2, 1);
 ----
 <REGEX>:Binder Error: No function matches the given name and argument types.*
 
-# Any numeric type is cast to DOUBLE: DECIMAL, BIGINT, FLOAT
+# Two overloads, chosen by the value argument (x, or p): a FLOAT gives a
+# FLOAT, a DOUBLE a DOUBLE; an integer or a DECIMAL binds to DOUBLE (in the
+# pinned DuckDB the implicit cast to DOUBLE costs 104 against 110 to FLOAT,
+# src/function/cast_rules.cpp); the parameters stay DOUBLE in both, any
+# numeric type cast to it
+query IIIIII
+SELECT typeof(sqlearn_norm_cdf(7::FLOAT, 5, 2)), typeof(sqlearn_norm_cdf(7::DOUBLE, 5, 2)), typeof(sqlearn_norm_cdf(7::INTEGER, 5, 2)), typeof(sqlearn_norm_cdf(7::BIGINT, 5, 2)), typeof(sqlearn_norm_cdf(7::DECIMAL(4, 1), 5, 2)), typeof(sqlearn_norm_cdf(7::FLOAT, 5::FLOAT, 2::FLOAT));
+----
+FLOAT	DOUBLE	DOUBLE	DOUBLE	DOUBLE	FLOAT
+
+query I
+SELECT sqlearn_norm_cdf(7, 5, 2) = sqlearn_norm_cdf(7::DECIMAL(4, 2), 5::BIGINT, 2::INTEGER);
+----
+true
+
+# Each of the eight names' FLOAT overload answers the float64 function at the
+# same value rounded to float (ADR 0087: until the benchmark shows a float32
+# kernel faster, the rounding serves; the gate holds it within 4 float ULPs
+# of mpmath's)
+query IIIIIIII
+SELECT typeof(sqlearn_norm_pdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_pdf(7::FLOAT, 5, 2) = sqlearn_norm_pdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logpdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logpdf(7::FLOAT, 5, 2) = sqlearn_norm_logpdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_cdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_cdf(7::FLOAT, 5, 2) = sqlearn_norm_cdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logcdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logcdf(7::FLOAT, 5, 2) = sqlearn_norm_logcdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_sf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_sf(7::FLOAT, 5, 2) = sqlearn_norm_sf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logsf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logsf(7::FLOAT, 5, 2) = sqlearn_norm_logsf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_ppf(0.975::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_ppf(0.975::FLOAT, 5, 2) = sqlearn_norm_ppf(0.975::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_isf(0.01::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_isf(0.01::FLOAT, 5, 2) = sqlearn_norm_isf(0.01::FLOAT::DOUBLE, 5, 2)::FLOAT;
+----
+true	true	true	true	true	true	true	true
+
+# A FLOAT column, through a view, keeps the FLOAT overload: 100 rows, each
+# the float64 answer at its value rounded to float; NULL in, NULL out, and a
+# NaN refused, or answered with NaN under propagate, as the DOUBLE's
+statement ok
+CREATE VIEW floats AS SELECT (i / 8 - 6)::FLOAT AS x FROM range(100) t(i);
+
+query IIII
+SELECT any_value(typeof(sqlearn_norm_cdf(x, 0, 1))), count(*), count(*) FILTER (WHERE sqlearn_norm_cdf(x, 0, 1) = sqlearn_norm_cdf(x::DOUBLE, 0, 1)::FLOAT), count(*) FILTER (WHERE sqlearn_norm_logsf(x, 0, 1) = sqlearn_norm_logsf(x::DOUBLE, 0, 1)::FLOAT) FROM floats;
+----
+FLOAT	100	100	100
+
 query II
-SELECT sqlearn_norm_cdf(7, 5, 2) = sqlearn_norm_cdf(7::DECIMAL(4, 1), 5::BIGINT, 2::BIGINT), sqlearn_norm_cdf(7, 5, 2) = sqlearn_norm_cdf(7::FLOAT, 5::INTEGER, 2::INTEGER);
+SELECT sqlearn_norm_pdf(NULL::FLOAT, 5, 2) IS NULL, typeof(sqlearn_norm_pdf(NULL::FLOAT, 5, 2));
+----
+true	FLOAT
+
+statement error
+SELECT sqlearn_norm_isf('NaN'::FLOAT, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+SET sqlearn_nan = 'propagate';
+
+query II
+SELECT isnan(sqlearn_norm_isf('NaN'::FLOAT, 5, 2)), isnan(sqlearn_norm_cdf(1::FLOAT, 'NaN'::DOUBLE, 2));
 ----
 true	true
+
+statement ok
+RESET sqlearn_nan;
 
 # NULL in any argument gives NULL
 query III

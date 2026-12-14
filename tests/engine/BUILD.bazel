@@ -47,8 +47,12 @@ sq_pytest_files(
         "test_dist.py": {"imports_sqlearn": True},
         # The 4-ULP gate's points through sqlearn's duckdb on every place,
         # Windows included, against mpmath's committed references.
+        # And the float points' C++ header, which it checks is the file's.
         "test_dist_references.py": {
-            "data": ["//validation:dist_references"],
+            "data": [
+                "//engine/tests/dist:dist_tests/f32_references.hpp",
+                "//validation:dist_references",
+            ],
             "imports_sqlearn": True,
         },
         # It builds a user's extension (data/answer.c) with the system's cc and

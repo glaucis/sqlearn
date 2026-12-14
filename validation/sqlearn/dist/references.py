@@ -109,6 +109,19 @@ REFERENCES = Path(__file__).with_name("dist.references.json.gz")
 """The committed file: JSON, gzipped (the repository takes no file over
 1 MB, ``just check local files``; 1.6 MB as text, 0.5 MB gzipped)."""
 
+FLOAT_HEADER = (
+    Path(__file__).parents[3]
+    / "engine"
+    / "tests"
+    / "dist"
+    / "dist_tests"
+    / "f32_references.hpp"
+)
+"""The float points again, as a C++ header for the dist group's float32
+kernels' test (``engine/tests/dist/test_f32.cpp``): written beside the file
+by `write`, from it (`float_header`); ``tests/engine/test_dist_references.py``
+checks that it is the file's."""
+
 FAMILIES: dict[str, tuple[str, ...]] = {
     "norm": ("mean", "sd"),
     "t": ("df",),
@@ -978,6 +991,86 @@ def _kept(g: Group, known: Known) -> Bundle | None:
     return Bundle(g, by_name, by_name, 0)
 
 
+def _hex(v: float, suffix: str) -> str:
+    """Return v as an exact C++ literal: hexadecimal, its mantissa's trailing
+    zeros dropped, `suffix` after (``f`` for a float); an infinity by name."""
+    if math.isinf(v):
+        return ("-" if v < 0 else "") + ("f32_inf" if suffix else "f64_inf")
+    text = v.hex()
+    mantissa, exponent = text.split("p")
+    mantissa = mantissa.rstrip("0")
+    return f"{mantissa}p{exponent}{suffix}"
+
+
+def float_header(data: dict[str, Any]) -> str:
+    """Return the C++ header of the file's float points: per family, the
+    forward points (x, the parameters, the six forward kinds' values) and
+    the inverse ones (p, the parameters, ppf's and isf's), each value mpmath's
+    exact one rounded to float, as the file holds it."""
+    by: dict[tuple[str, str], list[str]] = {}
+    for precision, family, kind, args, values in data["rows"]:
+        if precision != "float":
+            continue
+        first, *params = (float(a) for a in args)
+        params += [0.0] * (2 - len(params))
+        line = (
+            f"    {{{_hex(first, 'f')}, {_hex(params[0], '')}, {_hex(params[1], '')}, "
+            f"{{{', '.join(_hex(float(v), 'f') for v in values)}}}}},"
+        )
+        by.setdefault((family, kind), []).append(line)
+    out = [
+        "/// @file",
+        "/// mpmath's float32 references of the 32 distribution functions: the float",
+        "/// points of validation/sqlearn/dist/dist.references.json.gz, each value the",
+        "/// exact one rounded to float (references.py's docstring holds how), for the",
+        "/// float32 kernels' test (test_f32.cpp). Written by references.py's `write`",
+        "/// (`just build local results`) from that file, never by hand;",
+        "/// tests/engine/test_dist_references.py checks that it is the file's.",
+        "#pragma once",
+        "",
+        "#include <array>",
+        "#include <cstddef>",
+        "#include <limits>",
+        "",
+        "namespace sq::dist::testing {",
+        "",
+        "/// Infinity, a float and a double.",
+        "inline constexpr float f32_inf = std::numeric_limits<float>::infinity();",
+        "inline constexpr double f64_inf = std::numeric_limits<double>::infinity();",
+        "",
+        "/// A float point of a family and its exact values, rounded to float.",
+        "/// @tparam Count How many kinds it gives: 6 forward, or 2 (ppf, isf).",
+        "template <std::size_t Count> struct F32Point {",
+        "    float first;                     ///< x, or p for ppf and isf.",
+        "    double parameter;                ///< mean, df or dfn.",
+        "    double second;                   ///< sd or dfd; 0 for t and chi².",
+        "    std::array<float, Count> values; ///< In Kind's order.",
+        "};",
+        "",
+        "// clang-format off",
+    ]
+    for family in FAMILIES:
+        for kind, count in (("forward", len(FORWARD)), ("inverse", len(INVERSE))):
+            lines = by.get((family, kind), [])
+            out += [
+                "",
+                f"/// {family}'s {kind} float points.",
+                f"inline constexpr std::array<F32Point<{count}>, {len(lines)}> "
+                f"{family}_f32_{kind} = {{{{",
+                *lines,
+                "}};",
+            ]
+    out += ["// clang-format on", "", "} // namespace sq::dist::testing", ""]
+    return "\n".join(out)
+
+
+def write_float_header(data: dict[str, Any], path: Path = FLOAT_HEADER) -> None:
+    """Write `float_header` of `data` to `path`, unless it holds it already."""
+    text = float_header(data)
+    if not path.is_file() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def up_to_date(path: Path = REFERENCES) -> bool:
     """Tell whether the file holds this grid at this version."""
     if not path.is_file():
@@ -998,6 +1091,8 @@ def write(path: Path = REFERENCES, *, force: bool = False) -> int:
     """
     if not force and up_to_date(path):
         print(f"{path.name}: up to date (grid version {GRID_VERSION})", flush=True)  # noqa: T201
+        if path == REFERENCES:
+            write_float_header(read(path))
         return 0
     groups = grid()
     known = {} if force else _known(path)
@@ -1032,6 +1127,8 @@ def write(path: Path = REFERENCES, *, force: bool = False) -> int:
     text = json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n"
     # mtime 0: the same values give the same bytes.
     path.write_bytes(gzip.compress(text.encode("utf-8"), compresslevel=9, mtime=0))
+    if path == REFERENCES:
+        write_float_header(data)
     count = sum(len(row[4]) for row in rows)
     print(f"{path.name}: {count} values of {len(bundles)} groups written", flush=True)  # noqa: T201
     if whys:

@@ -9,6 +9,7 @@
 /// Boost.Math: it knows nothing of DuckDB.
 #pragma once
 
+#include <concepts>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -83,5 +84,95 @@ enum class Family : std::uint8_t {
 /// @throws sq::core::Error when dfn or dfd is not above 0 or is infinite,
 /// or p is outside [0, 1].
 [[nodiscard]] double f(Kind kind, double x, double dfn, double dfd);
+
+/// The float32 kernels (dist/f32/): each family's eight kinds at a float
+/// value, its parameters doubles, within 4 float ULPs of the exact value,
+/// doing only the work a float answer needs (plain double, no double-double,
+/// Boost's series and root finders stopped at about 2^-36), and handing to
+/// the float64 function, rounded, the calls where that cannot be certain
+/// (kernel.hpp). NaN, the edges and the refusals are the float64
+/// function's. The SQL functions' FLOAT overloads are served by the float64
+/// function rounded to float until the benchmark shows a kernel faster (ADR
+/// 0087, spec §4.1, §4.5): these are reached from the tests and the
+/// benchmark alone.
+namespace f32 {
+
+/// Answer the normal distribution's `kind` at a float `x` (p for ppf and
+/// isf), as norm() does at the double.
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param mean The mean, finite.
+/// @param sd The standard deviation, above 0 and finite.
+/// @return The answer, rounded to float.
+/// @throws sq::core::Error as norm() refuses.
+[[nodiscard]] float norm(Kind kind, float x, double mean, double sd);
+
+/// Answer Student's t distribution's `kind` at a float `x`, as t() does.
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param df The degrees of freedom, above 0 and finite.
+/// @return The answer, rounded to float.
+/// @throws sq::core::Error as t() refuses.
+[[nodiscard]] float t(Kind kind, float x, double df);
+
+/// Answer the chi² distribution's `kind` at a float `x`, as chi2() does.
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param df The degrees of freedom, above 0 and finite.
+/// @return The answer, rounded to float.
+/// @throws sq::core::Error as chi2() refuses.
+[[nodiscard]] float chi2(Kind kind, float x, double df);
+
+/// Answer Fisher's F distribution's `kind` at a float `x`, as f() does.
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability.
+/// @param dfn The numerator's degrees of freedom, above 0 and finite.
+/// @param dfd The denominator's degrees of freedom, above 0 and finite.
+/// @return The answer, rounded to float.
+/// @throws sq::core::Error as f() refuses.
+[[nodiscard]] float f(Kind kind, float x, double dfn, double dfd);
+
+} // namespace f32
+
+/// The float32 overloads: a float value chooses its family's float32 kernel
+/// (f32::norm and the rest). Only a float does: an integer or a double
+/// value chooses the float64 function, as a plain overload on float would
+/// leave ambiguous.
+/// @param kind What it gives.
+/// @param x The value, or for ppf and isf the probability, a float.
+/// @param mean The mean.
+/// @param sd The standard deviation.
+/// @return The kernel's answer.
+[[nodiscard]] inline float norm(Kind kind, std::same_as<float> auto x, double mean, double sd) {
+    return f32::norm(kind, x, mean, sd);
+}
+
+/// t's float32 overload (norm's above).
+/// @param kind What it gives.
+/// @param x The value or probability, a float.
+/// @param df The degrees of freedom.
+/// @return The kernel's answer.
+[[nodiscard]] inline float t(Kind kind, std::same_as<float> auto x, double df) {
+    return f32::t(kind, x, df);
+}
+
+/// chi²'s float32 overload (norm's above).
+/// @param kind What it gives.
+/// @param x The value or probability, a float.
+/// @param df The degrees of freedom.
+/// @return The kernel's answer.
+[[nodiscard]] inline float chi2(Kind kind, std::same_as<float> auto x, double df) {
+    return f32::chi2(kind, x, df);
+}
+
+/// F's float32 overload (norm's above).
+/// @param kind What it gives.
+/// @param x The value or probability, a float.
+/// @param dfn The numerator's degrees of freedom.
+/// @param dfd The denominator's degrees of freedom.
+/// @return The kernel's answer.
+[[nodiscard]] inline float f(Kind kind, std::same_as<float> auto x, double dfn, double dfd) {
+    return f32::f(kind, x, dfn, dfd);
+}
 
 } // namespace sq::dist

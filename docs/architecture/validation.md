@@ -120,7 +120,11 @@ The grid hits what dense sweeps miss: x from the support's edge through the bulk
 into both tails, to probabilities of 1e-300 and their logs past that; degrees of
 freedom from 1e-3 to 1e10, whole and not; Boost's switch points; the selectors'
 F at (k − 1, n − k) with n up to 1e9; the points known past the bar; and float32
-points of their own (measured once the FLOAT overloads exist, `FLOAT_GATED`).
+points of their own, run through the FLOAT overloads and measured in floats
+(`FLOAT_GATED`). `references.py` also writes the float points as a C++ header,
+`engine/tests/dist/dist_tests/f32_references.hpp`, the references of the float32
+kernels' C++ test; `tests/engine/test_dist_references.py` checks it is the
+file's.
 The gate needs no mpmath: it checks the file's grid version and digests against
 the writer's (its points, and a digest of the source that computes the values: a
 point or an expression changed without the references fails, naming the digest),

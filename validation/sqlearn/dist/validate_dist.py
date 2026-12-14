@@ -37,9 +37,9 @@ Each family's points run in one query a function; a refusal Boost's
 known limits give invalidates DuckDB's database (sqlearn reports it as its
 own bug), so a failing query is split in halves on a fresh connection until
 each refusal is one point's. The whole run takes about 5 s on the Mac.
-The float points are in the file already and are measured only once the
-FLOAT overloads exist: `FLOAT_GATED`. Development data (ADR 0053): the grid is made by
-`references`, never shipped.
+The float points go through the FLOAT overloads (the value argument cast
+to FLOAT), their distance counted in floats: `FLOAT_GATED`. Development
+data (ADR 0053): the grid is made by `references`, never shipped.
 """
 
 import math
@@ -57,10 +57,9 @@ from validation.sqlearn.dist import references
 BAR = 4
 """The bar, in ULPs of the answer's precision (Tomas, 2026-12-13)."""
 
-FLOAT_GATED = False
-"""Whether the float points are measured: Task 9 of part 2 sets it True in
-the commit that adds the FLOAT overloads. Until then only the double points
-run; the file holds the float points' references already."""
+FLOAT_GATED = True
+"""Whether the float points are measured: True since the FLOAT overloads
+exist (part 2's Task 9); False measured the double points alone."""
 
 
 @dataclass(frozen=True)
