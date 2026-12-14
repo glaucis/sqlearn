@@ -22,3 +22,15 @@
 	path = engine/third_party/openblas
 	url = https://github.com/OpenMathLib/OpenBLAS
 	shallow = true
+[submodule "engine/third_party/boost_math"]
+	path = engine/third_party/boost_math
+	url = https://github.com/boostorg/math
+	shallow = true
+[submodule "engine/third_party/boost_multiprecision"]
+	path = engine/third_party/boost_multiprecision
+	url = https://github.com/boostorg/multiprecision
+	shallow = true
+[submodule "engine/third_party/boost_config"]
+	path = engine/third_party/boost_config
+	url = https://github.com/boostorg/config
+	shallow = true

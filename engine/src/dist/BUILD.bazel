@@ -1,0 +1,84 @@
+# The dist group: the distribution functions (normal, t, chi², F; their
+# densities, tails and inverses) over Boost.Math, standalone, through one
+# policy (policy.hpp), the pure core of the sqlearn_* distribution functions
+# (docs/specs/native-engine-phase-3b.md). It knows no DuckDB, and it builds
+# on every place, Windows included.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "dist",
+    srcs = [
+        "beta_fraction.cpp",
+        "chi2.cpp",
+        "dist.cpp",
+        "edges.cpp",
+        "erf.cpp",
+        "f.cpp",
+        "f32/chi2_f32.cpp",
+        "f32/f_f32.cpp",
+        "f32/norm_f32.cpp",
+        "f32/t_f32.cpp",
+        "log_gamma.cpp",
+        "norm.cpp",
+        "t.cpp",
+    ],
+    hdrs = [
+        "beta_fraction.hpp",
+        "checks.hpp",
+        "dist.hpp",
+        "double_double.hpp",
+        "edges.hpp",
+        "erf.hpp",
+        "f32/kernel.hpp",
+        "log_gamma.hpp",
+        "policy.hpp",
+        "refine.hpp",
+        "tail.hpp",
+        "triple_double.hpp",
+    ],
+    # The groups left out of tysan (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer reports a valid copy of an element of a " +
+                 "global constexpr std::array (double_double.hpp's 47-entry " +
+                 "table of DoubleDouble, read by fast_log_dd; 23 such " +
+                 "tables are in this group) as an aliasing violation: a " +
+                 "standalone program under the locked clang++ " +
+                 "-fsanitize=type -O1 with the project's hook, reading " +
+                 "`constexpr std::array<double, 3> t` at an index, is " +
+                 "reported, the same from a plain `constexpr double t[3]` " +
+                 "is not. The tool's false positive, not our code's: the " +
+                 "tables stay std::array. Its reference_test and " +
+                 "replay_dist leave tysan for it too",
+    },
+    test_deps = ["//engine/tests/dist:support"],
+    tests = [
+        "//engine/tests/dist:test_chi2.cpp",
+        "//engine/tests/dist:test_double_double.cpp",
+        "//engine/tests/dist:test_erf.cpp",
+        "//engine/tests/dist:test_f.cpp",
+        "//engine/tests/dist:test_f32.cpp",
+        "//engine/tests/dist:test_norm.cpp",
+        "//engine/tests/dist:test_refine.cpp",
+        "//engine/tests/dist:test_t.cpp",
+    ],
+    deps = [
+        "//engine/src/core",
+        "@boost_math",
+    ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

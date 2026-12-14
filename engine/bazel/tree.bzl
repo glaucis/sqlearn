@@ -42,6 +42,7 @@ load(":release.bzl", "sq_default_python_transition")
 # file of one is copied where the repository lies, as a test reading it by
 # its path in the checkout expects.
 _LOCAL_REPOSITORIES = {
+    "boost_math": "engine/third_party/boost_math",
     "catch2": "engine/third_party/catch2",
     "cpptrace": "engine/third_party/cpptrace",
     "duckdb_python": "engine/duckdb-python",

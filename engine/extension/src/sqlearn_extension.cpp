@@ -2,6 +2,7 @@
 /// The sqlearn extension's entry: DuckDB calls it for every database it
 /// opens, since the extension is statically linked into _duckdb.
 #include "core/version.hpp"
+#include "dist_functions.hpp"
 
 #ifdef SQ_GRAM
 #include "gram_function.hpp"
@@ -64,6 +65,7 @@ DUCKDB_CPP_EXTENSION_ENTRY(sqlearn, loader) {
     loader.RegisterFunction(duckdb::ScalarFunction("sqlearn_version",
                                                    duckdb::vector<duckdb::LogicalType>{},
                                                    duckdb::LogicalType::VARCHAR, sqlearn_version));
+    sq::extension::register_dist(loader);
 #ifdef SQ_GRAM
     sq::extension::register_gram(loader);
 #endif

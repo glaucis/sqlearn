@@ -207,6 +207,7 @@ sq_coverage_test(
         "//engine/fuzz:replay_parse_version": ["//engine/fuzz:corpus_parse_version"],
         "//engine/fuzz:replay_moments": ["//engine/fuzz:corpus_moments"],
         "//engine/fuzz:replay_linalg": ["//engine/fuzz:corpus_linalg"],
+        "//engine/fuzz:replay_dist": ["//engine/fuzz:corpus_dist"],
     },
 )
 
@@ -227,6 +228,7 @@ sq_groups_manifest(
     groups = [
         "//engine/src/core:core_layering",
         "//engine/src/crash:crash_layering",
+        "//engine/src/dist:dist_layering",
         "//engine/src/gram:gram_layering",
         "//engine/src/linalg:linalg_layering",
         "//engine/src/raw:raw_layering",

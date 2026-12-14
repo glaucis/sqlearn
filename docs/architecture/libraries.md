@@ -122,6 +122,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | NumPy's C headers | Kept | The one runtime dependency's headers, for the arrays the bindings hand over (ADR 0057); numpy 2.5.5 of 2026-11-15 is the latest, pinned in step with uv.lock. | — |
 | CPython's C API headers | Kept | The stable ABI's headers, one wheel for 3.12 and up (`wheel.py-api` in pyproject.toml); the interpreter's own, nothing to replace. | — |
 | cpptrace, with its libdl symbol back-end | Kept | Names the frames of a crash report without libdwarf, whose LGPL is out (ADR 0065, 0066); v1.0.4, released 2025-07-25, is the latest, pushed to as late as 2026-11-13, no advisories. | — |
+| Boost.Math | Kept | The distribution functions' normal, t, chi² and F (spec §4.3 of `docs/specs/native-engine-phase-3b.md`, approach A, Tomas's choice of 2026-12-13; where it missed the 4-ULP bar sqlearn has its own code (ADR 0096); the normal keeps Boost's `erfc` at a double, corrected by a double-double term of sqlearn's, and its `erf_inv` and `erfc_inv` as its quantile's start; chi² keeps only Boost's first guess of the inverse incomplete gamma, which starts its inverses' Newton steps; t keeps Boost's quantile as its inverses' start; F uses none of Boost (its incomplete beta, power terms, asymptotic expansion and inverses are sqlearn's own); and the rational of Boost's erfc, its coefficients copied into `engine/src/dist/erf.cpp`; the float32 kernels of t, chi² and F run Boost's distributions in double at 36 bits of precision, with sqlearn's own log tails and log densities): widely used, its accuracy documented function by function, all four in one set of conventions; header-only and standalone, so no other Boost library comes with it; BSL-1.0 (ADR 0066). boost-1.93.0 of 2026-12-12 is the latest release. | — |
 | OpenBLAS | Kept | The BLAS under `sqlearn_gram` and the LAPACK under the linear algebra on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md` and of `docs/specs/native-engine-phase-3a.md`), static in the module, built from its submodule by OpenBLAS's step (`//engine/bazel/blas:step`): without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision, CBLAS and LAPACK from C; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
 | Reference LAPACK (OpenBLAS's) | Kept | The LAPACK routines OpenBLAS does not replace with its own (`dsyevd`, `dgesvx`, `dgetri`, `dgecon`), OpenBLAS's C translation of them (3.7.0's, its Fortran 3.12.0's) built with it; moves only when OpenBLAS's pin does. | — |
 | libstdc++ | Kept | The C++ runtime the locked Clang links on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
@@ -130,12 +131,17 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Catch2 | Kept | The C++ test framework (ADR 0065); v3.16.1 of 2026-10-08 is the latest, no advisories. | — |
 | RapidCheck | Kept | Property tests of the C++, with Catch2; no tagged release exists, and the pinned commit 2c3c436 of 2026-10-05 is its newest on master, no advisories. | — |
 | nanobench | Kept | The C++ benchmarks' timer (ADR 0072); v4.6.0 of 2026-08-14 is the latest, no advisories. | — |
+| Boost.Multiprecision | Kept | Test-only, never linked into the module (`//engine/module:module_map_test` holds it): the distribution functions' exact references, the same Boost.Math distributions at 50 digits on `cpp_bin_float_50` (spec §4.4 of `docs/specs/native-engine-phase-3b.md`, #102's layer 1), seen by `//engine/tests/dist` alone; header-only, standalone with Boost.Config; BSL-1.0. boost-1.93.0 of 2026-12-12, Boost.Math's release. | — |
+| Boost.Config | Kept | Test-only: Boost.Multiprecision needs it standalone (Tomas, 2026-12-13), seen by Multiprecision alone; macros and headers, nothing compiled of its own; BSL-1.0. boost-1.93.0, the same release. | — |
 | Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | Kept | Mutation testing of the C++ groups (ADR 0065), which Apple clang cannot run; 0.39.1 of 2026-11-19 is the latest, no advisories. | — |
 
 ## Submodules
 
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
+| boost_math | Kept | The distribution functions, as Boost.Math above. | — |
+| boost_config | Kept | Boost.Multiprecision's configuration, test-only, as Boost.Config above. | — |
+| boost_multiprecision | Kept | The distribution functions' exact references, test-only, as Boost.Multiprecision above. | — |
 | catch2 | Kept | The C++ test framework, as Catch2 above. | — |
 | cpptrace | Kept | Crash reports' stack frames, as cpptrace above. | — |
 | duckdb-python | Kept | The submodule that holds DuckDB itself and the Python module sqlearn builds on (ADR 0061). | — |

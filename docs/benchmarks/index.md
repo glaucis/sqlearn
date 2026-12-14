@@ -28,6 +28,7 @@ duckdb-builds
 hardened-library
 gram
 linalg
+distributions
 ```
 
 ## Archived

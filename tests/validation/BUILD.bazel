@@ -17,6 +17,7 @@ _SCIKIT_LEARN = sq_on_our_platforms(["@sqlearn_pypi//scikit_learn"])
 # The licence files THIRD_PARTY.md's rows link, each at its place in the
 # checkout (engine/bazel/tree.bzl's local repositories).
 _LICENCE_TEXTS = [
+    "@boost_math//:licences",
     "@cpptrace//:licences",
     "@duckdb_python//:licences",
     "@openblas//:licences",
@@ -204,10 +205,24 @@ sq_pytest_files(
         # root.
         "test__words.py": {"writable": True},
         "test_duckdb_builds.py": {"imports_sqlearn": True},
+        # The 4-ULP gate's rules, with no query; its module imports duckdb.
+        # and its committed results (no case recorded while nothing is listed).
+        "test_validate_dist.py": {
+            "data": ["//validation:dist_results"],
+            "imports_sqlearn": True,
+        },
         # The benchmarks' pages, and Bazel's manifest of the groups
         # (//engine:groups, at engine/groups.json), which the bench queue
         # holds GROUPS to, and linalg's the programs' sources the queue
         # lists; the benchmark runs DuckDB.
+        "test_distributions_benchmark.py": {
+            "data": [
+                "//:docs/benchmarks/distributions.md",
+                "//engine:groups",
+                "//engine/bench:programs",
+            ],
+            "imports_sqlearn": True,
+        },
         "test_gram_benchmark.py": {
             "data": [
                 "//:docs/benchmarks/gram.md",

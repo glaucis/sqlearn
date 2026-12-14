@@ -1,0 +1,716 @@
+# name: test/sql/sqlearn_norm.test
+# description: sqlearn_norm_<kind>(x, mean, sd), p for ppf and isf: the normal distribution
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Each of the eight names, its result DOUBLE, its answer within 1e-12 relative of
+# mpmath's at 50 digits on the same doubles (x = 7; p = 0.975 for ppf, 0.01 for isf)
+query II
+SELECT typeof(sqlearn_norm_pdf(7, 5, 2)), abs(sqlearn_norm_pdf(7, 5, 2) - 0.12098536225957167) <= 1e-12 * 0.12098536225957167;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_logpdf(7, 5, 2)), abs(sqlearn_norm_logpdf(7, 5, 2) - -2.112085713764618) <= 1e-12 * 2.112085713764618;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_cdf(7, 5, 2)), abs(sqlearn_norm_cdf(7, 5, 2) - 0.8413447460685429) <= 1e-12 * 0.8413447460685429;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_sf(7, 5, 2)), abs(sqlearn_norm_sf(7, 5, 2) - 0.15865525393145705) <= 1e-12 * 0.15865525393145705;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_logcdf(7, 5, 2)), abs(sqlearn_norm_logcdf(7, 5, 2) - -0.17275377902344988) <= 1e-12 * 0.17275377902344988;
+----
+DOUBLE	true
+
+# The log of the lower tail stays finite where the tail underflows: the normal
+# at x = -40, where the lower tail underflows, logsf's at +40:
+# mp.log(mp.ncdf(-40))
+query II
+SELECT sqlearn_norm_cdf(-40, 0, 1) = 0, abs(sqlearn_norm_logcdf(-40, 0, 1) - -804.6084420137538) <= 1e-12 * 804.6084420137538;
+----
+true	true
+
+query II
+SELECT typeof(sqlearn_norm_logsf(7, 5, 2)), abs(sqlearn_norm_logsf(7, 5, 2) - -1.8410216450092636) <= 1e-12 * 1.8410216450092636;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_ppf(0.975, 5, 2)), abs(sqlearn_norm_ppf(0.975, 5, 2) - 8.919927969080108) <= 1e-12 * 8.919927969080108;
+----
+DOUBLE	true
+
+query II
+SELECT typeof(sqlearn_norm_isf(0.01, 5, 2)), abs(sqlearn_norm_isf(0.01, 5, 2) - 9.652695748081682) <= 1e-12 * 9.652695748081682;
+----
+DOUBLE	true
+
+# Each takes 3 arguments: one fewer or one more is refused at bind, DuckDB's
+# own message
+statement error
+SELECT sqlearn_norm_pdf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_pdf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_sf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_sf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logsf(7, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_logsf(7, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 5);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 5, 2, 1);
+----
+<REGEX>:Binder Error: No function matches the given name and argument types.*
+
+# Two overloads, chosen by the value argument (x, or p): a FLOAT gives a
+# FLOAT, a DOUBLE a DOUBLE; an integer or a DECIMAL binds to DOUBLE (in the
+# pinned DuckDB the implicit cast to DOUBLE costs 104 against 110 to FLOAT,
+# src/function/cast_rules.cpp); the parameters stay DOUBLE in both, any
+# numeric type cast to it
+query IIIIII
+SELECT typeof(sqlearn_norm_cdf(7::FLOAT, 5, 2)), typeof(sqlearn_norm_cdf(7::DOUBLE, 5, 2)), typeof(sqlearn_norm_cdf(7::INTEGER, 5, 2)), typeof(sqlearn_norm_cdf(7::BIGINT, 5, 2)), typeof(sqlearn_norm_cdf(7::DECIMAL(4, 1), 5, 2)), typeof(sqlearn_norm_cdf(7::FLOAT, 5::FLOAT, 2::FLOAT));
+----
+FLOAT	DOUBLE	DOUBLE	DOUBLE	DOUBLE	FLOAT
+
+query I
+SELECT sqlearn_norm_cdf(7, 5, 2) = sqlearn_norm_cdf(7::DECIMAL(4, 2), 5::BIGINT, 2::INTEGER);
+----
+true
+
+# A bare literal binds the DOUBLE overload: an integer literal (INTEGER_LITERAL)
+# and a decimal one (DECIMAL) alike, so 1.5 answers in DOUBLE
+query II
+SELECT typeof(sqlearn_norm_cdf(1, 0, 1)), typeof(sqlearn_norm_cdf(1.5, 0, 1));
+----
+DOUBLE	DOUBLE
+
+# A string literal as the value is refused at bind: VARCHAR casts to FLOAT and
+# to DOUBLE at the same cost, so neither overload is nearer (DuckDB's message)
+statement error
+SELECT sqlearn_norm_cdf('1.5', 0, 1);
+----
+<REGEX>:Binder Error: Could not choose a best candidate function for the function call "sqlearn_norm_cdf.*
+
+# Each of the eight names' FLOAT overload answers the float64 function at the
+# same value rounded to float (ADR 0087: until the benchmark shows a float32
+# kernel faster, the rounding serves; the gate holds it within 4 float ULPs
+# of mpmath's)
+query IIIIIIII
+SELECT typeof(sqlearn_norm_pdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_pdf(7::FLOAT, 5, 2) = sqlearn_norm_pdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logpdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logpdf(7::FLOAT, 5, 2) = sqlearn_norm_logpdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_cdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_cdf(7::FLOAT, 5, 2) = sqlearn_norm_cdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logcdf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logcdf(7::FLOAT, 5, 2) = sqlearn_norm_logcdf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_sf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_sf(7::FLOAT, 5, 2) = sqlearn_norm_sf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_logsf(7::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_logsf(7::FLOAT, 5, 2) = sqlearn_norm_logsf(7::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_ppf(0.975::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_ppf(0.975::FLOAT, 5, 2) = sqlearn_norm_ppf(0.975::FLOAT::DOUBLE, 5, 2)::FLOAT, typeof(sqlearn_norm_isf(0.01::FLOAT, 5, 2)) = 'FLOAT' AND sqlearn_norm_isf(0.01::FLOAT, 5, 2) = sqlearn_norm_isf(0.01::FLOAT::DOUBLE, 5, 2)::FLOAT;
+----
+true	true	true	true	true	true	true	true
+
+# A FLOAT column, through a view, keeps the FLOAT overload: 100 rows, each
+# the float64 answer at its value rounded to float; NULL in, NULL out, and a
+# NaN refused, or answered with NaN under propagate, as the DOUBLE's
+statement ok
+CREATE VIEW floats AS SELECT (i / 8 - 6)::FLOAT AS x FROM range(100) t(i);
+
+query IIII
+SELECT any_value(typeof(sqlearn_norm_cdf(x, 0, 1))), count(*), count(*) FILTER (WHERE sqlearn_norm_cdf(x, 0, 1) = sqlearn_norm_cdf(x::DOUBLE, 0, 1)::FLOAT), count(*) FILTER (WHERE sqlearn_norm_logsf(x, 0, 1) = sqlearn_norm_logsf(x::DOUBLE, 0, 1)::FLOAT) FROM floats;
+----
+FLOAT	100	100	100
+
+query II
+SELECT sqlearn_norm_pdf(NULL::FLOAT, 5, 2) IS NULL, typeof(sqlearn_norm_pdf(NULL::FLOAT, 5, 2));
+----
+true	FLOAT
+
+statement error
+SELECT sqlearn_norm_isf('NaN'::FLOAT, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+SET sqlearn_nan = 'propagate';
+
+query II
+SELECT isnan(sqlearn_norm_isf('NaN'::FLOAT, 5, 2)), isnan(sqlearn_norm_cdf(1::FLOAT, 'NaN'::DOUBLE, 2));
+----
+true	true
+
+statement ok
+RESET sqlearn_nan;
+
+# NULL in any argument gives NULL
+query III
+SELECT sqlearn_norm_pdf(NULL, 5, 2) IS NULL, sqlearn_norm_pdf(7, NULL, 2) IS NULL, sqlearn_norm_pdf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_logpdf(NULL, 5, 2) IS NULL, sqlearn_norm_logpdf(7, NULL, 2) IS NULL, sqlearn_norm_logpdf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_cdf(NULL, 5, 2) IS NULL, sqlearn_norm_cdf(7, NULL, 2) IS NULL, sqlearn_norm_cdf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_sf(NULL, 5, 2) IS NULL, sqlearn_norm_sf(7, NULL, 2) IS NULL, sqlearn_norm_sf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_logcdf(NULL, 5, 2) IS NULL, sqlearn_norm_logcdf(7, NULL, 2) IS NULL, sqlearn_norm_logcdf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_logsf(NULL, 5, 2) IS NULL, sqlearn_norm_logsf(7, NULL, 2) IS NULL, sqlearn_norm_logsf(7, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_ppf(NULL, 5, 2) IS NULL, sqlearn_norm_ppf(0.5, NULL, 2) IS NULL, sqlearn_norm_ppf(0.5, 5, NULL) IS NULL;
+----
+true	true	true
+
+query III
+SELECT sqlearn_norm_isf(NULL, 5, 2) IS NULL, sqlearn_norm_isf(0.5, NULL, 2) IS NULL, sqlearn_norm_isf(0.5, 5, NULL) IS NULL;
+----
+true	true	true
+
+# NaN in any argument is refused by default, a parameter's too: the function,
+# the argument, then Why: and Fix:
+statement error
+SELECT sqlearn_norm_pdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_pdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_pdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_pdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_pdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_pdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logpdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logpdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logpdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logcdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_sf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_sf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_sf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_logsf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf(7, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logsf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_logsf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_logsf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_ppf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(p), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 'NaN'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: mean is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(mean), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_isf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+# SET sqlearn_nan = 'propagate' opts in to NaN in, NaN out, for every argument
+statement ok
+SET sqlearn_nan = 'propagate';
+
+query III
+SELECT isnan(sqlearn_norm_pdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_pdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_pdf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_logpdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logpdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logpdf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_cdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_cdf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_logcdf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logcdf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logcdf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_sf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_sf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_sf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_logsf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_logsf(7, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_logsf(7, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_ppf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_ppf(0.5, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_ppf(0.5, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+query III
+SELECT isnan(sqlearn_norm_isf('NaN'::DOUBLE, 5, 2)), isnan(sqlearn_norm_isf(0.5, 'NaN'::DOUBLE, 2)), isnan(sqlearn_norm_isf(0.5, 5, 'NaN'::DOUBLE));
+----
+true	true	true
+
+# RESET refuses again; a value that is neither is refused at SET
+statement ok
+RESET sqlearn_nan;
+
+statement error
+SELECT sqlearn_norm_cdf('NaN'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_cdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement error
+SET sqlearn_nan = 'maybe';
+----
+Invalid Input Error: sqlearn_nan: 'maybe' is neither 'refuse' nor 'propagate'
+Why: sqlearn_nan decides what a NaN argument of a sqlearn_* distribution function does: it is refused, or answered with NaN
+Fix: SET sqlearn_nan = 'refuse' (the default) or SET sqlearn_nan = 'propagate'
+
+# 'refuse' is accepted, and the refusal stays
+statement ok
+SET sqlearn_nan = 'refuse';
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, 'NaN'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(sd), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+RESET sqlearn_nan;
+
+# sd not above 0, or infinite; mean infinite
+statement error
+SELECT sqlearn_norm_pdf(7, 5, 0);
+----
+Invalid Input Error: sqlearn_norm_pdf: sd is 0
+Why: a normal distribution's standard deviation is a positive finite number: at 0 or below it has no density, and an infinite one spreads it to nothing
+Fix: pass a standard deviation above 0 and finite; a column whose standard deviation is 0 is constant, and its rows can be left out (WHERE sd > 0)
+
+statement error
+SELECT sqlearn_norm_cdf(7, 5, -1);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is -1
+Why: a normal distribution's standard deviation is a positive finite number: at 0 or below it has no density, and an infinite one spreads it to nothing
+Fix: pass a standard deviation above 0 and finite; a column whose standard deviation is 0 is constant, and its rows can be left out (WHERE sd > 0)
+
+statement error
+SELECT sqlearn_norm_sf(7, 5, 'inf'::DOUBLE);
+----
+Invalid Input Error: sqlearn_norm_sf: sd is inf
+Why: a normal distribution's standard deviation is a positive finite number: at 0 or below it has no density, and an infinite one spreads it to nothing
+Fix: pass a standard deviation above 0 and finite; a column whose standard deviation is 0 is constant, and its rows can be left out (WHERE sd > 0)
+
+statement error
+SELECT sqlearn_norm_ppf(0.5, 5, -2.5);
+----
+Invalid Input Error: sqlearn_norm_ppf: sd is -2.5
+Why: a normal distribution's standard deviation is a positive finite number: at 0 or below it has no density, and an infinite one spreads it to nothing
+Fix: pass a standard deviation above 0 and finite; a column whose standard deviation is 0 is constant, and its rows can be left out (WHERE sd > 0)
+
+statement error
+SELECT sqlearn_norm_logpdf(7, 'inf'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logpdf: mean is inf
+Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
+Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
+
+statement error
+SELECT sqlearn_norm_logcdf(7, -'inf'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logcdf: mean is -inf
+Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
+Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
+
+statement error
+SELECT sqlearn_norm_logsf(7, -'inf'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_logsf: mean is -inf
+Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
+Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
+
+statement error
+SELECT sqlearn_norm_isf(0.5, 'inf'::DOUBLE, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: mean is inf
+Why: a normal distribution's mean is a finite number: one centred at infinity has no values to give
+Fix: pass a finite mean: find where the infinite value comes from (an overflow, a division by zero) and leave out its rows (WHERE isfinite(mean))
+
+# ppf and isf refuse a probability outside [0, 1]
+statement error
+SELECT sqlearn_norm_ppf(1.5, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: p is 1.5
+Why: ppf answers the x at which the lower tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_norm_ppf(-0.5, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_ppf: p is -0.5
+Why: ppf answers the x at which the lower tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_norm_isf(1.5, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is 1.5
+Why: isf answers the x at which the upper tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+statement error
+SELECT sqlearn_norm_isf('inf'::DOUBLE, 5, 2);
+----
+Invalid Input Error: sqlearn_norm_isf: p is inf
+Why: isf answers the x at which the upper tail holds a probability p, and a probability lies between 0 and 1
+Fix: pass p between 0 and 1: a p outside it comes of the query that computes it (a percentage not divided by 100, a sum of probabilities past 1)
+
+# Values outside the support, or infinite, are answered, never refused
+query I
+SELECT sqlearn_norm_cdf('inf'::DOUBLE, 5, 2) = 1;
+----
+true
+
+query I
+SELECT sqlearn_norm_sf('inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_logcdf('inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_logsf('inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_pdf('inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_logpdf('inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_ppf(1, 5, 2) = 'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_isf(0, 5, 2) = 'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_cdf(-'inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_sf(-'inf'::DOUBLE, 5, 2) = 1;
+----
+true
+
+query I
+SELECT sqlearn_norm_logcdf(-'inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_logsf(-'inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_pdf(-'inf'::DOUBLE, 5, 2) = 0;
+----
+true
+
+query I
+SELECT sqlearn_norm_logpdf(-'inf'::DOUBLE, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_ppf(0, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+query I
+SELECT sqlearn_norm_isf(1, 5, 2) = -'inf'::DOUBLE;
+----
+true
+
+# A column of 1,000 rows, one NaN and one NULL among them, answered row by row:
+# the density against its closed form exp(-z²/2) / (sd √(2π))
+statement ok
+CREATE TABLE xs AS SELECT ((i - 499) / 25.0)::DOUBLE AS x FROM range(998) t(i)
+UNION ALL SELECT 'NaN'::DOUBLE UNION ALL SELECT NULL;
+
+# By default the one NaN refuses the whole column; under propagate it is answered with NaN
+statement error
+SELECT count(sqlearn_norm_pdf(x, 5, 2)) FROM xs;
+----
+Invalid Input Error: sqlearn_norm_pdf: x is NaN
+Why: a NaN has no probability; it usually means a constant column or a bug upstream
+Fix: filter it with WHERE NOT isnan(x), or SET sqlearn_nan = 'propagate' to get NaN back
+
+statement ok
+SET sqlearn_nan = 'propagate';
+
+query IIII
+SELECT count(*), count(r), count(*) FILTER (WHERE isnan(r)),
+       count(*) FILTER (WHERE NOT isnan(x) AND abs(r - e) <= 1e-12 * abs(e))
+FROM (SELECT x, sqlearn_norm_pdf(x, 5, 2) AS r, exp(-0.5 * ((x - 5) / 2) * ((x - 5) / 2)) / (2 * sqrt(2 * pi())) AS e FROM xs);
+----
+1000	999	1	998
+
+statement ok
+RESET sqlearn_nan;
+
+# The degrees of freedom from count(*) - 2, a BIGINT, in a GROUP BY of three
+# groups (3, 4 and 5 rows: 1, 2 and 3), each within 1e-12 relative of mpmath's
+statement ok
+CREATE TABLE gs AS SELECT g, ((i + 1) / 2.0)::DOUBLE AS v FROM range(1, 4) a(g), range(5) b(i)
+WHERE i < g + 2;
+
+query II
+SELECT g, abs(r - e) <= 1e-12 * e FROM (
+    SELECT g, sqlearn_norm_cdf(avg(v), 0, count(*) - 2) AS r, CASE g WHEN 1 THEN 0.8413447460685429 WHEN 2 THEN 0.7340144709512995 WHEN 3 THEN 0.6914624612740131 END AS e
+    FROM gs GROUP BY g) ORDER BY g;
+----
+1	true
+2	true
+3	true
+
+# A refusal on the last of 10,000 rows stops the query with its error
+statement error
+SELECT sqlearn_norm_cdf(1, 0, CASE WHEN i = 9999 THEN 0 ELSE 1 END) FROM range(10000) t(i);
+----
+Invalid Input Error: sqlearn_norm_cdf: sd is 0
+Why: a normal distribution's standard deviation is a positive finite number: at 0 or below it has no density, and an infinite one spreads it to nothing
+Fix: pass a standard deviation above 0 and finite; a column whose standard deviation is 0 is constant, and its rows can be left out (WHERE sd > 0)

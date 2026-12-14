@@ -691,7 +691,7 @@ command.
 | `build` | `engine`, `module`, `package`, `docs`, `site`, `stubs`, `api`, `results`, `database` |
 | `fmt` | `python`, `markdown`, `engine`, `bazel` |
 | `fetch` | `inventories` |
-| `bench` | the benchmarks' names: `bench_buffer`, `bench_hardening`, `duckdb_builds`, `gram`, `linalg`, `bench_linalg` |
+| `bench` | the benchmarks' names: `bench_buffer`, `bench_dist`, `bench_hardening`, `distributions`, `duckdb_builds`, `gram`, `linalg`, `bench_linalg` |
 | `clean` | `stale`, `builds`, `caches` |
 
 `verify <where>` is everything: `check`, `test`, `validate` and `build`, but the

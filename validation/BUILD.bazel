@@ -45,6 +45,29 @@ sq_validate_test(
     runner = "validation.sqlearn.linalg.validate_linalg",
 )
 
+# The 4-ULP gate of the 32 distribution functions, on mpmath's committed
+# references (validation/sqlearn/dist/references.py writes them).
+sq_validate_test(
+    name = "validate_dist_test",
+    data = [":dist_references"],
+    runner = "validation.sqlearn.dist.validate_dist",
+)
+
+# mpmath's references of the distribution functions: read by the gate and by
+# //tests/engine:test_dist_references, on every place.
+filegroup(
+    name = "dist_references",
+    srcs = ["sqlearn/dist/dist.references.json.gz"],
+)
+
+# The gate's committed results, which //tests/validation:test_validate_dist
+# holds to the open list and the ruled corners (no case recorded while both
+# are empty).
+filegroup(
+    name = "dist_results",
+    srcs = ["sqlearn/dist/dist.results.json"],
+)
+
 # Copies each area's results and the environment from its runner test's last
 # passed outputs into the tree, the one writer of them under Bazel:
 #   tools/bin/bazel run //validation:results -- gram linalg

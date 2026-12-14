@@ -1,0 +1,119 @@
+# The dist group's Catch2 sources, compiled into //engine/src/dist:test_dist
+# by sq_group (engine/bazel/group.bzl).
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:compile_test.bzl", "sq_launched_test")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_TEST_PROGRAM_COPTS", "SQ_TEST_PROGRAM_DEPS")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+exports_files(
+    glob(
+        ["*.cpp"],
+        exclude = ["test_reference.cpp"],
+    ),
+    visibility = ["//engine/src/dist:__pkg__"],
+)
+
+# The float points' references, which //tests/engine:test_dist_references
+# checks are the committed file's.
+exports_files(
+    ["dist_tests/f32_references.hpp"],
+    visibility = ["//tests/engine:__pkg__"],
+)
+
+# What the group's tests share (dist_tests/support.hpp), included by that
+# path; linked into //engine/src/dist:test_dist by its test_deps.
+cc_library(
+    name = "support",
+    testonly = True,
+    hdrs = [
+        "dist_tests/erfc_references.hpp",
+        "dist_tests/f32_references.hpp",
+        "dist_tests/support.hpp",
+    ],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    local_defines = SQ_DEFINES,
+    strip_include_prefix = "/engine/tests/dist",
+    visibility = ["//engine/src/dist:__pkg__"],
+    deps = [
+        "//engine/src/core",
+        "//engine/src/dist",
+        "@catch2",
+    ],
+)
+
+# The exact references (#102's layer 1, spec §4.4 of
+# docs/specs/native-engine-phase-3b.md): the 32 functions against the same
+# Boost.Math distributions at 50 digits, on Boost.Multiprecision, which this
+# package alone sees (engine/bazel/third_party/boost_multiprecision.BUILD).
+# A program of its own beside the group's //engine/src/dist:test_dist, so
+# Multiprecision never reaches the group's package, built and run as the
+# group's (the flavour's options, its launcher), on every place, Windows
+# included: Windows' numbers are checked against these, not mpmath (spec
+# §4.4).
+cc_binary(
+    name = "test_reference",
+    testonly = True,
+    srcs = [
+        "reference_open_list.hpp",
+        "test_reference.cpp",
+    ],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    linkopts = SQ_LINKOPTS,
+    linkstatic = True,
+    local_defines = SQ_DEFINES,
+    deps = [
+        ":support",
+        "//engine/src/core",
+        "//engine/src/dist",
+        "@boost_math",
+        "@boost_multiprecision",
+        "@catch2",
+        "@catch2//:catch2_main",
+    ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS,
+)
+
+# `long`, not the groups' `moderate` (300 s): about 12 s on macOS and Linux
+# arm64, but 299.5 s and 630 s in MSVC's dev build on the Windows arm64
+# machine before each 50-digit answer was computed once (half the work), the
+# 50-digit arithmetic unoptimised.
+sq_launched_test(
+    name = "reference_test",
+    size = "small",
+    timeout = "long",
+    programs = [":test_reference"],
+    run = ":test_reference",
+    # Out of tysan as the dist group is (its skip_flavors), and for a crash
+    # of the tool itself: TypeSanitizer's runtime (isAliasingLegal, from
+    # __tysan_instrument_with_shadow_update) segfaults, exit 139, in
+    # Boost.Multiprecision's static initialisation (constant_pi of
+    # cpp_bin_float<50>, add_unsigned.hpp:143), before any test runs.
+    target_compatible_with = select({
+        "//engine:flavor_tysan": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+# clang-tidy and include-what-you-use on it, read from its compile.
+sq_tidy_tests(
+    srcs = ["test_reference.cpp"],
+    target = ":test_reference",
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

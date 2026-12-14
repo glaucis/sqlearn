@@ -24,7 +24,7 @@ _RUNNER_PACKAGES = sq_on_our_platforms([
     "@sqlearn_pypi//scikit_learn",
 ])
 
-def sq_validate_test(name, runner, size = "medium"):
+def sq_validate_test(name, runner, data = [], size = "medium"):
     """One validation runner of __main__.RUNNERS as a test (ADR 0016).
 
     It runs `python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR"
@@ -33,14 +33,16 @@ def sq_validate_test(name, runner, size = "medium"):
     it. `bazel run //validation:results -- <area>` copies its last passed
     outputs into the tree.
 
-    Call it with `name` first, then `runner`, each as a keyword:
+    Call it with `name` and `runner` as keywords:
     tests/validation/test___main__.py's one-target-a-runner case reads the
-    two from validation/BUILD.bazel in that order.
+    two from each call in validation/BUILD.bazel.
 
     Args:
         name: `validate_<area>_test`, the area the runner's name without
             `validate_`.
         runner: The runner's module, as RUNNERS names it.
+        data: Files of validation/ beyond its modules the runner reads (a
+            committed reference file), copied at their places.
         size: Bazel's size of the test, its timeout the size's own.
     """
     sq_before_checks("sq_validate_test", name)
@@ -49,7 +51,7 @@ def sq_validate_test(name, runner, size = "medium"):
     # checkout (engine/bazel/tree.bzl).
     sq_tree(
         name = name + "_tree",
-        srcs = ["//validation:sources"],
+        srcs = ["//validation:sources"] + data,
         testonly = True,
     )
     py_test(

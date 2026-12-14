@@ -2,11 +2,11 @@
 # The module's linker map (//engine/module:module_map_test), on every place:
 # Apple's ld map on macOS (-Wl,-map), the linker's -Map on Linux
 # (engine/bazel/module.bzl). Nothing of the test builds is in it: no function
-# that only SQ_CRASH_TEST_HOOKS or SQ_LINALG_VARIANTS declares, anywhere in
-# the map, which names the objects the link took (on macOS the dead-stripped
-# ones too; on Linux the sections --gc-sections kept, so there the analysis
-# test module_copies_test, that only the module copies are linked, is the
-# stronger half). And the map names an object of each group, of the
+# that only SQ_CRASH_TEST_HOOKS or SQ_LINALG_VARIANTS declares, and nothing
+# of Boost.Multiprecision, anywhere in the map, which names the objects the
+# link took (on macOS the dead-stripped ones too; on Linux the sections
+# --gc-sections kept, so there the analysis test module_copies_test, that
+# only the module copies are linked, is the stronger half). And the map names an object of each group, of the
 # extension and of DuckDB, so the link took all of them: both maps name an
 # archive's member by the archive's path. DuckDB is the one Bazel builds
 # (@duckdb_python//:duckdb_core, engine/bazel/third_party/duckdb_targets.bzl),
@@ -46,9 +46,24 @@ for test_only in fault_in_report syevr_workspace; do
     fi
 done
 
+# Boost.Multiprecision, and the Boost.Config it needs, are the dist group's
+# exact references' alone (//engine/tests/dist:test_reference, spec §4.4 of
+# docs/specs/native-engine-phase-3b.md): no function of theirs is in the
+# map, each named in the namespace boost::multiprecision (mangled
+# 14multiprecision; Boost.Config is macros alone, and so has no function to
+# find).
+if grep -qF -- multiprecision "$map"; then
+    fail "$map names boost::multiprecision, the exact references' alone:" \
+        "$(grep -F -- multiprecision "$map" | head -3 | sed 's/^/  /')" \
+        "Fix: compute in double in the groups; Boost.Multiprecision is for //engine/tests/dist alone (engine/bazel/third_party/boost_multiprecision.BUILD)"
+else
+    echo "$map names nothing of boost::multiprecision."
+fi
+
 for object in \
     engine/src/core/ \
     engine/src/crash/ \
+    engine/src/dist/ \
     engine/src/gram/ \
     engine/src/linalg/ \
     engine/src/raw/ \

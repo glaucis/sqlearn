@@ -45,10 +45,12 @@ TYPES = {
         *("engine", "module", "package", "docs", "site", "stubs", "api"),
         *("results", "database"),
     ],
-    "validate": ["gram", "linalg"],
+    "validate": ["gram", "linalg", "dist"],
     "bench": [
         "bench_buffer",
+        "bench_dist",
         "bench_hardening",
+        "distributions",
         "duckdb_builds",
         "gram",
         "linalg",

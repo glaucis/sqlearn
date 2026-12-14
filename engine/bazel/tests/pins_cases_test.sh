@@ -60,7 +60,10 @@ third_party/catch2:SQ_CATCH2_COMMIT
 third_party/rapidcheck:SQ_RAPIDCHECK_COMMIT
 third_party/nanobench:SQ_NANOBENCH_COMMIT
 third_party/cpptrace:SQ_CPPTRACE_COMMIT
-third_party/openblas:SQ_OPENBLAS_COMMIT"
+third_party/openblas:SQ_OPENBLAS_COMMIT
+third_party/boost_math:SQ_BOOST_MATH_COMMIT
+third_party/boost_multiprecision:SQ_BOOST_MULTIPRECISION_COMMIT
+third_party/boost_config:SQ_BOOST_CONFIG_COMMIT"
 
 # repin <root> <name> <commit>: set the copy's pin <name> to <commit>.
 repin() {

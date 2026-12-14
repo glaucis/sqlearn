@@ -128,6 +128,29 @@ new_local_repository(
     path = "engine/third_party/catch2",
 )
 
+# Boost.Math's headers, standalone, for the distribution functions
+# (//engine/src/dist): the module's, on every place.
+new_local_repository(
+    name = "boost_math",
+    build_file = "//engine/bazel/third_party:boost_math.BUILD",
+    path = "engine/third_party/boost_math",
+)
+
+# Boost.Multiprecision's headers, standalone, with Boost.Config's, which it
+# needs standalone (Tomas, 2026-12-13): for the dist group's exact references
+# at 50 digits alone (//engine/tests/dist), never the module.
+new_local_repository(
+    name = "boost_multiprecision",
+    build_file = "//engine/bazel/third_party:boost_multiprecision.BUILD",
+    path = "engine/third_party/boost_multiprecision",
+)
+
+new_local_repository(
+    name = "boost_config",
+    build_file = "//engine/bazel/third_party:boost_config.BUILD",
+    path = "engine/third_party/boost_config",
+)
+
 new_local_repository(
     name = "rapidcheck",
     build_file = "//engine/bazel/third_party:rapidcheck.BUILD",

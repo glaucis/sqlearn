@@ -2,8 +2,9 @@
 #. A target's source compiles in every flavour,
 # so it cannot rot, as `:fuzz_<target>_objects`. Each replay, CTest's
 # replay_<target>, runs every file of corpus/<target>/ through the target's
-# property: each file is in its data and on its command line, so a file
-# added or edited reruns it, and it keeps CTest's label as a tag
+# property: each file is in its data, so a file added or edited reruns it,
+# and the folder alone on its command line, which the replay walks
+# (replay_inputs.hpp); it keeps CTest's label as a tag
 # (engine/bazel/compile_test.bzl). In the fuzzing flavour (macOS, the locked
 # LLVM) each target is linked with libFuzzer as `:fuzz_<target>`, fuzzed by
 # `:fuzz_<target>_test` in the full tier, and merged into its corpus by
@@ -13,7 +14,7 @@
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
+load("//engine/bazel:compile_test.bzl", "sq_fuzz_target", "sq_launched_test")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -44,6 +45,38 @@ sq_fuzz_target(
     label = "linalg",
 )
 
+sq_fuzz_target(
+    name = "dist",
+    groups = [
+        "//engine/src/core",
+        "//engine/src/dist",
+    ],
+    label = "dist",
+    # As the dist group's tests (its skip_flavors): TypeSanitizer's false
+    # positive on a global constexpr std::array's element, which the replay
+    # reaches through fast_log_dd.
+    skip_flavors = {
+        "tysan": "the dist group's own (//engine/src/dist)",
+    },
+)
+
+# A replay given a folder runs every file in it, and fails on a folder that
+# holds no file (replay_folder_test.sh): the replays' tests name their
+# corpus by its folder, so Windows' 32,767 characters of command line hold
+# however many files a corpus keeps.
+sq_launched_test(
+    name = "replay_folder_test",
+    size = "small",
+    args = [
+        "$(rootpath :replay_parse_version)",
+        "engine/fuzz/corpus/parse_version",
+    ],
+    data = [":corpus_parse_version"],
+    programs = [":replay_parse_version"],
+    run = "replay_folder_test.sh",
+    tags = ["core"],
+)
+
 # clang-tidy, a test a translation unit (engine/bazel/tidy.bzl): each
 # target's source from its objects' compile, each replay's from its
 # program's, in the flavour the command names.
@@ -57,6 +90,7 @@ sq_fuzz_target(
         ),
     )
     for name in [
+        "dist",
         "linalg",
         "moments",
         "parse_version",
@@ -72,6 +106,7 @@ sq_tier_test(
     name = "fuzz_tier_test",
     tag = "full",
     targets = [
+        "fuzz_dist_test",
         "fuzz_linalg_test",
         "fuzz_moments_test",
         "fuzz_parse_version_test",

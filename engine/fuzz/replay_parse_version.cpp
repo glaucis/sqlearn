@@ -1,16 +1,20 @@
 /// @file
-/// Runs the files it is given, the kept corpus of the version parser's fuzz
-/// target, and a 1 MiB string of digits, through the property the target
+/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the
+/// version parser's fuzz target, and a 1 MiB string of digits, through the property the target
 /// keeps, so a case the fuzzer found stays tested in every build.
 #include "parse_version_property.hpp"
+#include "replay_inputs.hpp"
 
 #include <cstddef>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -27,9 +31,10 @@ bool check(const std::string &name, const std::string &text) {
     return false;
 }
 
-/// Replay each file named on the command line.
+/// Replay each file named on the command line, and each file of each
+/// folder named there (replay_inputs.hpp).
 /// @param argc The number of arguments.
-/// @param argv The program's name, then the files.
+/// @param argv The program's name, then the files and folders.
 /// @return True when every input holds the property.
 /// @throws std::bad_alloc when there is no memory for an input.
 bool replay(int argc, char **argv) {
@@ -46,17 +51,19 @@ bool replay(int argc, char **argv) {
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
-    for (const char *path : arguments.subspan(1)) {
+    const auto files = sq::fuzz::replay_inputs("replay_parse_version", arguments.subspan(1), good);
+    for (const auto &path : files) {
         // NOLINTNEXTLINE(bugprone-signed-bitwise): the standard's own flag type
         std::ifstream in{path, std::ios::binary};
         if (!in) {
-            std::cerr << "replay_parse_version: cannot read " << path << "\n";
+            std::cerr << "replay_parse_version: cannot read " << path.string() << "\n";
             good = false;
             continue;
         }
         const std::string text{std::istreambuf_iterator<char>{in}, {}};
-        good = check(path, text) && good;
+        good = check(path.string(), text) && good;
     }
+    sq::fuzz::say_replayed("replay_parse_version", files.size());
     return good;
 }
 
@@ -64,7 +71,7 @@ bool replay(int argc, char **argv) {
 
 /// Replay the files, never letting an exception out of main.
 /// @param argc The number of arguments.
-/// @param argv The program's name, then the files.
+/// @param argv The program's name, then the files and folders.
 /// @return 0 when every input holds the property, 1 when one does not, a
 ///         file cannot be read or memory runs out.
 int main(int argc, char **argv) {

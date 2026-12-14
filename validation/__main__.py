@@ -31,11 +31,19 @@ ROOT = Path(__file__).parent
 RUNNERS: tuple[str, ...] = (
     "validation.sqlearn.gram.validate_gram",
     "validation.sqlearn.linalg.validate_linalg",
+    "validation.sqlearn.dist.validate_dist",
 )
 """The runners, by module. Each is a type of ``just validate local <area>``
 (``_validate-<area>`` in ``just/validate.just``), the area its name without
 ``validate_``. The old Python's runners are in ``old_python/validation/``; the
 C++'s are written group by group."""
+
+
+WRITERS: tuple[str, ...] = ("validation.sqlearn.dist.references",)
+"""The modules whose ``write()`` makes a committed reference file a runner
+reads (mpmath's values, computed once): ``--write`` runs each before the
+runners, which rewrites its file only when its grid changed. ``--out`` (the
+Bazel test) never does: the gate reads the committed file."""
 
 
 def area(name: str) -> str:
@@ -122,12 +130,16 @@ def write(runners: Sequence[str], repo: Path) -> int:
     ``just build local results``: the committed files, from ``.venv``
     (its module Bazel's, its numpy Accelerate's on macOS). Exit 1 when a
     sqlearn case failed, as `_run`; the results are written all the same.
+    Each of `WRITERS` writes its reference file first; one that cannot
+    fails the run, its old file kept.
     """
-    return _run(
+    refused = [w for w in WRITERS if importlib.import_module(w).write() != 0]
+    code = _run(
         runners,
         lambda name, runner: results_path(runner),
         repo / "validation" / "environment.json",
     )
+    return 1 if refused else code
 
 
 def _passed_outputs(name: str, testlogs: Path) -> dict[str, bytes] | str:

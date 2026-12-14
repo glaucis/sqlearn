@@ -11,6 +11,13 @@ set(SQ_NANOBENCH_COMMIT "b709728dba4df0356d467abfb0ba20781a8031c0")
 set(SQ_CPPTRACE_COMMIT "3db8da80111171c219ab5839905771386bee06b3")
 # OpenBLAS v0.3.34, the BLAS under sqlearn_gram on Linux (engine/cmake/blas.cmake).
 set(SQ_OPENBLAS_COMMIT "e0166008be8e466242aa76b2ff75ce3f0fbf574a")
+# Boost.Math boost-1.93.0, header-only and standalone, under the distribution
+# functions (engine/src/dist).
+set(SQ_BOOST_MATH_COMMIT "fc7881cffec58231af1d11b2b21938053380af75")
+# Boost.Multiprecision boost-1.93.0, with Boost.Config boost-1.93.0, which it
+# needs standalone: test-only, the distribution functions' exact references.
+set(SQ_BOOST_MULTIPRECISION_COMMIT "a585504efa59a27ab9c1a2d4f1daca6b152f6588")
+set(SQ_BOOST_CONFIG_COMMIT "369d933b53ee985543a81c0329c57c86de121755")
 
 # Fail configure, naming the fix, when the submodule checked out at `dir`
 # (shown as `name`) is missing, at a commit other than `pinned`, or has
@@ -82,6 +89,9 @@ function(sq_check_pins)
     "third_party/nanobench|${SQ_NANOBENCH_COMMIT}"
     "third_party/cpptrace|${SQ_CPPTRACE_COMMIT}"
     "third_party/openblas|${SQ_OPENBLAS_COMMIT}"
+    "third_party/boost_math|${SQ_BOOST_MATH_COMMIT}"
+    "third_party/boost_multiprecision|${SQ_BOOST_MULTIPRECISION_COMMIT}"
+    "third_party/boost_config|${SQ_BOOST_CONFIG_COMMIT}"
   )
   foreach(check IN LISTS checks)
     string(REPLACE "|" ";" parts "${check}")

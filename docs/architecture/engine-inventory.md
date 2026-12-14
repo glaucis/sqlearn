@@ -77,7 +77,7 @@ confirms is its §5.3.
 | `preprocessing/target.py` | 4 | G6: the target encoder | Its name and docstrings | `_compose.py`, `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `preprocessing/_lookup.py` | Not profiled |
 | `preprocessing/_encode.py` | 4 | G6: none beyond the group's argument rules | The `sq.encode` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `preprocessing/onehot.py`, `preprocessing/ordinal.py`, `preprocessing/target.py` | Not profiled |
 | `preprocessing/__init__.py` | 4 | G6: none, it re-exports | All of it: the steps' names | `preprocessing/bin.py`, `preprocessing/features.py`, `preprocessing/impute.py`, `preprocessing/onehot.py`, `preprocessing/ordinal.py`, `preprocessing/scale.py`, `preprocessing/target.py`, `preprocessing/transform.py` | Not profiled |
-| `feature_selection/_scores.py` | 4 | G7: the scores' SQL and their finishing. It has no p-values today; Phase 3b's distribution functions make them possible, and the p-value selectors are a 3.3 area of their own after the port (spec §4), not decided here | Nothing | `_expr.py` | Not profiled |
+| `feature_selection/_scores.py` | 4 | G7: the scores' SQL and their finishing. It has no p-values today; Phase 3b's distribution functions (built, [ADR 0096](../adr/0096-the-distribution-functions.md)) make them possible: F's and chi²'s upper tails (`sqlearn_f_sf`, `sqlearn_chi2_sf`) are each score's p-value; the p-value selectors are a 3.3 area of their own after the port (spec §4), not decided here | Nothing | `_expr.py` | Not profiled |
 | `feature_selection/variance.py` | 4 | G7: the variance selector | Its name and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/scale.py` | [Widest steps](../benchmarks/engine-profile.md), `variance`: about 6.5 s at 200 columns, 15 to 26 s at 500, one statement, Python's share 17% and 10% |
 | `feature_selection/univariate.py` | 4 | G7: the univariate selectors | Their names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `_step.py`, `feature_selection/_scores.py`, `preprocessing/scale.py`, `preprocessing/target.py` | Not profiled |
 | `feature_selection/_select.py` | 4 | G7: none beyond the group's argument rules | The `sq.select` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `feature_selection/univariate.py`, `feature_selection/variance.py` | Not profiled |
@@ -122,10 +122,11 @@ No module's Python is deleted in Phase 3. Phase 3 brings numeric functions that
 two modules use before their Phase 4 groups, in two halves (Tomas, 2026-12-03:
 "Split as you want"): 3a, PCA's `eigh` with `cholesky`, `solve` and `inv`
 (built, [ADR 0089](../adr/0089-the-linear-algebra-functions.md)); 3b, the
-distributions that would give `feature_selection/_scores.py` p-values. Its
-conditional item, average ranks for Spearman "if profiling still shows them a
-cost", left Phase 3 for G8, the group of `explore/correlations.py`; the numbers
-below do not show that cost yet.
+distributions that give `feature_selection/_scores.py` p-values (built on the
+branch `phase-3b-dist`, [ADR 0096](../adr/0096-the-distribution-functions.md)).
+Its conditional item, average ranks for Spearman "if profiling still shows them
+a cost", left Phase 3 for G8, the group of `explore/correlations.py`; the
+numbers below do not show that cost yet.
 
 ## Phase 2 first
 
@@ -241,7 +242,8 @@ Against the spec's draft order (§5.3), area by area.
   Phase 3a, the rest in Phase 4 (G7, after preprocessing, whose `scale.py` it
   imports).
 - **Feature scores:** kept in Phase 4. It has no p-values today; Phase 3b's
-  distribution functions make them possible, and the p-value selectors are a 3.3
+  distribution functions (built, ADR 0096) make them possible, and the p-value
+  selectors are a 3.3
   area of their own after the port (spec §4). They go in G7 with the other
   selectors, after preprocessing, because `univariate.py` imports
   `preprocessing/scale.py` and `preprocessing/target.py`.

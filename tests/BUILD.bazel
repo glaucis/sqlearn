@@ -53,6 +53,7 @@ py_library(
         "@sqlearn_pypi//pytest",
         "@sqlearn_pypi//pyyaml",
         "@sqlearn_pypi//ruff",
+        "@sqlearn_pypi//scipy",
     ]),
 )
 

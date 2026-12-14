@@ -76,6 +76,7 @@ exports_files(
         "REPO.bazel",
         ".gitmodules",
         "commitlint.config.mjs",
+        "docs/benchmarks/distributions.md",
         "docs/benchmarks/gram.md",
         "docs/benchmarks/linalg.md",
     ],
