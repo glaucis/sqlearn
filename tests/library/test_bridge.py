@@ -1,6 +1,7 @@
 """The bridge between the engine's expression trees and DuckDB's Python ones."""
 
 import datetime
+import string
 import uuid
 from decimal import Decimal
 
@@ -8,6 +9,8 @@ import _duckdb
 import duckdb
 import numpy
 import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
 from sqlearn import _native
 from sqlearn.errors import InternalError
@@ -114,3 +117,66 @@ def test_a_node_kind_the_bridge_does_not_carry_is_refused():
     """A kind of node with no Python constructor here is an engine error."""
     with pytest.raises(InternalError, match="does not carry"):
         engine._round_trip(duckdb.SQLExpression("a BETWEEN 1 AND 2"))
+
+
+def test_a_constant_python_cannot_hold_crosses_as_its_cast():
+    """A constant whose value Python's conversion refuses (an interval past
+    timedelta's range) crosses node by node, as the cast it is."""
+    expression = duckdb.SQLExpression("'2000000000 days'::INTERVAL")
+    assert str(engine._round_trip(expression)) == "CAST('2000000000 days' AS INTERVAL)"
+
+
+@pytest.mark.parametrize("value", ["a", 1, None], ids=repr)
+def test_what_is_no_expression_is_refused(value):
+    """Text or a value is no expression: the bridge never reads it as SQL."""
+    with pytest.raises(InternalError, match=r"not a duckdb\.Expression"):
+        engine._round_trip(value)
+
+
+def test_a_string_with_a_nul_keeps_its_text():
+    """A NUL inside a string constant does not cut its text."""
+    expression = K("a\x00b")
+    assert str(engine._round_trip(expression)) == str(expression)
+
+
+@pytest.mark.parametrize(
+    ("expression", "text"),
+    [(-K(5), "-5"), (F("list_value", K(1)), "[1]")],
+    ids=str,
+)
+def test_known_differences_print_the_same_tree_otherwise(expression, text):
+    """Known differences: DuckDB parses these to the tree of a constant, so
+    they come back as that constant's text, the same tree."""
+    assert str(expression) != text
+    assert str(engine._round_trip(expression)) == text
+
+
+_PIECES = [
+    "a", "B", "_", "1", " ", ".", '"', "'", "select", "SELECT", "Select",
+    "from", "FROM", "ä", "Ä", "É", "ß", "日本", "\t", "\n",
+]  # fmt: skip
+
+_NAMES = st.one_of(
+    st.lists(st.sampled_from(_PIECES), min_size=1, max_size=6).map("".join),
+    st.lists(st.sampled_from([" ", "\t", "\n"]), min_size=1, max_size=4).map("".join),
+)
+
+_SWAP_ASCII = str.maketrans(
+    string.ascii_lowercase + string.ascii_uppercase,
+    string.ascii_uppercase + string.ascii_lowercase,
+)
+
+
+@settings(database=None)
+@given(_NAMES, _NAMES)
+@example("A", "a")
+@example("select", "SELECT")
+def test_hostile_names_keep_their_text(first, second):
+    """Any column name, and two equal without case, cross with their text."""
+    for expression in (
+        C(first),
+        F("ln", C(first)),
+        C(first) + C(second),
+        C(first) + C(first.translate(_SWAP_ASCII)),
+    ):
+        assert str(engine._round_trip(expression)) == str(expression)

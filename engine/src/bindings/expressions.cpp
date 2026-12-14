@@ -227,6 +227,32 @@ bool parses_to(const std::string &sql, const duckdb::ParsedExpression &node) {
     }
 }
 
+/// Return a Python object's text, every byte kept, a NUL included.
+/// @param object The object.
+/// @return `str(object)`, UTF-8.
+std::string text_of(nb::handle object) {
+    return nb::cast<std::string>(nb::str(object));
+}
+
+/// Return `duckdb.ConstantExpression` of a value, or nothing when Python
+/// cannot hold the value (duckdb-python's conversion refuses its type or
+/// range) or the constructor refuses it: the node then goes node by node.
+/// @param value The value.
+/// @param duckdb_module The duckdb module.
+/// @return The expression, or nothing.
+std::optional<nb::object> constant_expression(const duckdb::Value &value,
+                                              const nb::module_ &duckdb_module) {
+    try {
+        const nb::object python_value =
+            duckdb::PythonObject::FromValue(value, value.type(), duckdb::ClientProperties());
+        return duckdb_module.attr("ConstantExpression")(python_value);
+    } catch (const duckdb::Exception &) {
+        return std::nullopt; // a type or range duckdb-python does not convert
+    } catch (const nb::python_error &) {
+        return std::nullopt; // Python's error, dropped with the exception
+    }
+}
+
 /// Return `duckdb.ConstantExpression` of a constant node's Python value,
 /// when its text parses back to the node itself.
 /// @param node The node.
@@ -239,10 +265,8 @@ std::optional<nb::object> as_constant(const duckdb::ParsedExpression &node,
     if (!value) {
         return std::nullopt;
     }
-    const nb::object python_value =
-        duckdb::PythonObject::FromValue(*value, value->type(), duckdb::ClientProperties());
-    nb::object candidate = duckdb_module.attr("ConstantExpression")(python_value);
-    if (parses_to(nb::str(candidate).c_str(), node)) {
+    auto candidate = constant_expression(*value, duckdb_module);
+    if (candidate && parses_to(text_of(*candidate), node)) {
         return candidate;
     }
     return std::nullopt;
@@ -532,7 +556,16 @@ nb::object to_python(const duckdb::ParsedExpression &tree) {
 }
 
 expr::Tree from_python(nb::handle expression) {
-    return expr::parse(nb::str(expression).c_str());
+    const nb::object expression_type = nb::module_::import_("duckdb").attr("Expression");
+    if (!nb::isinstance(expression, expression_type)) {
+        throw core::Error(
+            std::format("the bridge was handed {}, which is not a duckdb.Expression",
+                        text_of(nb::repr(expression))),
+            "the bridge reads only DuckDB's expressions; a string or a value read as SQL "
+            "would change what the user asked for",
+            "please report it at https://github.com/glaucis/sqlearn/issues with this message");
+    }
+    return expr::parse(text_of(expression));
 }
 
 expr::Tree constant_from_python(nb::handle value) {
@@ -540,7 +573,7 @@ expr::Tree constant_from_python(nb::handle value) {
 }
 
 void add_expressions(nb::module_ &m) {
-    m.def("_round_trip", &round_trip, nb::arg("expression"),
+    m.def("_round_trip", &round_trip, nb::arg("expression").none(),
           "Return the expression after its trip to the engine's tree and back.");
 }
 
