@@ -3,11 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-14 · Branch: `main`, Phase 3b merged at `2bbc762` and
-pushed: `origin/main` at `8b9cc0e6`, this handoff commit after it, not pushed ·
+Updated: 2026-12-14 · Branch: `g1-expressions`, from `main` at `e7bb7b1e`, no
+code yet; `main` 6 docs commits after `origin/main` (`8b9cc0e6`), not pushed ·
 Checks: `just loop` passed on all three on `8b9cc0e6`; on GitHub at `8b9cc0e6`
-(run 49340674422) `push.yml` green on all five places (Linux arm64 5 minutes,
-Linux x64 7, Windows x64 7, macOS 12, Windows arm64 13), `checks.yml` and the
+(run 49340674422) `push.yml` green on all five places, `checks.yml` and the
 site green
 
 Verify with: `just check local all` and the test types the work touches at a
@@ -16,6 +15,31 @@ called done; `just loop` before a push; `just verify local deep` only on
 Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
+
+**Phase 4's first group, G1 (#82), expressions and names: spec approved, plan
+written, building not started.** Tomas, 2026-12-14: "Yes do phase 4", the
+public API kept ("Keep api. We can change it any time."), approach A ("A
+then": DuckDB's own expression trees), the spec approved ("Yes I approve"),
+built subagent-driven ("Subagent"), in a fresh session ("Can we do that in new
+session?").
+
+- Spec `docs/specs/native-engine-g1-expressions-and-names.md`; index plan
+  `docs/plans/2026-12-14-native-engine-g1.md` (its Global Constraints, Review
+  Focus and two calls against the spec's letter, his to overrule), Part 1
+  `docs/plans/2026-12-14-native-engine-g1-part-1.md` (Tasks 1 to 6), Part 2
+  `docs/plans/2026-12-14-native-engine-g1-part-2.md` (Tasks 7 to 13).
+- **To resume:** on the branch `g1-expressions`, run
+  superpowers:subagent-driven-development on Part 1's plan. Its ledger (git-
+  ignored, on this Mac) is
+  `.superpowers/sdd/2026-12-14-native-engine-g1-part-1/progress.md`, with the
+  pre-flight scan done (no conflict) and Task 1 dispatched then stopped before
+  any change (nothing committed, the tree clean): start again from Task 1's
+  dispatch. Part 2 gets its own workspace after Part 1 is merged into the
+  branch.
+- Found while designing it: DuckDB 2.0's Python expressions are pure Python
+  objects, so the bridge to Python is SQL text and node-by-node rebuilding,
+  not one shared object as the native engine spec §3.1 says; Task 13 corrects
+  the spec and the inventory.
 
 **Phase 3b (#81), the distribution functions: merged into `main` at `2bbc762`
 (Tomas, 2026-12-14: "Merge locally"), not pushed.** The normal, t, chi² and F as
@@ -295,23 +319,27 @@ and cost (the runners are free: the repository is public).
 1. **Look at `main`'s cache entries after a week** (the first Monday weekly
    run by schedule): the cleaner keeps them past 7 days (ADR 0095). Every part
    of the build loop is merged (spec and index plan archived).
-2. **Phase 3b's push, review and merge** (#81), on his word ("In
-   progress" above). Follow-ups filed earlier: #104 (the review's later
-   items), #105 (a check that `mull.yml` parses).
+2. **G1, then G2 to G12** (Phase 4, #82): G1 in progress (above). Phase 3b's
+   follow-ups filed earlier: #104 (the review's later items), #105 (a check
+   that `mull.yml` parses).
 3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
    step, is moot since part 5 removed the step), and **the review of the
    tooling's size**, piece by piece, what each saves and costs (71,776 lines of
    tooling against 5,231 of C++ in `engine/src`; the archived index plan,
    "Part 7, the tooling counted"). Between phases, on his word.
-4. **Phase 4 (#82), G1 to G12, one spec each**, in the inventory's order: G3
+4. **Phase 4 (#82), G2 to G12, one spec each**, in the inventory's order: G3
    brings `scale.standard`, `impute` and `encode.onehot` with it (the agent's
    call, left to it by Tomas, 2026-12-03). C++23 stays, `std::mdspan` and
    `std::flat_map` allowed (ADR 0097, 2026-12-14). The seams for G2's and G3's
    specs are on #82, #99 and #100.
 
-Later, in no order: #89 Windows (stage 3, then 4, paused; stages 1 and 2 are
-under Bazel since part 8; `docs/plans/2026-11-30-windows.md`; the comment on
+Ideas filed 2026-12-13: #108 (`precision=` medium, high, strict, later ultra,
+and `device=`), #109 (sqlearn measured against every alternative library on the
+same generated data, up to 100 billion rows), #110 (hardware counters per C++
+function), #111 (a whole pipeline on the GPU, Apple first, NVIDIA later, then
+AMD). Later, in no order: #89 Windows (stage 3, then 4, paused; stages 1 and 2
+are under Bazel since part 8; `docs/plans/2026-11-30-windows.md`; the comment on
 #89 saying so is not written); #91 (a cold run compiles DuckDB twice); the long
 shell bodies into script files; the tools moved out of `validation/` (Tomas,
 2026-11-30, "A then C"); a sandbox around a sweep's checks (the archived ADR

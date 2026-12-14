@@ -84,22 +84,24 @@ built.
      of our code. The build loop and its caches (spec
      `docs/specs/archived/build-loop.md`, index plan
      `docs/plans/archived/2026-12-10-build-loop.md`, ADRs 0091 to 0095), all
-     seven parts built: parts 1 to 3 are
-     built and merged (one cache folder, the never-cached tests cached, Linux
-     arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
-     Parallels
+     seven parts built: parts 1 to 3 are built and merged (one cache folder, the
+     never-cached tests cached, Linux arm64 on the Mac in Apple's `container`);
+     part 4, Windows arm64 in Parallels
      (`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`), is
      built and merged (2026-12-11); part 5, DuckDB built by Bazel in its unity
      groups, ccache gone
      (`docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, ADR
-     0093), is built and merged (2026-12-12); part 6, `just loop`, the record
-     of passes and the hooks trusting it
+     0093), is built and merged (2026-12-12); part 6, `just loop`, the record of
+     passes and the hooks trusting it
      (`docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md`, ADR
      0094), is built and merged (2026-12-12); part 7, GitHub on each push
      (`docs/plans/archived/2026-12-12-build-loop-part-7-github.md`, ADR 0095),
-     is built, run on GitHub and merged (2026-12-12). **Next:** Phase 3b's
-     push and its benchmark run, on Tomas's word;
-     the audit of what still runs twice
+     is built, run on GitHub and merged (2026-12-12). Phase 3b is pushed (green
+     on five places); its benchmark run waits on Tomas's word. **Next:** Phase
+     4's G1 (#82), spec `docs/specs/native-engine-g1-expressions-and-names.md`,
+     plans `docs/plans/2026-12-14-native-engine-g1*.md`, on the branch
+     `g1-expressions`, subagent-driven (`HANDOFF.md` says how to resume); the
+     audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
      up".
