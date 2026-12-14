@@ -636,10 +636,60 @@ Tail tail(const Point &pt, Precision precision, bool *by_fraction = nullptr) {
     return {.log = log_power(pt) - fast_log_dd(fraction(f, precision)), .upper = !lower};
 }
 
+/// Return log Γ(q + d) − log Γ(q), q ≥ 1 a double-double and |d| ≤ 0.05 of
+/// either sign, with its digits relative to d: raised to q + n ≥ 20 by the
+/// recurrence (each step's log1p(d/(q + k)) relative to d), then d log(Q +
+/// d) + Q (log1p(r) − r) − ½ log1p(r) + Γ*(Q + d) − Γ*(Q), Q = q + n, r =
+/// d/Q, each term relative to d (log_gamma_star_shift).
+/// @param q The argument, at least 1.
+/// @param d The step, |d| at most 0.05.
+/// @return The difference.
+DoubleDouble log_gamma_step(DoubleDouble q, double d) {
+    constexpr double series_from = 20;
+    const int n = q.hi < series_from ? static_cast<int>(std::ceil(series_from - q.hi)) : 0;
+    DoubleDouble steps{.hi = 0, .lo = 0};
+    for (int k = 0; k < n; ++k) {
+        steps = steps + log1p_dd(DoubleDouble{.hi = d, .lo = 0} / (q + static_cast<double>(k)));
+    }
+    const DoubleDouble raised = q + static_cast<double>(n);
+    const DoubleDouble r = DoubleDouble{.hi = d, .lo = 0} / raised;
+    const DoubleDouble large = (fast_log_dd(raised + d) * d) + (raised * log1p_minus(r)) -
+                               (log1p_dd(r) * half) + log_gamma_star_shift(raised, d);
+    return large - steps;
+}
+
+/// Within this of 1, a's density constant is formed relative to a − 1:
+/// log Γ(1 + δ)'s Taylor series keeps its digits relative to δ there
+/// (log_gamma_1p); farther out the slope of log f in log x, a − 1, is at
+/// least 0.05 and the terms' 1e-30 leaves a band like any zero's.
+constexpr double near_one = 0.05;
+
+/// Return c(a) = a log(dfn/dfd) − log B(a, b), a < 10, the constant of
+/// log f = (a − 1) log x + c(a) + (a + b) log w. c(1) = 0 exactly (log(1/b) +
+/// log Γ(b + 1) − log Γ(b)), so near dfn = 2 it is (a − 1) κ: it is formed
+/// as (1 + δ) log1p(δ) − δ log b + (log Γ(b + 1 + δ) −
+/// log Γ(b + 1)) − log Γ(1 + δ) within 0.05 of a = 1, δ = a − 1 exact,
+/// every term relative to δ (log_gamma_step, log_gamma_1p); formed apart as
+/// a log(a/b) and −log B, each a few, their roundings (1e-31) left the zero
+/// of log f a band of up to 3e14 ULPs at dfn = 2(1 − 2^-53). Elsewhere a
+/// log(a/b) + log Γ(b + a) − log Γ(b) − log Γ(a).
+/// @param a dfn's half, below 10.
+/// @param b dfd's half.
+/// @return c(a).
+DoubleDouble density_constant(const Half &a, const Half &b) {
+    const double delta = a.value - 1; // exact by Sterbenz within ½ of 1
+    if (std::abs(delta) <= near_one) {
+        return (log1p_dd({.hi = delta, .lo = 0}) * a.value) - (b.log * delta) +
+               log_gamma_step(two_sum(b.value, 1.0), delta) - log_gamma_1p(delta);
+    }
+    return ((a.log - b.log) * a.value) + log_gamma_ratio(b, a) - log_gamma_any(a.value, a.log);
+}
+
 /// Return log f(x) at the point, its digits kept where f is near 1:
 /// - dfn = 2: f(x) = w^(b + 1), so −(b + 1) log1p(ρ) itself (f is 1 at 0).
-/// - a < 10: (a − 1) log x + a log(dfn/dfd) + (a + b) log w − log B(a, b),
-///   a − 1 exact by two_sum and log(dfn/dfd) from the two dfs' logs, so the
+/// - a < 10: (a − 1) log x + c(a) + (a + b) log w, c(a) = a log(dfn/dfd) −
+///   log B(a, b) (density_constant, relative to a − 1 near 1), a − 1
+///   exact by two_sum and log(dfn/dfd) from the two dfs' logs, so the
 ///   terms log D − log x left to cancel (about 690 at x = 1e-300) are never
 ///   formed apart: at dfn one ULP off 2 the log is (a − 1) log x, about
 ///   1e-13, with its own digits (117,330 ULPs before), and near a zero of
@@ -660,10 +710,8 @@ DoubleDouble log_density_at(const Point &p, double x) {
     if (a.value >= stirling_from) {
         return log_power(p) - log_x;
     }
-    const DoubleDouble log_beta_less =
-        log_gamma_ratio(b, a) - log_gamma_any(a.value, a.log); // −log B(a, b)
-    return (two_sum(a.value, -1.0) * log_x) + ((a.log - b.log) * a.value) + (p.log_w * a.value) +
-           p.b_log_w + log_beta_less;
+    const DoubleDouble delta = two_sum(a.value, -1.0);
+    return (delta * log_x) + density_constant(a, b) + (p.log_w * a.value) + p.b_log_w;
 }
 
 /// Answer a forward kind at x above 0 and finite.

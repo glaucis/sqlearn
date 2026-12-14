@@ -342,6 +342,50 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
         Known{.x = 0.0859217631992127, .dfn = 1, .dfd = 1, .answer = -2.7727459514646444e-15},
         Known{.x = 0.08592176319921187, .dfn = 1, .dfd = 1, .answer = 2.8395347619733846e-15},
         Known{.x = 0.08592176319922616, .dfn = 1, .dfd = 1, .answer = -9.350461748537285e-14},
+        // Zeros as dfn → 2 from below, where log f's slope in log x, a − 1,
+        // is tiny and its constant c(a) is formed relative to a − 1 (the
+        // band was ±3.2e14 ULPs at dfn = 2(1 − 2^-53), ±1e6 at 1.999999).
+        Known{.x = 2.1256200563976623e-15,
+              .dfn = below_two,
+              .dfd = 3,
+              .answer = -1.0620705936684555e-31},
+        Known{.x = 2.1256200563976627e-15,
+              .dfn = below_two,
+              .dfd = 3,
+              .answer = -7.8419246612417815e-31},
+        Known{.x = 2.125620056397662e-15,
+              .dfn = below_two,
+              .dfd = 3,
+              .answer = 5.717783473904871e-31},
+        Known{.x = 2.1256200563976663e-15,
+              .dfn = below_two,
+              .dfd = 3,
+              .answer = -6.886061126940172e-30},
+        Known{.x = 1.3875295428073602e-11,
+              .dfn = 1.999999999998,
+              .dfd = 3,
+              .answer = -1.0922558708164846e-27},
+        Known{.x = 1.38752954280736e-11,
+              .dfn = 1.999999999998,
+              .dfd = 3,
+              .answer = 1.7168230097186028e-27},
+        Known{.x = 3.2304045252540246e-06,
+              .dfn = 1.999999,
+              .dfd = 3,
+              .answer = -1.0174209841782736e-21},
+        Known{
+            .x = 3.2304045252540237e-06, .dfn = 1.999999, .dfd = 3, .answer = 5.25399797992288e-22},
+        Known{
+            .x = 0.0003230405081869857, .dfn = 1.9999, .dfd = 1e6, .answer = 2.417145003596388e-20},
+        Known{.x = 0.00032304050818698574,
+              .dfn = 1.9999,
+              .dfd = 1e6,
+              .answer = -3.842666185352332e-20},
+        Known{
+            .x = 0.0004895325848289539, .dfn = 1.999, .dfd = 0.5, .answer = 5.760356049143445e-20},
+        Known{.x = 0.000489532584828954, .dfn = 1.999, .dfd = 0.5, .answer = -5.93690303741897e-19},
+        Known{.x = 0.010967108405439371, .dfn = 1.99, .dfd = 7, .answer = 3.61163020766053e-19},
+        Known{.x = 0.010967108405439373, .dfn = 1.99, .dfd = 7, .answer = -2.6395638007672955e-18},
     };
     for (const Known &k : within) {
         INFO("logpdf(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
@@ -350,10 +394,13 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
     // The corner, Tomas's to rule: the doubles nearest each zero of log f,
     // where its value (1e-17 here) is below its terms' double-double
     // rounding (about 6e-31 of terms of a few) times 4 ULPs of it. Measured
-    // over 63 zeros of F and chi² (x0 ± 60 ULPs densely, then out to 1e6):
-    // within ±40 ULPs of each zero, 13 doubles past 4 ULPs at the median,
-    // 66 at most, 304,138 ULPs at worst (right at a zero); none past 60 ULPs
-    // out. Each is held to its absolute error instead.
+    // (each double within ±60 ULPs of the zero, then out to ±1e15) at 116
+    // zeros of F and chi²: dfn 0.1 to 1.98 and 3 to 1000, dfn → 2 from below
+    // (2(1 − 2^-53) to 1.9, five dfds each) and chi² df 0.1 to 1.99. Within
+    // 0.05 of dfn = 2 at most one double a zero, at most 7 ULPs (as here at
+    // 1.999999); elsewhere 13 doubles a zero at the median, 119 at most, all
+    // within ±59 ULPs of it, and 303,852 ULPs at worst, right at a zero
+    // where the exact log is about 1e-35. Each is held to its absolute error.
     constexpr std::array corner = {
         Known{.x = 0.1243523097604822, .dfn = 1, .dfd = 5, .answer = -1.3212611188895888e-17},
         Known{.x = 0.12435230976048221, .dfn = 1, .dfd = 5, .answer = -7.713750268596076e-17},
@@ -364,6 +411,10 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
         Known{.x = 0.08592176319921228, .dfn = 1, .dfd = 1, .answer = 3.339440525436416e-17},
         Known{.x = 0.0859217631992123, .dfn = 1, .dfd = 1, .answer = -6.014360663626964e-17},
         Known{.x = 0.08592176319921227, .dfn = 1, .dfd = 1, .answer = 1.2693241714499798e-16},
+        Known{.x = 3.230404525254024e-06,
+              .dfn = 1.999999,
+              .dfd = 3,
+              .answer = -2.460105930929928e-22},
     };
     constexpr double absolute = 1e-30;
     for (const Known &k : corner) {

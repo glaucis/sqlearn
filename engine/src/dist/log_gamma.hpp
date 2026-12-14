@@ -26,29 +26,41 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
 /// b^(2j − 1)) to j = 16, its first six coefficients in double-double (the
 /// first term left out below 5e-35 at 20; at 10 it was 1.5e-24); below 20,
 /// raised to it by Γ's recurrence. Measured against mpmath at 90 digits
-/// (600 points from 10 to 1e8): within 1.8e-30 absolute below 20 (the
-/// recurrence's terms of about 20), 5e-35 from 20; before, with the
-/// coefficients from the third on in double and the series from 10, 9.3e-26
-/// at 10.
+/// (600 points from 10 to 1e8, and the review's wider sweep): within 1.8e-30
+/// absolute below 20 (the recurrence's terms of about 20), 1.1e-34 from 20
+/// (truncation and rounding); before, with the coefficients from the third
+/// on in double and the series from 10, 9.3e-26 at 10.
 /// @param b The argument, at least 10.
 /// @return log Γ*(b).
 [[nodiscard]] DoubleDouble log_gamma_star(DoubleDouble b);
 
-/// Return log Γ*(q + p) − log Γ*(q), q ≥ 10 and p ≥ 0, in double-double
+/// Return log Γ*(q + p) − log Γ*(q), q ≥ 10 and q + p ≥ 10, in double-double
 /// with its digits relative to the difference: the two series' difference
-/// where p/q is past 2^-20 (within 1.3e-22 of it, measured against mpmath
+/// where |p|/q is past 2^-20 (within 1.3e-22 of it, measured against mpmath
 /// at q from 10 to 1e12), else Taylor's series in p to its third term, its
 /// derivatives by Stirling's series to j = 16 in double (within 1.2e-16 of
 /// the difference, measured; with 8 terms, 3.3e-15 at q = 10). The
 /// difference is about p/(12 q²), a small part of what it enters.
 /// @param q The argument, at least 10.
-/// @param p The step, at least 0.
+/// @param p The step, either sign.
 /// @return The difference.
 [[nodiscard]] DoubleDouble log_gamma_star_step(DoubleDouble q, double p);
 
+/// Return log Γ*(q + d) − log Γ*(q), q ≥ 20 and |d| ≤ q/4 of either sign,
+/// in double-double with its digits relative to d: Stirling's series to j =
+/// 16 term by term, Σ c_j q^(1 − 2j) ((1 + r)^(1 − 2j) − 1), r = d/q, each
+/// bracket by a recurrence relative to r (no difference of two series is
+/// formed). The series' first term left out is below 5e-35 of the value at
+/// 20, relative to d below 4e-33.
+/// @param q The argument, at least 20.
+/// @param d The step.
+/// @return The difference.
+[[nodiscard]] DoubleDouble log_gamma_star_shift(DoubleDouble q, double d);
+
 /// Return log Γ(b), b ≥ 10 in double-double: (b − ½) log b − b + ½ log(2π)
-/// + log Γ*(b) from 20, raised to it by Γ's recurrence below; within 7e-32
-/// of it relative (measured against mpmath, 600 points from 10 to 1e8).
+/// + log Γ*(b) from 20, raised to it by Γ's recurrence below; within
+/// 1.2e-31 of it relative (measured against mpmath: the review's sweep,
+/// worst near b = 11; 7e-32 over my 600 points from 10 to 1e8).
 /// @param b The argument, at least 10.
 /// @return log Γ(b).
 [[nodiscard]] DoubleDouble log_gamma_large(DoubleDouble b);
@@ -57,10 +69,13 @@ inline constexpr DoubleDouble half_log_two_pi{.hi = 0.9189385332046728,
 /// - |a| ≤ 0.05: its Taylor series −γ a + Σ_{k≥2} (−1)^k ζ(k) a^k / k to k
 ///   = 31 (the next term below 1e-41 of the first), the coefficients to k =
 ///   12 in double-double, so its digits are relative to itself (about −γ a)
-///   however small a is: within 3e-33 of it (measured against mpmath).
+///   however small a is: within 1.34e-32 of it relative for |a| from 1e-285
+///   (measured against mpmath); below that its low part underflows, and the
+///   relative error grows to 3.6e-24 at subnormal-scale a (its high part
+///   still the double nearest, which is all a caller there keeps).
 /// - Above 0.05: log Γ(a + n) − log((a + 1) ⋯ (a + n − 1)), a + n in [10,
-///   11), each factor exact by two_sum; within 1.7e-30 absolute (measured,
-///   600 points).
+///   11), each factor exact by two_sum; within 2.04e-30 absolute (measured,
+///   the review's sweep).
 /// @param a The argument, at least −0.05 and below 10.
 /// @return log Γ(1 + a).
 [[nodiscard]] DoubleDouble log_gamma_1p(double a);

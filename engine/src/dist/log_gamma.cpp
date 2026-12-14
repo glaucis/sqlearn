@@ -94,6 +94,43 @@ Raised raise(DoubleDouble b) {
 
 } // namespace
 
+DoubleDouble log_gamma_star_shift(DoubleDouble q, double d) {
+    // Σ_j c_j q^(1 − 2j) e_j, e_j = (1 + r)^(−(2j − 1)) − 1 relative to r:
+    // e_1 = −r/(1 + r), e_j = e_(j−1) + g (1 + e_(j−1)), g = (1 + r)^(−2) − 1
+    // = expm1(−2 log1p(r)), |2 log1p(r)| ≤ 0.026 here.
+    constexpr std::array<DoubleDouble, 16> c = {{
+        {.hi = 0.08333333333333333, .lo = 4.625929269271485e-18},
+        {.hi = -0.002777777777777778, .lo = 1.0601087908747154e-19},
+        {.hi = 0.0007936507936507937, .lo = 6.883823317368282e-22},
+        {.hi = -0.0005952380952380953, .lo = 5.36938218754726e-20},
+        {.hi = 0.0008417508417508417, .lo = 3.6870174889237694e-20},
+        {.hi = -0.0019175269175269176, .lo = 1.0675702776872475e-19},
+        {.hi = 0.00641025641025641, .lo = 2.2240044563805217e-19},
+        {.hi = -0.029550653594771242, .lo = 4.861760957508855e-19},
+        {.hi = 0.17964437236883057, .lo = -6.401600482710946e-19},
+        {.hi = -1.3924322169059011, .lo = 1.5837056989230303e-17},
+        {.hi = 13.402864044168393, .lo = -6.154114101993966e-16},
+        {.hi = -156.84828462600203, .lo = 9.391823141715389e-15},
+        {.hi = 2193.1033333333335, .lo = -1.3339255626002948e-13},
+        {.hi = -36108.77125372499, .lo = 5.897583353514365e-13},
+        {.hi = 691472.268851313, .lo = 2.5585296305158e-11},
+        {.hi = -15238221.539407415, .lo = -8.76774522490625e-10},
+    }};
+    const DoubleDouble r = DoubleDouble{.hi = d, .lo = 0} / q;
+    const DoubleDouble g = expm1_small(log1p_dd(r) * -2.0);
+    const DoubleDouble inverse = one / q;
+    const DoubleDouble inverse_square = square(inverse);
+    DoubleDouble e = -(r / (r + 1.0));
+    DoubleDouble power = inverse;
+    DoubleDouble sum = c.at(0) * power * e;
+    for (std::size_t j = 1; j < c.size(); ++j) {
+        e = e + (g * (e + 1.0));
+        power = power * inverse_square;
+        sum = sum + (c.at(j) * power * e);
+    }
+    return sum;
+}
+
 DoubleDouble log_gamma_star(DoubleDouble b) {
     if (b.hi >= series_from) {
         return stirling_series(b);
@@ -107,7 +144,7 @@ DoubleDouble log_gamma_star(DoubleDouble b) {
 }
 
 DoubleDouble log_gamma_star_step(DoubleDouble q, double p) {
-    if (p > step_series * q.hi) {
+    if (std::abs(p) > step_series * q.hi) {
         return log_gamma_star(q + p) - log_gamma_star(q);
     }
     // c_j = B_2j / (2j (2j − 1)), j = 1 to 16 (mpmath at 60 digits, as
