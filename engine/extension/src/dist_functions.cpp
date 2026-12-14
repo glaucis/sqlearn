@@ -54,7 +54,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -107,8 +106,10 @@ constexpr std::string_view propagate_nan = "propagate";
 /// @param text The value given.
 /// @return It in lower case.
 std::string lowered(std::string text) {
-    std::ranges::transform(text, text.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // ASCII alone, as the two values are: no locale enters.
+    std::ranges::transform(text, text.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
     return text;
 }
 
