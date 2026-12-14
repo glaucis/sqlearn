@@ -10,9 +10,14 @@ Status: approved by Tomas (2026-12-13: "Approve, write plan"), then amended the
 same day by his rulings in the parent session (relayed 2026-12-13, §8): the
 eighth kind `logcdf`, a strict bar of 4 ULPs on five places, float32 answers
 from kernels of our own, everything done now, and a NaN refused by default
-(reversing "NaN in, NaN out"; confirmed here: "Yes, setting"). Partly built
-(the plan's Tasks 1 to 4, before the amendments). Plan:
-[2026-12-13-native-engine-phase-3b.md](../plans/2026-12-13-native-engine-phase-3b.md).
+(reversing "NaN in, NaN out"; confirmed here: "Yes, setting"). **Built**
+on the branch `phase-3b-dist` (2026-12-13 to 2026-12-14), all but the
+benchmark's run (§4.5), which waits for his go-ahead; not yet merged. Two
+corners ruled by him (§2, §8). Plans: part 1, the index,
+[2026-12-13-native-engine-phase-3b.md](../plans/2026-12-13-native-engine-phase-3b.md),
+and part 2,
+[2026-12-13-native-engine-phase-3b-part-2.md](../plans/2026-12-13-native-engine-phase-3b-part-2.md).
+Decision: [ADR 0096](../adr/0096-the-distribution-functions.md).
 Issue [#81](https://github.com/glaucis/sqlearn/issues/81), with the first layer
 of [#102](https://github.com/glaucis/sqlearn/issues/102). It is the second half
 of Phase 3 of the [native engine spec](native-engine.md) (§4); the first half,
@@ -64,7 +69,13 @@ by users as it is.
   bits on the five places are not asked: each place within the bar is (the
   parent session's call; platform libm differs in the last bit). A corner
   that cannot meet the bar at a sane cost does not block the phase: its
-  numbers go to Tomas to rule on, as a benchmark shortfall does.
+  numbers go to Tomas to rule on, as a benchmark shortfall does. **Two
+  corners are ruled** (§8, ADR 0096), each held by named points in the C++
+  tests: the normal's `ppf` and `isf` where the mean cancels sd · q, at the
+  double-double floor (worst 10.3 · 2^-106 of sd · q; Tomas, 2026-12-13:
+  "Accept the corner"); and `logpdf` right at its zeros, F's tangent double
+  zeros included, held to 2e-30 absolute (Tomas, 2026-12-14: "Accept both
+  corners").
 - Everything now, nothing left to later work (Tomas: "why we have to write
   anything later when we can do now and here?").
 - The first exact references in C++ (#102's layer 1).
@@ -270,7 +281,11 @@ to DOUBLE; NULL in, NULL out; NaN refused, and NaN out under
   (NaN, ±inf, subnormals, ±1e±300, zero and negative parameters): no crash,
   only §4.2's refusals, and every answer of `cdf`, `sf` within [0, 1].
 - **Sanitizers and the hardened library**, as every group; clang-tidy over
-  our files, not Boost's.
+  our files, not Boost's. Built: TypeSanitizer is the exception (the agent's
+  call, ADR 0096): it reports a valid read of a global `constexpr std::array`
+  element as aliasing, and its runtime crashes in Boost.Multiprecision's
+  static initialisation, so the dist group, `replay_dist` and
+  `reference_test` are out of the `tysan` flavour, as `crash/` is.
 - **Windows** (Tomas, 2026-12-13: "C++ and Python only"): the group and the
   extension compile under MSVC; the C++ tests, their exact references
   included, run there, and a Python test calls all 28 through sqlearn's own
@@ -282,26 +297,26 @@ to DOUBLE; NULL in, NULL out; NaN refused, and NaN out under
   amendments, against mpmath's committed references through a Python test
   (below). Fuzzing and the sanitizers stay where they run
   today (not on Windows).
-- **The mpmath references and their gate** (amended, the parent session's
-  call): mpmath's exact values (`erfc` for the normal; for t and F the
-  regularised incomplete beta by Lentz's continued fraction, and for chi²
-  below its mean `hyp1f1`, above it `mp.gammainc`, all in mpmath's
-  arithmetic, as `mp.betainc` times out at 1e10 degrees of freedom and
-  `mp.gammainc` finds no convergence near a large shape's median; the
-  inverses by `mp.findroot`; each at enough digits that its rounding to
-  double and to float is certain) are computed once by `just build local
-  results` into a committed file under `validation/sqlearn/dist/`, on grids
-  of every kind: x from the support's edge through the bulk into both tails
-  down to probabilities of 1e-300 and log tails past them; degrees of freedom
-  from 1e-3 to 1e10, whole and not; the selectors' own cases (F at
-  (k − 1, n − k) with n up to 1e9); float32 points of their own. The gate,
-  `validate_dist`, runs every point through real SQL in sqlearn's DuckDB and
-  holds each answer within 4 ULPs of the exact value in its precision (for
-  `ppf` and `isf`, in x). A point past the bar is a failure unless Tomas has
-  ruled on its corner, listed by name in the runner. Because the references
-  are a file, the gate needs no mpmath at run time: a Python test runs the
-  same points through sqlearn's `duckdb` module on Windows arm64 and x64,
-  where no validation runner runs (part 8a's rulings), so all five places
+- **The mpmath references and their gate** (amended, the parent session's call):
+  mpmath's exact values (`erfc` for the normal; for t and F the regularised
+  incomplete beta by Lentz's continued fraction, and for chi² below its mean
+  `hyp1f1`, above it `mp.gammainc`, all in mpmath's arithmetic, as `mp.betainc`
+  times out at 1e10 degrees of freedom and `mp.gammainc` finds no convergence
+  near a large shape's median; the inverses by `mp.findroot`; each at enough
+  digits that its rounding to double and to float is certain) are computed once
+  by `just build local results` into a committed file under
+  `validation/sqlearn/dist/`, on grids of every kind: x from the support's edge
+  through the bulk into both tails down to probabilities of 1e-300 and log tails
+  past them; degrees of freedom from 1e-3 to 1e10, whole and not; the selectors'
+  own cases (F at (k − 1, n − k) with n up to 1e9); float32 points of their own.
+  The gate, `validate_dist`, runs every point through real SQL in sqlearn's
+  DuckDB and holds each answer within 4 ULPs of the exact value in its precision
+  (for `ppf` and `isf`, in x). A point past the bar is a failure unless Tomas
+  has ruled on its corner, listed by name in the runner (built: no grid point
+  falls in the two ruled corners, which the C++ tests hold). Because the
+  references are a file, the gate needs no mpmath at run time: a Python test
+  runs the same points through sqlearn's `duckdb` module on Windows arm64 and
+  x64, where no validation runner runs (part 8a's rulings), so all five places
   are held to the bar against mpmath. Linux x64 and Windows x64 are proven on
   GitHub, on a push on Tomas's word.
 - **The exact references in C++** above stay, their bounds tightened to the
@@ -380,3 +395,15 @@ spec, and relayed his rulings as amendments, with his "Yes, send them":
 
 The earlier decisions they replace are rewritten above; the rest of this spec
 stands as approved.
+
+The corners ruled while it was built, on the agent's measured numbers (the
+3rd amendment's rule):
+
+7. The normal's `ppf` and `isf` where the mean cancels sd · q: within 10.3 ·
+   2^-106 of sd · q, the double-double floor; past 4 ULPs where the remainder
+   is far below an ULP of sd · q (10 named points up to 47 ULPs; 634 of 4,000
+   forced points, worst 3,571). Tomas, 2026-12-13: "Accept the corner".
+8. `logpdf` right at its zeros (chi² and F; ordinary zeros up to 237 doubles
+   past 4 ULPs, ±118 ULPs wide; F's tangent double zeros, where its peak
+   density is 1, a band without bound), held to 2e-30 absolute by named
+   points. Tomas, 2026-12-14: "Accept both corners".

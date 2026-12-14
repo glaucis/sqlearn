@@ -537,9 +537,15 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
     its benchmark waits for Tomas's go-ahead. It proposes numpy's place
     (ADR 0057): no library computation uses numpy, and the bindings'
     hand-over to outside models decides the rest in Phase 4;
-  - **3b**, the normal, t, chi² and F distribution functions on Boost.Math,
-    its spec still to be written. It unlocks the p-value selectors
-    (`SelectFpr`, `SelectFdr`, `SelectFwe`), a 3.3 area of their own.
+  - **3b**, the normal, t, chi² and F distribution functions: 64
+    `sqlearn_<d>_<kind>` functions (eight kinds, DOUBLE and FLOAT), every
+    answer within 4 ULPs of mpmath's on five places, two corners ruled by
+    Tomas; sqlearn's own code, with Boost.Math for starting guesses and the
+    float32 kernels; the first `sqlearn_*` functions on Windows. Spec
+    [native-engine-phase-3b.md](native-engine-phase-3b.md), ADR 0096. Built
+    on the branch `phase-3b-dist`, not yet merged; its benchmark waits for
+    Tomas's go-ahead. It unlocks the p-value selectors (`SelectFpr`,
+    `SelectFdr`, `SelectFwe`), a 3.3 area of their own.
 
   Average ranks for Spearman leave Phase 3: they belong to the exploration
   group (G8, Phase 4), where profiling decides whether they become a kernel.

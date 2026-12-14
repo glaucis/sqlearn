@@ -233,16 +233,17 @@ TEST_CASE("the normal's quantiles where the mean and sd · q cancel") {
     // 44) its error is within 10.3 · 2^-106 of sd · q, the floor of
     // erfc_dd's 2e-31 and of the double-double products, so where the
     // remainder is far below an ULP of sd · q the ULPs of the answer are
-    // many. Those points are the named open corner below, each with its
-    // measured ULPs (open_ulps), held there; the rest within 4. Past them
-    // only a wider arithmetic (triple-double) would go.
+    // many. Those points are the named corner below, ruled on by Tomas
+    // (2026-12-13, "Accept the corner"; ADR 0096), each with its measured
+    // ULPs (open_ulps), held there; the rest within 4. Past them only a wider
+    // arithmetic (triple-double) would go.
     struct Cancelling {
         Kind kind;
         double p;
         double mean;
         double sd;
         double answer;
-        std::uint64_t open_ulps; ///< 0: within 4; else the open corner's ULPs.
+        std::uint64_t open_ulps; ///< 0: within 4; else the ruled corner's ULPs.
     };
     constexpr std::array cancelling = {
         Cancelling{.kind = Kind::ppf,
@@ -815,7 +816,7 @@ TEST_CASE("the normal's quantiles where the mean and sd · q cancel") {
                    .sd = 44.12729430336367,
                    .answer = 3.1020874933690075e-15,
                    .open_ulps = 0},
-        // The open corner: the remainder far below an ULP of sd · q.
+        // The ruled corner: the remainder far below an ULP of sd · q.
         Cancelling{.kind = Kind::isf,
                    .p = 1.5292402233723193e-185,
                    .mean = -7580.745094085407,

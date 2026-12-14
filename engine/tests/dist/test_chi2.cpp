@@ -280,8 +280,9 @@ TEST_CASE("chi²'s log density around its zeros") {
         INFO("logpdf(" << k.x << ", " << k.df << ")");
         CHECK(ulps(chi2(Kind::logpdf, k.x, k.df), k.answer) <= 4);
     }
-    // The corner (test_f.cpp's, the band around each zero of log f, Tomas's
-    // to rule): the doubles nearest the zeros, held to their absolute error.
+    // The corner (test_f.cpp's, the band around each zero of log f, ruled on
+    // by Tomas, 2026-12-14; ADR 0096): the doubles nearest the zeros, held to
+    // their absolute error.
     constexpr std::array corner = {
         Known{.x = 0.1385617972107717, .df = 1, .answer = -9.79236296634387e-18},
         Known{.x = 0.13856179721077172, .df = 1, .answer = -1.2382609625965472e-16},

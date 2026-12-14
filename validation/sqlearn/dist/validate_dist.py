@@ -14,10 +14,14 @@ within `BAR` ULPs, on every place.
 A point past the bar, or one the function refuses (Boost's known limits:
 sqlearn reports them as its own bug, never NaN), fails unless it is listed:
 
-- `RULED`, the corners Tomas has ruled on, by name: none yet.
-- `OPEN`, the points still past the bar while part 2 brings each family to
-  it (each task that touches a family empties that family's entries; part
-  2's Task 12 requires the list empty). It only shrinks: a listed point now
+- `RULED`, the grid's points inside a corner Tomas has ruled on, by name:
+  none. His two ruled corners (the normal's ppf and isf where the mean
+  cancels sd · q, 2026-12-13; each log density right at its zeros, F's
+  tangent double zeros included, 2026-12-14; ADR 0096) hold no point of
+  this grid; the C++ tests hold them by named points.
+- `OPEN`, the points still past the bar while part 2 brought each family to
+  it: empty since part 2's Task 8, as part 2's Task 12 requires. It only
+  shrinks: a listed point now
   within the bar fails until it is taken off ("remove it from the open
   list"), and one measured past its listed ULPs fails until its number is
   raised with a reason. An entry of `platforms` holds there alone.
@@ -77,7 +81,8 @@ class Listed:
 
 
 RULED: tuple[Listed, ...] = ()
-"""The corners Tomas has ruled on, each named: none yet."""
+"""The grid's points inside a corner Tomas has ruled on, each named: none
+(his two ruled corners hold no point of this grid; ADR 0096)."""
 
 # OPEN, the open list, is at the end of the module.
 

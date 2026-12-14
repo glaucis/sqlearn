@@ -80,6 +80,8 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0073: The old Python moves to `old_python/`](0073-the-old-python-moves-to-old-python.md)
 - [0088: `sqlearn_gram` is an aggregate of one argument per column](0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md)
 - [0089: The linear algebra functions](0089-the-linear-algebra-functions.md)
+- [0096: The distribution functions](0096-the-distribution-functions.md):
+  the normal, t, chi² and F, 64 functions within 4 ULPs on five places.
 
 ## The API
 
@@ -127,6 +129,7 @@ Accuracy, and how it is measured.
 - [0030: Infinity is refused](0030-infinity-is-refused.md)
 - [0038: The target encoder's inner folds follow row position](0038-the-target-encoders-inner-folds-follow-row-position.md)
 - [0078: How aggregates learn: exact quantiles by sorting, compensated sums, levels](0078-how-aggregates-learn.md)
+- [0096: The distribution functions](0096-the-distribution-functions.md)
 
 ## Archived
 

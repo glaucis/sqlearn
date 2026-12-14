@@ -392,9 +392,10 @@ TEST_CASE("F's log density near 0: dfn next to 2, and around its zeros") {
         INFO("logpdf(" << k.x << ", " << k.dfn << ", " << k.dfd << ")");
         CHECK(ulps(f(Kind::logpdf, k.x, k.dfn, k.dfd), k.answer) <= 4);
     }
-    // The corner, Tomas's to rule: the doubles nearest each zero of log f,
-    // where its value (1e-17 here) is below its terms' double-double
-    // rounding (up to about 2e-30) times 4 ULPs of it. Measured by the
+    // The corner Tomas ruled on (2026-12-14, "Accept both corners"; ADR
+    // 0096): the doubles nearest each zero of log f, where its value (1e-17
+    // here) is below its terms' double-double rounding (up to about 2e-30)
+    // times 4 ULPs of it. Measured by the
     // re-review over all dfn (each double near the zero, then out to ±1e15):
     // within 0.05 of dfn = 2, at most 2 doubles past 4 ULPs a zero, band ±1,
     // worst 118 ULPs (dfn 1.9000000000000001, dfd 1e6); generic zeros (dfn

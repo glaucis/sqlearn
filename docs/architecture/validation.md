@@ -130,13 +130,16 @@ the writer's (its points, and a digest of the source that computes the values: a
 point or an expression changed without the references fails, naming the digest),
 runs each function's points through real SQL in one VALUES query, and fails on a
 point past the bar or one the function refuses, unless it is listed: `RULED`
-(Tomas's ruled corners, none yet) or `OPEN`, the open list of points still past
-the bar while part 2 of Phase 3b brings each family to it. The open list only
+(the grid's points inside a corner Tomas has ruled on: none, since his two
+ruled corners, ADR 0096, hold no point of this grid and are held by named points
+in the C++ tests) or `OPEN`, the open list of points still past the bar while
+part 2 of Phase 3b brought each family to it, empty since. The open list only
 shrinks: a listed point within the bar fails until it is taken off, and one
 measured past its listed ULPs fails. On failure the gate prints the misses in
 the list's own form. `tests/validation/test_validate_dist.py` tests the gate's
-rules without DuckDB, and pins the list's length (9,319 when it began) and each
-function's entries, refusals and summed ULPs: each number only moves down.
+rules without DuckDB, and pins the list's length (9,319 when it began, 0 now)
+and each function's entries, refusals and summed ULPs: each number only moves
+down.
 `tests/engine/test_dist_references.py` runs the same points through sqlearn's
 `duckdb` on every place, Windows included, where no runner runs.
 

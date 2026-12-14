@@ -3,13 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-13 · Branch: `main`, clean; `origin/main` at `d29e4b8`, five
-local docs commits after it, not pushed (a push needs `just loop` to pass on
-the tip first, ADR 0094) · Checks: on `main` after part 7's merge, `just check
-local all` and `just verify local` passed; `just loop` passed on all three at
-`d29e4b8`; on GitHub at `d29e4b8`, `push.yml` green on all five places (run
-48987809092), `checks.yml` and the site green; the weekly run by hand green on
-every job, macOS's full tier included (49000026533)
+Updated: 2026-12-14 · Branch: `phase-3b-dist`, 37 commits after `main`'s
+`020ee8e`, not pushed; `origin/main` at `d29e4b8`, `main` five docs commits
+after it, not pushed (a push needs `just loop` to pass on the tip first, ADR
+0094) · Checks: on `phase-3b-dist` before its docs commit,
+`just check local all`, `just check local links`,
+`just test local engine sql python`, `just validate local dist`,
+`just test local sanitize` (all five rows) and `just verify local` passed;
+`just loop` on the docs commit passed macOS and Linux arm64 and
+**failed on Windows arm64**: `//engine/fuzz:replay_dist_test` (below)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -18,15 +20,43 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 3b (#81), the distribution functions: the spec approved, the plan
-waiting on Tomas's review.** Spec `docs/specs/native-engine-phase-3b.md`
-(approved 2026-12-13: the normal, t, chi² and F as 28 `sqlearn_<d>_<k>`
-functions on Boost.Math, NaN in and NaN out, impossible parameters refused,
-Windows proven by the C++ and Python tests); plan
-`docs/plans/2026-12-13-native-engine-phase-3b.md`, eight tasks, nothing built.
-Next: his review of the plan and his choice of how it runs (subagent-driven or
-native), then the branch `phase-3b-dist`. The build loop and its caches is done
-(spec `docs/specs/archived/build-loop.md`, ADRs 0091 to 0095).
+**Phase 3b (#81), the distribution functions: built on `phase-3b-dist`,
+waiting on Tomas for the push.** The normal, t, chi² and F as 64 functions,
+`sqlearn_<d>_<kind>` with scipy's names, eight kinds (`pdf`, `logpdf`, `cdf`,
+`logcdf`, `sf`, `logsf`, `ppf`, `isf`), DOUBLE and FLOAT overloads; NaN refused
+unless `SET sqlearn_nan = 'propagate'`; every answer within 4 ULPs of mpmath's
+(open lists empty, two corners ruled by him); sqlearn's own code, Boost.Math
+only for starting guesses and the float32 kernels; the first `sqlearn_*`
+functions on Windows; fuzzed; the benchmark written, not run. Spec
+`docs/specs/native-engine-phase-3b.md` (amended, §8), plans
+`docs/plans/2026-12-13-native-engine-phase-3b.md` (part 1, the index) and
+`docs/plans/2026-12-13-native-engine-phase-3b-part-2.md`, ADR 0096. Every task
+subagent-driven, each reviewed and its fixes re-reviewed. What waits, in order:
+
+0. **`just loop` fails on Windows arm64** (2026-12-14, on the docs commit):
+   `//engine/fuzz:replay_dist_test`, new in Task 10, says `replay_dist: cannot
+   read engine/fuzz/corpus/dist/412c1f78584d9f2f2b6eab2571df6f1b1b599`, the
+   name cut short: very likely Windows' command line limit (32,767
+   characters), as the test passes its 500 corpus files as arguments (about
+   65 characters each). macOS and Linux arm64 passed. Not fixed (the docs
+   task's brief); the pre-push hook refuses the push until it is.
+1. **The push of `phase-3b-dist`, on his word**: it starts `push.yml` on the
+   five places, about 7 to 22 minutes each, on free runners; it is what proves
+   Linux x64 and Windows x64 (the gate's Python twin and the C++ references
+   there, never measured yet), and every place's log is read.
+2. **The whole-branch review** (the most capable model), its fixes and the
+   re-review.
+3. **The merge**, on his word.
+4. **The benchmark run** (`docs/benchmarks/distributions.md`, spec §4.5), on
+   his go-ahead: up to about 10 to 11 hours at 10 million rows (`ROWS`) under
+   load, about a tenth at 1 million; it decides each float32 kernel's fate and
+   shows the shortfall against scipy (the trial: sqlearn on one thread about
+   10 times slower per value; against Boost, measured by the builders, t 4 to
+   5×, chi² 5 to 50×, F 8 to 30× forward and 12 to 37× in its inverses). The
+   spec and both plans stay unarchived until it runs.
+
+The build loop and its caches is done (spec `docs/specs/archived/build-loop.md`,
+ADRs 0091 to 0095).
 
 How work runs now, in one paragraph: `just loop` runs the day-to-day stages on
 the Mac (nine), then the Linux arm64 machine (six), then the Windows arm64 VM
@@ -70,6 +100,25 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **Phase 3b's rulings, the controller's and the builders', his to overrule**
+  (ADR 0096;
+  `.superpowers/sdd/2026-12-13-native-engine-phase-3b-part-2/rulings.md` has
+  each with its cost): named SQL arguments (`df := 3`) kept, scipy-like, a later
+  removal an API change; a string literal as the value argument now refused at
+  bind as ambiguous between the DOUBLE and FLOAT overloads; the float32 kernels
+  of t, chi² and F run Boost in double at 36 bits ("only the work a float32
+  answer needs"), handing hard regions to the float64 function, the benchmark
+  deciding each; TypeSanitizer exempted for the dist group, `replay_dist` and
+  `reference_test` (the tool's false positive on a global `constexpr std::array`
+  read, and its crash in Boost.Multiprecision's static initialisation), so no
+  TySan coverage of `engine/src/dist` until the tool models it; mpmath's
+  references by Lentz's continued fraction in mpmath's arithmetic, as
+  `mp.betainc` times out (168 sampled points equal at 0 ULPs), committed gzipped
+  under the 1 MB file check; the C++ references keeping an open list of their
+  own (the grids differ; both empty); MSVC's C4996 from DuckDB's headers avoided
+  by `guard.hpp` and C4714 in Boost silenced under `_MSC_VER` in `policy.hpp`;
+  `sqlearn_nan` read once a chunk, not at bind; the module/wheel check chosen
+  for Boost.Multiprecision's absence. (since 2026-12-14)
 - **Part 7's rulings** (merged at `e427680`, his to overrule; the plan's
   builder's calls are in ADR 0095): callers grant `actions: write` to each
   place's `bazel.yml` call even with `clean: false` (GitHub checks a called
@@ -247,12 +296,9 @@ and cost (the runners are free: the repository is public).
 1. **Look at `main`'s cache entries after a week** (the first Monday weekly
    run by schedule): the cleaner keeps them past 7 days (ADR 0095). Every part
    of the build loop is merged (spec and index plan archived).
-2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
-   distributions, Boost.Math tried first, each validated against mpmath; they
-   unlock the p-value selectors. Its own spec first (brainstorming, then the
-   spec, then the plan), with the first exact references in C++ (#102).
-   Follow-ups filed: #104 (the review's later items), #105 (a check that
-   `mull.yml` parses). Recommended next on 2026-12-08, now after item 1.
+2. **Phase 3b's push, review and merge** (#81), on his word ("In
+   progress" above). Follow-ups filed earlier: #104 (the review's later
+   items), #105 (a check that `mull.yml` parses).
 3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
    step, is moot since part 5 removed the step), and **the review of the
@@ -358,6 +404,19 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Phase 3b, the distribution functions, built** (2026-12-13 to 2026-12-14,
+  on `phase-3b-dist`, `d0c5bad` to `e820708` and this docs commit; ADR 0096):
+  part 1 (Boost.Math and the normal in a `dist` group; t, chi² and F; the 28
+  first SQL functions, Windows included; the exact references at 50 digits,
+  #102's layer 1, with Boost.Multiprecision and Boost.Config test-only), then
+  part 2 after his amendments (`logcdf`, the eighth kind; NaN refused with
+  `sqlearn_nan`; the mpmath references, 76,228 values, and the 4-ULP gate with
+  its Python twin on every place; the normal, t, chi² and F each brought to the
+  bar in sqlearn's own code, the open lists from 9,319 and 696 entries to
+  none; his two ruled corners; the FLOAT overloads and float32 kernels; the
+  fuzzing, which found F's NaN near the mean at degrees of freedom past 1e100;
+  the benchmark written). Every task reviewed, its fixes re-reviewed.
 
 - **The weekly run on `main`, by hand** (2026-12-12, on his word, run
   49000026533): green on every job: the vulnerabilities, the full tier on

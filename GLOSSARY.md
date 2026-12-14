@@ -80,3 +80,15 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   answer and do not act on it; the step that calls them warns below its own
   threshold (ADR 0089, 0046). `solve`'s is the matrix's as LAPACK equilibrates
   it, `inv`'s is A's own.
+- **Survival function:** a distribution's upper tail, P(X > x), the kind `sf`
+  of the distribution functions (`sqlearn_f_sf`); `isf` is its inverse. It is
+  computed as the tail itself, never as 1 − `cdf`, so a p-value of 1e-300
+  keeps its digits (ADR 0096).
+- **ULP:** a unit in the last place: the distance between a floating-point
+  number and the next one. An answer's error in ULPs counts the doubles (or
+  floats, for a FLOAT answer) between it and the exact value rounded to its
+  precision; the distribution functions' bar is 4 (ADR 0096).
+- **Ruled corner:** a region of inputs where a function cannot meet its
+  accuracy bar at a sane cost and Tomas has accepted it, on measured numbers;
+  it is held by named points at its measured error, apart from the open list
+  of points still to be fixed (ADR 0096).
