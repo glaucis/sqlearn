@@ -52,8 +52,16 @@ built in C++ is bound like a parsed one, and the submodules are never edited.
   0072). Issue #112.
 - **A user's own expression past DuckDB's limit is a user's error**, not a
   bug: a `SqlearnError` in the one-line form, saying the expression nests
-  deeper than DuckDB allows, its `Fix:` naming
-  `SET max_expression_depth TO <n>` or a flatter expression.
+  deeper than DuckDB's limit allows. sqlearn reads a user's expression with
+  DuckDB's parser at its default depth of 1000, since the bridge has no
+  connection to read the user's setting from; so until G2's session hands it
+  that setting, the `Fix:` asks for a flatter expression, and the message
+  does not pass on DuckDB's advice to `SET max_expression_depth`, which
+  would not reach sqlearn's parse. From G2 on, the bridge follows the
+  session's `max_expression_depth`, and the `Fix:` names the setting too
+  (amended 2026-12-14 after the fix wave's review, the controller's ruling).
+  Only the depth limit is the user's error: any other parse failure of text
+  DuckDB's own Python printer wrote is a bug, an `InternalError`.
 - **Not pursued:** making DuckDB's binder walk without recursion is a change
   to DuckDB's core, only possible upstream; not worth it while the two rules
   above cover sqlearn's cases.
@@ -68,8 +76,10 @@ for users' own steps, outside models and the bindings themselves (ADR 0070,
 
 - G1's fix wave removes the selectors' bound and makes their walks iterative;
   the "too large" message goes.
-- G1's bridge turns a parse failure of a user's expression, DuckDB's depth
-  limit the commonest, into that `SqlearnError`.
+- G1's bridge turns a user's expression past DuckDB's depth limit into that
+  `SqlearnError`, and keeps any other parse failure an `InternalError` (Part
+  2's first fix).
+- G2 passes the session's `max_expression_depth` to the bridge's parse.
 - Every Phase 4 spec that builds expressions over many columns says how they
   stay shallow; a review checks it.
 - #112 waits on a group that builds wide expressions, and its benchmark on
