@@ -8,12 +8,13 @@ related: [docs/specs/native-engine-phase-3b.md, docs/adr/0089-the-linear-algebra
 
 Status: accepted (2026-12-14). The spec,
 [Phase 3b](../specs/native-engine-phase-3b.md), was approved by Tomas on
-2026-12-13 ("Approve, write plan") and amended the same day by his rulings
-(its §8); the two corners below are his rulings of 2026-12-13 and 2026-12-14.
-The calls marked "the agent's" were made while it was built, for his review.
-Issue [#81](https://github.com/glaucis/sqlearn/issues/81), with the first
-layer of [#102](https://github.com/glaucis/sqlearn/issues/102). Built on the
-branch `phase-3b-dist`; its benchmark waits for his go-ahead (ADR 0072).
+2026-12-13 ("Approve, write plan") and amended the same day by his rulings (its
+§8); the two corners below are his rulings of 2026-12-13 and 2026-12-14. The
+calls marked "the agent's" were made while it was built, for his review. Issue
+[#81](https://github.com/glaucis/sqlearn/issues/81), with the first layer of
+[#102](https://github.com/glaucis/sqlearn/issues/102). Built on the branch
+`phase-3b-dist`, merged into `main` at `2bbc762` (2026-12-14); its benchmark
+waits for his go-ahead (ADR 0072).
 
 ## Context
 

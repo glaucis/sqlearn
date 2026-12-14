@@ -12,7 +12,8 @@ eighth kind `logcdf`, a strict bar of 4 ULPs on five places, float32 answers
 from kernels of our own, everything done now, and a NaN refused by default
 (reversing "NaN in, NaN out"; confirmed here: "Yes, setting"). **Built**
 on the branch `phase-3b-dist` (2026-12-13 to 2026-12-14), all but the
-benchmark's run (§4.5), which waits for his go-ahead; not yet merged. Two
+benchmark's run (§4.5), which waits for his go-ahead; merged into `main` at
+`2bbc762` (2026-12-14), not yet pushed. Two
 corners ruled by him (§2, §8). Plans: part 1, the index,
 [2026-12-13-native-engine-phase-3b.md](../plans/2026-12-13-native-engine-phase-3b.md),
 and part 2,

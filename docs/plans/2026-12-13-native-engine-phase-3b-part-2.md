@@ -9,7 +9,7 @@ related: [docs/specs/native-engine-phase-3b.md, docs/plans/2026-12-13-native-eng
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use
-> checkbox (`- [ ]`) syntax for tracking.
+> checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Take part 1's 28 float64 functions to the amended spec: 64 functions
 (eight kinds, two precisions), a NaN refused unless `sqlearn_nan =
@@ -98,22 +98,22 @@ where these replace them:
 - Produces: `sq::dist::Kind::logcdf`; `sql_name(f, Kind::logcdf)` is
   `sqlearn_<d>_logcdf`; the four family functions answer it.
 
-- [ ] **Step 1: Write the failing tests**: per family, `logcdf` at known
+- [x] **Step 1: Write the failing tests**: per family, `logcdf` at known
   points against mpmath at 50 digits (pasted with the expression), within 4
   ULPs: the bulk, and a far lower tail where `cdf` underflows (the normal at
   x = −40: equal to `logsf` at +40, −804.6084420137538; t, chi² near 0 with a
   small df, F likewise), finite; `logcdf = log(cdf)` within 2ε where `cdf` is
   a normal double; the edges (`logcdf(−∞)` = −∞, `logcdf(+∞)` = 0, below the
   support −∞); the SQL tests' new names and the Python test's 32.
-- [ ] **Step 2: Run them and see each fail.** Run: `just test local engine
+- [x] **Step 2: Run them and see each fail.** Run: `just test local engine
   sql python`. Expected: FAIL, `Kind::logcdf` undeclared.
-- [ ] **Step 3: Implement**: `logcdf` mirrors `logsf` in each family
+- [x] **Step 3: Implement**: `logcdf` mirrors `logsf` in each family
   (symmetry for the normal and t; for chi² and F the lower tail's own log
   computed directly where `cdf` underflows: the leading term of the lower
   incomplete gamma or beta in logs); the reference test gains the kind.
-- [ ] **Step 4: Run** `just test local engine sql python` and `just test
+- [x] **Step 4: Run** `just test local engine sql python` and `just test
   windows-vm python engine`. Expected: PASS.
-- [ ] **Step 5: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 5: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: logcdf, the eighth kind (#81)`.
 
 ### Task 2: NaN refused, and the `sqlearn_nan` setting
@@ -130,7 +130,7 @@ where these replace them:
   `'propagate'`, any other value refused at `SET` with a message in sqlearn's
   form.
 
-- [ ] **Step 1: Write the failing tests**: in each SQL file, a NaN in each
+- [x] **Step 1: Write the failing tests**: in each SQL file, a NaN in each
   argument position of a few functions is refused, the full text:
   `sqlearn_<d>_<k>: <arg> is NaN` then `Why:` (a NaN has no probability; it
   usually means a constant column or a bug upstream) and `Fix:` (filter it
@@ -140,15 +140,15 @@ where these replace them:
   a 1,000-row column with one NaN row: refused by default, answered row by
   row with NaN under propagate. In the Python test: two connections, one set
   to propagate and one not, each answering by its own setting.
-- [ ] **Step 2: Run them and see each fail.** Run: `just test local sql
+- [x] **Step 2: Run them and see each fail.** Run: `just test local sql
   python`. Expected: FAIL (NaN returned; option unknown).
-- [ ] **Step 3: Implement**: register the option with
+- [x] **Step 3: Implement**: register the option with
   `config.AddExtensionOption` and a validator; read it once per query (bind
   data or the client context's current setting) and check every argument for
   NaN before calling the core, refusing through `refusing` in `guard.hpp`.
-- [ ] **Step 4: Run** `just test local sql python` and `just test windows-vm
+- [x] **Step 4: Run** `just test local sql python` and `just test windows-vm
   python`. Expected: PASS.
-- [ ] **Step 5: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 5: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: NaN refused unless sqlearn_nan is 'propagate' (#81)`.
 
 ### Task 3: The mpmath references and the 4-ULP gate
@@ -172,28 +172,28 @@ where these replace them:
   `validate_dist.py`, shared with the Python test; the ruled-corners list,
   empty.
 
-- [ ] **Step 1: Write the writer**: every grid of spec §4.4 for the 32 kinds
+- [x] **Step 1: Write the writer**: every grid of spec §4.4 for the 32 kinds
   in float64, and float32 points of their own; each value by mpmath at enough
   digits that its rounding to double and to float is certain (raise the
   digits until two precisions agree on the rounded value; for the inverses
   `mp.findroot` from the double's answer); the expressions in the docstring,
   as `validate_linalg.py` documents its measures.
-- [ ] **Step 2: Write the gate and its Python twin**: every point through SQL
+- [x] **Step 2: Write the gate and its Python twin**: every point through SQL
   in batches (a VALUES table joined to the 32 functions), each answer's error
   in ULPs of its precision (in x for `ppf`/`isf`); a point past 4 ULPs fails
   unless it is on the open list or the ruled-corners list; a listed point now
   within the bar also fails ("remove it from the open list"), so the list
   only shrinks; the file's digest and grid version checked against the
   writer's.
-- [ ] **Step 3: See it fail**: with an empty open list, run `just validate
+- [x] **Step 3: See it fail**: with an empty open list, run `just validate
   local dist`. Expected: FAIL, the misses Task 3 of part 1 measured among
   them. Then fill the open list from the run (the gate prints it in the
   list's own form) and run again. Expected: PASS. Run the Python twin on the
   Windows VM: `just test windows-vm python`. Expected: PASS with the same
   open list (or a Windows-only entry named as such).
-- [ ] **Step 4: Prove the drift check**: change one grid point in the writer
+- [x] **Step 4: Prove the drift check**: change one grid point in the writer
   without regenerating; the gate fails naming the digest; revert.
-- [ ] **Step 5: Write the results and commit**: `just build local results`;
+- [x] **Step 5: Write the results and commit**: `just build local results`;
   `just fmt local all`, `just check local all`, `just validate local dist`;
   `test: mpmath references and a 4-ULP gate for the distributions (#81)`.
 
@@ -206,13 +206,13 @@ where these replace them:
 - Consumes: Task 3's open list (the same points, read from a C++-side copy
   generated from it or kept in step by a test).
 
-- [ ] **Step 1**: Every bound becomes 4 ULPs (in x for the inverses); a point
+- [x] **Step 1**: Every bound becomes 4 ULPs (in x for the inverses); a point
   past it fails unless on the open list; the df-1e9 column is held to the
   same bar.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/dist:reference_test`
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/dist:reference_test`
   and `just test windows-vm engine`. Expected: PASS with the open list;
   FAIL with it emptied.
-- [ ] **Step 3: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 3: Check and commit**: `just fmt local all`, `just check local
   all`; `test: the C++ references held to 4 ULPs (#81)`.
 
 ### Tasks 5 to 8: Each distribution to the bar
@@ -235,7 +235,7 @@ One task per family, in this order: **5 the normal**, **6 t**, **7 chi²**,
   double p, double x0, int max_steps)`, returning the best iterate). Later
   tasks reuse them.
 
-- [ ] **Step 1: Write the failing tests**: the family's open-list points
+- [x] **Step 1: Write the failing tests**: the family's open-list points
   (from Task 3) as known values in its own test file, within 4 ULPs; for the
   normal: (x − mean)/sd and −z/√2 formed in double-double (norm `pdf` 893 ULPs
   at (−367.97, 2.5, 10), `cdf`/`sf` 755 at ±37.05, `sf(10)` 47); for t:
@@ -245,21 +245,21 @@ One task per family, in this order: **5 the normal**, **6 t**, **7 chi²**,
   the large-df losses (`sf` 7e6 ULPs at (142.78; 10, 1e9)), the moderate-df
   bounds of part 1 (up to 1018 ULPs). Each point within 4 ULPs, and the log
   kinds in the deep tails finite and within 4 ULPs.
-- [ ] **Step 2: Run them and see each fail.** Run: `tools/bin/bazel test
+- [x] **Step 2: Run them and see each fail.** Run: `tools/bin/bazel test
   //engine/src/dist:dist_test`. Expected: FAIL at the listed points.
-- [ ] **Step 3: Implement** by measurement, cheapest first: the argument in
+- [x] **Step 3: Implement** by measurement, cheapest first: the argument in
   double-double; then the quantile refined; then, where Boost's special
   function itself misses (large df), our own form of it (an asymptotic
   expansion with its validity range, or the incomplete gamma/beta in a form
   that keeps the digits), each with a comment naming its range and the
   measured error. A point that cannot reach the bar at a sane cost: stop for
   the controller with its numbers (spec §2: Tomas rules on the corner).
-- [ ] **Step 4: Empty the family's open-list entries** in Task 3's list and
+- [x] **Step 4: Empty the family's open-list entries** in Task 3's list and
   the C++ copy; run `just validate local dist`, `tools/bin/bazel test
   //engine/tests/dist:reference_test`, `just test local engine sql python`,
   `just test windows-vm python engine`. Expected: PASS, the family's entries
   gone.
-- [ ] **Step 5: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 5: Check and commit**: `just fmt local all`, `just check local
   all`; `fix: <family> within 4 ULPs (#81)`.
 
 ### Task 9: float32, the overloads and the kernels
@@ -280,23 +280,23 @@ One task per family, in this order: **5 the normal**, **6 t**, **7 chi²**,
 - Produces: the float32 kernels (overloads of the four family functions on
   `float`); the FLOAT overload of every name.
 
-- [ ] **Step 1: Write the failing tests**: in SQL,
+- [x] **Step 1: Write the failing tests**: in SQL,
       `typeof(sqlearn_norm_cdf(1::FLOAT, 0, 1))` is `FLOAT`, of `(1, 0, 1)`
       `DOUBLE`, of `(1::INTEGER, 0, 1)` and `(1::DECIMAL(4,1), 0, 1)` `DOUBLE`,
       of a FLOAT column through a view `FLOAT`; the FLOAT answers within 4 float
       ULPs of Task 3's float32 references (the gate); in C++, each kernel within
       4 float ULPs of the same references, every kind, both tails, and equal to
       the float64 answer rounded within 1 float ULP.
-- [ ] **Step 2: Run them and see each fail.** Run: `just test local engine sql
+- [x] **Step 2: Run them and see each fail.** Run: `just test local engine sql
   python`, `just validate local dist`. Expected: FAIL (no FLOAT overload; no
   kernel).
-- [ ] **Step 3: Implement** each kernel doing only the work a float answer
+- [x] **Step 3: Implement** each kernel doing only the work a float answer
   needs (shorter series and fewer refinement steps, computed in double where
   that is the cheaper way to 4 float ULPs), each with its measured error in a
   comment; the overloads from the one table.
-- [ ] **Step 4: Run** the tests, the gate, `just test windows-vm python
+- [x] **Step 4: Run** the tests, the gate, `just test windows-vm python
   engine`. Expected: PASS.
-- [ ] **Step 5: Check and commit**: `just fmt local all`, `just check local
+- [x] **Step 5: Check and commit**: `just fmt local all`, `just check local
   all`; `feat: float32 overloads and kernels for the distributions (#81)`.
 
 ### Task 10: Fuzzing
@@ -339,18 +339,19 @@ Commit `test: the distributions' benchmark, not yet run (#81)`.
   `docs/architecture/engine-inventory.md`, `GLOSSARY.md` (survival function,
   ULP, if used), `HANDOFF.md`, `CLAUDE.md`'s state paragraph; #81 and #102
 
-- [ ] **Step 1: The open list empty**: every remaining point either fixed or,
+- [x] **Step 1: The open list empty**: every remaining point either fixed or,
   on Tomas's word only, moved to the ruled-corners list with his ruling.
-- [ ] **Step 2: The end-of-work checks**: `just check local all`, `just test
+- [x] **Step 2: The end-of-work checks**: `just check local all`, `just test
   local engine sql python`, `just validate local dist`, `just verify local`,
   `just loop`. Expected: each PASS, each named.
-- [ ] **Step 3: The five places**: ask Tomas once for the push of
-  `phase-3b-dist` (what it starts: `push.yml` on the five places, about 7 to
-  22 minutes each, free runners); on his word, push and read every place's
-  log; Linux x64 and Windows x64 must pass the gate and the Python twin.
-- [ ] **Step 4: The whole-branch review** (superpowers:requesting-code-review
+- [ ] **Step 3: The five places**: ask Tomas once for the push of `main` (Phase
+      3b merged at `2bbc762`, 2026-12-14; the branch `phase-3b-dist` is deleted)
+      (what it starts: `push.yml` on the five places, about 7 to 22 minutes
+      each, free runners); on his word, push and read every place's log; Linux
+      x64 and Windows x64 must pass the gate and the Python twin.
+- [x] **Step 4: The whole-branch review** (superpowers:requesting-code-review
   on the most capable model), its fixes, the re-review.
-- [ ] **Step 5: Write the ADR and the documents**; `just check local links`;
+- [x] **Step 5: Write the ADR and the documents**; `just check local links`;
   commit `docs: Phase 3b built, the distribution functions (#81)`. The spec
   and both plans stay unarchived until the benchmark runs on Tomas's go-ahead;
   merge on his word.

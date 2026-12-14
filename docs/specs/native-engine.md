@@ -543,7 +543,7 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
     Tomas; sqlearn's own code, with Boost.Math for starting guesses and the
     float32 kernels; the first `sqlearn_*` functions on Windows. Spec
     [native-engine-phase-3b.md](native-engine-phase-3b.md), ADR 0096. Built
-    on the branch `phase-3b-dist`, not yet merged; its benchmark waits for
+    and merged into `main` (`2bbc762`, 2026-12-14); its benchmark waits for
     Tomas's go-ahead. It unlocks the p-value selectors (`SelectFpr`,
     `SelectFdr`, `SelectFwe`), a 3.3 area of their own.
 

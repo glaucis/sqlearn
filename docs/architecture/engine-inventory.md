@@ -122,8 +122,9 @@ No module's Python is deleted in Phase 3. Phase 3 brings numeric functions that
 two modules use before their Phase 4 groups, in two halves (Tomas, 2026-12-03:
 "Split as you want"): 3a, PCA's `eigh` with `cholesky`, `solve` and `inv`
 (built, [ADR 0089](../adr/0089-the-linear-algebra-functions.md)); 3b, the
-distributions that give `feature_selection/_scores.py` p-values (built on the
-branch `phase-3b-dist`, [ADR 0096](../adr/0096-the-distribution-functions.md)).
+distributions that give `feature_selection/_scores.py` p-values (built and
+merged,
+[ADR 0096](../adr/0096-the-distribution-functions.md)).
 Its conditional item, average ranks for Spearman "if profiling still shows them
 a cost", left Phase 3 for G8, the group of `explore/correlations.py`; the
 numbers below do not show that cost yet.
