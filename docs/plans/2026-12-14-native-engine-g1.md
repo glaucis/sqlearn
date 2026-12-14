@@ -77,6 +77,16 @@ Two calls of the plan's, against the spec's letter, for Tomas to overrule:
 - Every new cache or build folder on `docs/architecture/stores.md` (ADR 0082);
   a test Windows skips joins `engine/bazel/skipped_on_windows.txt` (and Linux's
   list) in the same commit, every section that runs it.
+- No limit of sqlearn's own on what a user builds: trees are walked with an
+  explicit stack, never by recursion (ADR 0098, Tomas, 2026-12-14). The
+  expressions sqlearn builds over many operands are balanced trees, never
+  chains, to stay inside DuckDB's `max_expression_depth`; a user's own
+  expression past that limit is a `SqlearnError` naming the setting (ADR
+  0098).
+- A user's expression node that no DuckDB Python builder can make crosses to
+  Python as `duckdb.SQLExpression` of its text, as the old `sq.fn` passed it
+  through (the controller's ruling of 2026-12-14, his to overrule); nodes
+  sqlearn builds always cross node by node.
 - No benchmark without Tomas's go-ahead (ADR 0072). Never `--no-verify`, never
   `git stash`. British English in prose, American spelling in identifiers.
 - At each commit: `just fmt local all`, the tests of what it touches

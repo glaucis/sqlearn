@@ -209,6 +209,12 @@ the groups into numbered phases; that is theirs to decide.
     has no C++; when every name it gives comes from the C++, it is the
     bindings' module and Phase 4 is done.
 
+**Limits and depth** (ADR 0098), for every group: no limit of sqlearn's own on
+what a user builds, its trees walked with an explicit stack; expressions over
+many operands built as balanced trees, inside DuckDB's
+`max_expression_depth`; a computation over many columns a candidate for one
+`sqlearn_*` call taking each column (#112), on its benchmark.
+
 **Tests of internals** move with their group (the agent's call, spec §3.8).
 Counting the test files under `tests/` that name each private module,
 `sqlearn._config` is named by 49, `_store` by 18, `_errors` by 12, `_step` by 10

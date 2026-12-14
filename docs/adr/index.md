@@ -83,6 +83,9 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0089: The linear algebra functions](0089-the-linear-algebra-functions.md)
 - [0096: The distribution functions](0096-the-distribution-functions.md):
   the normal, t, chi² and F, 64 functions within 4 ULPs on five places.
+- [0098: No limits of sqlearn's own, and shallow expressions](0098-no-limits-of-sqlearns-own-and-shallow-expressions.md):
+  trees walked without recursion; DuckDB's depth limit kept, sqlearn's
+  expressions balanced, a user's too-deep one a `SqlearnError`.
 
 ## The API
 

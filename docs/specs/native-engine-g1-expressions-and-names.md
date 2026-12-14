@@ -111,6 +111,17 @@ DuckDB's C++ expression. So the bridge is SQL text:
   converter of sqlearn's own would be a second, divergent copy of DuckDB's.
 - The spec's §3.1 and the inventory's G1 line are corrected in the commit that
   builds the bridge.
+- **Amended 2026-12-14, after Part 1's final review:** "never passed as text"
+  holds for the nodes sqlearn builds. A user's own node that no DuckDB Python
+  builder can make crosses as `duckdb.SQLExpression` of its text, as the old
+  `sq.fn` passed a user's expression through untouched (the controller's
+  ruling, Tomas's to overrule); every node a builder exists for (`try_cast`,
+  `isin`, `between`, `like`, `**`, and the rest) is rebuilt node by node.
+  A parse failure of a user's expression, DuckDB's `max_expression_depth`
+  the commonest, is a `SqlearnError`, not an `InternalError` (ADR 0098).
+- **Amended 2026-12-14, Tomas's word:** the selectors have no size or depth
+  limit; their walks use an explicit stack (ADR 0098). The expressions G1
+  builds over many operands are balanced trees.
 
 ### 4.2 The C++ groups
 
@@ -222,7 +233,8 @@ builder's (§6).
 - `docs/specs/native-engine.md` §3.1 and `docs/architecture/engine-inventory.md`
   (the bridge is SQL text, §4.1; G1 built).
 - An ADR for G1's decisions: approach A, the bridge, the C++ error and warning
-  kinds and their mapping.
+  kinds and their mapping. Limits and depth have their own, ADR 0098, written
+  during Part 1.
 - `tests/public_api.txt`, the package's `__init__`, the API docs of `sq.errors`,
   `sq.cols`, `sq.fn` and `sq.agg` on the site.
 - `old_python/`: G1's modules and their tests deleted when what replaces them

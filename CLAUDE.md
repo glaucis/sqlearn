@@ -120,6 +120,10 @@ Rules from the ADRs:
   Apply SQL may call them where a benchmark shows it faster; each keeps a
   plain-SQL twin where one exists. XᵀX of centred columns is
   `sqlearn_gram`, one aggregate with one argument per column (0088).
+- No limit of sqlearn's own on what a user builds: trees are walked with an
+  explicit stack, never by recursion. DuckDB's `max_expression_depth` stays:
+  sqlearn's expressions over many operands are balanced trees, and a user's
+  own expression past the limit is a `SqlearnError` naming the setting (0098).
 - The API follows scikit-learn conventions; any departure needs its own ADR
   (0003). The verbs are sqlearn's own: `learn`/`apply` for steps,
   `train`/`predict` for models (0013).
