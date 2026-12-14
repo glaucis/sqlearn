@@ -885,6 +885,7 @@
 //engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/names:leaks_names macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
@@ -983,6 +984,8 @@
 //tests/library:test_errors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_helpers_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_helpers_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_names_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main__ the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test___main___py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main___py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -1505,6 +1508,7 @@
 //engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/names:leaks_names macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
@@ -1940,6 +1944,7 @@
 //engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
 //engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/names:leaks_names macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
@@ -2039,6 +2044,8 @@
 //tests/library:test_errors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_helpers_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_helpers_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_names_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main__ the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test___main___py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/validation:test___main___py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)

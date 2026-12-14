@@ -68,4 +68,9 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
 /// @param m The _native module.
 void add_connection(nanobind::module_ &m);
 
+/// Add `_name_columns` and `_lower`, the naming rule's test hooks, to the
+/// module.
+/// @param m The _native module.
+void add_names(nanobind::module_ &m);
+
 } // namespace sq::bindings

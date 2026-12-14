@@ -231,6 +231,7 @@ sq_groups_manifest(
         "//engine/src/dist:dist_layering",
         "//engine/src/gram:gram_layering",
         "//engine/src/linalg:linalg_layering",
+        "//engine/src/names:names_layering",
         "//engine/src/raw:raw_layering",
     ],
     shared = [

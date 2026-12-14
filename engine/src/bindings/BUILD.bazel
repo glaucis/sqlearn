@@ -43,6 +43,7 @@ cc_library(
         "connection.cpp",
         "expressions.cpp",
         "module.cpp",
+        "names.cpp",
         "warn.cpp",
     ],
     hdrs = [
@@ -67,6 +68,7 @@ cc_library(
         "//engine/src/core:core_module",
         "//engine/src/crash:crash_module",
         "//engine/src/expr",
+        "//engine/src/names:names_module",
         "//engine/src/raw:raw_module",
         "@duckdb_python//:binding_headers",
         "@duckdb_python//:duckdb_headers",
@@ -95,6 +97,7 @@ sq_tidy_tests(
         "connection.cpp",
         "expressions.cpp",
         "module.cpp",
+        "names.cpp",
         "warn.cpp",
     ],
     in_release = True,

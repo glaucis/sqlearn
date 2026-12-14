@@ -157,6 +157,7 @@ _PASSED_ON = {
     "dist": [],
     "gram": ["SQ_LINALG_VARIANTS"],
     "linalg": ["SQ_LINALG_VARIANTS"],
+    "names": [],
     "raw": ["SQ_LINALG_VARIANTS"],
 }
 

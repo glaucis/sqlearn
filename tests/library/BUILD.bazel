@@ -14,6 +14,14 @@ sq_pytest_files(
         "test_errors.py": {"imports_sqlearn": True},
         # The helpers cross the engine's binding: sqlearn is imported.
         "test_helpers.py": {"imports_sqlearn": True},
+        # The naming rule crosses the engine's binding: sqlearn is imported.
+        "test_names.py": {"imports_sqlearn": True},
+        # The naming rule's lowercase is Python 3.12's, Unicode 15.0.0: on
+        # 3.12 alone, where unicodedata is that version.
+        "test_names_lower.py": {
+            "imports_sqlearn": True,
+            "python_versions": ["3.12"],
+        },
     },
 )
 
