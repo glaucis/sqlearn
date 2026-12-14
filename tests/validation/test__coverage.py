@@ -44,14 +44,15 @@ def test_the_totals_are_lines_regions_and_branches():
 
 
 def test_a_source_no_program_compiles_is_unmeasured(tmp_path):
-    """A .cpp of engine/src outside bindings/ that is in no program would be
-    left out of the totals unseen, so it is named."""
+    """A .cpp of engine/src outside bindings/ and expr/ that is in no program
+    would be left out of the totals unseen, so it is named."""
     src = tmp_path / "engine" / "src"
     for name in (
         "core/a.cpp",
         "core/a.hpp",
         "raw/b.cpp",
         "bindings/m.cpp",
+        "expr/t.cpp",
         "new/c.cpp",
     ):
         (src / name).parent.mkdir(parents=True, exist_ok=True)
@@ -91,13 +92,14 @@ def test_the_gate_fails_below_the_floor_of_lines():
 
 def test_the_report_leaves_out_the_bindings_tests_and_libraries():
     """The report reads engine/src alone (so no test, fuzz, bench or
-    third-party file), and its regex drops the bindings."""
+    third-party file), and its regex drops the bindings and the expression
+    library."""
     arguments = _coverage.report_arguments(
         Path("/e"), Path("/e/build/coverage/x.profdata"), [Path("/p/a"), Path("/p/b")]
     )
     assert arguments == [
         "-instr-profile=/e/build/coverage/x.profdata",
-        "-ignore-filename-regex=/src/bindings/",
+        "-ignore-filename-regex=/src/(bindings|expr)/",
         "/p/a",
         "-object",
         "/p/b",

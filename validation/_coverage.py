@@ -13,7 +13,10 @@ fails when fewer than ``FLOOR`` per cent of the lines ran.
 The report reads ``engine/src/`` alone, so the tests, the fuzz targets, the
 benchmarks, the test libraries and the standard library are never in it;
 the bindings (``engine/src/bindings/``) are left out too, since they are
-built only in the wheel and run from Python, uninstrumented. A ``.cpp`` of
+built only in the wheel and run from Python, uninstrumented, and so is the
+expression library (``engine/src/expr/``): its test program links DuckDB,
+whose libraries are not built by the locked LLVM that compiles the coverage
+flavour (engine/bazel/duckdb/library.bzl). A ``.cpp`` of
 ``engine/src/`` that no test program compiles would be missing from the
 totals unseen, so it fails the gate, named with a ``Fix:`` line.
 """
@@ -41,6 +44,11 @@ FLOOR = 95.0
 
 KINDS = ("lines", "regions", "branches")
 """The totals printed; only the lines are gated."""
+
+LEFT_OUT = ("bindings", "expr")
+"""The folders of ``engine/src`` the report leaves out, as
+engine/bazel/coverage.bzl's ``_LEFT_OUT`` does: the bindings and the
+expression library, whose code no coverage program runs."""
 
 VIRTUAL = re.compile(
     r"^(?P<built>.*/engine/src/(?P<group>[^/]+)/_virtual_includes/[^/]+/(?P=group))/"
@@ -136,7 +144,8 @@ def totals(export: dict[str, Any]) -> dict[str, tuple[int, int]]:
 
 
 def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
-    """Return the ``.cpp`` files of `src` outside bindings/ the report lacks.
+    """Return the ``.cpp`` files of `src` outside the folders left out the
+    report lacks.
 
     A source of another platform (``other_platform``) is not among them: no
     build here compiles it.
@@ -157,7 +166,7 @@ def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
     return [
         path
         for path in sorted(src.rglob("*.cpp"))
-        if not path.is_relative_to(src / "bindings")
+        if not any(path.is_relative_to(src / folder) for folder in LEFT_OUT)
         and path not in reported
         and not other_platform(path.as_posix())
     ]
@@ -274,17 +283,21 @@ def report_arguments(
     binaries : sequence of Path
         The instrumented programs, at least one.
     extra : sequence of str, default ()
-        More options, after the bindings' (Bazel's compilation folder and
+        More options, after the folders left out (Bazel's compilation folder and
         ``equivalences``).
 
     Returns
     -------
     list of str
-        The profile, the bindings left out, `extra`, the programs (the first
+        The profile, the folders left out, `extra`, the programs (the first
         positional, each other after ``-object``) and the sources.
     """
     first, *others = binaries
-    arguments = [f"-instr-profile={profile}", "-ignore-filename-regex=/src/bindings/"]
+    left_out = "|".join(LEFT_OUT)
+    arguments = [
+        f"-instr-profile={profile}",
+        f"-ignore-filename-regex=/src/({left_out})/",
+    ]
     arguments += extra
     arguments.append(str(first))
     for other in others:
@@ -361,7 +374,7 @@ def measure(
     binaries : sequence of Path
         The instrumented programs that wrote them.
     src : Path
-        ``engine/src``, whose files outside ``bindings/`` are measured.
+        ``engine/src``, whose files outside ``bindings/`` and ``expr/`` are measured.
     work : Path
         Where the merged profile goes.
     root : Path, optional
@@ -442,7 +455,7 @@ def measure(
     why = why_failed(found)
     if why == "no file":
         _say(
-            "\nThe report measured no file of engine/src outside bindings/: "
+            "\nThe report measured no file of engine/src outside bindings/ and expr/: "
             "the programs' coverage names none of its files.\n"
             "Fix: build the groups' programs in the coverage flavour, and give "
             "llvm-cov the folder their paths are relative to",
@@ -451,7 +464,8 @@ def measure(
         failed = True
     elif why is not None:
         _say(
-            f"\nLines of engine/src outside bindings/ are below {FLOOR:g} %.\n"
+            "\nLines of engine/src outside bindings/ and expr/ are below "
+            f"{FLOOR:g} %.\n"
             "Fix: add the tests the report's missed lines show "
             "(llvm-cov show, with the same arguments, marks them)",
             error=True,

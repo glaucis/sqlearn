@@ -12,7 +12,9 @@ engine/src that no program compiles. It fails as `_coverage.py` fails: a
 program failing, no profile written ("nothing was measured"), a report of no
 file, a source unmeasured, or the lines below the floor.
 
-The groups are the subpackages of engine/src/ but bindings/: each gives
+The groups are the subpackages of engine/src/ but bindings/ and expr/,
+which no coverage program runs (expr's program links DuckDB, whose
+libraries the locked LLVM does not build on macOS): each gives
 its test program, `:test_<group>`, run with no argument, and its sources,
 `:<group>_sources` (engine/bazel/group.bzl); whatever `.cpp` or `.hpp` lies
 under engine/src/ outside any package is read too. So a new group is
@@ -49,16 +51,18 @@ _IN_COVERAGE = ["@platforms//os:macos"] + select({
     "//conditions:default": [Label("@platforms//:incompatible")],
 })
 
-# The folder of engine/src/ the report leaves out (_coverage.py's
-# -ignore-filename-regex): built in the wheel alone, and run from Python.
-_LEFT_OUT = "bindings"
+# The folders of engine/src/ the report leaves out (_coverage.py's LEFT_OUT
+# and -ignore-filename-regex): the bindings, built in the wheel alone and
+# run from Python, and the expression library, whose test program links
+# DuckDB, not built in the coverage flavour (engine/bazel/duckdb/library.bzl).
+_LEFT_OUT = ["bindings", "expr"]
 
 def _groups():
-    """Return the groups: the subpackages of src/ but bindings/, by name."""
+    """Return the groups: the subpackages of src/ but those left out, by name."""
     return [
         p.removeprefix("src/")
         for p in native.subpackages(include = ["src/*"], allow_empty = True)
-        if p != "src/" + _LEFT_OUT
+        if p.removeprefix("src/") not in _LEFT_OUT
     ]
 
 def _sources():
@@ -69,7 +73,7 @@ def _sources():
     """
     loose = native.glob(
         ["src/**/*.cpp", "src/**/*.hpp"],
-        exclude = ["src/{}/**".format(_LEFT_OUT)],
+        exclude = ["src/{}/**".format(folder) for folder in _LEFT_OUT],
         allow_empty = True,
     )
     return loose + ["//engine/src/{}:{}_sources".format(g, g) for g in _groups()]

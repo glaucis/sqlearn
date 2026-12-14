@@ -195,13 +195,16 @@ _LEAK_CHECK_LINK = select({
 _NOT_ON_WINDOWS_KEYS = ("defines", "deps", "srcs", "tests")
 _WINDOWS_ALONE_KEYS = ("srcs", "tests")
 
-# The module's copies are for the other groups' module copies and the four
-# packages of part 2 that build the one binary from them.
+# The module's copies are for the other groups' module copies, the four
+# packages of part 2 that build the one binary from them, and the expression
+# library's test program, which links the copies the module ships, as the
+# library it tests does (engine/tests/expr).
 _MODULE_VISIBILITY = [
     "//engine/extension:__pkg__",
     "//engine/module:__pkg__",
     "//engine/sqllogic:__pkg__",
     "//engine/src:__subpackages__",
+    "//engine/tests/expr:__pkg__",
 ]
 
 def _is_group(label):

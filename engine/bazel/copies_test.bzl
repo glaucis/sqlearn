@@ -23,9 +23,13 @@ load(":release.bzl", "sq_release_transition")
 
 _MODULE = "_module"
 
-# The folders under engine/src/ that hold no group: the bindings, which have
-# one copy, the module's alone (engine/src/bindings/BUILD.bazel).
-_NOT_GROUPS = ["bindings"]
+# The folders under engine/src/ that hold no group: the bindings and the
+# expression library, which have one copy, the module's alone
+# (engine/src/bindings/BUILD.bazel, engine/src/expr/BUILD.bazel).
+_NOT_GROUPS = [
+    "bindings",
+    "expr",
+]
 
 def _owner(base):
     """Return the library an input under a group's folder belongs to, or None.
@@ -63,8 +67,8 @@ def _impl(ctx):
         # wrong copy is looked for in every group, listed or not, so a copy
         # that came in by a dependency nobody listed is found too. The
         # target's own package is read only when it is a listed group (raw's
-        # test program lives beside raw); the bindings live under engine/src/
-        # and are no group (_NOT_GROUPS).
+        # test program lives beside raw); the bindings and the expression
+        # library live under engine/src/ and are no group (_NOT_GROUPS).
         owners = {}
         for path in inputs:
             group = _group_of(path)

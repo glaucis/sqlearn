@@ -60,6 +60,7 @@ cc_library(
         "//engine/bazel/python:nanobind_headers",
         "//engine/src/core:core_module",
         "//engine/src/crash:crash_module",
+        "//engine/src/expr",
         "//engine/src/raw:raw_module",
         "@duckdb_python//:binding_headers",
         "@duckdb_python//:duckdb_headers",
