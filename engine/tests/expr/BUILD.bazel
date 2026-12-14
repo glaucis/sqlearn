@@ -44,7 +44,10 @@ constraint_value(
 cc_binary(
     name = "test_expr",
     testonly = True,
-    srcs = ["test_tree.cpp"],
+    srcs = [
+        "test_round_trip.cpp",
+        "test_tree.cpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     linkopts = SQ_LINKOPTS,
@@ -62,6 +65,8 @@ cc_binary(
         "@catch2",
         "@catch2//:catch2_main",
         "@duckdb_python//:duckdb_headers",
+        "@rapidcheck",
+        "@rapidcheck//:rapidcheck_catch",
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
     ],
@@ -109,7 +114,10 @@ sq_launched_test(
 # clang-tidy and include-what-you-use on it, read from the program's compile
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
-    srcs = ["test_tree.cpp"],
+    srcs = [
+        "test_round_trip.cpp",
+        "test_tree.cpp",
+    ],
     in_release = True,
     target = ":test_expr",
 )

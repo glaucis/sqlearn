@@ -41,10 +41,12 @@ cc_library(
     name = "bindings",
     srcs = [
         "connection.cpp",
+        "expressions.cpp",
         "module.cpp",
         "warn.cpp",
     ],
     hdrs = [
+        "expressions.hpp",
         "guard.hpp",
         "warn.hpp",
     ],
@@ -91,6 +93,7 @@ sq_args_test(
 sq_tidy_tests(
     srcs = [
         "connection.cpp",
+        "expressions.cpp",
         "module.cpp",
         "warn.cpp",
     ],
@@ -105,6 +108,7 @@ sq_tidy_tests(
 sq_headers_twice(
     name = "bindings_headers_twice",
     hdrs = [
+        "expressions.hpp",
         "guard.hpp",
         "warn.hpp",
     ],

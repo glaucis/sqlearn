@@ -1,0 +1,43 @@
+/// @file
+/// The bridge between the engine's expression trees and DuckDB's Python
+/// expressions, which are Python objects of their own: a tree goes to Python
+/// node by node, through DuckDB's Python constructors, and comes back as its
+/// SQL text, parsed. The GIL must be held for each.
+#pragma once
+
+#include "expr/tree.hpp"
+
+#include "duckdb/parser/parsed_expression.hpp"
+
+#include <nanobind/nanobind.h>
+
+namespace sq::bindings {
+
+/// Return the Python expression of a tree, built by DuckDB's Python
+/// constructors, so its text is what those constructors print.
+/// @param tree The tree.
+/// @return A duckdb.Expression: a constant (or a constant list, or a cast of
+///     one) as `duckdb.ConstantExpression` of its Python value whenever that
+///     prints back as the same tree; a column, a call, a cast, CASE,
+///     COALESCE, the comparison, conjunction and arithmetic operators by
+///     their constructors and Python's operators.
+/// @throws sq::core::Error When the tree holds a node the bridge does not
+///     carry: never text in place of a node.
+[[nodiscard]] nanobind::object to_python(const duckdb::ParsedExpression &tree);
+
+/// Return the tree of a Python expression.
+/// @param expression A duckdb.Expression.
+/// @return Its tree: its text, as `str()` gives it, parsed.
+/// @throws sq::core::Error When its text is not one expression.
+[[nodiscard]] expr::Tree from_python(nanobind::handle expression);
+
+/// Return the tree of a Python value as a constant.
+/// @param value Any value `duckdb.ConstantExpression` takes.
+/// @return The tree of `duckdb.ConstantExpression(value)`.
+[[nodiscard]] expr::Tree constant_from_python(nanobind::handle value);
+
+/// Add `_round_trip`, the bridge's test hook, to the module.
+/// @param m The _native module.
+void add_expressions(nanobind::module_ &m);
+
+} // namespace sq::bindings
