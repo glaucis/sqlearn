@@ -16,6 +16,17 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
+**Phase 4's G2 (#82), the session and inputs: spec approved, plans written,
+nothing built** (2026-12-15). Tomas: "yes start g2"; "user can pass all as
+it can pass to duckdb !", "we need support all that duckdb supports in and
+out"; extensions installed only by the user ("keep it"); a change of data
+seen by hashing ("hash... simple?"); "I approve" (the spec). Spec
+`docs/specs/native-engine-g2-session-and-inputs.md`; plans
+`docs/plans/2026-12-15-native-engine-g2.md` (the index, its three calls his
+to overrule) and its parts 1 and 2, eleven tasks on a branch `g2-session`.
+Filed with it: #114 (DuckDB's own signed extensions in our build). Next: his
+choice of how the plan runs, then Part 1.
+
 **Phase 4's first group, G1 (#82), expressions and names: built, merged into
 `main` and pushed (2026-12-15, his "Merge all to main").**
 Tomas, 2026-12-14: "Yes do phase 4", "Keep api. We can change it any time.",
