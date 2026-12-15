@@ -9,6 +9,7 @@
 #include "duckdb/common/enum_util.hpp"  // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -31,20 +32,6 @@
 namespace sq::session {
 
 namespace {
-
-/// Quote a column's name as a DuckDB identifier.
-/// @param name Any text.
-/// @return It in double quotes, each quote inside doubled.
-std::string quoted(const std::string &name) {
-    std::string text = "\"";
-    for (const char c : name) {
-        if (c == '"') {
-            text += '"';
-        }
-        text += c;
-    }
-    return text + '"';
-}
 
 /// Say whether a column of this type is held as text when it is fetched, so
 /// its size is its text's length.
@@ -99,7 +86,8 @@ std::uint64_t estimate(duckdb::Connection &con, std::string_view from_sql,
                                   "Name a column the data has, or check how it is spelt.");
         }
         if (held_as_text(types.at(at))) {
-            select += ", coalesce(avg(strlen(CAST(" + quoted(column) + " AS VARCHAR))), 0)";
+            select += ", coalesce(avg(strlen(CAST(" +
+                      duckdb::SQLQuotedIdentifier::ToString(column) + " AS VARCHAR))), 0)";
             ++texts;
         } else {
             ++numbers;

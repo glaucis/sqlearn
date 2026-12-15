@@ -55,6 +55,7 @@ cc_binary(
     testonly = True,
     srcs = [
         "test_estimate.cpp",
+        "test_keys.cpp",
         "test_sizes.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -128,6 +129,7 @@ sq_launched_test(
 sq_tidy_tests(
     srcs = [
         "test_estimate.cpp",
+        "test_keys.cpp",
         "test_sizes.cpp",
     ],
     in_release = True,
