@@ -122,6 +122,14 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **`just clean windows-vm` refuses on a compaction that is not running**
+  (2026-12-15, three times): "prl_disk_tool still compacts …harddisk.hdd"
+  with no `prl_disk_tool` process; `_windows_vm.compacting` matches any `ps`
+  line holding `prl_disk_tool`, ` compact` and the image, so likely one the
+  clean starts itself (or a shell whose text names them). Compacted by hand
+  instead (`prl_disk_tool compact --hdd`, the VM stopped): C: 47 to 43 GB;
+  D: waits for its trim to the new 25 GB bound. Diagnose and fix? (since
+  2026-12-15)
 - **The weekly full tier's cost on macOS** (2 h 8 min against 32 to 52 min
   elsewhere, 2026-12-15): `docs/questions/weekly-full-tier-cost.md`, his
   "will decide later". (since 2026-12-15)
@@ -468,6 +476,15 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The caches bounded per machine, and the disk cleaned** (2026-12-15,
+  Tomas: "make it 30+25+25"): `53758a89`, the Mac's cache root 30 GB (Bazel's
+  disk cache 12 GiB), the Linux machine's and the Windows VM's 25 GB each
+  (10 GiB); unused entries go after 7 days (`89e1efaf`). Cleaned on his word:
+  Homebrew's downloads, the old rattler cache, the general uv cache,
+  pre-commit's cache, an old Ubuntu image, the merged `g1-expressions` branch
+  (here and on GitHub), the Mac's root trimmed 58 to 28 GB; free space 55 to
+  about 109 GB. Docker's folder (an update in progress) left alone.
 
 - **Bazel's server quits after 10 idle minutes** (2026-12-15, Tomas: "i start it
   when i need to use car"): `startup --max_idle_secs=600` in
