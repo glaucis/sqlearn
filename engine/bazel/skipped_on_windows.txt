@@ -485,6 +485,7 @@
 //tests/validation:test_validate_agg the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/validation:test_validate_dist the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //engine/tests/expr:expr_test the expression library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 
 [dev]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -1146,6 +1147,8 @@
 //tests/validation:test_validate_dist_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //engine/tests/expr:expr_test the expression library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [debug]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -1574,6 +1577,8 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test the expression library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -2235,3 +2240,5 @@
 //tests/validation:test_validate_dist_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //engine/tests/expr:expr_test the expression library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
