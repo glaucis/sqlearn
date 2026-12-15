@@ -471,6 +471,14 @@ jobs:
             ${{ runner.temp }}/analysis.log
           if-no-files-found: warn
           retention-days: 7
+      # Bazel's server stopped before the trim and the save: once idle for 5
+      # minutes it cleans its disk cache by itself (.bazelrc: 7 days unused,
+      # which entries restored with their saved times soon pass), and a file
+      # it deletes while tar reads the folder fails the save ("file changed
+      # as we read it", weekly run 49536640724 on Windows arm64).
+      - name: Bazel's server, stopped
+        if: "!cancelled() && !inputs.cold"
+        run: tools/bin/bazel shutdown
       # Bazel refreshes a disk-cache entry's time when it reads it: the least
       # recently used go until the store fits DISK_BOUND_GB, in every tier,
       # whatever the types, the flavour or the outcome, so no saved entry

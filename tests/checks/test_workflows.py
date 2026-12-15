@@ -937,6 +937,18 @@ def test_every_tier_trims_before_saving(tmp_path, tier):
     assert (tmp_path / "bin" / "args").read_text() == "runner bazel trim\n"
 
 
+def test_bazels_server_stops_before_the_trim_and_the_save():
+    """Bazel cleans its disk cache by itself once idle: a file it deletes
+    while tar reads the folder fails the save, so its server is stopped
+    first, whenever the trim runs (weekly run 49536640724)."""
+    stop = _bazel_step("Bazel's server, stopped")
+    assert stop["if"] == _bazel_step(TRIM)["if"]
+    assert stop["run"] == "tools/bin/bazel shutdown"
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index("The tests") < names.index("Bazel's server, stopped")
+    assert names.index("Bazel's server, stopped") < names.index(TRIM)
+
+
 def test_a_cancelled_run_saves_no_entry():
     """A run cancelled by a newer push leaves its outputs half made: it
     neither trims, counts, saves nor checks a save, so no later run restores
