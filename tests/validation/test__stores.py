@@ -65,22 +65,79 @@ def test_the_cache_root_row_is_the_whole_root(tmp_path: Path) -> None:
 def test_the_rows_name_the_bounds_and_cleaners_built(tmp_path: Path) -> None:
     """No row names a bound or a cleaner of before the daily clean."""
     found = {s.name: s for s in _stores.stores(tmp_path, **_caches(tmp_path))}
-    assert "40 GiB" in found["bazel-disk/"].bound
+    assert "GiB" in found["bazel-disk/"].bound
     assert "the daily clean" in found["bazel-disk/"].cleaned_by
     assert "the daily clean" in found["uv's cache, the rest"].cleaned_by
     assert "the daily clean" in found["pixi's cache"].cleaned_by
     assert "the daily clean" in found["bazel/"].cleaned_by
-    assert "30 days" in found["bazel-disk/"].bound
+    assert "7 days" in found["bazel-disk/"].bound
     for store in found.values():
         assert "Tomas" not in store.cleaned_by
 
 
-def test_the_disk_caches_bound_is_bazels(tmp_path: Path) -> None:
-    """``BOUNDS`` holds the disk cache to what ``.bazelrc`` gives Bazel, whose
-    ``G`` is 2**30 bytes (its ``ByteSizeConverter``)."""
+def test_the_disk_caches_bound_is_bazels() -> None:
+    """Each platform's disk cache bound is what ``.bazelrc``'s
+    ``common:<os>`` line gives Bazel there, whose ``G`` is 2**30 bytes (its
+    ``ByteSizeConverter``)."""
     rc = (REPO / ".bazelrc").read_text().splitlines()
-    assert "common --experimental_disk_cache_gc_max_size=40G" in rc
-    assert _stores.BOUNDS[_stores.BAZEL_DISK_CACHE] == 40 * 2**30
+    for platform, gib in (("macos", 12), ("linux", 10), ("windows", 10)):
+        line = f"common:{platform} --experimental_disk_cache_gc_max_size={gib}G"
+        assert line in rc, platform
+        bounds = _stores.BOUNDS_BY_PLATFORM[platform]
+        assert bounds[_stores.BAZEL_DISK_CACHE] == gib * 2**30, platform
+    assert not [
+        line for line in rc if line.startswith("common --exp") and "gc_max_size" in line
+    ]
+
+
+def test_each_machine_has_its_own_bounds_and_total() -> None:
+    """One bound a machine (Tomas, 2026-12-15, "make it 30+25+25"): the Mac's
+    cache root holds 30 GB, the Linux machine's and the Windows VM's 25."""
+    mac = _stores.BOUNDS_BY_PLATFORM["macos"]
+    other = {
+        _stores.BAZEL_DISK_CACHE: 10 * 2**30,
+        _stores.BAZEL_REPOSITORY_CACHE: 4 * 10**9,
+        "uv": 2 * 10**9,
+        "pixi": 2 * 10**9,
+    }
+    assert mac == {
+        _stores.BAZEL_DISK_CACHE: 12 * 2**30,
+        _stores.BAZEL_REPOSITORY_CACHE: 4 * 10**9,
+        "uv": 3 * 10**9,
+        "pixi": 2_500_000_000,
+    }
+    assert _stores.BOUNDS_BY_PLATFORM["linux"] == other
+    assert _stores.BOUNDS_BY_PLATFORM["windows"] == other
+    assert _stores.TOTAL_BY_PLATFORM == {
+        "macos": 30 * 10**9,
+        "linux": 25 * 10**9,
+        "windows": 25 * 10**9,
+    }
+
+
+def test_the_bounds_and_an_output_base_fit_each_total() -> None:
+    """Each machine's bounds plus an output base fit its total: 7 GB on the
+    Mac; 6 GB on Linux and Windows, where 7 GB would pass it by 0.7 GB."""
+    for platform, base in (("macos", 7), ("linux", 6), ("windows", 6)):
+        held = sum(_stores.BOUNDS_BY_PLATFORM[platform].values()) + base * 10**9
+        assert held <= _stores.TOTAL_BY_PLATFORM[platform], platform
+
+
+@pytest.mark.parametrize(
+    ("system", "name"),
+    [("darwin", "macos"), ("linux", "linux"), ("win32", "windows")],
+)
+def test_the_platform_names_the_machine(system: str, name: str) -> None:
+    """``sys.platform`` picks the machine's row of bounds and total."""
+    assert _stores.machine(system) == name
+
+
+def test_this_machines_bounds_are_its_platforms() -> None:
+    """``BOUNDS`` and ``TOTAL`` are the running system's."""
+    name = _stores.machine(sys.platform)
+    assert name in _stores.BOUNDS_BY_PLATFORM
+    assert _stores.BOUNDS_BY_PLATFORM[name] == _stores.BOUNDS
+    assert _stores.TOTAL_BY_PLATFORM[name] == _stores.TOTAL
 
 
 def test_bazels_folders_are_those_the_cache_rc_names() -> None:

@@ -336,7 +336,7 @@ def stores(
             "bazel-disk/",
             disk_cache,
             "every build of tools/bin/bazel",
-            "40 GiB (2**30 bytes), 30 days unused",
+            f"{BOUNDS[BAZEL_DISK_CACHE] // 2**30} GiB (2**30 bytes), 7 days unused",
             "Bazel, when its server is idle; the daily clean (ac/, cas/)",
         ),
         Store(
@@ -357,7 +357,7 @@ def stores(
             "uv's cache, the rest",
             uv,
             "every project run through just",
-            "10 GB (BOUNDS)",
+            f"{_human(BOUNDS['uv'])} (BOUNDS)",
             "the daily clean, whole entries of archive-v0/ and builds-v0/",
             exclude=(wheels,),
         ),
@@ -380,7 +380,7 @@ def stores(
             "pixi's cache",
             pixi,
             "tools/fetch.sh",
-            "4 GB (BOUNDS)",
+            f"{_human(BOUNDS['pixi'])} (BOUNDS)",
             "the daily clean, whole pkgs/ entries with their .lock file",
         ),
         Store(
@@ -726,24 +726,73 @@ def trim(
     return removed
 
 
-BOUNDS = {
-    BAZEL_DISK_CACHE: 40 * 2**30,
-    BAZEL_REPOSITORY_CACHE: 10 * 10**9,
-    "uv": 10 * 10**9,
-    "pixi": 4 * 10**9,
+BOUNDS_BY_PLATFORM = {
+    "macos": {
+        BAZEL_DISK_CACHE: 12 * 2**30,
+        BAZEL_REPOSITORY_CACHE: 4 * 10**9,
+        "uv": 3 * 10**9,
+        "pixi": 2_500_000_000,
+    },
+    "linux": {
+        BAZEL_DISK_CACHE: 10 * 2**30,
+        BAZEL_REPOSITORY_CACHE: 4 * 10**9,
+        "uv": 2 * 10**9,
+        "pixi": 2 * 10**9,
+    },
+    "windows": {
+        BAZEL_DISK_CACHE: 10 * 2**30,
+        BAZEL_REPOSITORY_CACHE: 4 * 10**9,
+        "uv": 2 * 10**9,
+        "pixi": 2 * 10**9,
+    },
 }
 """The bound, in bytes, of each folder of the cache root that ``trim_root``
-keeps: the oldest files past it are removed. ``bazel-repo`` is bounded by its
-``content_addressable/`` alone, ``contents/`` being Bazel's own. The disk
-cache's is ``.bazelrc``'s ``40G``, Bazel's ``G`` being 2**30 bytes (its
+keeps, one set a machine (Tomas, 2026-12-15: "make it 30+25+25"): the Mac,
+the Linux machine and the Windows VM. The oldest files past a bound are
+removed. ``bazel-repo`` is bounded by its ``content_addressable/`` alone,
+``contents/`` being Bazel's own. The disk cache's is ``.bazelrc``'s
+``common:<os>`` ``12G`` or ``10G``, Bazel's ``G`` being 2**30 bytes (its
 ``ByteSizeConverter``); the others are in GB, 10**9 bytes."""
 
-TOTAL = 60 * 10**9
-"""What the whole cache root may hold after ``trim_root``, every folder of it
-counted (Bazel's output and install bases among them, which
-no bound of ``BOUNDS`` holds); past it ``trim_root`` warns and removes nothing
-more. The bounds of ``BOUNDS`` and the output bases can sum past it, so the
-warning can come daily until the bounds are tuned."""
+TOTAL_BY_PLATFORM = {
+    "macos": 30 * 10**9,
+    "linux": 25 * 10**9,
+    "windows": 25 * 10**9,
+}
+"""What the whole cache root of each machine may hold after ``trim_root``,
+every folder of it counted (Bazel's output and install bases among them,
+which no bound of ``BOUNDS_BY_PLATFORM`` holds); past it ``trim_root`` warns
+and removes nothing more. A machine's bounds and an output base of 6 to 7 GB
+fit its total, the Linux and Windows ones with 6 GB."""
+
+
+def machine(system: str) -> str:
+    """The name of a machine's row in ``BOUNDS_BY_PLATFORM``.
+
+    Parameters
+    ----------
+    system : str
+        A ``sys.platform`` value.
+
+    Returns
+    -------
+    str
+        ``"windows"`` for ``win32``, ``"linux"`` for ``linux``, else
+        ``"macos"`` (the Mac is the default; no other system runs this).
+    """
+    if system == "win32":
+        return "windows"
+    if system.startswith("linux"):
+        return "linux"
+    return "macos"
+
+
+BOUNDS = BOUNDS_BY_PLATFORM[machine(sys.platform)]
+"""The running machine's bounds, in bytes: its row of ``BOUNDS_BY_PLATFORM``,
+chosen by ``sys.platform``."""
+
+TOTAL = TOTAL_BY_PLATFORM[machine(sys.platform)]
+"""The running machine's total, in bytes: its row of ``TOTAL_BY_PLATFORM``."""
 
 STAMP = ".trimmed"
 """The file in the cache root whose time is the last ``trim_root``."""

@@ -145,13 +145,13 @@ an output base whose checkout is gone and an install base of another Bazel
 version that no running server uses (an output base's `install` link names it
 and the pid in its `server/server.pid.txt` is running) and whose folder was
 created over an hour ago, never judged by access or modification times, then
-measures the whole root, every folder of it.
-Past 60 GB (`TOTAL`) it prints a warning in the command's output, with a
-`Fix:` line: remove the worktrees you no longer use, whose output bases the
-next daily clean then removes, or lower a bound in `BOUNDS`; the clean checks
-again in a day. The bounds, as the build loop's spec gives them, sum past
-60 GB with the output bases (40 GiB, 10, 10 and 4 GB, and 6 to 7 GB an output
-base), so the warning can come every day until the bounds are tuned.
+measures the whole root, every folder of it. Past its machine's total (`TOTAL`:
+30 GB on the Mac, 25 GB on the Linux machine and the Windows VM; Tomas,
+2026-12-15: "make it 30+25+25") it prints a warning in the command's output,
+with a `Fix:` line: remove the worktrees you no longer use, whose output bases
+the next daily clean then removes, or lower a bound in `BOUNDS`; the clean
+checks again in a day. The bounds, one set a machine (`BOUNDS_BY_PLATFORM`), fit
+the totals with an output base of 6 to 7 GB; see the stores page.
 
 On GitHub's runners `bazel.yml` and `site.yml` set `SQ_CACHE` to the home's
 `.cache/sqlearn`, the folder their Actions cache saves; every other workflow

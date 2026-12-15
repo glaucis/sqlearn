@@ -7,9 +7,13 @@
 # tools/bazel_cache_rc.sh). Never edit that file by hand.
 try-import %workspace%/.bazelrc.cache
 # The disk cache's own clean-up, run when the server is idle (9.3.3's names):
-# at most 40 GiB, and nothing unused for 7 days (Tomas, 2026-12-15), so the
-# leftovers of finished work go within a week.
-common --experimental_disk_cache_gc_max_size=40G
+# at most 12 GiB on the Mac and 10 GiB on Linux and Windows (Tomas,
+# 2026-12-15: "make it 30+25+25", one bound a machine; validation/_stores.py's
+# BOUNDS mirrors them), and nothing unused for 7 days (Tomas, 2026-12-15), so
+# the leftovers of finished work go within a week. Bazel's G is 2^30 bytes.
+common:macos --experimental_disk_cache_gc_max_size=12G
+common:linux --experimental_disk_cache_gc_max_size=10G
+common:windows --experimental_disk_cache_gc_max_size=10G
 common --experimental_disk_cache_gc_max_age=7d
 
 # The server quits after 10 idle minutes, not Bazel's 3 hours, so its memory
