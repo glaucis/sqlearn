@@ -29,6 +29,40 @@ The index plan's, all of them.
 
 The index plan's; Tasks 9 and 11 own its last two lines.
 
+## Carried from Part 1
+
+Part 1 is built and reviewed (archived plan
+[2026-12-14-native-engine-g1-part-1.md](archived/2026-12-14-native-engine-g1-part-1.md),
+commits `9f1c5676` to `042ccecd`, `just loop` passed on all three). What it
+leaves for this part:
+
+- **Task 7 starts with one fix** (the fix wave's re-review, the controller's
+  ruling): in `engine/src/bindings/expressions.cpp`'s `from_python`, only a
+  parse failure from DuckDB's depth limit becomes a `core::UserError`; any
+  other parse failure of text DuckDB's own Python printer wrote stays a
+  `core::Error` (an `InternalError` with its report line). The message says
+  the limit is DuckDB's default of 1000 and asks for a flatter expression,
+  without DuckDB's `SET max_expression_depth` sentence, which would not reach
+  sqlearn's parse until G2 (ADR 0098, amended).
+- **Callers check users' values first** (the final review): the bridge's
+  `from_python` refuses anything but a `duckdb.Expression` as a bug, so
+  `sq.fn`, `sq.agg` and a user-built `Aggregate` turn a user's str into a
+  column, and refuse any other wrong value as a `TypeError` or `SqlearnError`
+  themselves.
+- **Deferred minors, for this part's tasks or G1's final review**: `lower`
+  reserves 16 bytes per input byte (bound it before Task 12 fuzzes it); the
+  sigma's runs tables only spot-checked (an exhaustive three-context test);
+  aliases inside a subtree that crosses as SQL text are dropped
+  (`BaseExpression::Equals` ignores them); no hostile-name case test through
+  that fallback; the bridge's last refusal unreachable from Python, so
+  untested; `_name_columns` accepts a 2-character str as a pair; the
+  `test_bound_types` pattern needs each `nb::class_` on one line; the warn's
+  frame walk does not skip importlib's frames; `import_` per node in
+  `to_python`; `quote`'s comment; no Python test of a `" "` column name.
+- **Task 13 names** among the known differences: `-K(5)` prints `-5` and an
+  output column without an alias is named so; `F("list_value", K(1))` prints
+  `[1]`; the spec's "through utf8proc" (§4.3) is a generated table instead.
+
 ---
 
 ### Task 7: The group methods' column reading

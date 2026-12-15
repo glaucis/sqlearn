@@ -3,11 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-14 · Branch: `g1-expressions`, from `main` at `e7bb7b1e`, no
-code yet; `main` 6 docs commits after `origin/main` (`8b9cc0e6`), not pushed ·
-Checks: `just loop` passed on all three on `8b9cc0e6`; on GitHub at `8b9cc0e6`
-(run 49340674422) `push.yml` green on all five places, `checks.yml` and the
-site green
+Updated: 2026-12-15 · Branch: `g1-expressions`, from `main` at `e7bb7b1e`, G1's
+Part 1 built (`9f1c5676` to `042ccecd`, and this docs commit), not pushed;
+`main` 6 docs commits after `origin/main` (`8b9cc0e6`), not pushed · Checks:
+`just loop` passed on all three on `042ccecd`'s content; on GitHub at
+`8b9cc0e6` (run 49340674422) `push.yml` green on all five places
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -16,30 +16,38 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's first group, G1 (#82), expressions and names: spec approved, plan
-written, building not started.** Tomas, 2026-12-14: "Yes do phase 4", the
-public API kept ("Keep api. We can change it any time."), approach A ("A
-then": DuckDB's own expression trees), the spec approved ("Yes I approve"),
-built subagent-driven ("Subagent"), in a fresh session ("Can we do that in new
-session?").
+**Phase 4's first group, G1 (#82), expressions and names: Part 1 built and
+reviewed, Part 2 next.** Tomas, 2026-12-14: "Yes do phase 4", the public API
+kept ("Keep api. We can change it any time."), approach A ("A then": DuckDB's
+own expression trees), the spec approved ("Yes I approve"), built
+subagent-driven ("Subagent").
 
-- Spec `docs/specs/native-engine-g1-expressions-and-names.md`; index plan
-  `docs/plans/2026-12-14-native-engine-g1.md` (its Global Constraints, Review
-  Focus and two calls against the spec's letter, his to overrule), Part 1
-  `docs/plans/2026-12-14-native-engine-g1-part-1.md` (Tasks 1 to 6), Part 2
-  `docs/plans/2026-12-14-native-engine-g1-part-2.md` (Tasks 7 to 13).
-- **To resume:** on the branch `g1-expressions`, run
-  superpowers:subagent-driven-development on Part 1's plan. Its ledger (git-
-  ignored, on this Mac) is
-  `.superpowers/sdd/2026-12-14-native-engine-g1-part-1/progress.md`, with the
-  pre-flight scan done (no conflict) and Task 1 dispatched then stopped before
-  any change (nothing committed, the tree clean): start again from Task 1's
-  dispatch. Part 2 gets its own workspace after Part 1 is merged into the
-  branch.
-- Found while designing it: DuckDB 2.0's Python expressions are pure Python
-  objects, so the bridge to Python is SQL text and node-by-node rebuilding,
-  not one shared object as the native engine spec §3.1 says; Task 13 corrects
-  the spec and the inventory.
+- Spec `docs/specs/native-engine-g1-expressions-and-names.md` (amended
+  2026-12-14, §4.1); index plan `docs/plans/2026-12-14-native-engine-g1.md`
+  (Part 1 ticked); Part 1 archived
+  (`docs/plans/archived/2026-12-14-native-engine-g1-part-1.md`); Part 2
+  `docs/plans/2026-12-14-native-engine-g1-part-2.md` (Tasks 7 to 13), its
+  "Carried from Part 1" section first.
+- **Part 1, built** (2026-12-14 to 2026-12-15): `engine/src/expr` (DuckDB's
+  trees, its Catch2 program skipped on Windows), `UserError`/`StepError` and
+  warnings placed at the user's line, the bridge (every node DuckDB's Python
+  builders make, a user's other nodes as `SQLExpression` text), the helpers
+  and markers, the naming rule (`engine/src/names`, Python 3.12's
+  `str.lower()` exactly, final sigma included), the selectors and `sq.cols`
+  (`engine/src/select`, no limit, every walk on its own stack). Every task
+  reviewed, the branch reviewed whole, its fix wave re-reviewed; `just loop`
+  passed on all three after a Linux-only compile fix (`042ccecd`).
+- **To resume:** on `g1-expressions`, superpowers:subagent-driven-development
+  on Part 2's plan, in a new workspace; Task 7 starts with the fix its
+  "Carried from Part 1" section names (only the depth limit is the user's
+  error in `from_python`).
+- **ADR 0098** (2026-12-14, his words "If we can remove limits let's do it"
+  and "Worst case we can raise an error and give feedback to user"): no limits
+  of sqlearn's own, trees walked without recursion; DuckDB's
+  `max_expression_depth` kept, sqlearn's expressions balanced trees; the
+  bridge holds DuckDB's default of 1000 until G2 hands it the session's
+  setting. Ideas filed with it: #112 (one `sqlearn_*` call over many
+  columns), #113 (contributing to DuckDB upstream).
 
 **Phase 3b (#81), the distribution functions: merged into `main` at `2bbc762`
 (Tomas, 2026-12-14: "Merge locally"), not pushed.** The normal, t, chi² and F as
@@ -129,6 +137,31 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **G1 Part 1's rulings and changes, his to overrule** (the ledger's, now
+  here): `engine/src/expr` left out of the coverage gate, as the bindings
+  (the locked LLVM builds no DuckDB); a warning raised from C++ placed at the
+  user's first frame outside sqlearn (`warn_explicit`), not where the plan's
+  literal call put it; `from_python` refuses anything but a
+  `duckdb.Expression` as a bug, callers converting users' values; a user's
+  node no Python builder makes crosses as `duckdb.SQLExpression` text (the
+  spec's "never text" read as about sqlearn's own nodes); the old-text
+  differences `-K(5)` → `-5` (an alias-less column's name too) and
+  `list_value(1)` → `[1]`, unavoidable with a parsed bridge; final sigma
+  implemented beside the table; the bridge's depth held at DuckDB's default
+  1000 until G2; only the depth limit a user's error. Changes against the
+  old Python found by the reviews: `sq.cols(1)` (a name not a str) is now a
+  `TypeError`; selectors no longer pickle (joblib and multiprocessing need it;
+  G11's to decide); `InternalError`'s docstring keeps an extra paragraph; the
+  old `is_text` is gone from Python (later groups call the C++). (since
+  2026-12-15)
+- **The Mac never compiles our C++ with the locked LLVM**: its stages use
+  Apple clang, the locked LLVM only for clang-tidy without `-Werror`, so a
+  warning only the locked Clang has (`-Wlifetime-safety-invalidation`) shows
+  first on Linux (G1's `042ccecd`). Add a Mac stage compiling `engine/src`
+  with the locked LLVM? (since 2026-12-15)
+- **`//engine/src/dist:leaks_dist` is in neither skip list** while
+  `leaks_core` and `leaks_names` are (found by G1's Task 5): the next weekly
+  full tier may fail on it on Linux and Windows. (since 2026-12-15)
 - **Phase 3b's rulings, the controller's and the builders', his to overrule**
   (ADR 0096;
   `.superpowers/sdd/2026-12-13-native-engine-phase-3b-part-2/rulings.md` has

@@ -28,8 +28,8 @@ nanobind, Catch2 and RapidCheck, pytest, Bazel under `just`.
 
 ## The parts
 
-- [ ] **Part 1, the foundations** (Tasks 1 to 6):
-  [2026-12-14-native-engine-g1-part-1.md](2026-12-14-native-engine-g1-part-1.md):
+- [x] **Part 1, the foundations** (Tasks 1 to 6):
+  [2026-12-14-native-engine-g1-part-1.md](archived/2026-12-14-native-engine-g1-part-1.md):
   the DuckDB-linked library and its C++ test program, the errors and warnings,
   the bridge, the expression helpers and markers, the naming rule, the
   selectors.

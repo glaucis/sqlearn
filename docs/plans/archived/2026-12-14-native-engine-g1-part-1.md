@@ -11,7 +11,7 @@ expressions, the expression helpers and markers, the naming rule and the
 selectors.
 
 **Architecture:** See the index plan
-([2026-12-14-native-engine-g1.md](2026-12-14-native-engine-g1.md)): rules in
+([2026-12-14-native-engine-g1.md](../2026-12-14-native-engine-g1.md)): rules in
 DuckDB-free `sq_group`s, trees in `engine/src/expr` (DuckDB-linked, release and
 macOS's sanitized twin), Python trees rebuilt node by node in the bindings.
 
@@ -19,7 +19,7 @@ macOS's sanitized twin), Python trees rebuilt node by node in the bindings.
 pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g1-expressions-and-names.md](../specs/native-engine-g1-expressions-and-names.md)
+[docs/specs/native-engine-g1-expressions-and-names.md](../../specs/native-engine-g1-expressions-and-names.md)
 
 ## Global Constraints
 
@@ -61,25 +61,25 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
   `//engine/tests/expr:expr_test_sanitized` (macOS, tag `full`), as
   `:unittest_sanitized` is.
 
-- [ ] **Step 1: Write the failing test** in `engine/tests/expr/test_tree.cpp`:
+- [x] **Step 1: Write the failing test** in `engine/tests/expr/test_tree.cpp`:
   `TEST_CASE("a column's tree prints its name")` asserting
   `to_sql(*column("a")) == "a"` and
   `to_sql(*call("ln", vec(column("my col")))) == R"(ln("my col"))"`, and
   `TEST_CASE("parse refuses two expressions")` asserting
   `parse("a, b")` throws `sq::core::Error`.
-- [ ] **Step 2: Run it and see it fail** to build:
+- [x] **Step 2: Run it and see it fail** to build:
   `tools/bin/bazel test //engine/tests/expr:expr_test` → no target / missing
   `expr/tree.hpp`.
-- [ ] **Step 3: Write the library and the two BUILD files**, modelled on
+- [x] **Step 3: Write the library and the two BUILD files**, modelled on
   `engine/extension/BUILD.bazel` (the library) and
   `engine/sqllogic/BUILD.bazel` (the program and its sanitized twin); add
   `sq_checks()`, `sq_tidy_tests` over `tree.cpp`, and the args test as the
   extension's. Windows builds no DuckDB-linked program (part 5 of the build
   loop, decision 1): list both tests in `skipped_on_windows.txt`'s sections
   with that reason.
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/tests/expr:expr_test` →
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/tests/expr:expr_test` →
   PASS; `just build local module` → the module links with `expr`.
-- [ ] **Step 5: Commit** `feat: the expression library on DuckDB's trees, its
+- [x] **Step 5: Commit** `feat: the expression library on DuckDB's trees, its
   C++ test program (#82)`.
 
 ### Task 2: The errors and warnings
@@ -115,7 +115,7 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
   `SqlearnWarning`, `DefaultsUsedWarning`, `UndefinedMetricWarning` and
   `PACKAGE_FILES`, the old classes' docstrings and doctests.
 
-- [ ] **Step 1: Write the failing tests**: in C++,
+- [x] **Step 1: Write the failing tests**: in C++,
   `TEST_CASE("a user's error reads as one line")` asserting
   `UserError("q is 2.", "q is a share.", "Give q in 0 to 1.").message() ==
   "q is 2. Why: q is a share. Fix: Give q in 0 to 1."`; in
@@ -123,14 +123,14 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
   doctest's `('scale', 3)`), `test_the_warnings_derive_from_user_warning`, and
   `test_a_user_error_from_the_engine_is_a_sqlearn_error` through a private
   `_native._raise_user_error_for_test(what, why, fix)`.
-- [ ] **Step 2: Run** `just test local engine` and `just test local python` →
+- [x] **Step 2: Run** `just test local engine` and `just test local python` →
   the new tests fail (no `UserError`, no `StepError`).
-- [ ] **Step 3: Implement** the kinds, `guarded`'s two new branches before
+- [x] **Step 3: Implement** the kinds, `guarded`'s two new branches before
   `core::Error`'s, `warn`, the Python classes, and the test hook (a private
   name, not in `public_api.txt`); add the public names to `public_api.txt`.
-- [ ] **Step 4: Run** both suites → PASS; `just test local python` runs the
+- [x] **Step 4: Run** both suites → PASS; `just test local python` runs the
   doctests of `errors.py`.
-- [ ] **Step 5: Commit** `feat: sqlearn's user errors and warnings from the
+- [x] **Step 5: Commit** `feat: sqlearn's user errors and warnings from the
   engine (#82)`.
 
 ### Task 3: The bridge between C++ trees and Python's expressions
@@ -161,7 +161,7 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
 - Produces private hooks for tests: `_native._round_trip(expression)` returning
   `to_python(*from_python(expression))`.
 
-- [ ] **Step 1: Write the failing tests**: in C++, a RapidCheck property
+- [x] **Step 1: Write the failing tests**: in C++, a RapidCheck property
       `"a tree parsed from its own SQL equals it"` over random trees of columns
       (names from a generator that includes `""`-free strings with `"`, spaces,
       dots, `select`, non-ASCII, case variants), constants, the functions of
@@ -174,15 +174,15 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
       `datetime.date(2026, 12, 14)`, `numpy.float32(0.5)`, `[]` and
       `[[1, 2], [3]]`, asserting
       `str(_round_trip(duckdb.ConstantExpression(v))) == str(duckdb.ConstantExpression(v))`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/expr:expr_test` and
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/expr:expr_test` and
   `just test local python` → fail (no `_round_trip`; a node kind refused).
-- [ ] **Step 3: Implement** the three functions and the hook; a value of a
+- [x] **Step 3: Implement** the three functions and the hook; a value of a
   `CONSTANT` node goes to Python through DuckDB's own value-to-Python
   conversion where the module exposes one, else by printing it and
   `duckdb.SQLExpression` of that literal alone.
-- [ ] **Step 4: Run** both → PASS; a constant or name that loses its text is a
+- [x] **Step 4: Run** both → PASS; a constant or name that loses its text is a
   failure to fix, not to list.
-- [ ] **Step 5: Commit** `feat: the bridge between the engine's trees and
+- [x] **Step 5: Commit** `feat: the bridge between the engine's trees and
   DuckDB's Python expressions (#82)`.
 
 ### Task 4: The expression helpers and the markers
@@ -205,14 +205,14 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
 - Each builds the same expression as the old function: the test compares the
   Python text with the old docstrings' examples.
 
-- [ ] **Step 1: Write the failing tests**: one C++ case a helper (its tree's
+- [x] **Step 1: Write the failing tests**: one C++ case a helper (its tree's
   SQL), and in Python one test a helper asserting the old docstring's text,
   plus `test_quote_doubles_inner_quotes` (`quote('a"b') == '"a""b"'`).
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement** them from the old bodies' meaning, as trees; the
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement** them from the old bodies' meaning, as trees; the
   markers are `FunctionExpression`s of those names, never run by DuckDB.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: the expression helpers and markers in C++
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: the expression helpers and markers in C++
   (#82)`.
 
 ### Task 5: The naming rule
@@ -239,7 +239,7 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
 - Bound privately as `_native._name_columns(planned, taken)` and
   `_native._lower(text)` for the Python tests; later groups call the C++.
 
-- [ ] **Step 1: Write the failing tests**: in C++, the old docstring's two
+- [x] **Step 1: Write the failing tests**: in C++, the old docstring's two
   cases (`[("city","oslo"),("city","Oslo"),("city","NULL")]` →
   `{"city_oslo_2","city_Oslo","city_NULL"}`; `[("city","Oslo")]` with taken
   `{"city_oslo"}` → `{"city_Oslo_2"}`), `"a number in use is skipped"`, and
@@ -249,13 +249,13 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
   asserting `_lower(chr(c)) == chr(c).lower()`, run where
   `unicodedata.unidata_version == "15.0.0"` and skipped with that reason on
   3.13 and 3.14, and `test_names_fold_unicode_case` (`Ö` beside `ö` numbered).
-- [ ] **Step 2: Run** `just test local engine` and `just test local python` →
+- [x] **Step 2: Run** `just test local engine` and `just test local python` →
   fail.
-- [ ] **Step 3: Write** `make_lower_table.py` (from `unicodedata` under Python
+- [x] **Step 3: Write** `make_lower_table.py` (from `unicodedata` under Python
   3.12, every code point whose `lower()` differs), generate and commit the
   table with its Unicode version in a comment, then the rule.
-- [ ] **Step 4: Run** → PASS, Windows included (a pure group).
-- [ ] **Step 5: Commit** `feat: the naming rule of created columns in C++
+- [x] **Step 4: Run** → PASS, Windows included (a pure group).
+- [x] **Step 5: Commit** `feat: the naming rule of created columns in C++
   (#82)`.
 
 ### Task 6: The selectors
@@ -285,16 +285,16 @@ The index plan's; Tasks 3, 5 and 6 own its first three lines.
   `(name, DuckDBPyType)` pairs, the binding converting each type by `str`),
   `sq.cols(...)` and `to_selector(...)`.
 
-- [ ] **Step 1: Write the failing tests**: in C++, the combinations' laws as
+- [x] **Step 1: Write the failing tests**: in C++, the combinations' laws as
   RapidCheck properties over random schemas (`~~s == s` resolved, De Morgan,
   `a - b == a & ~b`), the old module's `repr`s, and `resolve`'s order (the
   schema's); in Python, the old tests of `sq.cols` rewritten against real
   `duckdb` relations, including columns named `select`, `"q"`, `a.b`, `Ö`.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement** the group, the binding and `sq.cols`; record the
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement** the group, the binding and `sq.cols`; record the
   public names.
-- [ ] **Step 4: Run** `just test local engine` and `just test local python` →
+- [x] **Step 4: Run** `just test local engine` and `just test local python` →
   PASS; at the part's end `just check local all`, `just verify local`,
   `just loop`, every failure named.
-- [ ] **Step 5: Commit** `feat: sq.cols and the selectors in C++ (#82)`, and
+- [x] **Step 5: Commit** `feat: sq.cols and the selectors in C++ (#82)`, and
   tick Part 1 in the index plan.
