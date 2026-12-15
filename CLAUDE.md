@@ -217,9 +217,13 @@ here, not `docs/superpowers/`.
 ## Working with Tomas
 
 How to explain choices to him and keep track of the work:
-`docs/agents/working-with-tomas.md`. Keep nothing in Claude's auto-memory:
-everything a later session needs goes into the repository (rules here and
-in the ADRs, the state of work in `HANDOFF.md`, decisions on the issues).
+`docs/agents/working-with-tomas.md`. Nothing of a session runs once its work is
+done: no polling loops in subagents, every background task stopped before a
+report, and the controller's check for leftovers after each task and at the end
+(`docs/agents/background-work.md`, put in every subagent's brief). Keep nothing
+in Claude's auto-memory: everything a later session needs goes into the
+repository (rules here and in the ADRs, the state of work in `HANDOFF.md`,
+decisions on the issues).
 
 ## Current state of work
 
