@@ -25,12 +25,17 @@
 #include "duckdb/common/enums/order_type.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/identifier.hpp"
+#include "duckdb/common/serializer/serialization_data.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/typedefs.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/client_properties.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/setting_info.hpp"
 #include "duckdb/parser/expression/between_expression.hpp"
 #include "duckdb/parser/expression/case_expression.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
@@ -973,6 +978,7 @@ duckdb::ParserOptions bridge_options() {
             }
         } catch (const duckdb::Exception &) {
             // Busy in another thread: DuckDB's default stands for this parse.
+            options = duckdb::ParserOptions::Builtin();
         }
     }
     return options;

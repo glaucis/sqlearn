@@ -18,6 +18,7 @@
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/parser_options.hpp"
 
 #include <format>
 #include <string>
