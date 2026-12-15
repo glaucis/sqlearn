@@ -52,7 +52,8 @@ public:
     [[nodiscard]] std::shared_ptr<duckdb::DuckDBPyConnection> connection();
 
     /// Change the fields given; a field left out keeps its value. A new
-    /// budget is applied to sqlearn's own connection, never to the user's.
+    /// budget is applied to sqlearn's own connection, never to the user's,
+    /// before anything is stored, so when that fails nothing changes.
     /// @param out The default output kind, None for the library's default.
     /// @param connection The user's connection, null for sqlearn's own.
     /// @param memory The budget in bytes, nothing for the default.
@@ -63,17 +64,36 @@ public:
     /// Restore the defaults and let sqlearn's own connection go.
     void reset();
 
+    /// The three fields, read at one time.
+    struct Snapshot {
+        nanobind::object out;                // null for None
+        nanobind::object connection;         // the user's, null for none
+        std::optional<std::uint64_t> memory; // nothing for the default
+    };
+
+    /// Return the three fields under one lock, so they agree.
+    /// @return Them.
+    [[nodiscard]] Snapshot snapshot() const;
+
 private:
-    /// Return the limit sqlearn's own connection takes: half the budget, at
-    /// least a byte. Called with the lock held.
+    /// Return the limit sqlearn's own connection takes for a budget: half
+    /// of it, at least a byte.
+    /// @param memory The configured budget, nothing for the default.
     /// @return Bytes.
-    [[nodiscard]] std::uint64_t own_limit_locked() const;
+    [[nodiscard]] static std::uint64_t own_limit(std::optional<std::uint64_t> memory);
+
+    /// Set sqlearn's own connection's `memory_limit`, under its lock, the
+    /// GIL released. Called without the session's lock.
+    /// @param own sqlearn's own connection.
+    /// @param bytes The limit.
+    static void apply_limit(duckdb::DuckDBPyConnection &own, std::uint64_t bytes);
 
     /// Give sqlearn's own connection half the budget as its `memory_limit`,
-    /// again until the budget it applied is still the session's (another
+    /// again until the limit it applied is the session's budget's (another
     /// thread may change it meanwhile). Called without the lock.
     /// @param own sqlearn's own connection.
-    void follow_budget(duckdb::DuckDBPyConnection &own);
+    /// @param applied The limit already applied, 0 for none.
+    void follow_budget(duckdb::DuckDBPyConnection &own, std::uint64_t applied);
 
     mutable std::mutex mutex_;
     nanobind::object out_;  // null for None

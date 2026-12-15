@@ -23,7 +23,7 @@ class Config:
 
     Attributes
     ----------
-    out : object or None
+    out : str or Output or None
         The default output kind, or None for the library's default.
     connection : duckdb.DuckDBPyConnection or None
         The connection to compute in, or None for a shared in-memory one.

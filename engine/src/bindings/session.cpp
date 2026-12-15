@@ -110,36 +110,51 @@ PyConnection Session::connection() {
     }
     // Opened, and its limit set, without the lock: opening releases the GIL.
     nb::object opened = open_own();
-    follow_budget(*connection_of(opened));
-    nb::object dropped; // dropped after the lock is let go
+    follow_budget(*connection_of(opened), 0);
+    // Every object the lock block lets go of is held by a local declared
+    // before it, so none is dropped under the lock: a connection's
+    // destructor releases the GIL.
+    nb::object dropped;
+    nb::object result;
     {
         const std::lock_guard lock(mutex_);
         if (user_.is_valid()) {
             // The user passed a connection meanwhile: theirs wins.
-            dropped = std::move(opened);
-            chosen = user_;
+            result = user_;
         } else if (own_.is_valid() && !closed(own_)) {
             // Another thread opened one meanwhile: the first one stays.
-            dropped = std::move(opened);
-            chosen = own_;
+            result = own_;
         } else {
             dropped = std::exchange(own_, opened);
-            chosen = std::move(opened);
+            result = own_;
         }
     }
-    return connection_of(chosen);
+    return connection_of(result);
 }
 
 void Session::set(std::optional<nb::object> out, std::optional<PyConnection> connection,
                   std::optional<std::optional<std::uint64_t>> memory) {
-    // The values replaced, dropped after the lock is let go.
-    nb::object old_out;
-    nb::object old_user;
     nb::object user;
     if (connection.has_value() && *connection != nullptr) {
         user = nb::cast(*connection);
     }
+    // A new budget is applied to sqlearn's own connection before anything is
+    // stored, so a refusal (a busy connection) changes nothing.
     nb::object own;
+    std::uint64_t applied = 0;
+    if (memory.has_value()) {
+        {
+            const std::lock_guard lock(mutex_);
+            own = own_;
+        }
+        if (own.is_valid() && !closed(own)) {
+            applied = own_limit(*memory);
+            apply_limit(*connection_of(own), applied);
+        }
+    }
+    // The values replaced, dropped after the lock is let go.
+    nb::object old_out;
+    nb::object old_user;
     {
         const std::lock_guard lock(mutex_);
         if (out.has_value()) {
@@ -150,11 +165,11 @@ void Session::set(std::optional<nb::object> out, std::optional<PyConnection> con
         }
         if (memory.has_value()) {
             memory_ = *memory;
-            own = own_;
         }
     }
-    if (own.is_valid() && !closed(own)) {
-        follow_budget(*connection_of(own)); // the shared connection follows (R3)
+    if (applied != 0) {
+        // Again only if another thread changed the budget meanwhile.
+        follow_budget(*connection_of(own), applied);
     }
 }
 
@@ -171,27 +186,34 @@ void Session::reset() {
     }
 }
 
-std::uint64_t Session::own_limit_locked() const {
-    return std::max<std::uint64_t>(memory::budget(memory_, memory::physical()) / 2, 1);
+Session::Snapshot Session::snapshot() const {
+    const std::lock_guard lock(mutex_);
+    return {.out = out_, .connection = user_, .memory = memory_};
 }
 
-void Session::follow_budget(duckdb::DuckDBPyConnection &own) {
-    std::uint64_t applied = 0;
+std::uint64_t Session::own_limit(std::optional<std::uint64_t> memory) {
+    return std::max<std::uint64_t>(memory::budget(memory, memory::physical()) / 2, 1);
+}
+
+void Session::apply_limit(duckdb::DuckDBPyConnection &own, std::uint64_t bytes) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard guard(own);
+    auto &con = own.con.GetConnection();
+    const nb::gil_scoped_release release;
+    session::set_memory_limit(con, bytes);
+}
+
+void Session::follow_budget(duckdb::DuckDBPyConnection &own, std::uint64_t applied) {
     while (true) {
-        std::uint64_t wanted = 0;
+        std::optional<std::uint64_t> memory;
         {
             const std::lock_guard lock(mutex_);
-            wanted = own_limit_locked();
+            memory = memory_;
         }
+        const auto wanted = own_limit(memory);
         if (wanted == applied) {
             return;
         }
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard guard(own);
-            auto &con = own.con.GetConnection();
-            const nb::gil_scoped_release release;
-            session::set_memory_limit(con, wanted);
-        }
+        apply_limit(own, wanted);
         applied = wanted;
     }
 }
@@ -264,7 +286,8 @@ PyConnection user_of(nb::handle connection) {
 }
 
 /// Change the fields given; one that is `UNSET` keeps its value. Each is
-/// read before any changes, so a refusal changes nothing.
+/// read, and a new budget applied to sqlearn's own connection, before
+/// anything is stored, so a refusal changes nothing.
 /// @param out The default output kind, kept as given.
 /// @param connection None or the user's connection.
 /// @param memory None, bytes or a size DuckDB reads.
@@ -291,11 +314,10 @@ void set_config(const nb::object &out, const nb::object &connection, const nb::o
 /// @return `(out, connection, memory)`, each None for its default.
 nb::tuple get_config() {
     return guarded([] {
-        auto &one = session();
-        const auto user = one.user_connection();
-        const auto memory = one.memory();
-        return nb::make_tuple(one.out(), user != nullptr ? nb::cast(user) : nb::none(),
-                              memory.has_value() ? nb::cast(*memory) : nb::none());
+        const auto held = session().snapshot();
+        return nb::make_tuple(held.out.is_valid() ? held.out : nb::none(),
+                              held.connection.is_valid() ? held.connection : nb::none(),
+                              held.memory.has_value() ? nb::cast(*held.memory) : nb::none());
     });
 }
 

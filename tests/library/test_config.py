@@ -5,6 +5,7 @@ import threading
 
 import _duckdb
 import duckdb
+import duckdb.sqltypes
 import pandas
 import pytest
 
@@ -136,6 +137,32 @@ def test_the_shared_connection_follows_a_new_budget():
     assert engine._memory_limit(con) == 10**9
     sq.set_config(memory=None)
     assert engine._memory_limit(con) == default
+
+
+def test_a_budget_the_shared_connection_refuses_changes_nothing():
+    """While sqlearn's own connection runs a query, a new budget is refused
+    there, and the session keeps the old one."""
+    sq.set_config(memory="4GB")
+    con = engine._connection()
+    entered, release = threading.Event(), threading.Event()
+
+    def wait(x: int) -> int:
+        entered.set()
+        release.wait(30)
+        return x
+
+    con.create_function("wait", wait, return_type=duckdb.sqltypes.BIGINT)
+    query = threading.Thread(target=lambda: con.sql("SELECT wait(1)").fetchall())
+    query.start()
+    try:
+        assert entered.wait(30)
+        with pytest.raises(duckdb.Error):
+            sq.set_config(memory="2GB")
+        assert sq.get_config().memory == 4 * 10**9
+    finally:
+        release.set()
+        query.join()
+    assert engine._memory_limit(con) == 2 * 10**9
 
 
 def test_the_shared_connection_reads_python_objects():
