@@ -60,6 +60,24 @@ sq_fuzz_target(
     },
 )
 
+sq_fuzz_target(
+    name = "names",
+    groups = [
+        "//engine/src/core",
+        "//engine/src/names",
+    ],
+    label = "names",
+)
+
+sq_fuzz_target(
+    name = "select",
+    groups = [
+        "//engine/src/core",
+        "//engine/src/select",
+    ],
+    label = "select",
+)
+
 # A replay given a folder runs every file in it, and fails on a folder that
 # holds no file (replay_folder_test.sh): the replays' tests name their
 # corpus by its folder, so Windows' 32,767 characters of command line hold
@@ -93,7 +111,9 @@ sq_launched_test(
         "dist",
         "linalg",
         "moments",
+        "names",
         "parse_version",
+        "select",
     ]
     for kind in [
         "fuzz",
@@ -109,7 +129,9 @@ sq_tier_test(
         "fuzz_dist_test",
         "fuzz_linalg_test",
         "fuzz_moments_test",
+        "fuzz_names_test",
         "fuzz_parse_version_test",
+        "fuzz_select_test",
     ],
 )
 

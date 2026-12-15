@@ -208,6 +208,8 @@ sq_coverage_test(
         "//engine/fuzz:replay_moments": ["//engine/fuzz:corpus_moments"],
         "//engine/fuzz:replay_linalg": ["//engine/fuzz:corpus_linalg"],
         "//engine/fuzz:replay_dist": ["//engine/fuzz:corpus_dist"],
+        "//engine/fuzz:replay_names": ["//engine/fuzz:corpus_names"],
+        "//engine/fuzz:replay_select": ["//engine/fuzz:corpus_select"],
     },
 )
 

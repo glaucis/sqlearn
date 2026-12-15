@@ -850,7 +850,9 @@
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_names_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:fuzz_select_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
@@ -1495,7 +1497,9 @@
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_names_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:fuzz_select_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
@@ -1928,7 +1932,9 @@
 //engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
 //engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_names_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:fuzz_select_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
 //engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)

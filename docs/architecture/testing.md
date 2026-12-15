@@ -442,26 +442,29 @@ symbols, hidden inside `_duckdb`.
 LLVM, since Apple clang has no libFuzzer runtime; libFuzzer with
 AddressSanitizer and UndefinedBehaviorSanitizer): each target's
 `//engine/fuzz:fuzz_<target>_test` (the version parser's, the moments' of
-`sqlearn_gram`, the linear algebra's core) fuzzes a copy of its kept corpus in
+`sqlearn_gram`, the linear algebra's core, the distribution functions', the
+naming rule's and the column selectors') fuzzes a copy of its kept corpus in
 `TEST_TMPDIR` for 60 seconds (`engine/bazel/fuzz.sh`); an input it writes (a
 crash, a leak, out of memory or time) fails the test, named and kept in its
 outputs, and nothing is written into the tree. With a `seconds=` of its own the
-command runs each merge instead, `tools/bin/bazel run
-//engine/fuzz:merge_<target> -- <seconds>`, which fuzzes that long and merges
-the inputs that found new coverage into `engine/fuzz/corpus/<target>/`; a
-failing input is kept there, named, and fails it. Every run passes
-`-max_len=4096`, and the merge checks the corpus's cap (`validation/_fuzz.py`):
-at most 500 files and 1 MiB a target, or it fails with the fix, a merge into an
-empty directory that keeps only the inputs adding coverage. The leak check is
-off in the fuzz run: libFuzzer's own thread is reported as a leak at exit. The
-target's property is on the version, not the text: a text that parses must
-parse again after `format`, to an equal version. Each corpus is replayed by
-change in every flavour, without libFuzzer (`replay_parse_version_test`,
-`replay_moments_test` where BLAS is built, `replay_linalg_test` where LAPACK
-is), the property one header for the target and the replay
-(`engine/fuzz/moments_property.hpp`, `linalg_property.hpp`), so a new corpus
-file or a change to the parser reruns it. The 1 MiB string of digits seed is
-built inside the replay, not kept as a file.
+command runs each merge instead,
+`tools/bin/bazel run //engine/fuzz:merge_<target> -- <seconds>`, which fuzzes
+that long and merges the inputs that found new coverage into
+`engine/fuzz/corpus/<target>/`; a failing input is kept there, named, and fails
+it. Every run passes `-max_len=4096`, and the merge checks the corpus's cap
+(`validation/_fuzz.py`): at most 500 files and 1 MiB a target, or it fails with
+the fix, a merge into an empty directory that keeps only the inputs adding
+coverage. The leak check is off in the fuzz run: libFuzzer's own thread is
+reported as a leak at exit. The target's property is on the version, not the
+text: a text that parses must parse again after `format`, to an equal version.
+Each corpus is replayed by change in every flavour, without libFuzzer
+(`replay_parse_version_test`, `replay_moments_test` where BLAS is built,
+`replay_linalg_test` where LAPACK is, `replay_names_test` and
+`replay_select_test` everywhere), the property one header for the target and the
+replay (`engine/fuzz/moments_property.hpp`, `linalg_property.hpp`,
+`names_property.hpp`, `select_property.hpp`), so a new corpus file or a change
+to the parser reruns it. The 1 MiB string of digits seed is built inside the
+replay, not kept as a file.
 
 **The sanitizers.** `just test local sanitize` runs the sanitizer rows: on macOS
 `llvm-dev` (AddressSanitizer and UndefinedBehaviorSanitizer under the locked
