@@ -92,3 +92,34 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   accuracy bar at a sane cost and Tomas has accepted it, on measured numbers;
   it is held by named points at its measured error, apart from the open list
   of points still to be fixed (ADR 0096).
+- **Selector:** a column selector, `sq.cols("a", "b")` or a kind such as
+  `sq.cols.numeric()`, combined with `|`, `&`, `-` and `~`; given a
+  relation's schema, it resolves to the columns it chooses, in the schema's
+  order (ADR 0020). Its walks use an explicit stack, so it has no size or
+  depth limit (ADR 0098).
+  _Avoid_: feature selector (that is a step of `sq.select`).
+- **Naming rule:** how the columns a step creates are named:
+  `<column>_<label>`, names compared without case as Python's `str.lower()`
+  lowercases them, the first in label order keeping its name and the others
+  numbered `_2`, `_3`, a name already taken never renamed (ADR 0035, 0099).
+- **Aggregate:** a value of `sq.agg` (`sq.agg.median`), which a step takes as
+  what to learn from a column; called on a column, the expression it learns;
+  called without one, a new aggregate with its **params** (`q`, `method`,
+  `approx`) set. Two aggregates with the same name and params are equal and
+  print alike, so the learning store can key on them. Users can build their
+  own (`sq.agg.Aggregate`).
+- **Marker:** a function call named `__sqlearn_<kind>` (the exact quantile,
+  the mode, the standard deviation, the variance) that an aggregate builds in
+  place of SQL DuckDB could run; DuckDB never runs it: G3's compositor finds
+  it and computes the value in stages of its own (ADR 0078).
+- **The bridge:** the crossing of expressions between the C++ library and
+  Python: a C++ tree is rebuilt node by node from DuckDB's Python
+  constructors, and a Python expression comes back as its SQL text, parsed by
+  DuckDB's parser. A tree that does not cross back equal is a bug (ADR 0099).
+- **User's error:** a mistake of the user's (a bad param, a name given twice,
+  an expression too deep for DuckDB), raised as `SqlearnError` with its
+  `Why:` and `Fix:`, as opposed to a bug of sqlearn's, raised as
+  `InternalError` (ADR 0099).
+- **Hostile name:** a column name built to break a query that quotes it
+  carelessly: a quote, a space, a SQL keyword, a dot, a case difference, an
+  empty or non-ASCII label. sqlearn must hand each to DuckDB as that name.

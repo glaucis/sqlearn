@@ -2,15 +2,20 @@
 type: spec
 tags: [native-engine, phase-4, g1, expressions, selectors, aggregates, errors, naming]
 summary: "Phase 4's first group, G1: sqlearn's errors and warnings, expression helpers, the naming rule of created columns, the selectors (sq.cols), the group methods' column reading, sq.fn and sq.agg, rewritten in C++ on DuckDB's own expression trees (ParsedExpression), the public API kept as the old Python had it, the bridge to Python as SQL text through duckdb.SQLExpression."
-related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0003-scikit-learn-style-api.md]
+related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
 ---
 # Native engine, Phase 4, G1: expressions and names
 
-Status: approved by Tomas (2026-12-14: "Yes I approve"); not built. Designed
-with him on 2026-12-14. Issue
-[#82](https://github.com/glaucis/sqlearn/issues/82). The first group of Phase 4
-of the [native engine spec](native-engine.md) (§4), as the
-[inventory](../architecture/engine-inventory.md) orders the groups.
+Status: built (2026-12-14 to 2026-12-15, `e7bb7b1e..9d5193f1` on the branch
+`g1-expressions`; its decisions in
+[ADR 0099](../../adr/0099-g1-expressions-on-duckdbs-trees.md), its limits and
+depth in
+[ADR 0098](../../adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md));
+archived with this commit. Approved by Tomas (2026-12-14: "Yes I approve");
+designed with him on 2026-12-14. Where the build departs from this text, §8 says
+so. Issue [#82](https://github.com/glaucis/sqlearn/issues/82). The first group
+of Phase 4 of the [native engine spec](../native-engine.md) (§4), as the
+[inventory](../../architecture/engine-inventory.md) orders the groups.
 
 ## 1. Why
 
@@ -259,3 +264,21 @@ builder's (§6).
 - G1's old Python and its tests are deleted from `old_python/`; §5's documents
   updated; `just verify local` and `just loop` pass, and GitHub on the five
   places after the push, on Tomas's word.
+
+## 8. As built
+
+What the build found against this text, each recorded in ADR 0099:
+
+- **The known differences from the old Python's text**, kept because DuckDB
+  2.0's own Python printer writes them: `-K(5)` prints `-5`, so an output
+  column without an alias is named so; `F("list_value", K(1))` prints `[1]`.
+- **The naming rule's lowercase** (§4.3) is not utf8proc's: it is a table
+  generated from Python 3.12's own `str.lower()`
+  (`engine/src/names/make_lower_table.py`, run by hand, writing
+  `lower_table.inc`), full mappings and the final sigma included, so the C++
+  lowers exactly as the old Python did.
+- **A user's node that no DuckDB Python builder makes** crosses as
+  `duckdb.SQLExpression` of its text (§4.1's amendment); every node sqlearn
+  builds is rebuilt node by node.
+- **The departures from the old Python found while building**, Tomas's to
+  overrule: listed in ADR 0099's consequences.

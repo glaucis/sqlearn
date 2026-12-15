@@ -1,8 +1,9 @@
 # The expression library: sqlearn's expressions as DuckDB's own parsed
-# expression trees (sq::expr, docs/specs/native-engine-g1-expressions-and-
-# names.md), compiled by Bazel file by file against DuckDB's headers, apart
-# from DuckDB's libraries, as the extension is. It needs DuckDB, so it is no
-# group: the bindings take it into the module, and its test program,
+# expression trees (sq::expr,
+# docs/specs/archived/native-engine-g1-expressions-and-names.md), compiled
+# by Bazel file by file against DuckDB's headers, apart from DuckDB's
+# libraries, as the extension is. It needs DuckDB, so it is no group: the
+# bindings take it into the module, and its test program,
 # //engine/tests/expr:expr_test, links it with DuckDB. Compiled against
 # DuckDB's headers alone, it is built wherever the bindings are; what links
 # it with DuckDB is skipped where DuckDB's libraries are (under

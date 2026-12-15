@@ -47,9 +47,9 @@ Every results file starts with what each result means (`RULES` in
 | `recorded` | a measurement with no bound to pass (`approx_quantile`, approximate by name): its error is kept as a known number |
 | `skipped` | the reference cannot run on this input, or the input has no canonical value; the note says which. Kept so the table shows every combination |
 
-A runner prints its counts, for example `validate_aggregates: {'anomaly': 6,
-'pass': 596, 'recorded': 21, 'skipped': 73}`: every sqlearn case passed, and
-six reference values drifted.
+A runner prints its counts, for example `validate_agg: {'anomaly': 4, 'pass':
+157, 'skipped': 3}`: every sqlearn case passed, and four reference values
+drifted.
 
 ## The data
 

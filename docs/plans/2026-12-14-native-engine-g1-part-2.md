@@ -19,7 +19,7 @@ pytest, mpmath-free exact references (integers, `Fraction`), Bazel under
 `just`.
 
 **Spec:**
-[docs/specs/native-engine-g1-expressions-and-names.md](../specs/native-engine-g1-expressions-and-names.md)
+[docs/specs/archived/native-engine-g1-expressions-and-names.md](../specs/archived/native-engine-g1-expressions-and-names.md)
 
 ## Global Constraints
 

@@ -2,7 +2,7 @@
 type: architecture
 tags: [native-engine, migration, inventory, dependencies, port-order]
 summary: "The port's map: every module of the old Python's src/sqlearn (now in old_python/) with the phase that ports it to C++, what stays in the bindings, what it imports, and the profiling numbers that order Phase 4's groups."
-related: [docs/specs/native-engine.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/engine-profile.md]
+related: [docs/specs/native-engine.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/engine-profile.md]
 ---
 # The native engine's inventory
 
@@ -161,7 +161,17 @@ the groups into numbered phases; that is theirs to decide.
    `_names.py`, `_selectors.py`, `_group.py`, `fn.py`, `agg/aggregates.py`,
    `agg/__init__.py`. They import nothing outside the group. The Python steps
    still call `_expr.py`'s helpers and the aggregates; the bindings hand them
-   DuckDB expressions, which cross unchanged because there is one DuckDB.
+   DuckDB's Python expressions. These are not one object shared with the C++:
+   DuckDB 2.0's Python expressions are pure Python objects, so a tree goes to
+   Python rebuilt node by node from DuckDB's Python constructors, and comes
+   back as its SQL text, parsed by DuckDB's parser (spec §3.1, corrected).
+   **Built** (2026-12-14 to 2026-12-15, `e7bb7b1e..9d5193f1` on the branch
+   `g1-expressions`; spec
+   [archived](../specs/archived/native-engine-g1-expressions-and-names.md),
+   [ADR 0099](../adr/0099-g1-expressions-on-duckdbs-trees.md), ADR 0098, issue
+   #82): the C++ in `engine/src/expr`, `core`, `names`, `select`, `group` and
+   `agg`, the bridge in `engine/src/bindings/expressions.cpp`; the nine
+   modules' rows above are done, their Python deleted from `old_python/`.
 2. **G2, the session and inputs:** `_config.py`, `_memory.py`, `_inputs.py`.
    They import only G1, and each other: `_config.py` imports `_memory.py`
    inside a function, and `_memory.py` imports `_config.py`, so the two go

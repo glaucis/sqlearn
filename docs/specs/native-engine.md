@@ -109,16 +109,23 @@ what was weighed and why it lost.
   (outside models, Optuna, users' own steps, data frames) to the C++ through
   interfaces the C++ defines, and keep `sq.`'s names, docstrings and errors.
   A call such as `learn` crosses into C++ once, never once per row.
-- **The one seam to Python steps** (the agent's call): a step written in
-  Python, built from DuckDB's Python expressions (today every step is; ADR
-  0019 inspects an undeclared one by calling its `apply`), reaches the C++
-  compositor through one interface the C++ defines: the bindings call the
-  Python step's methods and hand its expressions over as DuckDB expressions,
-  which cross unchanged because there is one DuckDB (§3.2). That seam lets
-  the core be ported first while the built-in steps are still Python, and
-  stays afterwards for the users' own steps: users keep writing their own
-  steps in Python after the port (Tomas, 2026-11-21), and those run as fast
-  as today, while sqlearn's own steps are C++.
+- **The one seam to Python steps** (the agent's call): a step written in Python,
+  built from DuckDB's Python expressions (today every step is; ADR 0019 inspects
+  an undeclared one by calling its `apply`), reaches the C++ compositor through
+  one interface the C++ defines: the bindings call the Python step's methods and
+  hand its expressions over as DuckDB expressions. They do not cross as one
+  shared object: in DuckDB 2.0 a Python `duckdb.Expression` is a pure Python
+  object that renders SQL, no longer a wrapper of DuckDB's C++ expression. So
+  the bridge is SQL text one way and rebuilding the other: a Python expression
+  is rendered to SQL and parsed by DuckDB's parser into the C++ tree; a C++ tree
+  is rebuilt node by node from DuckDB's Python constructors, and a user's node
+  no constructor makes crosses as `duckdb.SQLExpression` of its text (corrected
+  2026-12-15, found while designing G1 and built by it: ADR 0099). The text
+  crosses once per expression built, never once per row. That seam lets the core
+  be ported first while the built-in steps are still Python, and stays
+  afterwards for the users' own steps: users keep writing their own steps in
+  Python after the port (Tomas, 2026-11-21), and those run as fast as today,
+  while sqlearn's own steps are C++.
 - **Other languages bind later, when wanted** (Tomas, 2026-11-21): Python
   binds the C++ directly now. A small C layer over the C++ comes when a
   language that needs one (R, Rust) is wanted, and each such language binds

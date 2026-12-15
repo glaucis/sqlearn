@@ -86,6 +86,10 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0098: No limits of sqlearn's own, and shallow expressions](0098-no-limits-of-sqlearns-own-and-shallow-expressions.md):
   trees walked without recursion; DuckDB's depth limit kept, sqlearn's
   expressions balanced, a user's too-deep one a `SqlearnError`.
+- [0099: G1, expressions on DuckDB's own trees](0099-g1-expressions-on-duckdbs-trees.md):
+  the bridge rebuilds a tree node by node one way and parses its SQL the
+  other; a user's mistake and a bug as two C++ error kinds; the naming rule
+  lowercases as Python's `str.lower()`.
 
 ## The API
 

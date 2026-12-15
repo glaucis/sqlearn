@@ -117,10 +117,14 @@ inside a target statistic.
   value as DuckDB's `median`; on small data the sort is slower than an
   in-memory median (ADR 0032). The reach is DuckDB's sort, measured by
   memory limit in [the median's reach](../benchmarks/median-reach.md).
-- The compensated sum is slightly slower than a plain one, and gives NaN,
-  not infinity, on an infinity or an overflowing sum (`[1e300, -1e300,
-  1e300]`). Infinity in the data is refused anyway
-  ([ADR 0030](0030-infinity-is-refused.md)).
+- The compensated sum is slightly slower than a plain one, and gives
+  infinity on an infinity or an overflowing sum (`[1e300, -1e300, 1e300]`).
+  Infinity in the data is refused anyway
+  ([ADR 0030](0030-infinity-is-refused.md)). Corrected 2026-12-15: this line
+  said NaN, not infinity, as ADR 0033 measured on an older DuckDB; DuckDB
+  2.0's `favg` answers infinity, measured and pinned by G1's validation
+  runner (`validation/sqlearn/agg/validate_agg.py`, commit `81d1a171`), and
+  `sq.agg.mean`'s docstring says so (ADR 0099).
 - The two-pass standard deviation, on 20,000,000 rows from Parquet under 64
   MB on one thread, cost about 2.9 times the one pass through sqlearn (1.15 s
   against 0.40 s), with no loss of reach, and landed 1 ULP from the exact

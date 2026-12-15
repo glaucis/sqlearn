@@ -19,7 +19,7 @@ macOS's sanitized twin), Python trees rebuilt node by node in the bindings.
 pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g1-expressions-and-names.md](../../specs/native-engine-g1-expressions-and-names.md)
+[docs/specs/archived/native-engine-g1-expressions-and-names.md](../../specs/archived/native-engine-g1-expressions-and-names.md)
 
 ## Global Constraints
 

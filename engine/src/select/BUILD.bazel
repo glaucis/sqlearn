@@ -1,7 +1,7 @@
 # The select group: the column selectors (ADR 0020,
-# docs/specs/native-engine-g1-expressions-and-names.md §4.3), rules over
-# names and DuckDB type names, `sq.cols` in Python. It knows no DuckDB, and
-# it builds on every place, Windows included.
+# docs/specs/archived/native-engine-g1-expressions-and-names.md §4.3), rules
+# over names and DuckDB type names, `sq.cols` in Python. It knows no DuckDB,
+# and it builds on every place, Windows included.
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")

@@ -1,8 +1,8 @@
 # The group group: what the step groups share, how a group method reads the
 # columns it was given and prints its call (the old `_group.py`'s rules,
-# docs/specs/native-engine-g1-expressions-and-names.md §4.3), over plain
-# values, `sqlearn._group` in Python. It knows no DuckDB, and it builds on
-# every place, Windows included.
+# docs/specs/archived/native-engine-g1-expressions-and-names.md §4.3), over
+# plain values, `sqlearn._group` in Python. It knows no DuckDB, and it builds
+# on every place, Windows included.
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")

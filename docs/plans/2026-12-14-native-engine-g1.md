@@ -24,7 +24,7 @@ with DuckDB's Python constructors, so the old text (`ln("a")`) holds.
 nanobind, Catch2 and RapidCheck, pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g1-expressions-and-names.md](../specs/native-engine-g1-expressions-and-names.md)
+[docs/specs/archived/native-engine-g1-expressions-and-names.md](../specs/archived/native-engine-g1-expressions-and-names.md)
 
 ## The parts
 

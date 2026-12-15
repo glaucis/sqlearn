@@ -1,8 +1,8 @@
 # The agg group: the aggregates' catalogue (`sq.agg`), each by its name with
 # its params' defaults, the old checks of the params and their messages, the
 # `repr`, equality and hash (the old `agg/aggregates.py`'s rules,
-# docs/specs/native-engine-g1-expressions-and-names.md §4.3), over plain
-# values. It knows no DuckDB, and it builds on every place, Windows
+# docs/specs/archived/native-engine-g1-expressions-and-names.md §4.3), over
+# plain values. It knows no DuckDB, and it builds on every place, Windows
 # included; each aggregate's expression is the expression library's
 # (//engine/src/expr, aggregates.hpp).
 
