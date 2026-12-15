@@ -61,7 +61,7 @@ around 1,000, far from zero, so a carelessly computed mean or variance shows.
 
 ## The runners
 
-Three today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
+Four today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
 group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
 `Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
 the plain-SQL reference, on DuckDB's default threads and on one. It makes its
@@ -143,6 +143,18 @@ down.
 `tests/engine/test_dist_references.py` runs the same points through sqlearn's
 `duckdb` on every place, Windows included, where no runner runs.
 
+`validate_agg` (`validation/sqlearn/agg/`), claimed by the `agg` group (G1,
+#82): the aggregates of `sq.agg` with a closed form (`count`, `distinct`,
+`max`, `maxabs`, `mean`, `min`, `range`; the markers' are G3's) as
+`SELECT <expression> FROM t` in DuckDB over seventeen generated columns
+(integers, normal values, NULLs, NaNs, values near 1e300, 1e-300 and the
+subnormals, a cancelling column, one value, none, all missing) against Python
+integers and `Fraction`, a NULL and a NaN left out. A column with nothing
+present gives NULL (`count` 0, `distinct` `[]`). The bound is 0 ULPs for every
+aggregate but `mean`, which is 2 (measured worst: 1); numpy's mean and
+DuckDB's plain `avg` are measured beside it, the plain `avg` up to 119 ULPs
+off on `large`. `tests/validation/test_validate_agg.py` tests its rules.
+
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
@@ -202,8 +214,8 @@ committed, since Bazel's run differs from `.venv`'s. To put a passed run's files
 in the tree for a look:
 
 ```sh
-tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test //validation:validate_dist_test
-tools/bin/bazel run //validation:results -- gram linalg dist
+tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test //validation:validate_dist_test //validation:validate_agg_test
+tools/bin/bazel run //validation:results -- gram linalg dist agg
 ```
 
 `:results` copies each area's `<area>.results.json` and `environment.json`

@@ -11,6 +11,8 @@
 #
 #   gram    sqlearn_gram and sqlearn_gram_target against exact values
 #   linalg  sqlearn_eigh, cholesky, solve and inv against mpmath at 50 digits
+#   agg     the aggregates of sq.agg (count, distinct, max, maxabs, mean, min,
+#           range) against exact values, numpy and DuckDB's avg beside them
 #   dist    the 32 distribution functions within 4 ULPs of mpmath's committed
 #           references (validation/sqlearn/dist/), the open list aside
 #
@@ -20,7 +22,7 @@
 # the committed results, from .venv. No option is read. Not on Windows, where
 # no check runs.
 
-# Validate the areas named: gram, linalg, dist
+# Validate the areas named: gram, linalg, dist, agg
 [group('tasks')]
 [positional-arguments]
 validate *words:
@@ -43,3 +45,9 @@ _validate-linalg depth="fast":
 [metadata('bazel', 'systems=macos linux')]
 _validate-dist depth="fast":
     {{ bazel_type }} validate dist {{ depth }}
+
+# Validate the aggregates of sq.agg against exact values
+[private]
+[metadata('bazel', 'systems=macos linux')]
+_validate-agg depth="fast":
+    {{ bazel_type }} validate agg {{ depth }}

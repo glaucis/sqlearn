@@ -53,6 +53,13 @@ sq_validate_test(
     runner = "validation.sqlearn.dist.validate_dist",
 )
 
+# The aggregates of sq.agg against exact values (Python integers, Fraction),
+# numpy and DuckDB's plain avg beside them.
+sq_validate_test(
+    name = "validate_agg_test",
+    runner = "validation.sqlearn.agg.validate_agg",
+)
+
 # mpmath's references of the distribution functions: read by the gate and by
 # //tests/engine:test_dist_references, on every place.
 filegroup(
