@@ -165,8 +165,8 @@ the groups into numbered phases; that is theirs to decide.
    DuckDB 2.0's Python expressions are pure Python objects, so a tree goes to
    Python rebuilt node by node from DuckDB's Python constructors, and comes
    back as its SQL text, parsed by DuckDB's parser (spec §3.1, corrected).
-   **Built** (2026-12-14 to 2026-12-15, `e7bb7b1e..9d5193f1` on the branch
-   `g1-expressions`; spec
+   **Built** (2026-12-14 to 2026-12-15, from `e7bb7b1e` to the close of the
+   branch `g1-expressions`; spec
    [archived](../specs/archived/native-engine-g1-expressions-and-names.md),
    [ADR 0099](../adr/0099-g1-expressions-on-duckdbs-trees.md), ADR 0098, issue
    #82): the C++ in `engine/src/expr`, `core`, `names`, `select`, `group` and

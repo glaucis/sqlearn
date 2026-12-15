@@ -92,26 +92,30 @@ C++ expression.
 
 ## Consequences
 
-- G1 is built (`e7bb7b1e..9d5193f1` on `g1-expressions`): the spec's §3.1 of
-  the native engine and the inventory are corrected, the G1 spec archived,
-  G1's old Python and its old validation runner deleted from `old_python/`.
+- G1 is built (from `e7bb7b1e` to the close of `g1-expressions`): the spec's
+  §3.1 of the native engine and the inventory are corrected, the G1 spec
+  archived, G1's old Python and its old validation runner deleted from
+  `old_python/`.
 - **The known differences from the old Python's text**, DuckDB 2.0's Python
   printer's own: `-K(5)` prints `-5`, so an output column without an alias
   is named `-5`; `F("list_value", K(1))` prints `[1]`.
 - **The departures from the old Python found while building, his to
   overrule:**
   - `sq.cols(1)`, a name that is not a str, raises `TypeError`.
-  - Selectors and a user's aggregate do not pickle or deep-copy as before; a
-    user's aggregate named like a built-in unpickles as the built-in (the
-    old behaviour, pinned by a test).
+  - Selectors do not pickle as before (the old ones were dataclasses); they
+    still copy and deep-copy.
+  - A user's aggregate pickles as before: unpickling or deep-copying it
+    raises KeyError, and one named like a built-in comes back as the
+    built-in (pinned by a test; G11).
   - `column_names` and the selectors refuse a lone surrogate in a name.
   - A user's `Aggregate` whose `build` returns no expression is refused.
   - `Aggregate`'s `numeric_only` must be a bool, strictly, and its `name` a
     str; an aggregate's attributes are read-only.
   - `_rebuild`, the pickling hook, runs the params' checks.
-  - `sq.agg.mean` answers infinity, not NaN, when the sum overflows or the
-    data holds an infinity, as DuckDB 2.0's `favg` does; its docstring says
-    so and ADR 0078's line is corrected.
+  - `sq.agg.mean` answers ±infinity, not NaN, when the sum overflows or the
+    data holds infinities of one sign, and NaN when it holds both, as DuckDB
+    2.0's `favg` does; its docstring says so and ADR 0078's line is
+    corrected.
   - The bridge parses at DuckDB's default depth of 1000 until G2's session
     hands it the user's `max_expression_depth` (ADR 0098).
 - Every later group builds DuckDB trees with `sq::expr`, reads a user's
