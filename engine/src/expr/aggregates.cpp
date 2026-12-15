@@ -24,7 +24,8 @@
 #include "duckdb/parser/parsed_expression.hpp"
 
 #include <algorithm>
-#include <array>  // IWYU pragma: keep
+#include <array> // IWYU pragma: keep
+#include <format>
 #include <memory> // IWYU pragma: keep
 #include <string>
 #include <string_view>
@@ -193,6 +194,12 @@ Tree build(const agg::Aggregate &aggregate, Tree x) {
         return unary(std_marker, present(std::move(x)));
     case agg::Kind::var:
         return unary(var_marker, present(std::move(x)));
+    case agg::Kind::user:
+        throw core::Error(
+            std::format("sq.agg.{} was asked of sqlearn's own builds", aggregate.name()),
+            "a user's aggregate is built by the user's own build, which the "
+            "bindings call, a bug in sqlearn",
+            "please report it at https://github.com/glaucis/sqlearn/issues");
     }
     throw core::Error("an aggregate has no kind sqlearn builds",
                       "its kind is outside the catalogue's, a bug in sqlearn",

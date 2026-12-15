@@ -7,6 +7,13 @@
 /// and docstring. Each Python argument is classified here (an `isinstance`
 /// is Python's) and its `repr` handed over, made only when a message needs
 /// it; every rule is the engine's.
+///
+/// An aggregate the user builds, `Aggregate(name, build, ...)`, is an
+/// agg::Aggregate of the user's own (`agg::Aggregate::user`): its values are
+/// Python objects held as agg::Object (`PyValue`), and its build and own
+/// checks are kept in the instance's `__dict__` (`_build`, `_checks`, the
+/// old attributes' names), which nanobind's collector support traverses, so
+/// a build that closes over its own aggregate is a cycle Python frees.
 #include "agg/agg.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
@@ -64,6 +71,35 @@ struct BoundAggregate {
 /// @return The str.
 nb::str py_str(std::string_view text) {
     return nb::str(text.data(), text.size());
+}
+
+/// A user's value: a Python object, printed, hashed and compared as Python
+/// does. Made and dropped with the GIL held, as every binding holds it.
+class PyValue final : public agg::Object {
+public:
+    /// Hold `object`.
+    /// @param object Any Python value.
+    explicit PyValue(nb::object object) : object_(std::move(object)) {}
+
+    /// Return the value held.
+    /// @return It.
+    [[nodiscard]] const nb::object &object() const { return object_; }
+
+    [[nodiscard]] std::string repr() const override { return utf8(nb::repr(object_), "repr"); }
+
+    [[nodiscard]] std::size_t hash() const override;
+
+    [[nodiscard]] bool equals(const agg::Value &other) const override;
+
+private:
+    nb::object object_;
+};
+
+/// Return a Python value as a user's value.
+/// @param value Any Python value.
+/// @return It, held.
+agg::Value held(nb::handle value) {
+    return std::make_shared<const PyValue>(nb::borrow(value));
 }
 
 /// Return a value's `repr`, made when called.
@@ -130,6 +166,7 @@ std::vector<agg::Given> given_of(const nb::kwargs &params) {
         each.name = std::string(encoded.c_str(), encoded.size());
         each.name_repr = repr_of(key);
         each.value = item_of(value);
+        each.as_given = held(value);
         if (each.value.is == agg::Given::Is::sequence) {
             for (const nb::handle item : value) {
                 each.items.push_back(item_of(item));
@@ -142,10 +179,22 @@ std::vector<agg::Given> given_of(const nb::kwargs &params) {
 
 /// Return a param's value as the old Python held it.
 /// @param value The value.
-/// @return A float, a str, a bool or a tuple of two floats.
+/// @return A float, a str, a bool, a tuple of two floats or the user's own
+///     object.
+/// @throws core::Error When a user's value is not this binding's.
 nb::object python_value(const agg::Value &value) {
     return std::visit(
         []<typename T>(const T &held) -> nb::object {
+            if constexpr (std::is_same_v<T, std::shared_ptr<const agg::Object>>) {
+                const auto *own = dynamic_cast<const PyValue *>(held.get());
+                if (own == nullptr) {
+                    throw core::Error("an aggregate holds a value the Python binding did not make",
+                                      "only the binding makes a user's values, a bug in sqlearn",
+                                      "please report it at "
+                                      "https://github.com/glaucis/sqlearn/issues");
+                }
+                return own->object();
+            }
             if constexpr (std::is_same_v<T, double>) {
                 return nb::float_(held);
             } else if constexpr (std::is_same_v<T, std::string>) {
@@ -159,6 +208,71 @@ nb::object python_value(const agg::Value &value) {
             }
         },
         value);
+}
+
+/// Return the number a Python value equals, as Python compares: a bool as
+/// 1.0 or 0.0, an int or a float a double holds exactly.
+/// @param value Any Python value.
+/// @return The number, or nothing.
+std::optional<double> number_of(nb::handle value) {
+    if (nb::isinstance<nb::bool_>(value)) {
+        return nb::cast<bool>(value) ? 1.0 : 0.0;
+    }
+    const bool floating = nb::isinstance<nb::float_>(value);
+    if (!floating && !nb::isinstance<nb::int_>(value)) {
+        return std::nullopt;
+    }
+    const double out = floating ? PyFloat_AsDouble(value.ptr()) : PyLong_AsDouble(value.ptr());
+    if (PyErr_Occurred() != nullptr) {
+        PyErr_Clear(); // an int past a double equals no float
+        return std::nullopt;
+    }
+    // An int a double rounds equals no float.
+    if (!nb::float_(out).equal(value)) {
+        return std::nullopt;
+    }
+    return out;
+}
+
+/// Return the plain value a Python value equals, as Python compares: a bool,
+/// a number a double holds exactly, a str, or a tuple of two numbers. Its
+/// hash is then the plain value's, as equal values hash alike.
+/// @param value Any Python value.
+/// @return The plain value, or nothing.
+std::optional<agg::Value> plain_of(nb::handle value) {
+    if (nb::isinstance<nb::bool_>(value)) {
+        return agg::Value{nb::cast<bool>(value)};
+    }
+    if (const auto number = number_of(value)) {
+        return agg::Value{*number};
+    }
+    if (nb::isinstance<nb::str>(value)) {
+        auto text = text_of(value);
+        return text ? std::optional<agg::Value>(std::move(*text)) : std::nullopt;
+    }
+    if (nb::isinstance<nb::tuple>(value) && nb::len(value) == 2) {
+        std::vector<double> pair;
+        for (const nb::handle item : value) {
+            if (const auto number = number_of(item)) {
+                pair.push_back(*number);
+            }
+        }
+        if (pair.size() == 2) {
+            return agg::Value{agg::Pair{pair.front(), pair.back()}};
+        }
+    }
+    return std::nullopt;
+}
+
+std::size_t PyValue::hash() const {
+    if (const auto plain = plain_of(object_)) {
+        return agg::hash_of(*plain);
+    }
+    return static_cast<std::size_t>(nb::hash(object_));
+}
+
+bool PyValue::equals(const agg::Value &other) const {
+    return object_.equal(python_value(other));
 }
 
 /// Return the params set as a dict, sorted by name, defaults left out.
@@ -204,16 +318,93 @@ nb::object derived(nb::handle from, agg::Aggregate value) {
 nb::object call(nb::handle self, nb::handle x, const nb::kwargs &params) {
     return guarded([&]() -> nb::object {
         const auto &bound = nb::cast<const BoundAggregate &>(self);
+        const bool user = bound.value.kind() == agg::Kind::user;
         const auto given = given_of(params);
-        auto merged = bound.value.with(given);
+        agg::Aggregate::OwnCheck own;
+        if (user) {
+            // The user's own check of a param: check(name, value), as the
+            // old `_merge` called it; what it raises passes as it is.
+            own = [self, name = py_str(bound.value.name())](const agg::Given &each) {
+                const nb::object check =
+                    nb::getattr(self, "_checks").attr("__getitem__")(py_str(each.name));
+                return held(check(name, python_value(each.as_given)));
+            };
+        }
+        auto merged = bound.value.with(given, own);
         if (x.is_none()) {
             return derived(self, std::move(merged));
         }
         if (!is_expression(x)) {
             merged.refuse_column(repr_of(x));
         }
-        (void)merged.full(); // a missing param before the column is read
-        return to_python(*expr::build(merged, from_python(x)));
+        const auto full = merged.full(); // a missing param before the column is read
+        if (!user) {
+            return to_python(*expr::build(merged, from_python(x)));
+        }
+        // The user's build, build(x, **params), every param by keyword.
+        nb::dict keywords;
+        for (const auto &param : full) {
+            keywords[py_str(param.name)] = python_value(param.value);
+        }
+        const nb::object build = nb::getattr(self, "_build");
+        const nb::object built =
+            nb::steal(PyObject_Call(build.ptr(), nb::make_tuple(x).ptr(), keywords.ptr()));
+        if (!built.is_valid()) {
+            throw nb::python_error();
+        }
+        if (!is_expression(built)) {
+            merged.refuse_built(repr_of(built));
+        }
+        return to_python(*from_python(built));
+    });
+}
+
+/// Return a mapping as a dict, as the old `dict(value or {})`.
+/// @param value A mapping, an iterable of pairs, or anything false.
+/// @return The dict.
+nb::dict dict_of(nb::handle value) {
+    const int truth = PyObject_IsTrue(value.ptr());
+    if (truth < 0) {
+        throw nb::python_error();
+    }
+    if (truth == 0) {
+        return {};
+    }
+    return nb::borrow<nb::dict>(nb::module_::import_("builtins").attr("dict")(value));
+}
+
+/// Return the aggregate a user builds, as the old `Aggregate(...)` made it.
+/// @param name The name after `sq.agg.`.
+/// @param build Takes the column and every param by keyword.
+/// @param defaults Each param it takes, with its default.
+/// @param numeric_only Whether it needs numbers.
+/// @param params The params set, kept as given.
+/// @param checks Per param, a check returning its normalised value.
+/// @param doc Its docstring, or None for the class's.
+/// @return The aggregate.
+nb::object make(const nb::str &name, const nb::object &build, const nb::object &defaults,
+                bool numeric_only, const nb::object &params, const nb::object &checks,
+                const nb::object &doc) {
+    return guarded([&] {
+        const nb::dict own = dict_of(checks);
+        std::vector<agg::Takes> takes;
+        for (const auto [key, value] : dict_of(defaults)) {
+            takes.push_back({utf8(key, "param name"), held(value), own.contains(key)});
+        }
+        std::vector<agg::Param> set;
+        for (const auto [key, value] : dict_of(params)) {
+            set.push_back({utf8(key, "param name"), held(value)});
+        }
+        nb::object out = nb::cast(BoundAggregate(agg::Aggregate::user(
+            utf8(name, "aggregate name"), numeric_only, std::move(takes), std::move(set))));
+        nb::setattr(out, "_build", build);
+        nb::setattr(out, "_checks", own);
+        nb::setattr(out, "__signature__",
+                    nb::module_::import_("sqlearn.agg.aggregates").attr("_SIGNATURE"));
+        if (!doc.is_none()) {
+            nb::setattr(out, "__doc__", doc);
+        }
+        return out;
     });
 }
 
@@ -275,6 +466,24 @@ Called with a column, it returns the expression; called without one, a
 new aggregate with the params given merged in. Two aggregates with the
 same name and params are equal and print alike, so an aggregate is a
 setting the learning store and a search can key on.
+
+Parameters
+----------
+name : str
+    The name after ``sq.agg.``.
+build : callable
+    Takes the column and every param by keyword; returns the expression.
+defaults : mapping of str to object, optional
+    Each param the aggregate takes, with its default; a required param
+    has none.
+numeric_only : bool, default True
+    Whether the aggregate needs numbers (False: any type, such as text).
+params : mapping of str to object, optional
+    The params set so far, defaults left out.
+checks : mapping of str to callable, optional
+    Per param, a check returning its normalised value or raising.
+doc : str, optional
+    The docstring of this aggregate.
 
 Attributes
 ----------
@@ -339,6 +548,10 @@ void bind_types(nb::module_ &m) {
     }
     using Self = const BoundAggregate &;
     nb::class_<BoundAggregate>(m, "Aggregate", nb::dynamic_attr(), aggregate_doc)
+        .def(nb::new_(&make), nb::arg("name"), nb::arg("build"), nb::kw_only(),
+             nb::arg("defaults") = nb::none(), nb::arg("numeric_only") = true,
+             nb::arg("params") = nb::none(), nb::arg("checks") = nb::none(),
+             nb::arg("doc") = nb::none())
         .def_prop_ro(
             "name", [](Self self) { return guarded([&] { return py_str(self.value.name()); }); },
             nb::sig("def name(self) -> str"))

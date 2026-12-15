@@ -1,6 +1,6 @@
 sqlearn.__version__: str
 sqlearn.agg: module
-sqlearn.agg.Aggregate: nb_type
+sqlearn.agg.Aggregate(name: str, build: collections.abc.Callable[..., duckdb._expression.Expression], *, defaults: collections.abc.Mapping[str, object] | None = None, numeric_only: bool = True, params: collections.abc.Mapping[str, object] | None = None, checks: collections.abc.Mapping[str, collections.abc.Callable[[str, object], object]] | None = None, doc: str | None = None) -> None
 sqlearn.agg.approx_quantile(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.agg.count(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.agg.distinct(x: object = None, **params: object) -> 'Expression | Aggregate'

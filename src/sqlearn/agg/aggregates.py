@@ -14,6 +14,7 @@ docstring.
 """
 
 import inspect
+from collections.abc import Callable, Mapping
 
 from duckdb import Expression
 
@@ -92,6 +93,22 @@ _SIGNATURE = inspect.Signature(
 which the engine's overloads hide."""
 
 
+def _constructor(
+    name: str,
+    build: Callable[..., Expression],
+    *,
+    defaults: Mapping[str, object] | None = None,
+    numeric_only: bool = True,
+    params: Mapping[str, object] | None = None,
+    checks: Mapping[str, Callable[[str, object], object]] | None = None,
+    doc: str | None = None,
+) -> None:
+    """Stand for the old ``Aggregate.__init__``, whose signature the engine's hides."""
+
+
+Aggregate.__signature__ = inspect.signature(_constructor)
+
+
 def _built_in(name: str, doc: str) -> Aggregate:
     """Return the engine's aggregate `name`, documented by `doc`.
 
@@ -99,7 +116,7 @@ def _built_in(name: str, doc: str) -> Aggregate:
     """
     aggregate = agg_builtin(name)
     aggregate.__doc__ = doc
-    aggregate.__signature__ = _SIGNATURE  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+    aggregate.__signature__ = _SIGNATURE
     return aggregate
 
 

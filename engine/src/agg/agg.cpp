@@ -34,11 +34,15 @@ enum class Check : unsigned char {
     method,
     /// True or False (the old `_check_approx`).
     approx,
+    /// None: a user's param kept as given.
+    none,
+    /// The user's own check, run by the bindings.
+    own,
 };
 
 struct Aggregate::Default {
     /// The param's name.
-    std::string_view name;
+    std::string name;
     /// Its default; nothing when it must be given.
     Value value;
     /// How a value given is checked.
@@ -47,11 +51,11 @@ struct Aggregate::Default {
 
 struct Aggregate::Spec {
     /// The name after `sq.agg.`.
-    std::string_view name;
+    std::string name;
     /// Which aggregate it is.
-    Kind kind;
+    Kind kind = Kind::user;
     /// Whether it needs numbers.
-    bool numeric_only;
+    bool numeric_only = true;
     /// The params it takes, sorted by name.
     std::vector<Default> defaults;
 };
@@ -63,9 +67,9 @@ constexpr std::size_t catalogue_size = 14;
 
 /// Return the catalogue's specs, sorted by name.
 /// @return The specs, made once.
-const std::array<Aggregate::Spec, catalogue_size> &specs() {
+const std::array<std::shared_ptr<const Aggregate::Spec>, catalogue_size> &specs() {
     using Spec = Aggregate::Spec;
-    static const std::array<Spec, catalogue_size> all{
+    static const std::array<Spec, catalogue_size> each{
         Spec{"approx_quantile", Kind::approx_quantile, true, {{"q", Value{}, Check::q}}},
         Spec{"count", Kind::count, false, {}},
         Spec{"distinct", Kind::distinct, false, {}},
@@ -85,6 +89,14 @@ const std::array<Aggregate::Spec, catalogue_size> &specs() {
         Spec{"std", Kind::std, true, {}},
         Spec{"var", Kind::var, true, {}},
     };
+    // Shared without an owner: the specs live as long as the process.
+    static const auto all = [] {
+        std::array<std::shared_ptr<const Spec>, catalogue_size> out;
+        std::ranges::transform(each, out.begin(), [](const Spec &spec) {
+            return std::shared_ptr<const Spec>(std::shared_ptr<const Spec>{}, &spec);
+        });
+        return out;
+    }();
     return all;
 }
 
@@ -292,9 +304,23 @@ bool check_approx(std::string_view name, const Given::Item &item) {
 /// @param name The aggregate's name.
 /// @param check The check.
 /// @param given The param.
+/// @param own The user's own checks.
 /// @return The value, normalised.
-Value checked(std::string_view name, Check check, const Given &given) {
+/// @throws core::Error When the check is the user's own and `own` is empty.
+Value checked(std::string_view name, Check check, const Given &given,
+              const Aggregate::OwnCheck &own) {
     switch (check) {
+    case Check::none:
+        return given.as_given;
+    case Check::own:
+        if (!own) {
+            throw core::Error(
+                std::format("sq.agg.{}'s param {} has a check of the user's own, not given", name,
+                            given.name),
+                "the bindings run a user's own checks, and gave none, a bug in sqlearn",
+                "please report it at https://github.com/glaucis/sqlearn/issues");
+        }
+        return own(given);
     case Check::q:
         return check_q(name, given.value);
     case Check::pair:
@@ -325,26 +351,11 @@ std::size_t number_hash(double number) {
     return std::hash<double>{}(number == 0.0 ? 0.0 : number);
 }
 
-/// Return the hash of a value.
+/// The alternative a value is hashed as: a bool as a number.
 /// @param value The value.
-/// @return Its hash, its alternative mixed in.
-std::size_t value_hash(const Value &value) {
-    const std::size_t kind = std::hash<std::size_t>{}(value.index());
-    return std::visit(
-        [kind]<typename T>(const T &held) {
-            if constexpr (std::is_same_v<T, double>) {
-                return mix(kind, number_hash(held));
-            } else if constexpr (std::is_same_v<T, std::string>) {
-                return mix(kind, std::hash<std::string>{}(held));
-            } else if constexpr (std::is_same_v<T, bool>) {
-                return mix(kind, std::hash<bool>{}(held));
-            } else if constexpr (std::is_same_v<T, Pair>) {
-                return mix(mix(kind, number_hash(held.at(0))), number_hash(held.at(1)));
-            } else {
-                return kind;
-            }
-        },
-        value);
+/// @return Its alternative's index, a bool's that of a number.
+std::size_t hashed_as(const Value &value) {
+    return std::holds_alternative<bool>(value) ? Value{0.0}.index() : value.index();
 }
 
 /// Refuse a param an aggregate does not take: the first such in sorted
@@ -379,11 +390,44 @@ void refuse_unknown(const Aggregate::Spec &spec, std::span<const Given> given) {
 
 } // namespace
 
+bool same(const Value &left, const Value &right) {
+    using Held = std::shared_ptr<const Object>;
+    if (const auto *object = std::get_if<Held>(&left)) {
+        return (*object)->equals(right);
+    }
+    if (const auto *object = std::get_if<Held>(&right)) {
+        return (*object)->equals(left);
+    }
+    return left == right;
+}
+
+std::size_t hash_of(const Value &value) {
+    const std::size_t kind = std::hash<std::size_t>{}(hashed_as(value));
+    return std::visit(
+        [kind]<typename T>(const T &held) {
+            if constexpr (std::is_same_v<T, double>) {
+                return mix(kind, number_hash(held));
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                return mix(kind, std::hash<std::string>{}(held));
+            } else if constexpr (std::is_same_v<T, bool>) {
+                return mix(kind, number_hash(held ? 1.0 : 0.0));
+            } else if constexpr (std::is_same_v<T, Pair>) {
+                return mix(mix(kind, number_hash(held.at(0))), number_hash(held.at(1)));
+            } else if constexpr (std::is_same_v<T, std::shared_ptr<const Object>>) {
+                return held->hash();
+            } else {
+                return kind;
+            }
+        },
+        value);
+}
+
 Given given(std::string name, const Value &value) {
     Given out;
     out.name_repr = shows(text_repr(name));
     out.name = std::move(name);
     out.value.repr = shows(python_repr(value));
+    out.as_given = value;
     std::visit(
         [&out]<typename T>(const T &held) {
             if constexpr (std::is_same_v<T, double>) {
@@ -420,6 +464,8 @@ std::string python_repr(const Value &value) {
                 return held ? "True" : "False";
             } else if constexpr (std::is_same_v<T, Pair>) {
                 return std::format("({}, {})", float_repr(held.at(0)), float_repr(held.at(1)));
+            } else if constexpr (std::is_same_v<T, std::shared_ptr<const Object>>) {
+                return held->repr();
             } else {
                 return "None";
             }
@@ -452,19 +498,54 @@ std::vector<Param> Aggregate::full() const {
                                   std::format("give it by keyword, such as sq.agg.{}(x, {}=0.9).",
                                               spec_->name, each.name));
         }
-        out.push_back({std::string(each.name), std::move(value)});
+        out.push_back({each.name, std::move(value)});
     }
+    // A user's aggregate made with a param it does not take passes it on.
+    for (const Param &set : params_) {
+        if (std::ranges::find(spec_->defaults, set.name, &Default::name) == spec_->defaults.end()) {
+            out.push_back(set);
+        }
+    }
+    std::ranges::sort(out, {}, &Param::name);
     return out;
 }
 
-Aggregate Aggregate::with(std::span<const Given> given) const {
+Aggregate Aggregate::user(std::string name, bool numeric_only, std::vector<Takes> takes,
+                          std::vector<Param> params) {
+    auto spec = std::make_shared<Spec>();
+    spec->name = std::move(name);
+    spec->kind = Kind::user;
+    spec->numeric_only = numeric_only;
+    for (auto &each : takes) {
+        // The old `{**_CHECKS, **checks}`: the built-ins' checks by the
+        // param's name, unless the user gave one.
+        Check check = Check::none;
+        if (each.own_check) {
+            check = Check::own;
+        } else if (each.name == "q") {
+            check = Check::q;
+        } else if (each.name == "method") {
+            check = Check::method;
+        } else if (each.name == "approx") {
+            check = Check::approx;
+        }
+        spec->defaults.push_back({std::move(each.name), std::move(each.default_value), check});
+    }
+    std::ranges::sort(spec->defaults, {}, &Default::name);
+    Aggregate out(std::move(spec));
+    out.params_ = std::move(params);
+    std::ranges::sort(out.params_, {}, &Param::name);
+    return out;
+}
+
+Aggregate Aggregate::with(std::span<const Given> given, const OwnCheck &own) const {
     refuse_unknown(*spec_, given);
     Aggregate out = *this;
     for (const Given &each : given) {
         const auto &default_ = *std::ranges::find(spec_->defaults, each.name, &Default::name);
-        Value normal = checked(spec_->name, default_.check, each);
+        Value normal = checked(spec_->name, default_.check, each, own);
         std::erase_if(out.params_, [&each](const Param &set) { return set.name == each.name; });
-        if (normal != default_.value) {
+        if (!same(normal, default_.value)) {
             out.params_.push_back({each.name, std::move(normal)});
         }
     }
@@ -481,6 +562,14 @@ void Aggregate::refuse_column(const Repr &x) const {
                     spec_->name, spec_->name));
 }
 
+void Aggregate::refuse_built(const Repr &returned) const {
+    throw core::UserError(
+        std::format("sq.agg.{}'s build returned {}, which is not a column expression.", spec_->name,
+                    returned()),
+        "an aggregate's build returns the expression a step learns, a duckdb.Expression.",
+        R"(return one from build, such as duckdb.FunctionExpression("avg", x).)");
+}
+
 std::string Aggregate::repr() const {
     if (params_.empty()) {
         return std::format("sq.agg.{}", spec_->name);
@@ -494,9 +583,9 @@ std::string Aggregate::repr() const {
 }
 
 std::size_t Aggregate::hash() const {
-    std::size_t seed = std::hash<std::string_view>{}(spec_->name);
+    std::size_t seed = std::hash<std::string>{}(spec_->name);
     for (const Param &each : params_) {
-        seed = mix(mix(seed, std::hash<std::string>{}(each.name)), value_hash(each.value));
+        seed = mix(mix(seed, std::hash<std::string>{}(each.name)), hash_of(each.value));
     }
     return seed;
 }

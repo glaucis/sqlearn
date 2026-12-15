@@ -145,4 +145,16 @@ TEST_CASE("an aggregate keeps the column's hostile name", "[expr][agg]") {
                  R"(isnan(TRY_CAST("a""b" AS DOUBLE))) THEN NULL ELSE "a""b" END)))"));
 }
 
+TEST_CASE("a user's aggregate is no build of sqlearn's: asking for one is a bug", "[expr][agg]") {
+    const auto mine = sq::agg::Aggregate::user("double_mean", true, {}, {});
+    try {
+        (void)sq::expr::build(mine, sq::expr::column("a"));
+        FAIL("a user's aggregate was built by sqlearn");
+    } catch (const sq::core::UserError &) {
+        FAIL("a bug was reported as the user's mistake");
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what()) == "sq.agg.double_mean was asked of sqlearn's own builds");
+    }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

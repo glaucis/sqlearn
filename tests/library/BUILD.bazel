@@ -10,6 +10,8 @@ sq_pytest_files(
     options = {
         # The aggregates cross the engine's binding: sqlearn is imported.
         "test_agg.py": {"imports_sqlearn": True},
+        # A user's aggregate crosses the engine's binding: sqlearn is imported.
+        "test_agg_user.py": {"imports_sqlearn": True},
         # The expressions cross the engine's binding: sqlearn is imported.
         "test_bridge.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.

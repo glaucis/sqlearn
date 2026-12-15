@@ -12,11 +12,15 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <functional> // IWYU pragma: keep
 #include <limits>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the quantiles and
@@ -28,7 +32,48 @@ using sq::agg::Aggregate;
 using sq::agg::Given;
 using sq::agg::Kind;
 using sq::agg::Param;
+using sq::agg::Takes;
 using sq::agg::Value;
+
+/// A user's value as a binding holds it, standing in for a Python object:
+/// it prints as its text and equals another of the same text.
+class Held final : public sq::agg::Object {
+public:
+    /// Hold `text`.
+    /// @param text What it prints as.
+    explicit Held(std::string text) : text_(std::move(text)) {}
+
+    [[nodiscard]] std::string repr() const override { return text_; }
+
+    [[nodiscard]] std::size_t hash() const override { return std::hash<std::string>{}(text_); }
+
+    [[nodiscard]] bool equals(const Value &other) const override {
+        const auto *object = std::get_if<std::shared_ptr<const sq::agg::Object>>(&other);
+        const auto *same = object != nullptr ? dynamic_cast<const Held *>(object->get()) : nullptr;
+        return same != nullptr && same->text_ == text_;
+    }
+
+private:
+    std::string text_;
+};
+
+/// Return a user's value printing as `text`.
+/// @param text Its repr.
+/// @return The value.
+Value held(std::string text) {
+    return std::make_shared<const Held>(std::move(text));
+}
+
+/// Return a param given by keyword with a user's value, of no kind a check
+/// takes.
+/// @param name The keyword.
+/// @param text The value's repr.
+/// @return The param.
+Given given_held(std::string name, std::string text) {
+    Given out = sq::agg::given(std::move(name), held(text));
+    out.value.repr = [text = std::move(text)] { return text; };
+    return out;
+}
 
 /// Return the built-in aggregate of a name.
 /// @param name A name the catalogue has.
@@ -309,6 +354,122 @@ TEST_CASE("a repr is made only when a message needs it", "[agg]") {
     counted.name_repr = counted.value.repr;
     (void)builtin("quantile").with(std::vector<Given>{counted});
     CHECK(made == 0);
+}
+
+TEST_CASE("a user's aggregate is a name, the params it takes and those set", "[agg][user]") {
+    const auto trim = Aggregate::user("trim", true, {{"p", held("0.1")}}, {});
+    CHECK(trim.kind() == Kind::user);
+    CHECK(std::string(trim.name()) == "trim");
+    CHECK(trim.numeric_only());
+    CHECK(trim.repr() == "sq.agg.trim");
+    CHECK(trim.params().empty());
+    CHECK(trim.full() == std::vector<Param>{{"p", held("0.1")}});
+    CHECK_FALSE(Aggregate::user("any", false, {}, {}).numeric_only());
+}
+
+TEST_CASE("a user's aggregate keeps a value no check takes as given", "[agg][user]") {
+    const auto trim = Aggregate::user("trim", true, {{"p", held("0.1")}}, {});
+    const auto set = trim.with(std::vector<Given>{given_held("p", "1")});
+    CHECK(set.repr() == "sq.agg.trim(p=1)");
+    CHECK(set.params() == std::vector<Param>{{"p", held("1")}});
+    // Its default given is left out.
+    CHECK(set.with(std::vector<Given>{given_held("p", "0.1")}) == trim);
+}
+
+TEST_CASE("a user's aggregate keeps the params it was made with, as given, sorted", "[agg][user]") {
+    const auto made = Aggregate::user("trim", true, {{"p", held("0.1")}},
+                                      {{"z", held("[1]")}, {"p", held("0.1")}});
+    // Neither checked nor dropped for being the default, as the old kept them.
+    CHECK(made.repr() == "sq.agg.trim(p=0.1, z=[1])");
+    CHECK(made.full() == std::vector<Param>{{"p", held("0.1")}, {"z", held("[1]")}});
+}
+
+TEST_CASE("a user's aggregate refuses a param it does not take in the old words", "[agg][user]") {
+    const auto trim = Aggregate::user("trim", true, {{"p", held("0.1")}, {"b", held("2")}}, {});
+    CHECK(refusal([&] { (void)trim.with(std::vector<Given>{given_held("z", "1")}); }) ==
+          "sq.agg.trim got the param 'z', which it does not take. Why: the params it takes "
+          "are: 'b', 'p'. Fix: remove 'z'.");
+    const auto bare = Aggregate::user("bare", true, {}, {});
+    CHECK(refusal([&] { (void)bare.with(std::vector<Given>{given_held("z", "1")}); }) ==
+          "sq.agg.bare got the param 'z', which it does not take. Why: the params it takes "
+          "are: none. Fix: remove 'z'.");
+}
+
+TEST_CASE("a user's param named q, method or approx is checked as the built-ins' are",
+          "[agg][user]") {
+    const auto mine = Aggregate::user(
+        "mine", true, {{"q", held("None")}, {"method", held("None")}, {"approx", held("None")}},
+        {});
+    CHECK(refusal([&] { (void)mine.with(std::vector<Given>{kw("q", 2.0)}); }) ==
+          "sq.agg.mine got q=2.0, which is not a number between 0 and 1. Why: q is the share "
+          "of the values at or below the quantile. Fix: give q as a number such as "
+          "sq.agg.mine(q=0.9).");
+    CHECK(refusal([&] {
+              (void)mine.with(std::vector<Given>{kw("method", std::string("nearest"))});
+          }).starts_with("sq.agg.mine got method='nearest', which is not built."));
+    CHECK(refusal([&] {
+              (void)mine.with(std::vector<Given>{kw("approx", 1.0)});
+          }).starts_with("sq.agg.mine got approx=1.0, which is not True or False."));
+    CHECK(mine.with(std::vector<Given>{kw("q", 0.5)}).params() == std::vector<Param>{{"q", 0.5}});
+}
+
+TEST_CASE("a user's own check runs in the order given, its value kept", "[agg][user]") {
+    const auto mine =
+        Aggregate::user("mine", true, {{"a", held("0")}, {"q", held("None"), true}}, {});
+    std::vector<std::string> asked;
+    const Aggregate::OwnCheck own = [&asked](const Given &each) -> Value {
+        asked.push_back(each.name);
+        return held("checked " + each.value.repr());
+    };
+    // The user's check of q stands in for the built-in one: 2.0 passes it.
+    const auto set = mine.with(std::vector<Given>{kw("q", 2.0), given_held("a", "1")}, own);
+    CHECK(asked == std::vector<std::string>{"q"});
+    CHECK(set.repr() == "sq.agg.mine(a=1, q=checked 2.0)");
+}
+
+TEST_CASE("a user's own check missing is sqlearn's bug", "[agg][user]") {
+    const auto mine = Aggregate::user("mine", true, {{"q", held("None"), true}}, {});
+    CHECK_THROWS_AS(mine.with(std::vector<Given>{kw("q", 0.5)}), sq::core::Error);
+}
+
+TEST_CASE("a build returning no expression is refused, naming what it returned", "[agg][user]") {
+    const auto mine = Aggregate::user("double_mean", true, {}, {});
+    CHECK(refusal([&] { mine.refuse_built([] { return std::string("'a'"); }); }) ==
+          "sq.agg.double_mean's build returned 'a', which is not a column expression. Why: an "
+          "aggregate's build returns the expression a step learns, a duckdb.Expression. Fix: "
+          "return one from build, such as duckdb.FunctionExpression(\"avg\", x).");
+}
+
+TEST_CASE("aggregates of one name and equal params are equal, user's or built-in", "[agg][user]") {
+    const auto mine = Aggregate::user("trim", true, {{"p", held("0.1")}}, {});
+    const auto again = Aggregate::user("trim", false, {{"p", held("0.5")}}, {});
+    CHECK(mine == again);
+    CHECK(mine.hash() == again.hash());
+    const auto one = mine.with(std::vector<Given>{given_held("p", "1")});
+    const auto other_one = again.with(std::vector<Given>{given_held("p", "1")});
+    CHECK(one == other_one);
+    CHECK(one.hash() == other_one.hash());
+    CHECK_FALSE(one == mine.with(std::vector<Given>{given_held("p", "2")}));
+    // A user's quantile with q set equals the built-in one with the same q.
+    const auto quantile = Aggregate::user("quantile", true, {{"q", held("None")}}, {});
+    const auto ninety = quantile.with(std::vector<Given>{kw("q", 0.9)});
+    CHECK(ninety == with(builtin("quantile"), {kw("q", 0.9)}));
+    CHECK(ninety.hash() == with(builtin("quantile"), {kw("q", 0.9)}).hash());
+}
+
+TEST_CASE("a bool hashes as its number, as Python's True hashes as 1.0", "[agg]") {
+    CHECK(sq::agg::hash_of(Value{true}) == sq::agg::hash_of(Value{1.0}));
+    CHECK(sq::agg::hash_of(Value{false}) == sq::agg::hash_of(Value{0.0}));
+    CHECK(sq::agg::hash_of(held("x")) == Held("x").hash());
+}
+
+TEST_CASE("a user's value prints, equals and hashes by itself", "[agg][user]") {
+    CHECK(sq::agg::python_repr(held("np.float64(0.5)")) == "np.float64(0.5)");
+    CHECK(sq::agg::same(held("a"), held("a")));
+    CHECK_FALSE(sq::agg::same(held("a"), held("b")));
+    CHECK_FALSE(sq::agg::same(held("a"), Value{1.0}));
+    CHECK_FALSE(sq::agg::same(Value{1.0}, held("a")));
+    CHECK(sq::agg::same(Value{1.0}, Value{1.0}));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
