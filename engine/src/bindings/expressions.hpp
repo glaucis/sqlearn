@@ -36,9 +36,11 @@ namespace sq::bindings {
 /// @return Its tree: its text, as `str()` gives it, parsed.
 /// @throws sq::core::Error When `expression` is no duckdb.Expression: a
 ///     bug of sqlearn's, as only its own code hands the bridge a value.
-/// @throws sq::core::UserError When its text does not parse (DuckDB reads
-///     at most 1000 levels of nesting) or holds a lone surrogate: the
-///     user's expression, so the user's mistake.
+/// @throws sq::core::UserError When its text nests past DuckDB's limit (1000
+///     levels) or holds a lone surrogate: the user's expression, so the
+///     user's mistake.
+/// @throws sq::core::Error When the text DuckDB's printer wrote does not
+///     parse for any other reason: a bug.
 [[nodiscard]] expr::Tree from_python(nanobind::handle expression);
 
 /// Return the tree of a Python value as a constant.

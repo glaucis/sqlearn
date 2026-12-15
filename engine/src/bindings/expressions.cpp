@@ -270,19 +270,6 @@ std::string shortened(const std::string &text) {
     return text.substr(0, end) + "...";
 }
 
-/// Return a reason as a sentence: a capital first, a full stop last.
-/// @param reason The reason, as DuckDB gave it.
-/// @return The sentence.
-std::string sentence(std::string reason) {
-    if (!reason.empty() && reason.front() >= 'a' && reason.front() <= 'z') {
-        reason.front() = static_cast<char>(reason.front() - 'a' + 'A');
-    }
-    if (!reason.ends_with('.')) {
-        reason += '.';
-    }
-    return reason;
-}
-
 /// Return `duckdb.ConstantExpression` of a value, or nothing when Python
 /// cannot hold the value (duckdb-python's conversion refuses its type or
 /// range) or the constructor refuses it: the node then goes node by node.
@@ -965,13 +952,16 @@ expr::Tree from_python(nb::handle expression) {
     try {
         return expr::parse(text);
     } catch (const core::Error &error) {
-        // The user's expression, not sqlearn's text: their mistake.
+        // Only DuckDB's depth limit is the user's mistake; any other text its own
+        // printer wrote and its parser refuses is a bug, left as it is.
+        if (!std::string_view(error.why()).contains("Max expression depth limit of")) {
+            throw;
+        }
         throw core::UserError(
             std::format("The expression {} does not parse in DuckDB.", shortened(text)),
-            sentence(error.why()),
-            "Write it flatter, within DuckDB's max_expression_depth of 1000 levels: a long "
-            "chain of + over many columns, for example, can be one call, such as "
-            "list_sum([...]).");
+            "It nests deeper than DuckDB's default limit of 1000 levels.",
+            "Write it flatter: a long chain of + over many columns, for example, can be "
+            "one call, such as list_sum([...]).");
     }
 }
 

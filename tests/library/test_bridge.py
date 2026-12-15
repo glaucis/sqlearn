@@ -272,7 +272,24 @@ def test_an_expression_nested_past_duckdbs_limit_is_the_users_mistake():
     message = users_mistake(raised)
     assert message.startswith("The expression ((((")
     assert "does not parse in DuckDB. Why: " in message
-    assert "Max expression depth limit of 1000 exceeded" in message
+    assert "nests deeper than DuckDB's default limit of 1000 levels" in message
+    assert "SET" not in message
+    assert "max_expression_depth" not in message
+    assert "Fix: Write it flatter" in message
+
+
+def test_a_printer_text_duckdb_refuses_is_a_bug_not_the_users_mistake():
+    """Text DuckDB's own printer wrote that its parser refuses, for another
+    reason than depth, is sqlearn's or DuckDB's bug: an InternalError."""
+
+    class Garbled(duckdb.Expression):
+        """An expression whose printer writes SQL that is no expression."""
+
+        def __str__(self) -> str:
+            return "((1 +"
+
+    with pytest.raises(InternalError):
+        engine._round_trip(Garbled(K(1)))
 
 
 def test_a_lone_surrogate_in_a_name_is_the_users_mistake():
