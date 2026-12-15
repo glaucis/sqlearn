@@ -1588,13 +1588,22 @@ py_test(
 # shows the gap without it, as CMake's sq_target_flavor links it into every
 # executable but UNHOOKED's: the locked llvm-objdump names each program's
 # libraries (hook_loaded_test.sh). The programs are report_lines_test's,
-# less those not built in tysan (crash's test leaves it; the address and
-# undefined canaries are dev's), with tysan's canary and the hook's own two.
+# less those not built in tysan (the crash, agg, dist, names and select
+# groups' tests and replays leave it, crash_out_of_tysan_test's groups; the
+# address and undefined canaries are dev's), with tysan's canary and the
+# hook's own two.
 _HOOKED = [
     p
     for p in _REPORT_LINES_PROGRAMS
     if p not in [
+        "//engine/fuzz:replay_dist",
+        "//engine/fuzz:replay_names",
+        "//engine/fuzz:replay_select",
+        "//engine/src/agg:test_agg",
         "//engine/src/crash:test_crash",
+        "//engine/src/dist:test_dist",
+        "//engine/src/names:test_names",
+        "//engine/src/select:test_select",
         "//engine/tests/canary:canary_asan",
         "//engine/tests/canary:canary_ubsan",
     ]
