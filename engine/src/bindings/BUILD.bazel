@@ -40,6 +40,7 @@ _DEPENDENCY_DEFINES = SQ_CPPTRACE_DEFINES
 cc_library(
     name = "bindings",
     srcs = [
+        "agg.cpp",
         "connection.cpp",
         "expressions.cpp",
         "fn.cpp",
@@ -68,6 +69,7 @@ cc_library(
     deps = [
         "//engine/bazel/python:headers",
         "//engine/bazel/python:nanobind_headers",
+        "//engine/src/agg:agg_module",
         "//engine/src/core:core_module",
         "//engine/src/crash:crash_module",
         "//engine/src/expr",
@@ -99,6 +101,7 @@ sq_args_test(
 # flavour they are built in.
 sq_tidy_tests(
     srcs = [
+        "agg.cpp",
         "connection.cpp",
         "expressions.cpp",
         "fn.cpp",

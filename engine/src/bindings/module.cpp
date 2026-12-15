@@ -143,6 +143,7 @@ NB_MODULE(_native, m) {
           "Raise a step's error, as the engine does.");
     m.def("_warn_for_test", &warn_for_test, nb::arg("message"),
           "Issue a DefaultsUsedWarning, as the engine does.");
+    sq::bindings::add_agg(m);
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
     sq::bindings::add_fn(m);

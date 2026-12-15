@@ -1469,6 +1469,7 @@ sh_test(
 # makes at the link (engine/bazel/toolchain/BUILD.bazel, generate_dsym_file);
 # on Linux from the program's own debug lines.
 _REPORT_LINES_PROGRAMS = [
+    "//engine/src/agg:test_agg",
     "//engine/src/core:test_core",
     "//engine/src/crash:test_crash",
     "//engine/src/dist:test_dist",

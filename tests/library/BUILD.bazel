@@ -8,6 +8,8 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 sq_pytest_files(
     files = glob(["test_*.py"]),
     options = {
+        # The aggregates cross the engine's binding: sqlearn is imported.
+        "test_agg.py": {"imports_sqlearn": True},
         # The expressions cross the engine's binding: sqlearn is imported.
         "test_bridge.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.

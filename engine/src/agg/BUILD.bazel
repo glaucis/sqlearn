@@ -1,0 +1,32 @@
+# The agg group: the aggregates' catalogue (`sq.agg`), each by its name with
+# its params' defaults, the old checks of the params and their messages, the
+# `repr`, equality and hash (the old `agg/aggregates.py`'s rules,
+# docs/specs/native-engine-g1-expressions-and-names.md §4.3), over plain
+# values. It knows no DuckDB, and it builds on every place, Windows
+# included; each aggregate's expression is the expression library's
+# (//engine/src/expr, aggregates.hpp).
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "agg",
+    srcs = ["agg.cpp"],
+    hdrs = ["agg.hpp"],
+    tests = ["//engine/tests/agg:test_agg.cpp"],
+    deps = ["//engine/src/core"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

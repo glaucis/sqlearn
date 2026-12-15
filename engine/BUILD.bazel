@@ -227,6 +227,7 @@ sq_groups_manifest(
     name = "groups",
     groups = [
         "//engine/src/core:core_layering",
+        "//engine/src/agg:agg_layering",
         "//engine/src/crash:crash_layering",
         "//engine/src/dist:dist_layering",
         "//engine/src/gram:gram_layering",

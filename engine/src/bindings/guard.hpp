@@ -73,6 +73,12 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
     }
 }
 
+/// Add `Aggregate`, `sq.agg`'s aggregates, with `agg_builtin`, `agg_lookup`,
+/// `agg_present`, `agg_methods` and `_live_aggregates`, their leak check's
+/// hook, to the module.
+/// @param m The _native module.
+void add_agg(nanobind::module_ &m);
+
 /// Add the column functions of `sq.fn` (fn_ln, fn_coalesce, fn_const, ...) to
 /// the module.
 /// @param m The _native module.

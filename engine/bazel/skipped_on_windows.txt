@@ -890,6 +890,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/agg:leaks_agg macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/group:leaks_group macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
@@ -980,6 +981,8 @@
 //tests/githooks:test_pre_commit_secrets the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/githooks:test_pre_merge_commit the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/githooks:test_pre_push the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
+//tests/library:test_agg_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_agg_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_bridge_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_bridge_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_errors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -1521,6 +1524,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/agg:leaks_agg macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/group:leaks_group macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
@@ -1959,6 +1963,7 @@
 //engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
 //engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/agg:leaks_agg macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/group:leaks_group macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/select:leaks_select macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
@@ -2050,6 +2055,8 @@
 //tests/githooks:test_pre_commit_secrets the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/githooks:test_pre_merge_commit the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
 //tests/githooks:test_pre_push the Mac's and Linux's tooling, which no Windows job runs (ruling 18; SQ_WINDOWS_SKIPPED in engine/bazel/pytest.bzl)
+//tests/library:test_agg_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_agg_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_bridge_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_bridge_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_errors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)

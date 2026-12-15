@@ -45,6 +45,7 @@ cc_binary(
     name = "test_expr",
     testonly = True,
     srcs = [
+        "test_aggregates.cpp",
         "test_functions.cpp",
         "test_helpers.cpp",
         "test_round_trip.cpp",
@@ -62,6 +63,7 @@ cc_binary(
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }) + SQ_NOT_ON_WINDOWS,
     deps = [
+        "//engine/src/agg:agg_module",
         "//engine/src/core:core_module",
         "//engine/src/expr",
         "@catch2",
@@ -117,6 +119,7 @@ sq_launched_test(
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "test_aggregates.cpp",
         "test_functions.cpp",
         "test_helpers.cpp",
         "test_round_trip.cpp",

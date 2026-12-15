@@ -149,6 +149,7 @@ _TEST_ONLY_DEFINES = [
 # own entry against its `defines` and its dependencies' entries, so the
 # table cannot go stale unseen.
 _PASSED_ON = {
+    "agg": [],
     "core": [],
     "crash": [
         "SQ_CRASH_TEST_HOOKS",

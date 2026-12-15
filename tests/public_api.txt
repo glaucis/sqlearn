@@ -1,4 +1,20 @@
 sqlearn.__version__: str
+sqlearn.agg: module
+sqlearn.agg.Aggregate: nb_type
+sqlearn.agg.approx_quantile(*args, **kwargs)
+sqlearn.agg.count(*args, **kwargs)
+sqlearn.agg.distinct(*args, **kwargs)
+sqlearn.agg.iqr(*args, **kwargs)
+sqlearn.agg.max(*args, **kwargs)
+sqlearn.agg.maxabs(*args, **kwargs)
+sqlearn.agg.mean(*args, **kwargs)
+sqlearn.agg.median(*args, **kwargs)
+sqlearn.agg.min(*args, **kwargs)
+sqlearn.agg.mode(*args, **kwargs)
+sqlearn.agg.quantile(*args, **kwargs)
+sqlearn.agg.range(*args, **kwargs)
+sqlearn.agg.std(*args, **kwargs)
+sqlearn.agg.var(*args, **kwargs)
 sqlearn.cols(*names: str) -> sqlearn._native.Selector
 sqlearn.errors: module
 sqlearn.errors.DefaultsUsedWarning: type

@@ -32,11 +32,13 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 cc_library(
     name = "expr",
     srcs = [
+        "aggregates.cpp",
         "functions.cpp",
         "helpers.cpp",
         "tree.cpp",
     ],
     hdrs = [
+        "aggregates.hpp",
         "functions.hpp",
         "helpers.hpp",
         "tree.hpp",
@@ -51,6 +53,7 @@ cc_library(
         "//engine/tests/expr:__pkg__",
     ],
     deps = [
+        "//engine/src/agg:agg_module",
         "//engine/src/core:core_module",
         "@duckdb_python//:duckdb_headers",
     ],
@@ -61,6 +64,7 @@ cc_library(
 # flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "aggregates.cpp",
         "functions.cpp",
         "helpers.cpp",
         "tree.cpp",
