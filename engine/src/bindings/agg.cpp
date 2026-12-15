@@ -13,7 +13,10 @@
 /// Python objects held as agg::Object (`PyValue`), and its build and own
 /// checks are kept in the instance's `__dict__` (`_build`, `_checks`, the
 /// old attributes' names), which nanobind's collector support traverses, so
-/// a build that closes over its own aggregate is a cycle Python frees.
+/// a build that closes over its own aggregate is a cycle Python frees. A
+/// param value holding the aggregate itself is not collectable: the values
+/// are shared between derived aggregates by `shared_ptr`, so no one
+/// instance's traverse may count them.
 #include "agg/agg.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
@@ -211,23 +214,30 @@ nb::object python_value(const agg::Value &value) {
 }
 
 /// Return the number a Python value equals, as Python compares: a bool as
-/// 1.0 or 0.0, an int or a float a double holds exactly.
+/// 1.0 or 0.0; any other number (numpy's scalars, Fraction, Decimal, a
+/// complex with no imaginary part) as the double it converts to, when it
+/// equals that double. Called on hashable values only (`PyValue::hash`).
 /// @param value Any Python value.
 /// @return The number, or nothing.
 std::optional<double> number_of(nb::handle value) {
     if (nb::isinstance<nb::bool_>(value)) {
         return nb::cast<bool>(value) ? 1.0 : 0.0;
     }
-    const bool floating = nb::isinstance<nb::float_>(value);
-    if (!floating && !nb::isinstance<nb::int_>(value)) {
+    if (nb::isinstance<nb::str>(value) || PyNumber_Check(value.ptr()) == 0) {
         return std::nullopt;
     }
-    const double out = floating ? PyFloat_AsDouble(value.ptr()) : PyLong_AsDouble(value.ptr());
+    double out = 0.0;
+    if (PyComplex_Check(value.ptr()) != 0) {
+        out = PyComplex_RealAsDouble(value.ptr());
+    } else {
+        out = PyFloat_AsDouble(value.ptr());
+    }
     if (PyErr_Occurred() != nullptr) {
-        PyErr_Clear(); // an int past a double equals no float
+        PyErr_Clear(); // past a double, or no float of it: equals no float
         return std::nullopt;
     }
-    // An int a double rounds equals no float.
+    // A value the double rounds, or a complex with an imaginary part,
+    // equals no float.
     if (!nb::float_(out).equal(value)) {
         return std::nullopt;
     }
@@ -265,10 +275,13 @@ std::optional<agg::Value> plain_of(nb::handle value) {
 }
 
 std::size_t PyValue::hash() const {
+    // Python's hash first: an unhashable value (a list, an array) stays
+    // unhashable, as the old tuple of params was.
+    const auto own = static_cast<std::size_t>(nb::hash(object_));
     if (const auto plain = plain_of(object_)) {
         return agg::hash_of(*plain);
     }
-    return static_cast<std::size_t>(nb::hash(object_));
+    return own;
 }
 
 bool PyValue::equals(const agg::Value &other) const {

@@ -7,6 +7,8 @@ import gc
 import inspect
 import pickle
 from collections.abc import Callable, Mapping
+from decimal import Decimal
+from fractions import Fraction
 
 import _duckdb
 import duckdb
@@ -201,6 +203,53 @@ def test_aggregates_of_one_name_and_params_are_equal():
     assert one(p=2) != one(p=3)
     assert one != sq.agg.Aggregate("yours", _scaled, defaults={"p": None})
     assert one != "mine"
+
+
+@pytest.mark.parametrize(
+    ("value", "plain"),
+    [
+        (np.float32(0.5), 0.5),
+        (np.float64(0.25), 0.25),
+        (np.int64(2), 2),
+        (np.int64(2), 2.0),
+        (np.True_, True),
+        (np.True_, 1.0),
+        (Fraction(1, 2), 0.5),
+        (Decimal("0.5"), 0.5),
+        (complex(2, 0), 2.0),
+        ((np.float32(0.5), np.int64(3)), (0.5, 3)),
+        ((Fraction(1, 4), Decimal(1)), (0.25, 1.0)),
+    ],
+)
+def test_equal_params_hash_alike_whatever_their_type(value, plain):
+    """A param equal to a plain one, whatever its type, makes an equal
+    aggregate that hashes alike, as the old hashed with Python's hash."""
+    mine = sq.agg.Aggregate("mine", _scaled, defaults={"p": None})
+    assert mine(p=value) == mine(p=plain)
+    assert hash(mine(p=value)) == hash(mine(p=plain))
+
+
+@pytest.mark.parametrize(
+    ("value", "plain"),
+    [
+        (np.float64(0.1), 0.2),
+        (Decimal("0.1"), 0.1),
+        (Fraction(1, 3), 1 / 3),
+        (complex(2, 1), 2.0),
+        ((Decimal("0.1"), 1), (0.1, 1)),
+    ],
+)
+def test_unequal_params_stay_unequal(value, plain):
+    """A value Python finds unequal to a plain one stays unequal."""
+    mine = sq.agg.Aggregate("mine", _scaled, defaults={"p": None})
+    assert mine(p=value) != mine(p=plain)
+
+
+def test_an_unhashable_number_keeps_the_aggregate_unhashable():
+    """An array, a number of sorts, is unhashable, as the old tuple was."""
+    mine = sq.agg.Aggregate("mine", _scaled, defaults={"p": None})
+    with pytest.raises(TypeError, match="unhashable"):
+        hash(mine(p=np.array([0.5])))
 
 
 def test_a_user_quantile_equals_the_built_in_one():
