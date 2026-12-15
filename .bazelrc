@@ -6,9 +6,11 @@
 # .bazelrc.cache, the three paths, before every command (Windows: its jobs run
 # tools/bazel_cache_rc.sh). Never edit that file by hand.
 try-import %workspace%/.bazelrc.cache
-# The disk cache's own clean-up, run when the server is idle (9.3.3's names).
+# The disk cache's own clean-up, run when the server is idle (9.3.3's names):
+# at most 40 GiB, and nothing unused for 7 days (Tomas, 2026-12-15), so the
+# leftovers of finished work go within a week.
 common --experimental_disk_cache_gc_max_size=40G
-common --experimental_disk_cache_gc_max_age=30d
+common --experimental_disk_cache_gc_max_age=7d
 
 # The server quits after 10 idle minutes, not Bazel's 3 hours, so its memory
 # goes back to the machine soon after a build (Tomas, 2026-12-15: start it
