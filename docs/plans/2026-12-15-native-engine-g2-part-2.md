@@ -239,6 +239,34 @@ The index plan's; Tasks 6 to 9 own its five lines.
 - [ ] **Step 5: Commit** `feat: strings, relations and the refusals of an
   input (#82)`.
 
+### Task 10b: Two stale-answer gaps in the keys, closed
+
+Added 2026-12-15 from the research for #115
+(`docs/questions/change-detection-metadata.md`), the controller's ruling: the
+spec's anti-goal (never a stale answer) outranks its metadata key.
+
+**Files:**
+- Modify: `engine/src/session/keys.cpp`, `engine/src/session/session.hpp`,
+  `engine/tests/session/test_keys.cpp`, `engine/src/bindings/inputs.cpp`,
+  `tests/library/test_inputs.py`; ADR 0100 (its key table)
+
+**Interfaces:**
+- Changes: a table of a database file is keyed by `content_key`, as every
+  other table; `storage` and `notice_edit` stay, for the changed-in-place
+  warning alone. `content_key`'s hash also covers each float column's sign
+  (for example `hash(t, rn, signbit(c1), signbit(c2), …)` over the FLOAT and
+  DOUBLE columns, nested types included where DuckDB's `hash` folds them), so
+  `0.0` and `-0.0` differ.
+
+- [ ] **Step 1: Write the failing tests**: `"a reused block list with other
+  data is a new key"` (the research's experiment e1: update, checkpoint,
+  update, checkpoint until the block list repeats, assert the keys differ);
+  `"0.0 and -0.0 are different content"` (a DOUBLE and a FLOAT column, and in
+  a list); in Python, `test_a_frame_whose_zero_turns_negative_gets_a_new_key`.
+- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [ ] **Step 5: Commit** `fix: no stale key from reused blocks or a signed
+  zero (#82)`.
+
 ### Task 11: The origin, the saved-source warning, and the close
 
 **Files:**
