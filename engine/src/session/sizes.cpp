@@ -12,7 +12,6 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <exception>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
@@ -51,8 +50,7 @@ std::uint64_t parse_size(std::string_view text) {
 
 std::uint64_t memory_limit(duckdb::ClientContext &context) {
     const auto held = duckdb::DBConfig::GetConfig(context).options.maximum_memory;
-    return std::min<std::uint64_t>(held, memory::unlimited) == memory::unlimited ? memory::unlimited
-                                                                                 : held;
+    return held >= memory::unlimited ? memory::unlimited : held;
 }
 
 void set_memory_limit(duckdb::Connection &con, std::uint64_t bytes) {

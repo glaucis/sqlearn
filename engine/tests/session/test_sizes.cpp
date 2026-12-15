@@ -76,7 +76,7 @@ TEST_CASE("a connection without a limit reads as unlimited", "[session]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     REQUIRE(con.Query("SET memory_limit = '-1'")->HasError() == false);
-    CHECK(memory_limit(*con.context) >= sq::memory::unlimited);
+    CHECK(memory_limit(*con.context) == sq::memory::unlimited);
 }
 
 TEST_CASE("any text is a size or a refusal", "[session]") {
