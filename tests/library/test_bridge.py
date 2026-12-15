@@ -15,6 +15,7 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
+import sqlearn as sq
 from sqlearn import _native
 from sqlearn.errors import InternalError, SqlearnError
 
@@ -276,6 +277,31 @@ def test_an_expression_nested_past_duckdbs_limit_is_the_users_mistake():
     assert "SET" not in message
     assert "max_expression_depth" not in message
     assert "Fix: Write it flatter" in message
+
+
+def test_the_deepest_expression_the_bridge_takes_goes_through_an_aggregate():
+    """999 nested calls is the deepest a user's expression parses (DuckDB's
+    default limit of 1000 levels; 1000 is refused). It crosses to the engine,
+    sq.agg.iqr wraps it (its quantiles and the missing-value test hold it
+    twice each, a few levels deeper), and the whole tree goes back to Python:
+    each walk is run on every place, Windows' 1 MB stack included."""
+
+    def nested(depth: int) -> duckdb.Expression:
+        return functools.reduce(lambda x, _: F("abs", x), range(depth), C("a"))
+
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print this one.
+    sys.setrecursionlimit(10_000)
+    try:
+        spread = sq.agg.iqr(nested(999))
+        text = str(spread)
+        with pytest.raises(SqlearnError):
+            sq.agg.iqr(nested(1000))
+    finally:
+        sys.setrecursionlimit(limit)
+    assert text.startswith("(__sqlearn_quantile(")
+    assert text.count("abs(") == 999 * text.count('"a"')
+    assert text.count('"a"') >= 2
 
 
 def test_a_printer_text_duckdb_refuses_is_a_bug_not_the_users_mistake():
