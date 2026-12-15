@@ -326,7 +326,12 @@ def _locked_llvm_impl(rctx):
 SYSROOT = {}
 """.format(repr(sysroot)))
     values["includes"] = _builtin_includes(rctx, str(clang), arguments, _LLVM_FIX)
-    _module_map(rctx, values["includes"], _LLVM_FIX)
+
+    # On macOS the SDK's usr/include too: its own module maps (Darwin and
+    # the rest) would otherwise make each system header a module no group
+    # depends on, and the layering check refuses it.
+    sdk_headers = [values["sdk"] + "/usr/include"] if "sdk" in values else []
+    _module_map(rctx, values["includes"] + sdk_headers, _LLVM_FIX)
     if "sdk" in values:
         values["includes"] += _sdk_folders(rctx, values["sdk"])
     values["includes"] += _resource_share(rctx, str(clang), _LLVM_FIX)
