@@ -37,13 +37,17 @@ dependencies = [
 
 [dependency-groups]
 # The packages with a marker have no build for Windows on arm64 (run
-# 46338800539): rumdl and typos, lint tools no Windows job runs.
+# 46338800539): rumdl and typos, lint tools no Windows job runs; pyarrow
+# (26.0.1 has no win_arm64 wheel), so the tests that read Arrow and Polars
+# objects are Windows' to skip (engine/bazel/skipped_on_windows.txt).
 test = [
     "abi3audit>=0.0.26",
     "hypothesis>=6.170.15",
     "mpmath>=1.4.1",
     "numpy>=2.5.4",
     "pandas>=3.1.0",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",

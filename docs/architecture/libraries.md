@@ -189,6 +189,8 @@ CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 | numpy | Kept | The one runtime dependency, for the small matrix a Gram step solves (ADR 0057); 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
 | numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
 | pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. | — |
+| polars | Kept | The Python tests read Polars frames as inputs (tests/library/test_inputs_arrow.py), development only; 2.2.0 of 2026-11-24 is the latest release. | #82 |
+| pyarrow | Kept | The Python tests read Arrow objects as inputs, and DuckDB reads Polars frames through it (tests/library/test_inputs_arrow.py), development only; 26.0.1 of 2026-11-03 is the latest release, with no Windows arm64 wheel, so those tests are skipped on Windows. | #82 |
 | pydata-sphinx-theme | Kept | The site's theme (docs/conf.py); v0.24.0 of 2026-11-02 is the latest release. | — |
 | pydoclint | Kept | Compares each docstring with its function's signature (`just check local docstrings`); 0.12.0 of 2026-10-28 is the latest release. | — |
 | pytest | Kept | The Python tests' runner; 9.2.0 of 2026-10-27 is the latest release. | — |
