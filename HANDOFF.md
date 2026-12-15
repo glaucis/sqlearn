@@ -3,12 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-15 · Branch: `g1-expressions`, from `main` at `e7bb7b1e`, G1
-built (Parts 1 and 2, `9f1c5676` to this commit), not merged, not pushed;
-`main` 6 docs commits after `origin/main` (`8b9cc0e6`), not pushed · Checks:
-`just loop` passed on all three on `ac443fcc`'s content (the last code
-commit); on GitHub at `8b9cc0e6` (run 49340674422) `push.yml` green on all
-five places
+Updated: 2026-12-15 · Branch: `main`, G1 merged and pushed (`9f1c5676` to
+`1fef8829`), the weekly run's fixes and the cache bounds after it, pushed;
+`g1-expressions` deleted · Checks: `just loop` passed on all three on each
+pushed tip; on GitHub at `05ff335f` `push.yml` and the weekly full tier green
+on all five places (weekly run 49565781267)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -17,8 +16,8 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's first group, G1 (#82), expressions and names: built on
-`g1-expressions`, waiting on Tomas's word to merge into `main` and push.**
+**Phase 4's first group, G1 (#82), expressions and names: built, merged into
+`main` and pushed (2026-12-15, his "Merge all to main").**
 Tomas, 2026-12-14: "Yes do phase 4", "Keep api. We can change it any time.",
 "A then" (DuckDB's own expression trees), "Yes I approve" (the spec),
 "Subagent"; 2026-12-15: "Yes do it part 2".
@@ -28,11 +27,8 @@ Tomas, 2026-12-14: "Yes do phase 4", "Keep api. We can change it any time.",
   archived (`docs/plans/archived/2026-12-14-native-engine-g1*.md`), ADRs 0098
   (no limits of sqlearn's own, DuckDB's depth) and 0099 (G1's decisions, the
   known differences and the departures from the old Python, his to overrule).
-- **What waits on him:** the merge of `g1-expressions` into `main` (fast
-  local, as Phase 3b: "Merge locally"), then the push of `main` (`just loop`
-  passed on the last code commit; run it again on the merged tip before the
-  push, whose hook asks for it); the rulings and departures under "Waiting on
-  the user".
+- **What waits on him:** the rulings and departures under "Waiting on the
+  user"; G2 next (one spec).
 
 **Phase 3b (#81), the distribution functions: merged into `main` at `2bbc762`
 (Tomas, 2026-12-14: "Merge locally"), not pushed.** The normal, t, chi² and F as
@@ -498,7 +494,12 @@ and what is only planned. Do not reopen what he has ruled.
   writer now spawns them; `4f552a9b`, the test also run with forkserver
   forced); MSVC's C4723 on `refine.hpp`'s Newton step (`a13402c4`);
   `leaks_dist` listed beside `leaks_core` on the three places (`0a584b3b`).
-  The weekly workflow started by hand on `main` to prove them.
+  Proving them took four weekly runs by hand, each finding the next thing
+  only the full tier sees: G1's groups out of TypeSanitizer, as `dist`
+  (`6b79c6a4`), their rows in macOS's skip list (`cb4f10bd`, `6b4fb794`),
+  `pins_cases_test` medium, Bazel's server stopped before the cache save
+  (`05ff335f`). The full tier is green on all five places at `05ff335f`
+  (weekly run 49565781267, 1 h 41 min).
 
 - **G1, expressions and names, built** (2026-12-14 to 2026-12-15, on
   `g1-expressions`, `9f1c5676` to this commit; ADRs 0098 and 0099; #82):
