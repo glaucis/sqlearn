@@ -51,10 +51,13 @@ PyConnection connection_of(const nb::object &object) {
 
 /// Open sqlearn's own connection: an in-memory database duckdb-python makes,
 /// so that it has duckdb-python's replacement scan, which reads Python
-/// objects (spec §4.1).
+/// objects (spec §4.1). Through `_duckdb.connect`, the binding of
+/// `DuckDBPyConnection::Connect`: MSVC's link does not resolve a call of
+/// `Connect` itself from sqlearn's objects (Windows arm64, the module's
+/// link), so every place opens it the one way that links on all of them.
 /// @return The connection, as a Python object.
 nb::object open_own() {
-    return nb::cast(duckdb::DuckDBPyConnection::Connect(nb::str(":memory:"), false, nb::dict()));
+    return nb::module_::import_("_duckdb").attr("connect")(nb::str(":memory:"));
 }
 
 /// Say whether a connection held is closed, so it must be opened again.

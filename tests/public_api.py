@@ -15,10 +15,11 @@ from types import ModuleType
 
 RECORD = Path(__file__).with_name("public_api.txt")
 # What differs between runs or Python versions, and its one spelling here: a
-# default's address (``<object object at 0x...>``), pathlib's module
-# (``pathlib._local`` from 3.13), and ``typing.`` before a name (3.14 drops it).
+# default's address (``<object object at 0x...>``, its digits in capitals on
+# Windows), pathlib's module (``pathlib._local`` from 3.13), and ``typing.``
+# before a name (3.14 drops it).
 _SAME = (
-    (re.compile(r"\b0x[0-9a-f]+\b"), "0x..."),
+    (re.compile(r"\b0x[0-9a-fA-F]+\b"), "0x..."),
     (re.compile(r"\bpathlib\._local\."), "pathlib."),
     (re.compile(r"\btyping\."), ""),
 )
