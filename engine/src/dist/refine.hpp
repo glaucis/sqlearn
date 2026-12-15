@@ -37,6 +37,21 @@ struct Domain {
     double upper = std::numeric_limits<double>::infinity();  ///< Above every iterate.
 };
 
+/// Return the Newton step from `at` towards `target`, (target − value) /
+/// slope, or 0 when it is not finite. A zero slope gives 0 without
+/// dividing, so MSVC sees no division by zero (C4723) where a caller's
+/// slope is a constant 0.
+/// @param target The value sought.
+/// @param at The value and slope at the current iterate.
+/// @return The step, finite.
+[[nodiscard]] inline double newton_step(double target, const Evaluation &at) {
+    if (at.slope == 0.0) {
+        return 0.0;
+    }
+    const double step = (target - at.value) / at.slope;
+    return std::isfinite(step) ? step : 0.0;
+}
+
 /// Return the x where `function` takes `target`, as a double-double: hi the
 /// best iterate of at most `most_steps` Newton steps from `start`, lo the
 /// Newton correction from it, (target − value) / slope, unapplied (0 when
@@ -52,10 +67,7 @@ struct Domain {
 template <class Function>
 [[nodiscard]] DoubleDouble refine_root(Function function, double target, double start,
                                        int most_steps, Domain domain = {}) {
-    const auto correction = [&](const Evaluation &at) {
-        const double step = (target - at.value) / at.slope;
-        return std::isfinite(step) ? step : 0.0;
-    };
+    const auto correction = [&](const Evaluation &at) { return newton_step(target, at); };
     double x = start;
     Evaluation at = function(x);
     double best = x;
