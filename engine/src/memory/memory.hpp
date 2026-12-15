@@ -70,7 +70,9 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 /// @param numbers The number of columns held as numbers.
 /// @param text_averages The average length of each column held as text.
 /// @param masked Whether the form holds a mask.
-/// @return The estimate, rounded up; 0 for no column.
+/// @return The estimate, rounded as the old Python rounded it (`rows * per_row +
+///         0.999999`, truncated), the most a uint64_t holds when it is more; 0
+///         for no column.
 [[nodiscard]] std::uint64_t estimate(std::uint64_t rows, std::size_t numbers,
                                      std::span<const double> text_averages, bool masked);
 

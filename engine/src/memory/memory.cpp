@@ -31,6 +31,8 @@ constexpr double kSlack = 1.01;
 // A fetch's estimate is rounded up.
 constexpr double kRoundUp = 0.999999;
 constexpr std::size_t kGroup = 3;
+// 2^64, the first double no uint64_t holds.
+constexpr double kPastUint64 = 0x1p64;
 
 } // namespace
 
@@ -115,7 +117,13 @@ std::uint64_t estimate(std::uint64_t rows, std::size_t numbers,
     if (masked) {
         per_row += static_cast<double>(numbers + text_averages.size());
     }
-    return static_cast<std::uint64_t>(static_cast<double>(rows) * per_row + kRoundUp);
+    // The old Python's `int(rows * per_row + 0.999999)`, kept as it rounded, but
+    // saturated: a double at or past 2^64 (or NaN) is no uint64_t.
+    const double size = static_cast<double>(rows) * per_row + kRoundUp;
+    if (!(size < kPastUint64)) {
+        return std::numeric_limits<std::uint64_t>::max();
+    }
+    return static_cast<std::uint64_t>(size);
 }
 
 void check(std::uint64_t size, std::uint64_t room, std::uint64_t budget, bool user_connection) {

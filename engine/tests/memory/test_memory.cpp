@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -45,6 +46,10 @@ TEST_CASE("a container's limit is the smaller", "[memory]") {
     CHECK(physical_linux(16 * giga, "lots") == 16 * giga);
     CHECK(physical_linux(16 * giga, std::nullopt) == 16 * giga);
     CHECK(physical_linux(16 * giga, "8000000000\n") == 8 * giga);
+    // More digits than a uint64_t holds is more than any machine has: no limit.
+    CHECK(physical_linux(16 * giga, "99999999999999999999") == 16 * giga);
+    CHECK(physical_linux(16 * giga, "18446744073709551616") == 16 * giga);
+    CHECK(physical_linux(16 * giga, "-1") == 16 * giga);
 }
 
 TEST_CASE("DuckDB's share counts as at most half", "[memory]") {
@@ -57,6 +62,9 @@ TEST_CASE("a limit over half the budget, with 1% of slack, is over half", "[memo
     CHECK_FALSE(over_half(2 * giga + 10'000'000, 4 * giga));
     CHECK(over_half(2 * giga + 30'000'000, 4 * giga));
     CHECK(over_half(unlimited, 4 * giga));
+    // A budget of 0 has no share: any limit above 0 is over it.
+    CHECK(over_half(1, 0));
+    CHECK_FALSE(over_half(0, 0));
 }
 
 TEST_CASE("the warning names the limit, or none, and the fix", "[memory]") {
@@ -76,6 +84,15 @@ TEST_CASE("a text value counts 64 bytes and its length", "[memory]") {
     CHECK(estimate(1, 1, {{four}}, true) == 154);
     CHECK(estimate(5, 0, {}, true) == 0);
     CHECK(estimate(0, 3, {}, false) == 0);
+}
+
+TEST_CASE("an estimate past what a uint64_t holds is the most it holds", "[memory]") {
+    constexpr auto most = std::numeric_limits<std::uint64_t>::max();
+    CHECK(estimate(most, 3, {}, false) == most);
+    CHECK(estimate(most, 0, {{four}}, true) == most);
+    CHECK(estimate(1ULL << 62U, 1, {}, false) == most);
+    // Just under the limit is not saturated.
+    CHECK(estimate(1ULL << 59U, 1, {}, false) == (1ULL << 59U) * 16);
 }
 
 TEST_CASE("sizes are written in megabytes of powers of 1000", "[memory]") {
