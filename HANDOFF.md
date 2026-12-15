@@ -122,6 +122,9 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **The weekly full tier's cost on macOS** (2 h 8 min against 32 to 52 min
+  elsewhere, 2026-12-15): `docs/questions/weekly-full-tier-cost.md`, his
+  "will decide later". (since 2026-12-15)
 - **G1's rulings and changes, his to overrule** (the ledgers', now here; ADR
   0099 lists the departures): `engine/src/expr` left out of the coverage gate,
   as the bindings (the locked LLVM builds no DuckDB); a warning raised from C++
