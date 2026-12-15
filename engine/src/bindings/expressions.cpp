@@ -15,6 +15,7 @@
 #include "bindings/expressions.hpp"
 
 #include "bindings/guard.hpp"
+#include "bindings/session.hpp"
 #include "core/error.hpp"
 #include "expr/helpers.hpp"
 #include "expr/tree.hpp"
@@ -28,6 +29,7 @@
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/client_properties.hpp"
 #include "duckdb/parser/expression/between_expression.hpp"
 #include "duckdb/parser/expression/case_expression.hpp"
@@ -43,8 +45,10 @@
 #include "duckdb/parser/expression/type_expression.hpp"
 #include "duckdb/parser/literal.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/parser_options.hpp"
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/result_modifier.hpp"
+#include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/python_objects.hpp"
 
 #include <nanobind/nanobind.h>
@@ -949,6 +953,31 @@ void refuse_not_expression(nb::handle value) {
     throw nb::attribute_error(std::format("'{}' object has no attribute 'isnull'", type).c_str());
 }
 
+/// Return the parser's options for the bridge: DuckDB's builtin ones, with the
+/// `max_expression_depth` of the connection the user passed to
+/// `sq.set_config`. Without one, sqlearn's own connection holds DuckDB's
+/// default, which is read without opening it (no connection is opened just to
+/// build an expression). Read before any parse, holding no lock of the
+/// bridge's; the connection's lock only while the setting is read.
+/// @return The options.
+duckdb::ParserOptions bridge_options() {
+    auto options = duckdb::ParserOptions::Builtin();
+    const auto user = session().user_connection();
+    if (user && !user->con.ConnectionIsClosed()) {
+        try {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*user);
+            duckdb::idx_t depth = 0;
+            if (user->con.GetConnection().context->TryGetCurrentSetting(
+                    duckdb::Identifier("max_expression_depth"), depth)) {
+                options.max_expression_depth = depth;
+            }
+        } catch (const duckdb::Exception &) {
+            // Busy in another thread: DuckDB's default stands for this parse.
+        }
+    }
+    return options;
+}
+
 expr::Tree from_python(nb::handle expression) {
     if (!is_expression(expression, expression_type())) {
         // ascii(), so no text Python holds can fail the message itself.
@@ -961,8 +990,9 @@ expr::Tree from_python(nb::handle expression) {
             "please report it at https://github.com/glaucis/sqlearn/issues with this message");
     }
     const auto text = text_of(expression);
+    const auto options = bridge_options();
     try {
-        return expr::parse(text);
+        return expr::parse(text, options);
     } catch (const core::Error &error) {
         // Only DuckDB's depth limit is the user's mistake; any other text its own
         // printer wrote and its parser refuses is a bug, left as it is.
@@ -971,9 +1001,11 @@ expr::Tree from_python(nb::handle expression) {
         }
         throw core::UserError(
             std::format("The expression {} does not parse in DuckDB.", shortened(text)),
-            "It nests deeper than DuckDB's default limit of 1000 levels.",
+            std::format("It nests deeper than max_expression_depth, {} levels.",
+                        options.max_expression_depth),
             "Write it flatter: a long chain of + over many columns, for example, can be "
-            "one call, such as list_sum([...]).");
+            "one call, such as list_sum([...]), or raise the connection's "
+            "max_expression_depth.");
     }
 }
 

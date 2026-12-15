@@ -273,10 +273,37 @@ def test_an_expression_nested_past_duckdbs_limit_is_the_users_mistake():
     message = users_mistake(raised)
     assert message.startswith("The expression ((((")
     assert "does not parse in DuckDB. Why: " in message
-    assert "nests deeper than DuckDB's default limit of 1000 levels" in message
+    assert "nests deeper than max_expression_depth, 1000 levels" in message
     assert "SET" not in message
-    assert "max_expression_depth" not in message
     assert "Fix: Write it flatter" in message
+
+
+def test_the_bridge_follows_the_connections_expression_depth():
+    """The bridge parses at the session connection's max_expression_depth.
+
+    A sum of 900 columns (about two levels each) crosses once the user raised
+    it to 2,000, and is the user's mistake, naming the setting and the limit in
+    force, otherwise."""
+    deep = functools.reduce(operator.add, [C(f"c{i}") for i in range(900)])
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(10_000)
+    con = duckdb.connect()
+    try:
+        sq.set_config(connection=con)
+        with pytest.raises(SqlearnError) as raised:
+            engine._round_trip(deep)
+        message = users_mistake(raised)
+        assert "max_expression_depth" in message
+        assert "1000 levels" in message
+        con.execute("SET max_expression_depth = 2000")
+        assert str(engine._round_trip(deep)) == str(deep)
+        con.execute("SET max_expression_depth = 1200")
+        with pytest.raises(SqlearnError) as raised:
+            engine._round_trip(deep)
+        assert "1200 levels" in users_mistake(raised)
+    finally:
+        engine._reset_session()
+        sys.setrecursionlimit(limit)
 
 
 def test_the_deepest_expression_the_bridge_takes_goes_through_an_aggregate():

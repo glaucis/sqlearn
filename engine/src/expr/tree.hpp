@@ -8,6 +8,7 @@
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/parser_options.hpp"
 
 // std::default_delete, the deleter of Tree's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
@@ -46,6 +47,14 @@ using Tree = duckdb::unique_ptr<duckdb::ParsedExpression>;
 /// @throws sq::core::Error When the text is no expression DuckDB reads, or
 ///     more than one.
 [[nodiscard]] Tree parse(std::string_view sql);
+
+/// Return the tree of one SQL expression, parsed with a connection's options
+/// (its `max_expression_depth`, ADR 0098).
+/// @param sql The expression's SQL text.
+/// @param options The parser's options, as a client context gives them.
+/// @return Its tree.
+/// @throws sq::core::Error As the overload above.
+[[nodiscard]] Tree parse(std::string_view sql, const duckdb::ParserOptions &options);
 
 /// Return a tree's SQL text, as DuckDB prints it.
 /// @param tree The tree.
