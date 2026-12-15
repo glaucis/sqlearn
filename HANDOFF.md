@@ -163,9 +163,6 @@ run; both stay unarchived until it runs), ADR 0089.
   warning only the locked Clang has (`-Wlifetime-safety-invalidation`) shows
   first on Linux (G1's `042ccecd`). Add a Mac stage compiling `engine/src`
   with the locked LLVM? (since 2026-12-15)
-- **`//engine/src/dist:leaks_dist` is in neither skip list** while
-  `leaks_core` and `leaks_names` are (found by G1's Task 5): the next weekly
-  full tier may fail on it on Linux and Windows. (since 2026-12-15)
 - **Phase 3b's rulings, the controller's and the builders', his to overrule**
   (ADR 0096;
   `.superpowers/sdd/2026-12-13-native-engine-phase-3b-part-2/rulings.md` has
@@ -468,6 +465,14 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The weekly run's three failures, fixed** (2026-12-15, the scheduled
+  Monday run 49442021989 on `8b9cc0e6`, all Phase 3b's): Python 3.14's
+  forkserver on Linux made `_watch_parent` end every references worker (the
+  writer now spawns them; `4f552a9b`, the test also run with forkserver
+  forced); MSVC's C4723 on `refine.hpp`'s Newton step (`a13402c4`);
+  `leaks_dist` listed beside `leaks_core` on the three places (`0a584b3b`).
+  The weekly workflow started by hand on `main` to prove them.
 
 - **G1, expressions and names, built** (2026-12-14 to 2026-12-15, on
   `g1-expressions`, `9f1c5676` to this commit; ADRs 0098 and 0099; #82):
