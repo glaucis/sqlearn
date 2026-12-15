@@ -278,6 +278,10 @@ void bind_types(nb::module_ &m) {
 
 } // namespace
 
+bool is_selector(nb::handle value) {
+    return nb::isinstance<BoundSelector>(value);
+}
+
 void add_selectors(nb::module_ &m) {
     bind_types(m);
     m.def(

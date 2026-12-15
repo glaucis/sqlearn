@@ -42,6 +42,7 @@ cc_library(
     srcs = [
         "connection.cpp",
         "expressions.cpp",
+        "group.cpp",
         "module.cpp",
         "names.cpp",
         "selectors.cpp",
@@ -69,6 +70,7 @@ cc_library(
         "//engine/src/core:core_module",
         "//engine/src/crash:crash_module",
         "//engine/src/expr",
+        "//engine/src/group:group_module",
         "//engine/src/names:names_module",
         "//engine/src/raw:raw_module",
         "//engine/src/select:select_module",
@@ -98,6 +100,7 @@ sq_tidy_tests(
     srcs = [
         "connection.cpp",
         "expressions.cpp",
+        "group.cpp",
         "module.cpp",
         "names.cpp",
         "selectors.cpp",

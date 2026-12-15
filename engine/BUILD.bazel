@@ -230,6 +230,7 @@ sq_groups_manifest(
         "//engine/src/crash:crash_layering",
         "//engine/src/dist:dist_layering",
         "//engine/src/gram:gram_layering",
+        "//engine/src/group:group_layering",
         "//engine/src/linalg:linalg_layering",
         "//engine/src/names:names_layering",
         "//engine/src/raw:raw_layering",

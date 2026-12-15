@@ -89,4 +89,14 @@ void add_names(nanobind::module_ &m);
 /// @param m The _native module.
 void add_selectors(nanobind::module_ &m);
 
+/// Say whether a Python value is a `Selector`.
+/// @param value The value.
+/// @return True for one of the bound selectors.
+[[nodiscard]] bool is_selector(nanobind::handle value);
+
+/// Add `columns_arg`, `refuse_positionals`, `refuse_setting_beside_dict`,
+/// `column_names` and `call_repr`, what the step groups share, to the module.
+/// @param m The _native module.
+void add_group(nanobind::module_ &m);
+
 } // namespace sq::bindings

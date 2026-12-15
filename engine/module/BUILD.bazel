@@ -27,7 +27,7 @@ load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED_WITHOUT_RUN_PAT
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
 # The groups, each linked through its module copy, `:<group>_module`: dist,
-# names and select on every place; gram and linalg where they are built, macOS and
+# group, names and select on every place; gram and linalg where they are built, macOS and
 # Linux, on their BLAS; on Windows neither (no BLAS until #89, ruling 10 of part 8a's plan). Written
 # once a kind of place; the module copies are derived, in the same order.
 _WITH_BLAS = [
@@ -35,6 +35,7 @@ _WITH_BLAS = [
     "crash",
     "dist",
     "gram",
+    "group",
     "linalg",
     "names",
     "raw",
@@ -45,6 +46,7 @@ _WITHOUT_BLAS = [
     "core",
     "crash",
     "dist",
+    "group",
     "names",
     "raw",
     "select",
