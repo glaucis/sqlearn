@@ -37,10 +37,12 @@ its reason; loosening one needs a written reason here, never a quiet edit):
   reference (it is a running sum, ``NumericAverageOperation``), and so is
   numpy's mean (pairwise summation).
 
-Where the exact mean is finite but the sum of the column is not (``extreme``,
-values at the largest double), ``favg`` answers infinity (DuckDB 2.0.1; ADR
-0033's NaN was written against an older DuckDB) and ``range`` answers
-infinity, its subtraction's: both are pinned, so a change breaks the gate.
+Where the exact mean is finite but the sum of the column is not (``extreme``
+and ``negative_overflow``, values at the largest double), ``favg`` answers
+infinity of the sum's sign (DuckDB 2.0.1; ADR 0033's NaN was written against an
+older DuckDB) and ``range`` answers infinity, its subtraction's; where the
+column holds infinities of both signs (``both_infinities``), ``favg`` answers
+NaN. Each is pinned in `PINNED`, so a change breaks the gate.
 
 The datasets are made here from `_cases.SEED` (ADR 0053: sqlearn ships and
 fetches none): the project's ``small``, ``medium`` and ``large`` (4, 1,000 and
@@ -48,7 +50,8 @@ fetches none): the project's ``small``, ``medium`` and ``large`` (4, 1,000 and
 and ``reserved``, and ``ints``, ``big_ints``, ``offset`` (100,000 values at
 1e9, spread 1), ``huge`` (near 1e300), ``tiny`` (near 1e-300, and the
 subnormals), ``cancel`` (1e16, 1, -1e16, 1: a plain sum loses the ones),
-``extreme``, ``all_missing`` and ``all_null``.
+``extreme``, ``negative_overflow``, ``both_infinities``, ``all_missing`` and
+``all_null``.
 """
 
 import math
@@ -104,6 +107,21 @@ _FORMULA = {
 
 BIG = 2**62
 
+PINNED: dict[tuple[str, str], tuple[float, str]] = {
+    ("extreme", "mean"): (math.inf, "infinity, the sum being past a double"),
+    ("extreme", "range"): (math.inf, "infinity, the difference being past a double"),
+    ("negative_overflow", "mean"): (
+        -math.inf,
+        "minus infinity, the sum being past a double",
+    ),
+    ("both_infinities", "mean"): (math.nan, "NaN, the sum of +inf and -inf"),
+    ("both_infinities", "range"): (math.inf, "infinity, +inf minus -inf"),
+    ("both_infinities", "maxabs"): (math.inf, "infinity, |-inf| and |+inf|"),
+}
+"""The answers no exact value gives, by (dataset, aggregate), each with what it
+is: DuckDB 2.0's ``favg`` and a double subtraction, pinned, so a change in
+DuckDB's answer breaks the gate."""
+
 
 def _datasets() -> list[tuple[Dataset, str]]:
     """Return every dataset with its DuckDB type, made from seed 0."""
@@ -146,6 +164,18 @@ def _datasets() -> list[tuple[Dataset, str]]:
         ),
         (
             Dataset("extreme", "x", (most, most, -most), "the largest double, signed"),
+            "DOUBLE",
+        ),
+        (
+            Dataset(
+                "negative_overflow", "x", (-most, -most), "the largest double, negated"
+            ),
+            "DOUBLE",
+        ),
+        (
+            Dataset(
+                "both_infinities", "x", (math.inf, -math.inf), "infinity of each sign"
+            ),
             "DOUBLE",
         ),
         (
@@ -251,17 +281,18 @@ def _case(name: str, loaded: Loaded) -> list[dict]:
                 **row,
             )
         ]
-    if loaded.data.name == "extreme" and name in ("mean", "range"):
-        # The sum (the difference) of the largest doubles is past a double.
-        # Pinned to what DuckDB 2.0's favg and a double subtraction answer,
-        # infinity (ADR 0033's NaN was written against an older DuckDB): a
-        # change in DuckDB's answer breaks the gate.
-        ok = got == math.inf
+    if (loaded.data.name, name) in PINNED:
+        # No exact value: a sum or difference past a double, or infinities
+        # in the data (ADR 0033's NaN was written against an older DuckDB).
+        pinned, what = PINNED[loaded.data.name, name]
+        ok = isinstance(got, float) and (
+            math.isnan(got) if math.isnan(pinned) else got == pinned
+        )
         return [
             _cases.exact_case(
                 mismatches=0 if ok else 1,
                 cells=1,
-                compared_with="infinity, the sum being past a double",
+                compared_with=what,
                 note=f"answered {got!r}",
                 **{k: row[k] for k in ("step", "formula", "dataset", "rows", "type")},
             )

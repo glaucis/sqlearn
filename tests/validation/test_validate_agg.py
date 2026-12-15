@@ -74,3 +74,22 @@ def test_the_dataset_names_are_unique():
     names = validate_agg.dataset_names()
     assert len(names) == len(set(names))
     assert {"empty", "single", "nan", "null", "all_missing"} <= set(names)
+
+
+def test_the_mean_of_infinities_and_of_an_overflowing_sum_is_pinned():
+    """DuckDB 2.0's favg, pinned: +inf when the sum overflows up, -inf when it
+    overflows down, NaN when the data holds infinities of both signs."""
+    cases = validate_agg.cases()
+    means = {
+        c["dataset"]: c
+        for c in cases
+        if c["reference"] == "sqlearn" and c["step"] == "agg.mean"
+    }
+    expected = {
+        "extreme": "inf",
+        "negative_overflow": "-inf",
+        "both_infinities": "nan",
+    }
+    for dataset, answered in expected.items():
+        assert means[dataset]["result"] == "pass", dataset
+        assert means[dataset]["note"] == f"answered {answered}", dataset
