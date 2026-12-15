@@ -47,7 +47,9 @@
 //engine/fuzz:replay_dist_includes_replay_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_linalg_includes_replay_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_moments_includes_replay_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_names_includes_replay_names include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_parse_version_includes_replay_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_select_includes_replay_select include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_agg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_connection include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_expressions include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -332,7 +334,9 @@
 //engine/fuzz:replay_dist_includes_replay_dist include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_linalg_includes_replay_linalg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_moments_includes_replay_moments include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_names_includes_replay_names include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/fuzz:replay_parse_version_includes_replay_parse_version include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/fuzz:replay_select_includes_replay_select include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_agg include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_connection include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_expressions include-what-you-use runs on macOS alone, as today's `systems=macos`
