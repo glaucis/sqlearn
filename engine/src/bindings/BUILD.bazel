@@ -45,6 +45,7 @@ cc_library(
         "expressions.cpp",
         "fn.cpp",
         "group.cpp",
+        "inputs.cpp",
         "module.cpp",
         "names.cpp",
         "selectors.cpp",
@@ -54,6 +55,7 @@ cc_library(
     hdrs = [
         "expressions.hpp",
         "guard.hpp",
+        "inputs.hpp",
         "session.hpp",
         "warn.hpp",
     ],
@@ -110,6 +112,7 @@ sq_tidy_tests(
         "expressions.cpp",
         "fn.cpp",
         "group.cpp",
+        "inputs.cpp",
         "module.cpp",
         "names.cpp",
         "selectors.cpp",
@@ -129,6 +132,7 @@ sq_headers_twice(
     hdrs = [
         "expressions.hpp",
         "guard.hpp",
+        "inputs.hpp",
         "session.hpp",
         "warn.hpp",
     ],

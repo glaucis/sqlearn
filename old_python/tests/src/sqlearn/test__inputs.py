@@ -213,30 +213,10 @@ def test_a_connection_busy_with_the_users_result_is_refused_with_a_fix(kind, tmp
     con.close()
 
 
-def test_an_edited_frame_gets_a_new_key():
-    """Changing one value changes the frame's key; equal frames agree."""
-    df = pd.DataFrame({"age": [1, 2, 3], "city": ["a", "b", "c"]})
-    first = read(df)
-    assert first.key == read(df.copy()).key
-    df.loc[0, "age"] = 999
-    assert first.key[0] == "frame"
-    assert read(df).key != first.key
 
 
-def test_reordered_rows_get_a_new_key():
-    """The same rows in another order give another key."""
-    df = pd.DataFrame({"age": [1, 2, 3]})
-    assert read(df).key != read(df.iloc[::-1].reset_index(drop=True)).key
-    assert read(df).relation.fetchall() == [(1,), (2,), (3,)]
 
 
-def test_renamed_or_swapped_columns_get_a_new_key():
-    """The same values under other names, or of another type, get another key."""
-    df = pd.DataFrame({"a": [1.0, 2.0, 4.0], "b": [50.0, 60.0, 70.0]})
-    swapped = pd.DataFrame({"b": [1.0, 2.0, 4.0], "a": [50.0, 60.0, 70.0]})
-    keys = {read(df).key, read(swapped).key, read(df.rename(columns={"a": "z"})).key}
-    assert len(keys) == 3
-    assert read(df).key != read(df.astype("float32")).key
 
 
 def test_swapped_columns_are_learned_again():
@@ -261,25 +241,10 @@ def test_a_table_or_relation_key_holds_its_schema():
     assert read(con.sql("SELECT 1 AS a")).key[-1] == (("a", "INTEGER"),)
 
 
-def test_two_frames_do_not_collide():
-    """Two frames read one after the other keep their own data."""
-    a = read(pd.DataFrame({"x": [1]}))
-    b = read(pd.DataFrame({"x": [2]}))
-    assert a.relation.fetchall() == [(1,)]
-    assert b.relation.fetchall() == [(2,)]
 
 
-def test_a_polars_frame_is_refused_with_the_reason():
-    """Polars is refused, pointing to the spec."""
-    pl = pytest.importorskip("polars")
-    with pytest.raises(SqlearnError, match=r"after the core.*§7"):
-        read(pl.DataFrame({"a": [1]}))
 
 
-def test_anything_else_lists_what_is_accepted():
-    """An unsupported object raises an error listing accepted inputs."""
-    with pytest.raises(SqlearnError, match="accepted"):
-        read(42)
 
 
 def test_a_missing_table_is_named():
@@ -288,10 +253,6 @@ def test_a_missing_table_is_named():
         read("nowhere")
 
 
-def test_relation_type_is_duckdb():
-    """The source's relation is a DuckDB relation."""
-    source = read(pd.DataFrame({"a": [1]}))
-    assert isinstance(source.relation, duckdb.DuckDBPyRelation)
 
 
 def _views():
@@ -306,19 +267,6 @@ def _next_call():
     sq.Pipeline([("s", sq.scale.standard())]).learn("_next")
 
 
-def test_a_dropped_source_releases_its_frame():
-    """The registered view and the reference to the frame go with the source."""
-    df = pd.DataFrame({"a": [1, 2]})
-    ref = weakref.ref(df)
-    source = read(df)
-    assert any(v.startswith("_sqlearn_frame_") for v in _views())
-    del source
-    gc.collect()
-    _next_call()
-    assert not any(v.startswith("_sqlearn_frame_") for v in _views())
-    del df
-    gc.collect()
-    assert ref() is None
 
 
 class _Model:

@@ -4,6 +4,7 @@
 /// DuckDB's connection type and exception translators serve it too.
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
+#include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
@@ -162,6 +163,7 @@ NB_MODULE(_native, m) {
     sq::bindings::add_expressions(m);
     sq::bindings::add_fn(m);
     sq::bindings::add_group(m);
+    sq::bindings::add_inputs(m);
     sq::bindings::add_names(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);
