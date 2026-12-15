@@ -159,6 +159,7 @@ _PASSED_ON = {
     "gram": ["SQ_LINALG_VARIANTS"],
     "group": [],
     "linalg": ["SQ_LINALG_VARIANTS"],
+    "memory": [],
     "names": [],
     "raw": ["SQ_LINALG_VARIANTS"],
     "select": [],

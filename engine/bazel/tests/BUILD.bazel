@@ -1478,6 +1478,7 @@ _REPORT_LINES_PROGRAMS = [
     "//engine/src/gram:test_gram",
     "//engine/src/linalg:test_linalg",
     "//engine/src/group:test_group",
+    "//engine/src/memory:test_memory",
     "//engine/src/names:test_names",
     "//engine/src/raw:test_raw",
     "//engine/src/select:test_select",
