@@ -1,7 +1,8 @@
 /// @file
-/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the
-/// moments' fuzz target, through the property the target keeps (moments_property.hpp), so a case
-/// the fuzzer found stays tested in every build with BLAS.
+/// Runs the files it is given, or every file of a folder it is given, the kept
+/// corpus of the moments' fuzz target, through the property the target keeps
+/// (moments_property.hpp), so a case the fuzzer found stays tested in every
+/// build with BLAS.
 #include "moments_property.hpp"
 #include "replay_inputs.hpp"
 

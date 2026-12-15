@@ -1,7 +1,8 @@
 /// @file
-/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the
-/// the column selectors' fuzz target, through the property the target keeps (select_property.hpp),
-/// so a case the fuzzer found stays tested in every build.
+/// Runs the files it is given, or every file of a folder it is given, the kept
+/// corpus of the column selectors' fuzz target, through the property the target
+/// keeps (select_property.hpp), so a case the fuzzer found stays tested in
+/// every build.
 #include "replay_inputs.hpp"
 #include "select_property.hpp"
 

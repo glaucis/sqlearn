@@ -1,7 +1,8 @@
 /// @file
-/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the linear
-/// algebra's fuzz target, through the property the target keeps (linalg_property.hpp), so a case
-/// the fuzzer found stays tested in every build with LAPACK.
+/// Runs the files it is given, or every file of a folder it is given, the kept
+/// corpus of the linear algebra's fuzz target, through the property the target
+/// keeps (linalg_property.hpp), so a case the fuzzer found stays tested in
+/// every build with LAPACK.
 #include "linalg_property.hpp"
 #include "replay_inputs.hpp"
 

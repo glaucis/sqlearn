@@ -1,8 +1,8 @@
 /// @file
-/// libFuzzer's target for the column selectors (`just test local fuzz`): any bytes
-/// go in, and an input on which resolve() or another call on a selector breaks the
-/// property (select_property.hpp) stops the program, which libFuzzer reports
-/// with the input.
+/// libFuzzer's target for the column selectors (`just test local fuzz`): any
+/// bytes go in, and an input on which resolve() or another call on a selector
+/// breaks the property (select_property.hpp) stops the program, which libFuzzer
+/// reports with the input.
 #include "select_property.hpp"
 
 #include <cstddef>

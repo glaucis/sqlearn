@@ -1,7 +1,8 @@
 /// @file
-/// Runs the files it is given, or every file of a folder it is given, the kept corpus of the
-/// version parser's fuzz target, and a 1 MiB string of digits, through the property the target
-/// keeps, so a case the fuzzer found stays tested in every build.
+/// Runs the files it is given, or every file of a folder it is given, the kept
+/// corpus of the version parser's fuzz target, and a 1 MiB string of digits,
+/// through the property the target keeps, so a case the fuzzer found stays
+/// tested in every build.
 #include "parse_version_property.hpp"
 #include "replay_inputs.hpp"
 
