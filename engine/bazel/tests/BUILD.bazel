@@ -1336,10 +1336,12 @@ sh_test(
 # (DuckDB nested in duckdb-python among them) or edited, a pin that is no
 # full hash, a gitlink off its pin and a submodule no pin names each fail,
 # named with its fix, the fetch `just setup` runs. Not Windows': its scratch
-# repositories are made by a POSIX shell's git.
+# repositories are made by a POSIX shell's git. Medium: the mutate row runs it
+# beside //engine:mutate_test, where it passed 60 s on GitHub's macOS runner
+# (weekly run 49516008284).
 sh_test(
     name = "pins_cases_test",
-    size = "small",
+    size = "medium",
     srcs = ["pins_cases_test.sh"],
     args = [
         "$(rootpath @sq_test_tools//:git)",
