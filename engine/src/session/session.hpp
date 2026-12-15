@@ -1,7 +1,7 @@
 /// @file
 /// sqlearn's DuckDB session in C++ (the old `_session.py`, `_memory.py`):
 /// what reads and sets a connection. This file holds the memory sizes and
-/// the memory limit, the estimate of a fetch and the data keys; the rest of
+/// the memory limit, the estimate of a fetch, the data keys and the string rule; the rest of
 /// the session joins it.
 #pragma once
 
@@ -13,10 +13,12 @@
 #include <utility>
 #include <vector>
 
+// IWYU pragma: begin_keep
 namespace duckdb {
 class ClientContext;
 class Connection;
 } // namespace duckdb
+// IWYU pragma: end_keep
 
 namespace sq::session {
 
@@ -160,5 +162,47 @@ struct FileTable {
 /// @return The warning's text, with its `Fix:` line, when one is due.
 [[nodiscard]] std::optional<std::string> notice_edit(const FileTable &table, std::int64_t rows,
                                                      const Schema &schema, const Storage &storage);
+
+/// What a string names.
+enum class Named : std::uint8_t {
+    /// A table or view of the connection.
+    table,
+    /// A local file or a glob.
+    file,
+    /// A file at a URL (`s3://`, `https://`, ...), which is never read here.
+    remote_file
+};
+
+/// Say what a string names: a table if one exists, else what DuckDB reads
+/// with `FROM '<text>'` (spec 4.2).
+/// @param con The connection.
+/// @param text The string.
+/// @param is_path Whether it came as a `pathlib.Path`, which is a file even
+///        when a table has its name.
+/// @return `table` when a table or view of that name exists on `con` (a
+///         qualified name resolved as `file_table` does, a temporary table
+///         included); else `remote_file` when the text has a scheme
+///         (`<scheme>://`) other than `file://`; else `file`.
+/// @throws core::UserError When DuckDB refuses the lookup.
+[[nodiscard]] Named classify(duckdb::Connection &con, std::string_view text, bool is_path);
+
+/// Write what follows `FROM` to read what a string names.
+/// @param kind What `classify` answered.
+/// @param text The string.
+/// @return For a table, each dot-separated part of the name quoted by
+///         DuckDB's `KeywordHelper` rules (so `main.t` and `it's` reach DuckDB
+///         unchanged); for a file, the string literal DuckDB reads, quotes
+///         doubled.
+[[nodiscard]] std::string from_sql(Named kind, std::string_view text);
+
+/// As `from_sql`, for a table whose own name may hold a dot: a table named
+/// exactly `text` on `con` (a temporary one included) is quoted whole, as
+/// `classify` took it; any other name is read as qualified.
+/// @param con The connection `classify` ran on.
+/// @param kind What `classify` answered.
+/// @param text The string.
+/// @return What follows `FROM`.
+/// @throws core::UserError When DuckDB refuses the lookup.
+[[nodiscard]] std::string from_sql(duckdb::Connection &con, Named kind, std::string_view text);
 
 } // namespace sq::session

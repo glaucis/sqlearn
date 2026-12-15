@@ -38,12 +38,16 @@ constraint_value(
     constraint_setting = ":program_flavor",
 )
 
-# DuckDB's core_functions, registered when the program loads: `sum`, `avg` and
-# `list_value` live there, and the estimate's query calls the first
-# (//engine/sqllogic registers it the same way).
+# DuckDB's core_functions and parquet, registered when the program loads:
+# `sum`, `avg` and `list_value` live in the first, and the estimate's query
+# calls the first of them (//engine/sqllogic registers it the same way); the
+# string rule's test reads a Parquet file.
 sq_static_extension_registration(
     name = "registration",
-    extensions = ["core_functions"],
+    extensions = [
+        "core_functions",
+        "parquet",
+    ],
 )
 
 # The program. DuckDB's libraries come last, after what calls them; the
@@ -57,6 +61,7 @@ cc_binary(
         "test_estimate.cpp",
         "test_keys.cpp",
         "test_sizes.cpp",
+        "test_strings.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
@@ -82,6 +87,7 @@ cc_binary(
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:parquet",
     ],
 )
 
@@ -131,6 +137,7 @@ sq_tidy_tests(
         "test_estimate.cpp",
         "test_keys.cpp",
         "test_sizes.cpp",
+        "test_strings.cpp",
     ],
     in_release = True,
     target = ":test_session",

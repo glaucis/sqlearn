@@ -2,10 +2,10 @@
 /// The data keys: the content hash, the keys of local files, and the tables
 /// of a database file with the memory that notices an edit in place.
 #include "core/error.hpp"
+#include "session/internal.hpp"
 #include "session/session.hpp"
 
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
-#include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -35,37 +35,15 @@
 
 namespace sq::session {
 
+using detail::Candidate;
+using detail::candidates_of;
+using detail::identifier;
+using detail::literal;
+using detail::run;
+using detail::shadowed;
+using detail::split_name;
+
 namespace {
-
-/// Run a query, or refuse it.
-/// @param con The connection.
-/// @param sql The query.
-/// @param what What the query reads, for the message.
-/// @return Its result.
-/// @throws core::UserError When DuckDB refuses it.
-duckdb::unique_ptr<duckdb::QueryResult> run(duckdb::Connection &con, const std::string &sql,
-                                            const std::string &what) {
-    auto result = con.Query(sql);
-    if (result->HasError()) {
-        throw core::UserError(std::format("DuckDB refused the query that reads {}.", what),
-                              result->GetError(), "Fix the query the data comes from.");
-    }
-    return result;
-}
-
-/// Quote text as a string literal.
-/// @param text Any text.
-/// @return It in single quotes, each quote inside doubled.
-std::string literal(std::string_view text) {
-    return duckdb::SQLString::ToString(std::string(text));
-}
-
-/// Quote a name as a DuckDB identifier, always.
-/// @param name Any text.
-/// @return It in double quotes, each quote inside doubled.
-std::string identifier(const std::string &name) {
-    return duckdb::SQLQuotedIdentifier::ToString(name);
-}
 
 /// The sort of the memory of the last reads: a database file and a table.
 using Place = std::pair<std::string, std::string>;
@@ -161,64 +139,6 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
 }
 
 namespace {
-
-/// A (database, schema, table) to look for.
-using Candidate = std::tuple<std::string, std::string, std::string>;
-
-/// Split a name at its dots.
-/// @param name `table`, `schema.table` or the like.
-/// @return Its parts, or none when it has more than three or an empty one.
-std::optional<std::vector<std::string>> split_name(std::string_view name) {
-    std::vector<std::string> parts;
-    std::size_t start = 0;
-    while (true) {
-        const auto dot = name.find('.', start);
-        const auto length = dot == std::string_view::npos ? dot : dot - start;
-        parts.emplace_back(name.substr(start, length));
-        if (parts.back().empty()) {
-            return std::nullopt;
-        }
-        if (dot == std::string_view::npos) {
-            break;
-        }
-        start = dot + 1;
-    }
-    if (parts.size() > 3) {
-        return std::nullopt;
-    }
-    return parts;
-}
-
-/// List the places a name may mean, in the order they are tried.
-/// @param con The connection, for its current database and schema.
-/// @param parts The name's one to three parts.
-/// @return The candidates.
-std::vector<Candidate> candidates_of(duckdb::Connection &con,
-                                     const std::vector<std::string> &parts) {
-    if (parts.size() == 3) {
-        return {{parts.at(0), parts.at(1), parts.at(2)}};
-    }
-    const auto current = run(con, "SELECT current_database(), current_schema()", "the database");
-    const auto here = current->Fetch();
-    const std::string database = here->GetValue(0, 0).ToString();
-    if (parts.size() == 2) {
-        return {{database, parts.at(0), parts.at(1)}, {parts.at(0), "main", parts.at(1)}};
-    }
-    return {{database, here->GetValue(1, 0).ToString(), parts.at(0)}};
-}
-
-/// Say whether a temporary table has this name.
-/// @param con The connection.
-/// @param table The table's name.
-/// @return True when one exists, which shadows a database's.
-bool shadowed(duckdb::Connection &con, const std::string &table) {
-    const auto shadow = run(con,
-                            "SELECT count(*) FROM duckdb_tables() WHERE temporary AND "
-                            "lower(table_name) = lower(" +
-                                literal(table) + ")",
-                            "the tables");
-    return shadow->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() != 0;
-}
 
 /// The outcome of looking in one place.
 enum class Lookup : std::uint8_t { absent, in_memory, found };

@@ -1,0 +1,235 @@
+/// @file
+/// The string rule: a string names a table if one exists, else what DuckDB
+/// reads with `FROM '<string>'`.
+#include "core/error.hpp"
+#include "session/session.hpp"
+
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <rapidcheck.h>
+#include <rapidcheck/catch.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+// std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using sq::core::UserError;
+using sq::session::classify;
+using sq::session::content_key;
+using sq::session::file_key;
+using sq::session::file_table;
+using sq::session::from_sql;
+using sq::session::Named;
+
+/// An in-memory DuckDB and its connection.
+struct Fixture {
+    duckdb::DuckDB db{nullptr};
+    duckdb::Connection con{db};
+};
+
+/// A folder of its own, removed with it.
+struct Folder {
+    std::filesystem::path path;
+    Folder() {
+        static std::atomic<int> counter = 0;
+        path = std::filesystem::temp_directory_path() /
+               ("sqlearn_strings_" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+                std::to_string(counter++));
+        std::filesystem::create_directories(path);
+    }
+    Folder(const Folder &) = delete;
+    Folder(Folder &&) = delete;
+    Folder &operator=(const Folder &) = delete;
+    Folder &operator=(Folder &&) = delete;
+    ~Folder() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+/// Run a statement that must work.
+/// @param con The connection.
+/// @param sql The statement.
+void must(duckdb::Connection &con, const std::string &sql) {
+    const auto result = con.Query(sql);
+    INFO(sql << ": " << result->GetError());
+    REQUIRE(!result->HasError());
+}
+
+/// Count the rows of what a string names, read as `from_sql` writes it.
+/// @param con The connection.
+/// @param text The string.
+/// @return The rows.
+std::int64_t rows_of(duckdb::Connection &con, const std::string &text) {
+    const auto kind = classify(con, text, false);
+    const auto result = con.Query("SELECT count(*) FROM " + from_sql(con, kind, text));
+    INFO(text << ": " << result->GetError());
+    REQUIRE(!result->HasError());
+    return result->Fetch()->GetValue(0, 0).GetValue<std::int64_t>();
+}
+
+} // namespace
+
+TEST_CASE("a table wins over a file of the same name", "[strings]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = (folder.path / "data.csv").string();
+    std::ofstream(file) << "x\n1\n2\n3\n";
+    must(f.con, "CREATE TABLE \"" + file + "\" AS SELECT 1 AS x");
+    CHECK(classify(f.con, file, false) == Named::table);
+    CHECK(rows_of(f.con, file) == 1);
+    CHECK(classify(f.con, file, true) == Named::file);
+    must(f.con, "DROP TABLE \"" + file + "\"");
+    CHECK(classify(f.con, file, false) == Named::file);
+    CHECK(rows_of(f.con, file) == 3);
+}
+
+TEST_CASE("a table, a view and a temporary table are tables", "[strings]") {
+    Fixture f;
+    must(f.con, "CREATE TABLE t AS SELECT 1 AS x");
+    must(f.con, "CREATE VIEW v AS SELECT * FROM t");
+    must(f.con, "CREATE TEMP TABLE tmp AS SELECT 1 AS x");
+    must(f.con, "CREATE SCHEMA s");
+    must(f.con, "CREATE TABLE s.u AS SELECT 1 AS x");
+    for (const auto *name :
+         {"t", "T", "v", "tmp", "s.u", "main.t", "memory.main.t", "temp.main.tmp"}) {
+        INFO(name);
+        CHECK(classify(f.con, name, false) == Named::table);
+        CHECK(rows_of(f.con, name) == 1);
+    }
+    CHECK(classify(f.con, "nothing", false) == Named::file);
+    CHECK(classify(f.con, "", false) == Named::file);
+    CHECK(classify(f.con, "a.b.c.d", false) == Named::file);
+    CHECK(classify(f.con, "duckdb_tables", false) == Named::file);
+}
+
+TEST_CASE("a name with a quote or a space reaches DuckDB unchanged", "[strings]") {
+    Fixture f;
+    const Folder folder;
+    must(f.con, "CREATE TABLE \"it's a table\" AS SELECT 1 AS x");
+    must(f.con, "CREATE SCHEMA \"it's\"");
+    must(f.con, "CREATE TABLE \"it's\".\"a b\" AS SELECT 1 AS x, 2 AS y");
+    must(f.con, "CREATE TABLE \"my.table\" AS SELECT 1 AS x");
+    CHECK(classify(f.con, "it's a table", false) == Named::table);
+    CHECK(rows_of(f.con, "it's a table") == 1);
+    CHECK(classify(f.con, "it's.a b", false) == Named::table);
+    CHECK(rows_of(f.con, "it's.a b") == 1);
+    CHECK(classify(f.con, "my.table", false) == Named::table);
+    CHECK(rows_of(f.con, "my.table") == 1);
+    // a file whose name holds a quote and a space
+    const auto file = (folder.path / "it's a file.csv").string();
+    std::ofstream(file) << "x\n1\n2\n";
+    CHECK(classify(f.con, file, false) == Named::file);
+    CHECK(from_sql(Named::file, file) == "'" + folder.path.string() + "/it''s a file.csv'");
+    CHECK(rows_of(f.con, file) == 2);
+    // the same through the keys
+    const auto pattern = (folder.path / "it's *.csv").string();
+    REQUIRE(file_key(f.con, pattern).size() == 1);
+    CHECK(content_key(f.con, "SELECT * FROM " + from_sql(Named::file, file)).rows == 2);
+    const auto table = file_table(f.con, "it's.a b");
+    CHECK_FALSE(table.has_value()); // an in-memory database has no file
+    CHECK(content_key(f.con, "SELECT * FROM " + from_sql(f.con, Named::table, "it's.a b")).rows ==
+          1);
+    CHECK(from_sql(Named::table, "it's.a b") == "\"it's\".\"a b\"");
+    CHECK(from_sql(Named::table, "plain") == "plain");
+    CHECK(from_sql(Named::table, "select") == "\"select\"");
+}
+
+TEST_CASE("a path is a file even when a table has its name", "[strings]") {
+    Fixture f;
+    must(f.con, "CREATE TABLE \"data.csv\" AS SELECT 1 AS x");
+    CHECK(classify(f.con, "data.csv", false) == Named::table);
+    CHECK(classify(f.con, "data.csv", true) == Named::file);
+    CHECK(classify(f.con, "https://x/y.parquet", true) == Named::remote_file);
+}
+
+TEST_CASE("a URL is a remote file", "[strings]") {
+    Fixture f;
+    CHECK(classify(f.con, "https://x/y.parquet", false) == Named::remote_file);
+    CHECK(classify(f.con, "s3://b/k.csv", false) == Named::remote_file);
+    CHECK(classify(f.con, "HTTP://x/y.csv", false) == Named::remote_file);
+    CHECK(classify(f.con, "file:///tmp/y.csv", false) == Named::file);
+    CHECK(classify(f.con, "FILE://tmp/y.csv", false) == Named::file);
+    CHECK(classify(f.con, "://x", false) == Named::file);
+    CHECK(classify(f.con, "1a://x", false) == Named::file);
+    CHECK(classify(f.con, "gs+x://b", false) == Named::remote_file);
+    CHECK(classify(f.con, "C:/dir/y.csv", false) == Named::file);
+    CHECK(from_sql(Named::remote_file, "s3://b/k.csv") == "'s3://b/k.csv'");
+}
+
+TEST_CASE("a file DuckDB reads by its content", "[strings]") {
+    Fixture f;
+    const Folder folder;
+    const auto tsv = (folder.path / "data.tsv").string();
+    std::ofstream(tsv) << "a\tb\n1\t2\n3\t4\n";
+    CHECK(classify(f.con, tsv, false) == Named::file);
+    CHECK(rows_of(f.con, tsv) == 2);
+    const auto parquet = (folder.path / "pq.parquet").string();
+    must(f.con, "COPY (SELECT range AS x FROM range(7)) TO '" + parquet + "' (FORMAT parquet)");
+    const auto bare = (folder.path / "no_suffix").string();
+    std::filesystem::copy_file(parquet, bare);
+    CHECK(rows_of(f.con, parquet) == 7);
+    // DuckDB does not sniff a file's content for FROM '...': a Parquet file
+    // without its suffix is DuckDB's refusal, not read as something else.
+    CHECK(classify(f.con, bare, false) == Named::file);
+    const auto refused = f.con.Query("SELECT count(*) FROM " + from_sql(Named::file, bare));
+    REQUIRE(refused->HasError());
+    CHECK_THAT(refused->GetError(), Catch::Matchers::ContainsSubstring("read_parquet"));
+}
+
+TEST_CASE("a file nothing matches is refused when read", "[strings]") {
+    Fixture f;
+    const auto missing = (std::filesystem::temp_directory_path() / "sqlearn_no_such.csv").string();
+    CHECK(classify(f.con, missing, false) == Named::file);
+    CHECK_THROWS_WITH(file_key(f.con, missing),
+                      Catch::Matchers::ContainsSubstring("No file matches"));
+}
+
+TEST_CASE("any text is classified or refused, never a crash", "[strings]") {
+    Fixture f;
+    must(f.con, "CREATE TABLE t AS SELECT 1 AS x");
+    rc::prop("classify answers a kind, from_sql a string", [&] {
+        const std::vector<std::string> pieces = {"t",      ".",   "'",    "\"",   " ",  "main",
+                                                 "memory", "://", "s3",   "file", "\\", "%",
+                                                 "*",      "\n",  "temp", "a",    "é",  "--"};
+        const auto parts =
+            *rc::gen::container<std::vector<std::string>>(rc::gen::elementOf(pieces));
+        std::string text;
+        for (const auto &part : parts) {
+            text += part;
+        }
+        const auto is_path = *rc::gen::arbitrary<bool>();
+        std::optional<Named> kind;
+        try {
+            kind = classify(f.con, text, is_path);
+        } catch (const UserError &error) {
+            RC_ASSERT(!error.message().empty()); // refused, with a message
+        }
+        if (kind) {
+            RC_ASSERT(kind == Named::table || kind == Named::file || kind == Named::remote_file);
+            RC_ASSERT(text.empty() || !from_sql(f.con, *kind, text).empty());
+        }
+    });
+}

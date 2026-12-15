@@ -161,7 +161,9 @@ TEST_CASE("a glob matching nothing is named", "[keys]") {
     const auto pattern = (folder.path / "*.parquet").string();
     CHECK_THROWS_WITH(file_key(f.con, pattern),
                       Catch::Matchers::ContainsSubstring("No file matches '" + pattern + "'"));
-    CHECK_THROWS_AS(file_key(f.con, (folder.path / "missing.csv").string()), UserError);
+    const auto missing = (folder.path / "missing.csv").string();
+    CHECK_THROWS_WITH(file_key(f.con, missing),
+                      Catch::Matchers::ContainsSubstring("No file matches '" + missing + "'"));
 }
 
 TEST_CASE("a table of a database file is found, a temporary or in-memory one is not", "[keys]") {
