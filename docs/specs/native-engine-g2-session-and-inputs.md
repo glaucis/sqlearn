@@ -6,7 +6,8 @@ related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, do
 ---
 # Native engine, Phase 4, G2: the session and inputs
 
-Status: draft, waiting on Tomas's approval. Designed with him on 2026-12-15.
+Status: approved by Tomas (2026-12-15: "I approve"); designed with him on
+2026-12-15.
 Issue [#82](https://github.com/glaucis/sqlearn/issues/82). The second group of
 Phase 4 of the [native engine spec](native-engine.md) (§4), as the
 [inventory](../architecture/engine-inventory.md) orders the groups.
