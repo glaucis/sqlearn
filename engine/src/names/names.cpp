@@ -147,19 +147,19 @@ bool cased(const Unit &unit) {
     return unit.valid && in_runs(cased_runs, unit.code_point);
 }
 
-/// Return whether the capital sigma at `at` is in Unicode's Final_Sigma
-/// context, as CPython's handle_capital_sigma reads it: the first unit
-/// before it that is not case-ignorable is cased, and the first after it
-/// that is not case-ignorable, if any, is not.
-bool final_sigma_at(std::span<const Unit> units, std::size_t at) {
-    const auto before = units.first(at);
-    const auto previous = std::ranges::find_if_not(before.rbegin(), before.rend(), case_ignorable);
-    if (previous == before.rend() || !cased(*previous)) {
-        return false;
+/// Return whether the text `after`, which follows a capital sigma, leaves
+/// Final_Sigma's context standing: the first unit that is not case-ignorable,
+/// if any, is not cased. Reads units as it goes, so a long text costs no
+/// memory, and each case-ignorable stretch is read by the one sigma before it.
+bool no_cased_follows(std::string_view after) {
+    while (!after.empty()) {
+        const Unit unit = read_unit(after);
+        if (!case_ignorable(unit)) {
+            return !cased(unit);
+        }
+        after.remove_prefix(unit.size);
     }
-    const auto after = units.subspan(at + 1);
-    const auto next = std::ranges::find_if_not(after, case_ignorable);
-    return next == after.end() || !cased(*next);
+    return true;
 }
 
 /// Return the lowercase of one well-formed code point.
@@ -190,21 +190,23 @@ std::string joined(std::string_view head, std::string_view tail) {
 } // namespace
 
 std::string lower(std::string_view utf8) {
-    std::vector<Unit> units;
-    units.reserve(utf8.size());
-    for (std::string_view rest = utf8; !rest.empty(); rest.remove_prefix(units.back().size)) {
-        units.push_back(read_unit(rest));
-    }
     std::string out;
     out.reserve(utf8.size());
-    for (std::size_t i = 0; i < units.size(); ++i) {
-        const Unit &unit = units.at(i);
+    // Whether the first unit before the next one that is not case-ignorable
+    // is cased, which Final_Sigma's context reads.
+    bool cased_before = false;
+    for (std::string_view rest = utf8; !rest.empty();) {
+        const Unit unit = read_unit(rest);
+        rest.remove_prefix(unit.size);
         if (!unit.valid) {
             out.push_back(static_cast<char>(unit.code_point));
-        } else if (unit.code_point == capital_sigma && final_sigma_at(units, i)) {
+        } else if (unit.code_point == capital_sigma && cased_before && no_cased_follows(rest)) {
             out += utf8_of(final_sigma);
         } else {
             out += lower_of(unit.code_point);
+        }
+        if (!case_ignorable(unit)) {
+            cased_before = cased(unit);
         }
     }
     return out;
