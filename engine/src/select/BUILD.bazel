@@ -16,6 +16,15 @@ sq_group(
     name = "select",
     srcs = ["select.cpp"],
     hdrs = ["select.hpp"],
+    # Left out of tysan as the dist group is (ADR 0096): TypeSanitizer
+    # reports a valid read of an element of a global constexpr std::array
+    # as an aliasing violation (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer reports a valid read of an element of a " +
+                 "global constexpr std::array (is_numeric's list of type names, a global constexpr std::array of string_view) as an aliasing " +
+                 "violation, the dist group's false positive (ADR 0096); " +
+                 "the tables stay std::array",
+    },
     tests = ["//engine/tests/select:test_select.cpp"],
 )
 

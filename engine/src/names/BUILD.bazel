@@ -21,6 +21,15 @@ sq_group(
         "names.cpp",
     ],
     hdrs = ["names.hpp"],
+    # Left out of tysan as the dist group is (ADR 0096): TypeSanitizer
+    # reports a valid read of an element of a global constexpr std::array
+    # as an aliasing violation (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer reports a valid read of an element of a " +
+                 "global constexpr std::array (the lower-case table, a global constexpr std::array of Lowercase entries read by lower_of) as an aliasing " +
+                 "violation, the dist group's false positive (ADR 0096); " +
+                 "the tables stay std::array",
+    },
     tests = ["//engine/tests/names:test_names.cpp"],
 )
 

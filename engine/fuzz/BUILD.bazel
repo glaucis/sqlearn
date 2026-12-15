@@ -67,6 +67,11 @@ sq_fuzz_target(
         "//engine/src/names",
     ],
     label = "names",
+    # As the names group's tests (its skip_flavors): TypeSanitizer's false
+    # positive on a global constexpr std::array's element.
+    skip_flavors = {
+        "tysan": "the names group's own (//engine/src/names)",
+    },
 )
 
 sq_fuzz_target(
@@ -76,6 +81,11 @@ sq_fuzz_target(
         "//engine/src/select",
     ],
     label = "select",
+    # As the select group's tests (its skip_flavors): TypeSanitizer's false
+    # positive on a global constexpr std::array's element.
+    skip_flavors = {
+        "tysan": "the select group's own (//engine/src/select)",
+    },
 )
 
 # A replay given a folder runs every file in it, and fails on a folder that
