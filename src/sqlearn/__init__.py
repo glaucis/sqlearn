@@ -20,10 +20,10 @@ except ImportError as _exc:
 
 _native.load(_duckdb.__file__)
 
-from sqlearn import errors
+from sqlearn import errors, fn
 from sqlearn._selectors import cols
 
-__all__ = ["__version__", "cols", "errors", "version"]
+__all__ = ["__version__", "cols", "errors", "fn", "version"]
 
 __version__: str = _metadata.version("sqlearn")
 

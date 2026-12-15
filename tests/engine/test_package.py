@@ -23,7 +23,7 @@ registration), besides sqlearn's own."""
 
 def test_the_package_gives_only_the_bindings_names():
     """sqlearn gives its version, cols, its errors and version(), nothing else."""
-    assert sq.__all__ == ["__version__", "cols", "errors", "version"]
+    assert sq.__all__ == ["__version__", "cols", "errors", "fn", "version"]
 
 
 def test_an_internal_error_is_a_sqlearn_error():

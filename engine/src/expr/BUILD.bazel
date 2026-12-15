@@ -32,10 +32,12 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 cc_library(
     name = "expr",
     srcs = [
+        "functions.cpp",
         "helpers.cpp",
         "tree.cpp",
     ],
     hdrs = [
+        "functions.hpp",
         "helpers.hpp",
         "tree.hpp",
     ],
@@ -59,6 +61,7 @@ cc_library(
 # flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "functions.cpp",
         "helpers.cpp",
         "tree.cpp",
     ],

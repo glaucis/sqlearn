@@ -42,6 +42,7 @@ cc_library(
     srcs = [
         "connection.cpp",
         "expressions.cpp",
+        "fn.cpp",
         "group.cpp",
         "module.cpp",
         "names.cpp",
@@ -100,6 +101,7 @@ sq_tidy_tests(
     srcs = [
         "connection.cpp",
         "expressions.cpp",
+        "fn.cpp",
         "group.cpp",
         "module.cpp",
         "names.cpp",

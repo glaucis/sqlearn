@@ -7,4 +7,17 @@ sqlearn.errors.SqlearnError: type
 sqlearn.errors.SqlearnWarning: type
 sqlearn.errors.StepError(message: str, *, step: str, position: int) -> None
 sqlearn.errors.UndefinedMetricWarning: type
+sqlearn.fn: module
+sqlearn.fn.abs(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.coalesce(*xs: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.const(v: object) -> duckdb._expression.Expression
+sqlearn.fn.exp(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.greatest(*xs: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.is_missing(x: duckdb._expression.Expression) -> duckdb._expression.Expression
+sqlearn.fn.least(*xs: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.ln(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.log10(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.lower(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.sqrt(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
+sqlearn.fn.upper(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.version() -> str

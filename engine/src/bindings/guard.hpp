@@ -73,6 +73,11 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
     }
 }
 
+/// Add the column functions of `sq.fn` (fn_ln, fn_coalesce, fn_const, ...) to
+/// the module.
+/// @param m The _native module.
+void add_fn(nanobind::module_ &m);
+
 /// Add count_rows and roundtrip, the functions that take a user's
 /// connection, to the module.
 /// @param m The _native module.

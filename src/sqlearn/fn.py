@@ -1,9 +1,21 @@
 """Column functions: build expressions steps use, such as ``sq.fn.ln``."""
 
-import duckdb
 from duckdb import Expression
 
-from sqlearn._expr import const, is_missing
+from sqlearn._native import (
+    fn_abs,
+    fn_coalesce,
+    fn_const,
+    fn_exp,
+    fn_greatest,
+    fn_is_missing,
+    fn_least,
+    fn_ln,
+    fn_log10,
+    fn_lower,
+    fn_sqrt,
+    fn_upper,
+)
 
 __all__ = [
     "abs",
@@ -19,14 +31,6 @@ __all__ = [
     "sqrt",
     "upper",
 ]
-
-
-def _expr(value: object) -> Expression:
-    return value if isinstance(value, Expression) else duckdb.ConstantExpression(value)
-
-
-def _call(name: str, *args: object) -> Expression:
-    return duckdb.FunctionExpression(name, *(_expr(a) for a in args))
 
 
 def ln(x: Expression | object) -> Expression:
@@ -49,7 +53,7 @@ def ln(x: Expression | object) -> Expression:
     >>> str(sq.fn.ln(duckdb.ColumnExpression("a")))
     'ln("a")'
     """
-    return _call("ln", x)
+    return fn_ln(x)
 
 
 def log10(x: Expression | object) -> Expression:
@@ -72,7 +76,7 @@ def log10(x: Expression | object) -> Expression:
     >>> str(sq.fn.log10(duckdb.ColumnExpression("a")))
     'log10("a")'
     """
-    return _call("log10", x)
+    return fn_log10(x)
 
 
 def exp(x: Expression | object) -> Expression:
@@ -95,7 +99,7 @@ def exp(x: Expression | object) -> Expression:
     >>> str(sq.fn.exp(duckdb.ColumnExpression("a")))
     'exp("a")'
     """
-    return _call("exp", x)
+    return fn_exp(x)
 
 
 def sqrt(x: Expression | object) -> Expression:
@@ -118,7 +122,7 @@ def sqrt(x: Expression | object) -> Expression:
     >>> str(sq.fn.sqrt(duckdb.ColumnExpression("a")))
     'sqrt("a")'
     """
-    return _call("sqrt", x)
+    return fn_sqrt(x)
 
 
 def abs(x: Expression | object) -> Expression:
@@ -141,7 +145,7 @@ def abs(x: Expression | object) -> Expression:
     >>> str(sq.fn.abs(duckdb.ColumnExpression("a")))
     'abs("a")'
     """
-    return _call("abs", x)
+    return fn_abs(x)
 
 
 def least(*xs: Expression | object) -> Expression:
@@ -164,7 +168,7 @@ def least(*xs: Expression | object) -> Expression:
     >>> str(sq.fn.least(duckdb.ColumnExpression("a"), 10))
     'least("a", 10)'
     """
-    return _call("least", *xs)
+    return fn_least(*xs)
 
 
 def greatest(*xs: Expression | object) -> Expression:
@@ -187,7 +191,7 @@ def greatest(*xs: Expression | object) -> Expression:
     >>> str(sq.fn.greatest(duckdb.ColumnExpression("a"), 0))
     'greatest("a", 0)'
     """
-    return _call("greatest", *xs)
+    return fn_greatest(*xs)
 
 
 def lower(x: Expression | object) -> Expression:
@@ -210,7 +214,7 @@ def lower(x: Expression | object) -> Expression:
     >>> str(sq.fn.lower(duckdb.ColumnExpression("city")))
     'lower("city")'
     """
-    return _call("lower", x)
+    return fn_lower(x)
 
 
 def upper(x: Expression | object) -> Expression:
@@ -233,7 +237,7 @@ def upper(x: Expression | object) -> Expression:
     >>> str(sq.fn.upper(duckdb.ColumnExpression("city")))
     'upper("city")'
     """
-    return _call("upper", x)
+    return fn_upper(x)
 
 
 def coalesce(*xs: Expression | object) -> Expression:
@@ -256,4 +260,52 @@ def coalesce(*xs: Expression | object) -> Expression:
     >>> str(sq.fn.coalesce(duckdb.ColumnExpression("a"), 0))
     'COALESCE("a", 0)'
     """
-    return duckdb.CoalesceOperator(*(_expr(x) for x in xs))
+    return fn_coalesce(*xs)
+
+
+def is_missing(x: Expression) -> Expression:
+    """Return whether `x` is NULL or NaN.
+
+    Parameters
+    ----------
+    x : duckdb.Expression
+        The column or expression to test.
+
+    Returns
+    -------
+    duckdb.Expression
+        ``x IS NULL OR isnan(x::DOUBLE)``.
+
+    Examples
+    --------
+    >>> import duckdb
+    >>> import sqlearn as sq
+    >>> con = duckdb.connect()
+    >>> rel = con.sql("SELECT * FROM (VALUES (1.0), (NULL)) t(a)")
+    >>> rel.select(sq.fn.is_missing(duckdb.ColumnExpression("a"))).fetchall()
+    [(False,), (True,)]
+    """
+    return fn_is_missing(x)
+
+
+def const(v: object) -> Expression:
+    """Return the constant `v` as an expression.
+
+    Parameters
+    ----------
+    v : object
+        The Python value.
+
+    Returns
+    -------
+    duckdb.Expression
+        The constant.
+
+    Examples
+    --------
+    >>> import duckdb
+    >>> import sqlearn as sq
+    >>> str(sq.fn.const(3))
+    '3'
+    """
+    return fn_const(v)

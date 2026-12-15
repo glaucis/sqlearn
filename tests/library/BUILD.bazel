@@ -12,6 +12,8 @@ sq_pytest_files(
         "test_bridge.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
         "test_errors.py": {"imports_sqlearn": True},
+        # The functions cross the engine's binding: sqlearn is imported.
+        "test_fn.py": {"imports_sqlearn": True},
         # The group helpers cross the engine's binding: sqlearn is imported.
         "test_group.py": {"imports_sqlearn": True},
         # The helpers cross the engine's binding: sqlearn is imported.
