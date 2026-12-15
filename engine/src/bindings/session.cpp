@@ -1,0 +1,349 @@
+/// @file
+/// The process's one session and the functions of sqlearn._native that read
+/// and change it: `set_config`, `get_config` and their test hooks.
+#include "bindings/session.hpp"
+
+#include "bindings/guard.hpp"
+#include "core/error.hpp"
+#include "memory/memory.hpp"
+#include "session/session.hpp"
+
+#include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb_python/pyconnection/pyconnection.hpp"
+
+#include <Python.h>
+#include <nanobind/nanobind.h>
+// nanobind's type casters, which the bindings below use through templates,
+// so no symbol of theirs is named here.
+#include <nanobind/stl/shared_ptr.h> // IWYU pragma: keep
+#include <nanobind/stl/string.h>     // IWYU pragma: keep
+
+#include <algorithm>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace nb = nanobind;
+
+namespace sq::bindings {
+
+namespace {
+
+using PyConnection = std::shared_ptr<duckdb::DuckDBPyConnection>;
+
+/// Return the connection a Python object holds.
+/// @param object A `duckdb.DuckDBPyConnection`, not null.
+/// @return Its shared pointer.
+PyConnection connection_of(const nb::object &object) {
+    return nb::cast<PyConnection>(object);
+}
+
+/// Open sqlearn's own connection: an in-memory database duckdb-python makes,
+/// so that it has duckdb-python's replacement scan, which reads Python
+/// objects (spec §4.1).
+/// @return The connection, as a Python object.
+nb::object open_own() {
+    return nb::cast(duckdb::DuckDBPyConnection::Connect(nb::str(":memory:"), false, nb::dict()));
+}
+
+/// Say whether a connection held is closed, so it must be opened again.
+/// @param object A `duckdb.DuckDBPyConnection`, or null.
+/// @return True for a closed one, false for none or an open one.
+bool closed(const nb::object &object) {
+    return object.is_valid() && connection_of(object)->con.ConnectionIsClosed();
+}
+
+} // namespace
+
+Session::~Session() {
+    // At the process's end, after the interpreter is gone, nothing can drop
+    // a Python object: what is still held is left. The atexit hook
+    // add_session registers lets everything go before that.
+    if (Py_IsInitialized() == 0) {
+        (void)out_.release();
+        (void)user_.release();
+        (void)own_.release();
+        return;
+    }
+    const nb::gil_scoped_acquire gil;
+    out_.reset();
+    user_.reset();
+    own_.reset();
+}
+
+nb::object Session::out() const {
+    const std::lock_guard lock(mutex_);
+    return out_.is_valid() ? out_ : nb::none();
+}
+
+std::optional<std::uint64_t> Session::memory() const {
+    const std::lock_guard lock(mutex_);
+    return memory_;
+}
+
+PyConnection Session::user_connection() const {
+    nb::object user;
+    {
+        const std::lock_guard lock(mutex_);
+        user = user_;
+    }
+    return user.is_valid() ? connection_of(user) : nullptr;
+}
+
+PyConnection Session::connection() {
+    nb::object chosen;
+    bool users = false;
+    {
+        const std::lock_guard lock(mutex_);
+        users = user_.is_valid();
+        chosen = users ? user_ : own_;
+    }
+    // The user's is theirs, closed or not; sqlearn's own is opened again.
+    if (users || (chosen.is_valid() && !closed(chosen))) {
+        return connection_of(chosen);
+    }
+    // Opened, and its limit set, without the lock: opening releases the GIL.
+    nb::object opened = open_own();
+    follow_budget(*connection_of(opened));
+    nb::object dropped; // dropped after the lock is let go
+    {
+        const std::lock_guard lock(mutex_);
+        if (user_.is_valid()) {
+            // The user passed a connection meanwhile: theirs wins.
+            dropped = std::move(opened);
+            chosen = user_;
+        } else if (own_.is_valid() && !closed(own_)) {
+            // Another thread opened one meanwhile: the first one stays.
+            dropped = std::move(opened);
+            chosen = own_;
+        } else {
+            dropped = std::exchange(own_, opened);
+            chosen = std::move(opened);
+        }
+    }
+    return connection_of(chosen);
+}
+
+void Session::set(std::optional<nb::object> out, std::optional<PyConnection> connection,
+                  std::optional<std::optional<std::uint64_t>> memory) {
+    // The values replaced, dropped after the lock is let go.
+    nb::object old_out;
+    nb::object old_user;
+    nb::object user;
+    if (connection.has_value() && *connection != nullptr) {
+        user = nb::cast(*connection);
+    }
+    nb::object own;
+    {
+        const std::lock_guard lock(mutex_);
+        if (out.has_value()) {
+            old_out = std::exchange(out_, out->is_none() ? nb::object() : std::move(*out));
+        }
+        if (connection.has_value()) {
+            old_user = std::exchange(user_, std::move(user));
+        }
+        if (memory.has_value()) {
+            memory_ = *memory;
+            own = own_;
+        }
+    }
+    if (own.is_valid() && !closed(own)) {
+        follow_budget(*connection_of(own)); // the shared connection follows (R3)
+    }
+}
+
+void Session::reset() {
+    nb::object old_out;
+    nb::object old_user;
+    nb::object old_own;
+    {
+        const std::lock_guard lock(mutex_);
+        old_out = std::exchange(out_, nb::object());
+        old_user = std::exchange(user_, nb::object());
+        old_own = std::exchange(own_, nb::object());
+        memory_.reset();
+    }
+}
+
+std::uint64_t Session::own_limit_locked() const {
+    return std::max<std::uint64_t>(memory::budget(memory_, memory::physical()) / 2, 1);
+}
+
+void Session::follow_budget(duckdb::DuckDBPyConnection &own) {
+    std::uint64_t applied = 0;
+    while (true) {
+        std::uint64_t wanted = 0;
+        {
+            const std::lock_guard lock(mutex_);
+            wanted = own_limit_locked();
+        }
+        if (wanted == applied) {
+            return;
+        }
+        {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard guard(own);
+            auto &con = own.con.GetConnection();
+            const nb::gil_scoped_release release;
+            session::set_memory_limit(con, wanted);
+        }
+        applied = wanted;
+    }
+}
+
+Session &session() {
+    static Session one;
+    return one;
+}
+
+namespace {
+
+/// Return the sentinel `set_config` takes for a field left out: one object
+/// for the process, so every load of the module gives the same. Never
+/// dropped: it outlives the interpreter, as a type does.
+/// @return It.
+nb::handle unset() {
+    static const nb::handle sentinel = nb::module_::import_("builtins").attr("object")().release();
+    return sentinel;
+}
+
+/// The refusal of a `memory=` that is neither a size nor None, in the old
+/// words, split into what, why and fix.
+/// @param memory The value given.
+/// @return The error.
+core::UserError not_a_size(nb::handle memory) {
+    return {std::format("memory={} is not a size.", repr_text(memory)),
+            "The budget is a positive number of bytes.",
+            "Pass bytes (8_000_000_000) or a string such as '8GB', or None for the default."};
+}
+
+/// Read `memory=` as the session holds it.
+/// @param memory None, a positive int of bytes (never a bool), or a size
+///        DuckDB reads.
+/// @return The bytes, or nothing for the default.
+/// @throws core::UserError When it is none of those.
+std::optional<std::uint64_t> budget_of(nb::handle memory) {
+    if (memory.is_none()) {
+        return std::nullopt;
+    }
+    if (nb::isinstance<nb::str>(memory)) {
+        return session::parse_size(utf8(memory, "memory size"));
+    }
+    if (PyLong_Check(memory.ptr()) != 0 && PyBool_Check(memory.ptr()) == 0) {
+        const auto bytes = PyLong_AsUnsignedLongLong(memory.ptr());
+        if (PyErr_Occurred() != nullptr) {
+            PyErr_Clear(); // negative, or past 64 bits: refused below
+        } else if (bytes > 0) {
+            return static_cast<std::uint64_t>(bytes);
+        }
+    }
+    throw not_a_size(memory);
+}
+
+/// Read `connection=` as the session holds it.
+/// @param connection None or a `duckdb.DuckDBPyConnection` (a cursor too).
+/// @return Its shared pointer, null for None.
+/// @throws nanobind::type_error When it is neither.
+PyConnection user_of(nb::handle connection) {
+    if (connection.is_none()) {
+        return nullptr;
+    }
+    PyConnection held;
+    if (!nb::try_cast(connection, held) || held == nullptr) {
+        const auto message =
+            std::format("connection must be a duckdb.DuckDBPyConnection or None, not {}",
+                        nb::cast<std::string>(nb::type_name(connection.type())));
+        throw nb::type_error(message.c_str());
+    }
+    return held;
+}
+
+/// Change the fields given; one that is `UNSET` keeps its value. Each is
+/// read before any changes, so a refusal changes nothing.
+/// @param out The default output kind, kept as given.
+/// @param connection None or the user's connection.
+/// @param memory None, bytes or a size DuckDB reads.
+void set_config(const nb::object &out, const nb::object &connection, const nb::object &memory) {
+    guarded([&] {
+        const auto left_out = [](const nb::object &value) { return value.is(unset()); };
+        std::optional<nb::object> new_out;
+        if (!left_out(out)) {
+            new_out = out;
+        }
+        std::optional<PyConnection> new_connection;
+        if (!left_out(connection)) {
+            new_connection = user_of(connection);
+        }
+        std::optional<std::optional<std::uint64_t>> new_memory;
+        if (!left_out(memory)) {
+            new_memory = budget_of(memory);
+        }
+        session().set(std::move(new_out), std::move(new_connection), new_memory);
+    });
+}
+
+/// Return the configuration's three fields.
+/// @return `(out, connection, memory)`, each None for its default.
+nb::tuple get_config() {
+    return guarded([] {
+        auto &one = session();
+        const auto user = one.user_connection();
+        const auto memory = one.memory();
+        return nb::make_tuple(one.out(), user != nullptr ? nb::cast(user) : nb::none(),
+                              memory.has_value() ? nb::cast(*memory) : nb::none());
+    });
+}
+
+/// Restore the session's defaults, for tests.
+void reset_session() {
+    guarded([] { session().reset(); });
+}
+
+/// Return the connection the session computes in.
+/// @return The user's, else sqlearn's own.
+PyConnection connection() {
+    return guarded([] { return session().connection(); });
+}
+
+/// Return a connection's `memory_limit`, exactly as DuckDB holds it.
+/// @param con The connection.
+/// @return Bytes; `memory::unlimited` for none.
+std::uint64_t memory_limit_of(const PyConnection &con) {
+    return guarded([&] {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        return session::memory_limit(*con->con.GetConnection().context);
+    });
+}
+
+} // namespace
+
+void add_session(nb::module_ &m) {
+    // The session lets its Python objects go while the interpreter lives,
+    // once, whichever load of the module comes first.
+    static const bool registered = [] {
+        nb::module_::import_("atexit").attr("register")(nb::cpp_function(&reset_session));
+        return true;
+    }();
+    (void)registered;
+    m.attr("UNSET") = unset();
+    m.def("set_config", &set_config, nb::arg("out").none(), nb::arg("connection").none(),
+          nb::arg("memory").none(),
+          nb::sig("def set_config(out: object, connection: object, memory: object) -> None"),
+          "Change the session's fields; one that is UNSET keeps its value.");
+    m.def("get_config", &get_config,
+          nb::sig("def get_config() -> tuple[object, _duckdb.DuckDBPyConnection | None, int | "
+                  "None]"),
+          "Return the session's (out, connection, memory), each None for its default.");
+    m.def("_reset_session", &reset_session, "Restore the session's defaults, for tests.");
+    m.def("_connection", &connection,
+          "Return the connection the session computes in: the user's, else sqlearn's own.");
+    m.def("_memory_limit", &memory_limit_of, nb::arg("con"),
+          "Return a connection's memory_limit in bytes, exactly as DuckDB holds it.");
+}
+
+} // namespace sq::bindings

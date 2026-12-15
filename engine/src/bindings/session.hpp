@@ -1,0 +1,95 @@
+/// @file
+/// The process's one session (the old `_config.py`): the configuration
+/// `sq.set_config` changes (`out`, `connection`, `memory`) and sqlearn's own
+/// connection, under one lock.
+#pragma once
+
+#include <nanobind/nanobind.h>
+
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+
+namespace duckdb {
+class DuckDBPyConnection;
+} // namespace duckdb
+
+namespace sq::bindings {
+
+/// The configuration and sqlearn's own connection, one for the process.
+/// Every member function is called with the GIL held, as every binding holds
+/// it. The lock guards only reads and swaps of what is held: a Python object
+/// is never dropped, and the GIL never released, while it is held, so a
+/// thread waiting for it while holding the GIL cannot deadlock against one
+/// that needs the GIL back (G1's notes, spec §4.1). Python objects still held
+/// when the interpreter is gone are left, not dropped.
+class Session {
+public:
+    Session() = default;
+    Session(const Session &) = delete;
+    Session(Session &&) = delete;
+    Session &operator=(const Session &) = delete;
+    Session &operator=(Session &&) = delete;
+    ~Session();
+
+    /// Return the default output kind.
+    /// @return As `set` was given it; None by default.
+    [[nodiscard]] nanobind::object out() const;
+
+    /// Return the configured memory budget.
+    /// @return Bytes, or nothing for the default (80% of physical memory).
+    [[nodiscard]] std::optional<std::uint64_t> memory() const;
+
+    /// Return the connection the user passed.
+    /// @return It, or null when the user passed none.
+    [[nodiscard]] std::shared_ptr<duckdb::DuckDBPyConnection> user_connection() const;
+
+    /// Return the connection to compute in: the user's, else sqlearn's own,
+    /// one in-memory duckdb-python connection opened on first use (and again
+    /// once closed) and reused, its `memory_limit` half the budget.
+    /// @return The connection.
+    [[nodiscard]] std::shared_ptr<duckdb::DuckDBPyConnection> connection();
+
+    /// Change the fields given; a field left out keeps its value. A new
+    /// budget is applied to sqlearn's own connection, never to the user's.
+    /// @param out The default output kind, None for the library's default.
+    /// @param connection The user's connection, null for sqlearn's own.
+    /// @param memory The budget in bytes, nothing for the default.
+    void set(std::optional<nanobind::object> out,
+             std::optional<std::shared_ptr<duckdb::DuckDBPyConnection>> connection,
+             std::optional<std::optional<std::uint64_t>> memory);
+
+    /// Restore the defaults and let sqlearn's own connection go.
+    void reset();
+
+private:
+    /// Return the limit sqlearn's own connection takes: half the budget, at
+    /// least a byte. Called with the lock held.
+    /// @return Bytes.
+    [[nodiscard]] std::uint64_t own_limit_locked() const;
+
+    /// Give sqlearn's own connection half the budget as its `memory_limit`,
+    /// again until the budget it applied is still the session's (another
+    /// thread may change it meanwhile). Called without the lock.
+    /// @param own sqlearn's own connection.
+    void follow_budget(duckdb::DuckDBPyConnection &own);
+
+    mutable std::mutex mutex_;
+    nanobind::object out_;  // null for None
+    nanobind::object user_; // the user's connection, null for none
+    nanobind::object own_;  // sqlearn's own connection, null until opened
+    std::optional<std::uint64_t> memory_;
+};
+
+/// Return the process's one session.
+/// @return It, made on first use and never destroyed before the process ends.
+[[nodiscard]] Session &session();
+
+/// Add `set_config`, `get_config`, `UNSET` (the "left out" sentinel), and the
+/// test hooks `_reset_session`, `_connection` and `_memory_limit` to the
+/// module.
+/// @param m The _native module.
+void add_session(nanobind::module_ &m);
+
+} // namespace sq::bindings
