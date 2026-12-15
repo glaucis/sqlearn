@@ -469,6 +469,12 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
+- **Bazel's server quits after 10 idle minutes** (2026-12-15, Tomas: "i start it
+  when i need to use car"): `startup --max_idle_secs=600` in
+  `.bazelrc`, not Bazel's 3 hours; ten so the disk cache's clean-up (after 5
+  idle minutes) still runs. The VMs already start for a run and stop
+  (Linux) or suspend (Windows) after it.
+
 - **The weekly run's three failures, fixed** (2026-12-15, the scheduled
   Monday run 49442021989 on `8b9cc0e6`, all Phase 3b's): Python 3.14's
   forkserver on Linux made `_watch_parent` end every references worker (the

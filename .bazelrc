@@ -10,6 +10,13 @@ try-import %workspace%/.bazelrc.cache
 common --experimental_disk_cache_gc_max_size=40G
 common --experimental_disk_cache_gc_max_age=30d
 
+# The server quits after 10 idle minutes, not Bazel's 3 hours, so its memory
+# goes back to the machine soon after a build (Tomas, 2026-12-15: start it
+# when it is needed). Ten, not five: the clean-up above runs after 5 idle
+# minutes and needs the server alive to run. A command after the quit starts
+# a new server, some seconds slower; compiles stay in the disk cache.
+startup --max_idle_secs=600
+
 # Every program's .dSYM, fetched beside it from the disk cache, as the
 # program is: Bazel fetches only what a command asks for, and a test's
 # program is read by AddressSanitizer's symbolizer at its real path, whose
