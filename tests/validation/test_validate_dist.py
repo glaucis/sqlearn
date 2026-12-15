@@ -292,10 +292,13 @@ def _alive(pid: int) -> bool:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the writer is Unix's (SIGALRM)")
+@pytest.mark.parametrize("default", [None, "forkserver"])
 @pytest.mark.parametrize("stop", ["SIGINT", "SIGKILL"])
-def test_the_writer_stopped_leaves_no_worker_running(tmp_path, stop):
+def test_the_writer_stopped_leaves_no_worker_running(tmp_path, stop, default):
     """Ctrl-C or a kill of the writer ends every worker within seconds: none
-    goes on computing the queued groups."""
+    goes on computing the queued groups, whatever the platform's default way
+    of starting processes (forkserver is Python 3.14's on Linux, where a
+    worker's parent is the forkserver, not the writer)."""
     import os
     import signal
     import subprocess
@@ -303,7 +306,17 @@ def test_the_writer_stopped_leaves_no_worker_running(tmp_path, stop):
 
     script = tmp_path / "stalled_writer.py"
     script.write_text(_STALLED_WRITER, encoding="utf-8")
-    env = os.environ | {"PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    paths = [p for p in sys.path if p]
+    if default is not None:
+        site = tmp_path / "site"
+        site.mkdir()
+        (site / "sitecustomize.py").write_text(
+            "import multiprocessing\n"
+            f"multiprocessing.set_start_method({default!r}, force=True)\n",
+            encoding="utf-8",
+        )
+        paths.insert(0, str(site))
+    env = os.environ | {"PYTHONPATH": os.pathsep.join(paths)}
     writer = subprocess.Popen(
         [sys.executable, str(script), str(tmp_path)],
         env=env,

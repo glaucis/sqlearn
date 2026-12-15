@@ -1119,7 +1119,11 @@ def _compute_all(todo: list[Group], total: int) -> list[Bundle | str]:
 
     workers = max(1, (os.cpu_count() or 2) - 1)
     got: list[Bundle | str] = []
-    pool = multiprocessing.Pool(
+    # Spawned, on every platform: a worker is then the writer's own child,
+    # which `_watch_parent` relies on. Python 3.14's default on Linux,
+    # forkserver, makes the forkserver every worker's parent, and each
+    # worker would end itself at once.
+    pool = multiprocessing.get_context("spawn").Pool(
         workers, initializer=_watch_parent, initargs=(os.getpid(),)
     )
     try:
