@@ -40,3 +40,29 @@ def test_each_bound_type_has_a_count_of_its_own():
     text = "\n".join(path.read_text() for path in sources)
     for name, hook in COUNTED.items():
         assert f'"{hook}"' in text, f"{name}'s count, {hook}, is not bound"
+
+
+STRING_CASTER = "#include <nanobind/stl/string.h>"
+"""nanobind's caster for std::string."""
+
+
+def test_every_binding_file_reaches_the_string_caster():
+    """A file that casts to std::string without nanobind's caster compiles the
+    generic one under the same name, and the link may keep it for the whole
+    module: then every cast to std::string fails with std::bad_cast, DuckDB's
+    own included (even SELECT 1). guard.hpp brings the caster to every file
+    that includes it; any other file brings it itself."""
+    guard = (BINDINGS / "guard.hpp").read_text()
+    assert STRING_CASTER in guard, "guard.hpp must include <nanobind/stl/string.h>"
+    sources = sorted(BINDINGS.glob("*.cpp"))
+    assert sources, f"no C++ file under {BINDINGS}: the test would check nothing"
+    missing = [
+        path.name
+        for path in sources
+        if '#include "bindings/guard.hpp"' not in (text := path.read_text())
+        and STRING_CASTER not in text
+    ]
+    assert not missing, (
+        f"{missing} reach no std::string caster.\n"
+        'Fix: include "bindings/guard.hpp" (or <nanobind/stl/string.h>)'
+    )

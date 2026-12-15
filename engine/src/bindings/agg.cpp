@@ -15,11 +15,7 @@
 
 #include <Python.h>
 #include <nanobind/nanobind.h>
-// nanobind's str caster for nb::cast<std::string>. Without it this file
-// would instantiate nanobind's generic caster under the same name as the
-// other files' (and DuckDB's), and the link may keep this one: every
-// cast<std::string> in the module, DuckDB's own included, would then fail
-// with std::bad_cast.
+// nanobind's caster for nb::cast<std::string>, as guard.hpp says why.
 #include <nanobind/stl/string.h> // IWYU pragma: keep
 
 #include <atomic>
@@ -183,7 +179,8 @@ bool is_expression(nb::handle value) {
     return nb::isinstance(value, nb::module_::import_("duckdb").attr("Expression"));
 }
 
-/// Return a new bound aggregate, documented as the one it came from.
+/// Return a new bound aggregate, documented and signed as the one it came
+/// from: the instance's own attributes (`__doc__`, `__signature__`) copied.
 /// @param from The aggregate it came from.
 /// @param value The new aggregate.
 /// @return It, as Python holds it.
@@ -191,9 +188,8 @@ nb::object derived(nb::handle from, agg::Aggregate value) {
     nb::object out = nb::cast(BoundAggregate(std::move(value)));
     const nb::object own = nb::getattr(from, "__dict__", nb::none());
     if (nb::isinstance<nb::dict>(own)) {
-        const auto dict = nb::borrow<nb::dict>(own);
-        if (dict.contains("__doc__")) {
-            nb::setattr(out, "__doc__", dict["__doc__"]);
+        for (const auto [key, attribute] : nb::borrow<nb::dict>(own)) {
+            nb::setattr(out, key, attribute);
         }
     }
     return out;
@@ -349,7 +345,8 @@ void bind_types(nb::module_ &m) {
         .def_prop_ro(
             "params", [](Self self) { return guarded([&] { return params_of(self.value); }); },
             nb::sig("def params(self) -> dict[str, object]"))
-        .def_prop_ro("numeric_only", [](Self self) { return self.value.numeric_only(); })
+        .def_prop_ro("numeric_only",
+                     [](Self self) { return guarded([&] { return self.value.numeric_only(); }); })
         // Two overloads, as the old `@overload`s typed them: without a
         // column, an aggregate; with one (anything but None), its
         // expression, a value that is no expression refused by `call`.
@@ -414,7 +411,7 @@ void add_agg(nb::module_ &m) {
         nb::sig("def agg_methods() -> tuple[str, ...]"),
         "Return the quantile methods built, by numpy's names.");
     m.def(
-        "_live_aggregates", [] { return live_aggregates.load(); },
+        "_live_aggregates", [] { return guarded([] { return live_aggregates.load(); }); },
         "Return how many bound aggregates are alive, for the test that none leaks.");
 }
 

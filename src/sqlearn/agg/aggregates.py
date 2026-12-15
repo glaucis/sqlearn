@@ -13,6 +13,8 @@ hashing are the engine's (``engine/src/agg``, ``engine/src/expr``, bound in
 docstring.
 """
 
+import inspect
+
 from duckdb import Expression
 
 from sqlearn._native import (
@@ -74,10 +76,30 @@ def present(x: Expression) -> Expression:
     return agg_present(x)
 
 
+_SIGNATURE = inspect.Signature(
+    [
+        inspect.Parameter(
+            "x",
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            default=None,
+            annotation=object,
+        ),
+        inspect.Parameter("params", inspect.Parameter.VAR_KEYWORD, annotation=object),
+    ],
+    return_annotation="Expression | Aggregate",
+)
+"""What `inspect.signature` gives for an aggregate: the old ``__call__``'s,
+which the engine's overloads hide."""
+
+
 def _built_in(name: str, doc: str) -> Aggregate:
-    """Return the engine's aggregate `name`, documented by `doc`."""
+    """Return the engine's aggregate `name`, documented by `doc`.
+
+    Its signature is the old one; an aggregate made from it keeps both.
+    """
     aggregate = agg_builtin(name)
     aggregate.__doc__ = doc
+    aggregate.__signature__ = _SIGNATURE  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
     return aggregate
 
 

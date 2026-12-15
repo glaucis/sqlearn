@@ -510,3 +510,16 @@ named only the CMake build are left out: it builds none of our code now.
   newest" finds its own output. Name the file. (2026-11-30)
 - **The pre-commit hook needs the built module**: a worktree without it cannot
   commit; work on a branch of this checkout. (2026-11-30)
+
+## A binding file without nanobind's string caster (2026-12-15)
+
+- **Every query fails with `std::bad_cast`, even `SELECT 1` without sqlearn
+  imported.** A binding file called `nb::cast<std::string>` without
+  `<nanobind/stl/string.h>`, so it compiled nanobind's generic caster under
+  the same mangled name as the other files' and DuckDB's; the link kept that
+  copy for the whole module, and DuckDB's own casts (`Connect`) went through
+  it. Found in Task 9 of G1 by bisecting the bindings and `lldb` on
+  `__cxa_throw` with the link map (`build/module/_duckdb.map`). Fix:
+  `bindings/guard.hpp` includes the caster, so every file that includes it has
+  it; `tests/engine/test_bound_types.py` refuses a binding file that reaches
+  neither.

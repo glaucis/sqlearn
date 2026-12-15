@@ -3,6 +3,7 @@ takes and, given a column, the expression the old Python built."""
 
 import copy
 import gc
+import inspect
 import pickle
 
 import _duckdb
@@ -389,3 +390,31 @@ def test_no_aggregate_outlives_its_last_reference():
     del made
     gc.collect()
     assert engine._live_aggregates() == before
+
+
+class _OldAggregate:
+    """The old `Aggregate.__call__`'s signature, as the old module wrote it."""
+
+    # The old module's names, which this test does not define: only the
+    # string matters.
+    def __call__(self, x: object = None, **params: object) -> "Expression | Aggregate":  # noqa: F821  # ty: ignore[unresolved-reference]
+        """Stand in for the old call."""
+        raise NotImplementedError
+
+
+@pytest.mark.parametrize(
+    "aggregate",
+    [
+        sq.agg.quantile,
+        sq.agg.quantile(q=0.9),
+        sq.agg.median(approx=True)(approx=False),
+        pickle.loads(pickle.dumps(sq.agg.iqr(q=(0.1, 0.9)))),
+    ],
+    ids=repr,
+)
+def test_an_aggregate_keeps_the_old_call_signature(aggregate):
+    """`inspect.signature` gives the old `__call__`'s, set or derived alike."""
+    assert inspect.signature(aggregate) == inspect.signature(_OldAggregate())
+    assert str(inspect.signature(aggregate)) == (
+        "(x: object = None, **params: object) -> 'Expression | Aggregate'"
+    )

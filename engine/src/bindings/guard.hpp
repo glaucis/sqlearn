@@ -9,6 +9,12 @@
 #include "duckdb/common/exception.hpp"
 
 #include <nanobind/nanobind.h>
+// nanobind's caster for std::string, here so that every binding file has it.
+// A file that calls nb::cast<std::string> without it compiles nanobind's
+// generic caster under the same name as the other files' (and DuckDB's), and
+// the link may keep that one: every cast to std::string in the module, DuckDB's
+// own included, then fails with std::bad_cast (docs/agents/traps.md).
+#include <nanobind/stl/string.h> // IWYU pragma: keep
 
 #include <exception>
 #include <new>
