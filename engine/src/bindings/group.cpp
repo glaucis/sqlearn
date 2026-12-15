@@ -32,7 +32,7 @@ namespace {
 /// @param object The object, which must outlive the result.
 /// @return A repr giving `repr(object)`, UTF-8.
 group::Repr repr_of(nb::handle object) {
-    return [object] { return utf8(nb::repr(object), "repr"); };
+    return [object] { return repr_text(object); };
 }
 
 /// Return a Python list of the items of a list or a tuple.
@@ -186,12 +186,12 @@ std::string call_repr_hook(const std::string &path, const nb::args &args,
         std::vector<std::string> written;
         written.reserve(args.size());
         for (const nb::handle arg : args) {
-            written.push_back(utf8(nb::repr(arg), "repr"));
+            written.push_back(repr_text(arg));
         }
         std::vector<std::pair<std::string, std::string>> keywords;
         keywords.reserve(kwargs.size());
         for (const auto &[name, value] : kwargs) {
-            keywords.emplace_back(utf8(name, "keyword"), utf8(nb::repr(value), "repr"));
+            keywords.emplace_back(printable(name), repr_text(value));
         }
         return group::call_repr(path, written, keywords);
     });

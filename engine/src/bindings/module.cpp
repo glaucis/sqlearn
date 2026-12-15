@@ -53,6 +53,19 @@ std::string utf8(nb::handle text, std::string_view what) {
     return {data, static_cast<std::size_t>(size)};
 }
 
+std::string printable(nb::handle text) {
+    const auto encoded =
+        nb::steal<nb::bytes>(PyUnicode_AsEncodedString(text.ptr(), "utf-8", "backslashreplace"));
+    if (!encoded.is_valid()) {
+        throw nb::python_error();
+    }
+    return {encoded.c_str(), encoded.size()};
+}
+
+std::string repr_text(nb::handle value) {
+    return printable(nb::repr(value));
+}
+
 void raise_user(const std::string &message, const core::StepError *step) {
     const nb::module_ errors = nb::module_::import_("sqlearn.errors");
     const nb::str text(message.c_str(), message.size());

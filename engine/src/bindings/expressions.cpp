@@ -936,9 +936,21 @@ nb::object to_python(const duckdb::ParsedExpression &tree) {
     return out;
 }
 
+nb::object expression_type() {
+    return nb::module_::import_("duckdb").attr("Expression");
+}
+
+bool is_expression(nb::handle value, nb::handle type) {
+    return nb::isinstance(value, type);
+}
+
+void refuse_not_expression(nb::handle value) {
+    const auto type = nb::cast<std::string>(nb::handle(value.type()).attr("__name__"));
+    throw nb::attribute_error(std::format("'{}' object has no attribute 'isnull'", type).c_str());
+}
+
 expr::Tree from_python(nb::handle expression) {
-    const nb::object expression_type = nb::module_::import_("duckdb").attr("Expression");
-    if (!nb::isinstance(expression, expression_type)) {
+    if (!is_expression(expression, expression_type())) {
         // ascii(), so no text Python holds can fail the message itself.
         throw core::Error(
             std::format(

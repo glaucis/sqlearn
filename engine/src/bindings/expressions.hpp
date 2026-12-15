@@ -43,6 +43,25 @@ namespace sq::bindings {
 ///     parse for any other reason: a bug.
 [[nodiscard]] expr::Tree from_python(nanobind::handle expression);
 
+/// Return `duckdb.Expression`, the type every DuckDB expression is: looked
+/// up once by a binding's call and handed to is_expression for each
+/// argument.
+/// @return The type.
+[[nodiscard]] nanobind::object expression_type();
+
+/// Return whether a value is a duckdb.Expression.
+/// @param value Any Python value.
+/// @param type `duckdb.Expression`, from expression_type().
+/// @return True when it is one.
+[[nodiscard]] bool is_expression(nanobind::handle value, nanobind::handle type);
+
+/// Refuse a value that is no expression where the old code called
+/// `x.isnull()` on it, in the AttributeError that call raised.
+/// @param value The value.
+/// @throws nanobind::attribute_error Always: "'int' object has no attribute
+///     'isnull'".
+[[noreturn]] void refuse_not_expression(nanobind::handle value);
+
 /// Return the tree of a Python value as a constant.
 /// @param value Any value `duckdb.ConstantExpression` takes.
 /// @return The tree of `duckdb.ConstantExpression(value)`.

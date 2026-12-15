@@ -46,6 +46,21 @@ namespace sq::bindings {
 /// @throws core::UserError When UTF-8 cannot hold it: a lone surrogate.
 [[nodiscard]] std::string utf8(nanobind::handle text, std::string_view what);
 
+/// Return a Python str as UTF-8 for printing, never failing on its text: a
+/// lone surrogate is written as its escape (`\ud800`), as Python prints such
+/// text (`backslashreplace`). The GIL must be held.
+/// @param text A str.
+/// @return Its UTF-8.
+[[nodiscard]] std::string printable(nanobind::handle text);
+
+/// Return `repr(value)` as printable() writes it: what a repr or a message
+/// shows of a user's value, which never fails on the repr's text. The GIL
+/// must be held.
+/// @param value Any Python value.
+/// @return Its repr, UTF-8.
+/// @throws nanobind::python_error When the value's `__repr__` raises.
+[[nodiscard]] std::string repr_text(nanobind::handle value);
+
 /// Run `body`, letting what Python and DuckDB raise pass as they are, and
 /// turning a user's error into sqlearn.errors.SqlearnError (StepError for a
 /// step's), sqlearn's own errors and any other C++ exception into

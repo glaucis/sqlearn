@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -77,18 +78,37 @@ nb::str py_str(std::string_view text) {
 }
 
 /// A user's value: a Python object, printed, hashed and compared as Python
-/// does. Made and dropped with the GIL held, as every binding holds it.
+/// does. Made with the GIL held, as every binding holds it; dropped on any
+/// thread, the GIL taken for it.
 class PyValue final : public agg::Object {
 public:
     /// Hold `object`.
     /// @param object Any Python value.
     explicit PyValue(nb::object object) : object_(std::move(object)) {}
 
+    PyValue(const PyValue &) = delete;
+    PyValue(PyValue &&) = delete;
+    PyValue &operator=(const PyValue &) = delete;
+    PyValue &operator=(PyValue &&) = delete;
+
+    /// Drop the value, taking the GIL when the thread lacks it: an aggregate
+    /// may be dropped where the GIL is released (G3's steps keep aggregates
+    /// across queries run without it). Once Python is finalised the
+    /// reference is left, as no interpreter remains to take it.
+    ~PyValue() override {
+        if (Py_IsInitialized() == 0) {
+            (void)object_.release();
+            return;
+        }
+        const nb::gil_scoped_acquire gil;
+        object_.reset();
+    }
+
     /// Return the value held.
     /// @return It.
     [[nodiscard]] const nb::object &object() const { return object_; }
 
-    [[nodiscard]] std::string repr() const override { return utf8(nb::repr(object_), "repr"); }
+    [[nodiscard]] std::string repr() const override { return repr_text(object_); }
 
     [[nodiscard]] std::size_t hash() const override;
 
@@ -109,7 +129,7 @@ agg::Value held(nb::handle value) {
 /// @param value Any Python value.
 /// @return Its repr, made with the GIL held (each binding holds it).
 agg::Repr repr_of(nb::handle value) {
-    return [object = nb::borrow(value)] { return utf8(nb::repr(object), "repr"); };
+    return [object = nb::borrow(value)] { return repr_text(object); };
 }
 
 /// Return a str's UTF-8, or nothing when it holds a lone surrogate.
@@ -299,13 +319,6 @@ nb::dict params_of(const agg::Aggregate &aggregate) {
     return out;
 }
 
-/// Return whether a value is a duckdb.Expression.
-/// @param value Any Python value.
-/// @return True when it is one.
-bool is_expression(nb::handle value) {
-    return nb::isinstance(value, nb::module_::import_("duckdb").attr("Expression"));
-}
-
 /// Return a new bound aggregate, documented and signed as the one it came
 /// from: the instance's own attributes (`__doc__`, `__signature__`) copied.
 /// @param from The aggregate it came from.
@@ -347,7 +360,8 @@ nb::object call(nb::handle self, nb::handle x, const nb::kwargs &params) {
         if (x.is_none()) {
             return derived(self, std::move(merged));
         }
-        if (!is_expression(x)) {
+        const nb::object type = expression_type();
+        if (!is_expression(x, type)) {
             merged.refuse_column(repr_of(x));
         }
         const auto full = merged.full(); // a missing param before the column is read
@@ -365,7 +379,7 @@ nb::object call(nb::handle self, nb::handle x, const nb::kwargs &params) {
         if (!built.is_valid()) {
             throw nb::python_error();
         }
-        if (!is_expression(built)) {
+        if (!is_expression(built, type)) {
             merged.refuse_built(repr_of(built));
         }
         return to_python(*from_python(built));
@@ -428,10 +442,8 @@ nb::object make(const nb::str &name, const nb::object &build, const nb::object &
 ///     code's `x.isnull()` raised.
 nb::object present(nb::handle x) {
     return guarded([&] {
-        if (!is_expression(x)) {
-            const auto type = nb::cast<std::string>(nb::handle(x.type()).attr("__name__"));
-            throw nb::attribute_error(
-                std::format("'{}' object has no attribute 'isnull'", type).c_str());
+        if (!is_expression(x, expression_type())) {
+            refuse_not_expression(x);
         }
         return to_python(*expr::present(from_python(x)));
     });
@@ -444,10 +456,9 @@ BoundAggregate builtin(nb::handle name) {
     return guarded([&] {
         const agg::Aggregate *found = agg::lookup(utf8(name, "aggregate name"));
         if (found == nullptr) {
-            throw core::Error(
-                std::format("sqlearn has no built-in aggregate {}", utf8(nb::repr(name), "repr")),
-                "only sqlearn.agg.aggregates asks for one, by a name it knows",
-                "please report it at https://github.com/glaucis/sqlearn/issues");
+            throw core::Error(std::format("sqlearn has no built-in aggregate {}", repr_text(name)),
+                              "only sqlearn.agg.aggregates asks for one, by a name it knows",
+                              "please report it at https://github.com/glaucis/sqlearn/issues");
         }
         return BoundAggregate(*found);
     });
@@ -567,12 +578,14 @@ void bind_types(nb::module_ &m) {
              nb::arg("doc") = nb::none())
         .def_prop_ro(
             "name", [](Self self) { return guarded([&] { return py_str(self.value.name()); }); },
-            nb::sig("def name(self) -> str"))
+            nb::sig("def name(self) -> str"), "The name after ``sq.agg.``.")
         .def_prop_ro(
             "params", [](Self self) { return guarded([&] { return params_of(self.value); }); },
-            nb::sig("def params(self) -> dict[str, object]"))
-        .def_prop_ro("numeric_only",
-                     [](Self self) { return guarded([&] { return self.value.numeric_only(); }); })
+            nb::sig("def params(self) -> dict[str, object]"), "The params set, defaults left out.")
+        .def_prop_ro(
+            "numeric_only",
+            [](Self self) { return guarded([&] { return self.value.numeric_only(); }); },
+            nb::sig("def numeric_only(self) -> bool"), "Whether the aggregate needs numbers.")
         // Two overloads, as the old `@overload`s typed them: without a
         // column, an aggregate; with one (anything but None), its
         // expression, a value that is no expression refused by `call`.
@@ -614,6 +627,20 @@ void bind_types(nb::module_ &m) {
             nb::sig("def __reduce__(self) -> tuple[object, tuple[str, dict[str, object]]]"));
 }
 
+/// Drop a user's aggregate holding `make()` as a param on a thread that does
+/// not hold the GIL, the param's last reference with it.
+/// @param make Returns the param's value.
+void drop_without_gil(nb::handle make) {
+    guarded([&] {
+        std::vector<agg::Param> set;
+        set.push_back({"p", held(make())});
+        auto aggregate =
+            std::make_optional(agg::Aggregate::user("dropped", true, {}, std::move(set)));
+        const nb::gil_scoped_release released;
+        std::thread([&aggregate] { aggregate.reset(); }).join();
+    });
+}
+
 } // namespace
 
 void add_agg(nb::module_ &m) {
@@ -639,6 +666,8 @@ void add_agg(nb::module_ &m) {
     m.def(
         "_live_aggregates", [] { return guarded([] { return live_aggregates.load(); }); },
         "Return how many bound aggregates are alive, for the test that none leaks.");
+    m.def("_drop_without_gil", &drop_without_gil, nb::arg("make"),
+          "Drop an aggregate holding make() as a param on a thread without the GIL.");
 }
 
 } // namespace sq::bindings

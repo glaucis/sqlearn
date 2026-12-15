@@ -298,6 +298,22 @@ def test_a_param_is_checked_before_the_column():
     assert "method='x'" in refused
 
 
+class _LoneSurrogate:
+    """A value whose repr holds a lone surrogate, which UTF-8 cannot hold."""
+
+    def __repr__(self) -> str:
+        return "\ud800"
+
+
+def test_a_refusal_shows_a_lone_surrogate_in_its_repr_escaped():
+    """A param whose repr holds a lone surrogate is refused for what it is,
+    its repr shown as Python prints it (backslashreplace), never a second
+    error about the text."""
+    assert _refusal(lambda: sq.agg.quantile(q=_LoneSurrogate())) == _not_a_q(
+        "quantile", "\\ud800"
+    )
+
+
 @pytest.mark.parametrize(
     "aggregate",
     [

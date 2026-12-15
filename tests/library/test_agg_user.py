@@ -96,6 +96,20 @@ def test_its_repr_is_the_name_and_the_params_set_sorted():
     assert repr(mine(p=2)(p=1)) == "sq.agg.mine"
 
 
+class _LoneSurrogate:
+    """A value whose repr holds a lone surrogate, which UTF-8 cannot hold."""
+
+    def __repr__(self) -> str:
+        return "\ud800"
+
+
+def test_its_repr_shows_a_lone_surrogate_escaped():
+    """A repr never raises: a param whose repr holds a lone surrogate prints
+    it as Python does (backslashreplace)."""
+    mine = sq.agg.Aggregate("mine", _scaled, defaults={"p": 1})
+    assert repr(mine(p=_LoneSurrogate())) == "sq.agg.mine(p=\\ud800)"
+
+
 def test_its_params_given_at_construction_are_kept_as_given():
     """`params=` is kept as given: neither checked nor dropped, as the old."""
     mine = sq.agg.Aggregate(
@@ -333,3 +347,20 @@ def test_an_aggregate_whose_build_holds_it_is_collected():
         make()
     gc.collect()
     assert engine._live_aggregates() == before
+
+
+def test_an_aggregate_dropped_without_the_gil_frees_its_params():
+    """A user's aggregate dropped on a thread that does not hold the GIL (as
+    a step's learned aggregates may be, after a query run without it) takes
+    the GIL to free its params: the last reference to a param goes, and its
+    finaliser runs, with no crash."""
+    freed = []
+
+    class Tracked:
+        """A param whose finaliser records that it ran."""
+
+        def __del__(self) -> None:
+            freed.append(True)
+
+    engine._drop_without_gil(Tracked)
+    assert freed == [True]

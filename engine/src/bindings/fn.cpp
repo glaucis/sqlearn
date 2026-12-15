@@ -14,9 +14,10 @@
 
 #include <nanobind/nanobind.h>
 
-#include <format>
 #include <memory> // IWYU pragma: keep
-#include <string>
+// std::string, the message DuckDB's InvalidInputException takes:
+// include-what-you-use counts it used, misc-include-cleaner does not.
+#include <string> // IWYU pragma: keep
 #include <vector>
 
 namespace nb = nanobind;
@@ -25,29 +26,24 @@ namespace sq::bindings {
 
 namespace {
 
-/// Return whether a value is a duckdb.Expression.
-/// @param value Any Python value.
-/// @return True when it is one.
-bool is_expression(nb::handle value) {
-    return nb::isinstance(value, nb::module_::import_("duckdb").attr("Expression"));
-}
-
 /// Return the tree of an argument: an expression as it is, any other value
 /// as the constant DuckDB makes of it.
 /// @param value A duckdb.Expression or a plain value.
+/// @param type `duckdb.Expression`, looked up once by the call.
 /// @return Its tree.
-expr::Tree operand(nb::handle value) {
-    return is_expression(value) ? from_python(value) : constant_from_python(value);
+expr::Tree operand(nb::handle value, nb::handle type) {
+    return is_expression(value, type) ? from_python(value) : constant_from_python(value);
 }
 
 /// Return the trees of the arguments of a variadic function, in order.
 /// @param xs The arguments.
 /// @return Their trees.
 std::vector<expr::Tree> operands(const nb::args &xs) {
+    const nb::object type = expression_type();
     std::vector<expr::Tree> trees;
     trees.reserve(xs.size());
     for (const nb::handle x : xs) {
-        trees.push_back(operand(x));
+        trees.push_back(operand(x, type));
     }
     return trees;
 }
@@ -61,7 +57,9 @@ template <typename Build>
 void def_unary(nb::module_ &m, const char *name, const char *signature, Build build) {
     m.def(
         name,
-        [build](nb::handle x) { return guarded([&] { return to_python(*build(operand(x))); }); },
+        [build](nb::handle x) {
+            return guarded([&] { return to_python(*build(operand(x, expression_type()))); });
+        },
         nb::arg("x"), nb::sig(signature));
 }
 
@@ -87,10 +85,8 @@ void def_variadic(nb::module_ &m, const char *name, const char *signature, Build
 ///     code's `x.isnull()` raised.
 nb::object is_missing(nb::handle x) {
     return guarded([&] {
-        if (!is_expression(x)) {
-            const auto type = nb::cast<std::string>(nb::handle(x.type()).attr("__name__"));
-            throw nb::attribute_error(
-                std::format("'{}' object has no attribute 'isnull'", type).c_str());
+        if (!is_expression(x, expression_type())) {
+            refuse_not_expression(x);
         }
         return to_python(*expr::is_missing(from_python(x)));
     });

@@ -6,10 +6,6 @@ related: [docs/reference/index.md, docs/adr/0099-g1-expressions-on-duckdbs-trees
 ---
 # sq.agg
 
-% An aggregate's three attributes are written out here: the engine's
-% properties carry only their signatures (engine/src/bindings/agg.cpp), which
-% autodoc does not document.
-
 ```{eval-rst}
 .. automodule:: sqlearn.agg
    :members:
@@ -58,20 +54,6 @@ related: [docs/reference/index.md, docs/adr/0099-g1-expressions-on-duckdbs-trees
    :no-value:
 
 .. autoclass:: sqlearn.agg.Aggregate
+   :members: name, params, numeric_only
    :special-members: __call__
-
-   .. py:property:: name
-      :type: str
-
-      The name after ``sq.agg.``.
-
-   .. py:property:: params
-      :type: dict[str, object]
-
-      The params set, defaults left out.
-
-   .. py:property:: numeric_only
-      :type: bool
-
-      Whether the aggregate needs numbers.
 ```

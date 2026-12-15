@@ -138,6 +138,30 @@ def test_call_repr():
     assert call_repr("sq.f", 1, "x", a=None, b=2) == "sq.f(1, 'x', a=None, b=2)"
 
 
+class _LoneSurrogate:
+    """A value whose repr holds a lone surrogate, which UTF-8 cannot hold."""
+
+    def __repr__(self) -> str:
+        return "\ud800"
+
+
+def test_call_repr_shows_a_lone_surrogate_escaped():
+    """A step's repr never raises: a value whose repr holds a lone surrogate
+    prints as Python does (backslashreplace), a keyword's name too."""
+    odd = _LoneSurrogate()
+    assert call_repr("sq.f", odd, k=odd, **{"\ud801": 1}) == (
+        "sq.f(\\ud800, k=\\ud800, \\ud801=1)"
+    )
+
+
+def test_refuse_positionals_shows_a_lone_surrogate_escaped():
+    """The refusal names the value as Python prints it, not a second error
+    about its text."""
+    with pytest.raises(SqlearnError) as raised:
+        refuse_positionals((_LoneSurrogate(),), "sq.scale.minmax", "feature_range")
+    assert str(raised.value).startswith("sq.scale.minmax got \\ud800 as a positional.")
+
+
 def test_unset_is_the_text_but_not_the_same_object():
     """An `Unset` reads as the text it holds; only `is` tells it from that text."""
     median = Unset("median")
