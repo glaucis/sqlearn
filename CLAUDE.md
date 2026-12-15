@@ -99,8 +99,9 @@ built.
      is built, run on GitHub and merged (2026-12-12). Phase 3b is pushed (green
      on five places); its benchmark run waits on Tomas's word. Phase 4's first
      group, G1 (expressions and names: the errors, the helpers, the naming rule,
-     `sq.cols`, `sq.fn`, `sq.agg`, on DuckDB's own trees), is built on the
-     branch `g1-expressions`: spec
+     `sq.cols`, `sq.fn`, `sq.agg`, on DuckDB's own trees), is built, merged
+     into `main` and pushed (2026-12-15), the weekly full tier green on five
+     places: spec
      `docs/specs/archived/native-engine-g1-expressions-and-names.md`, plans
      `docs/plans/archived/2026-12-14-native-engine-g1*.md`, ADRs 0098–0099,
      issue #82. **Next:** Phase 4's G2 (the session and inputs, #82), one spec;

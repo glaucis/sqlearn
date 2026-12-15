@@ -357,10 +357,14 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **Look at `main`'s cache entries after a week** (the first Monday weekly
-   run by schedule): the cleaner keeps them past 7 days (ADR 0095). Every part
-   of the build loop is merged (spec and index plan archived).
-2. **G2 to G12** (Phase 4, #82): G1 built (above), G2 next, one spec. Phase 3b's
+1. **Look at `main`'s cache entries after a week**: the first Monday run by
+   schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
+   fixed and green by hand since (49565781267); the cleaner keeps `main`'s
+   entries past 7 days (ADR 0095): check them after next Monday's run.
+2. **G2 to G12** (Phase 4, #82): G1 built (above), G2 next, one spec. G2's
+   spec takes from G1: the bridge reading the session's
+   `max_expression_depth` (ADR 0098), and the notes "For G3's spec" under
+   "Waiting on the user" where G2 keeps Python objects. Phase 3b's
    follow-ups filed earlier: #104 (the review's later items), #105 (a check
    that `mull.yml` parses).
 3. **The audit of what still runs twice**
@@ -400,6 +404,11 @@ Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. Do not reopen what he has ruled.
 
+- **A subagent's background loop outlives it** (2026-12-15): Task 6's
+  implementer left an `until grep …; do sleep 10; done` on a log line that
+  never came, running 17½ hours after its report; ending a subagent ends none
+  of its background work. The rules: `docs/agents/background-work.md`, in
+  every brief; check for leftovers after each task and at the end.
 - **A root lookup on the shared folder breaks git in the Linux machine** for
   about a second (virtiofs flips the files' owner): every command there runs as
   uid 501; root only in the one-off volume step, which mounts no share.
@@ -472,6 +481,10 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Background work ends with its task** (2026-12-15, `ebd1b0fe`, Tomas: "i
+  start it when i need to use car"): `docs/agents/background-work.md` and a
+  line in `CLAUDE.md`; an orphaned loop of 17½ hours stopped.
 
 - **The caches bounded per machine, and the disk cleaned** (2026-12-15,
   Tomas: "make it 30+25+25"): `53758a89`, the Mac's cache root 30 GB (Bazel's
