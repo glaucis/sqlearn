@@ -24,6 +24,8 @@ sq_pytest_files(
         "test_group.py": {"imports_sqlearn": True},
         # The helpers cross the engine's binding: sqlearn is imported.
         "test_helpers.py": {"imports_sqlearn": True},
+        # The memory budget crosses the engine's binding: sqlearn is imported.
+        "test_memory.py": {"imports_sqlearn": True},
         # The naming rule crosses the engine's binding: sqlearn is imported.
         "test_names.py": {"imports_sqlearn": True},
         # The naming rule's lowercase is Python 3.12's, Unicode 15.0.0: on

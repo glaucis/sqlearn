@@ -17,6 +17,7 @@ load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 
 package(features = [
     "layering_check",
@@ -37,6 +38,14 @@ constraint_value(
     constraint_setting = ":program_flavor",
 )
 
+# DuckDB's core_functions, registered when the program loads: `sum`, `avg` and
+# `list_value` live there, and the estimate's query calls the first
+# (//engine/sqllogic registers it the same way).
+sq_static_extension_registration(
+    name = "registration",
+    extensions = ["core_functions"],
+)
+
 # The program. DuckDB's libraries come last, after what calls them; the
 # library's header is compiled with the library's definitions
 # (//engine/src/session). Under --config=llvm on macOS it is skipped, as
@@ -44,7 +53,10 @@ constraint_value(
 cc_binary(
     name = "test_session",
     testonly = True,
-    srcs = ["test_sizes.cpp"],
+    srcs = [
+        "test_estimate.cpp",
+        "test_sizes.cpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     linkopts = SQ_LINKOPTS,
@@ -57,6 +69,7 @@ cc_binary(
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }) + SQ_NOT_ON_WINDOWS,
     deps = [
+        ":registration",
         "//engine/src/core:core_module",
         "//engine/src/memory:memory_module",
         "//engine/src/session",
@@ -67,6 +80,7 @@ cc_binary(
         "@rapidcheck//:rapidcheck_catch",
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
+        "//engine/bazel/duckdb:core_functions",
     ],
 )
 
@@ -112,7 +126,10 @@ sq_launched_test(
 # clang-tidy and include-what-you-use on it, read from the program's compile
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
-    srcs = ["test_sizes.cpp"],
+    srcs = [
+        "test_estimate.cpp",
+        "test_sizes.cpp",
+    ],
     in_release = True,
     target = ":test_session",
 )

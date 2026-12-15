@@ -4,6 +4,7 @@
 #include "bindings/session.hpp"
 
 #include "bindings/guard.hpp"
+#include "bindings/warn.hpp"
 #include "core/error.hpp"
 #include "memory/memory.hpp"
 #include "session/session.hpp"
@@ -18,16 +19,20 @@
 // so no symbol of theirs is named here.
 #include <nanobind/stl/shared_ptr.h> // IWYU pragma: keep
 #include <nanobind/stl/string.h>     // IWYU pragma: keep
+#include <nanobind/stl/vector.h>     // IWYU pragma: keep
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace nb = nanobind;
 
@@ -59,7 +64,20 @@ bool closed(const nb::object &object) {
     return object.is_valid() && connection_of(object)->con.ConnectionIsClosed();
 }
 
+/// Whether the over-half warning has been given, once for the process.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<bool> warned_over_half{false};
+
 } // namespace
+
+void warn_over_half_once(std::uint64_t limit, std::uint64_t budget) {
+    // Set before the warning is raised: the user's filters may turn it into an
+    // error, and it is still given once.
+    if (warned_over_half.exchange(true)) {
+        return;
+    }
+    warn(core::WarningKind::general, memory::over_half_warning(limit, budget));
+}
 
 Session::~Session() {
     // At the process's end, after the interpreter is gone, nothing can drop
@@ -184,6 +202,7 @@ void Session::reset() {
         old_own = std::exchange(own_, nb::object());
         memory_.reset();
     }
+    warned_over_half = false;
 }
 
 Session::Snapshot Session::snapshot() const {
@@ -342,6 +361,51 @@ std::uint64_t memory_limit_of(const PyConnection &con) {
     });
 }
 
+/// Read a connection's `memory_limit` and the budget, and warn, once per
+/// process, when the connection is the user's and its limit is over half the
+/// budget.
+/// @param con The connection the data is computed in.
+/// @return The budget and the limit, in bytes.
+std::pair<std::uint64_t, std::uint64_t> budget_and_limit(const PyConnection &con) {
+    const auto budget = memory::budget(session().memory(), memory::physical());
+    std::uint64_t limit = 0;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        limit = session::memory_limit(*con->con.GetConnection().context);
+    }
+    // Read limits are rounded up a little: over_half has 1% of slack.
+    if (memory::over_half(limit, budget) && session().user_connection() == con) {
+        warn_over_half_once(limit, budget);
+    }
+    return {budget, limit};
+}
+
+/// Return the bytes a hand-over may hold on the session's connection.
+/// @return The budget less DuckDB's share, which counts as at most half.
+std::uint64_t memory_allowance() {
+    return guarded([] {
+        const auto [budget, limit] = budget_and_limit(session().connection());
+        return memory::allowance(budget, limit);
+    });
+}
+
+/// Refuse a fetch that would not fit in memory.
+/// @param relation A `duckdb.DuckDBPyRelation` of the data to be fetched.
+/// @param columns The columns that will be fetched.
+/// @param feed The form fetched into.
+/// @throws SqlearnError When the estimate is over the allowance.
+void memory_check(const nb::object &relation, const std::vector<std::string> &columns,
+                  const std::string &feed) {
+    guarded([&] {
+        const auto sql = nb::cast<std::string>(relation.attr("sql_query")());
+        const auto con = session().connection();
+        const auto budget = budget_and_limit(con).first;
+        const bool users = session().user_connection() == con;
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        session::check(con->con.GetConnection(), sql, columns, feed, budget, users);
+    });
+}
+
 } // namespace
 
 void add_session(nb::module_ &m) {
@@ -366,6 +430,10 @@ void add_session(nb::module_ &m) {
           "Return the connection the session computes in: the user's, else sqlearn's own.");
     m.def("_memory_limit", &memory_limit_of, nb::arg("con"),
           "Return a connection's memory_limit in bytes, exactly as DuckDB holds it.");
+    m.def("_memory_allowance", &memory_allowance,
+          "Return the bytes a hand-over may hold on the session's connection.");
+    m.def("_memory_check", &memory_check, nb::arg("relation"), nb::arg("columns"), nb::arg("feed"),
+          "Refuse a fetch of columns of a relation that would not fit in memory.");
 }
 
 } // namespace sq::bindings

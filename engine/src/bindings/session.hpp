@@ -106,9 +106,17 @@ private:
 /// @return It, made on first use and never destroyed before the process ends.
 [[nodiscard]] Session &session();
 
+/// Warn, once per process, that a connection the user passed has a
+/// `memory_limit` over its share of the budget (`memory::over_half_warning`).
+/// It is called when the allowance is read on that connection. `_reset_session`
+/// lets it warn again. The GIL must be held.
+/// @param limit The connection's `memory_limit`, in bytes.
+/// @param budget The memory budget, in bytes.
+void warn_over_half_once(std::uint64_t limit, std::uint64_t budget);
+
 /// Add `set_config`, `get_config`, `UNSET` (the "left out" sentinel), and the
-/// test hooks `_reset_session`, `_connection` and `_memory_limit` to the
-/// module.
+/// test hooks `_reset_session`, `_connection`, `_memory_limit`,
+/// `_memory_allowance` and `_memory_check` to the module.
 /// @param m The _native module.
 void add_session(nanobind::module_ &m);
 

@@ -5,8 +5,9 @@
 # take it into the module, and its test program,
 # //engine/tests/session:session_test, links it with DuckDB. What links it
 # with DuckDB is skipped where DuckDB's libraries are (under --config=llvm on
-# macOS, engine/bazel/duckdb/library.bzl). So far it holds the sizes and the
-# memory limit (sizes.cpp). Its tests:
+# macOS, engine/bazel/duckdb/library.bzl). So far it holds the sizes, the
+# memory limit (sizes.cpp) and the estimate and check of a fetch
+# (estimate.cpp). Its tests:
 #   tools/bin/bazel test //engine/src/session:all //engine/tests/session:all
 #   tools/bin/bazel test --config=release //engine/src/session:all //engine/tests/session:all
 
@@ -31,7 +32,10 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 
 cc_library(
     name = "session",
-    srcs = ["sizes.cpp"],
+    srcs = [
+        "estimate.cpp",
+        "sizes.cpp",
+    ],
     hdrs = ["session.hpp"],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
@@ -53,7 +57,10 @@ cc_library(
 # from the library's compile through the transition to release, the one
 # flavour it is built in.
 sq_tidy_tests(
-    srcs = ["sizes.cpp"],
+    srcs = [
+        "estimate.cpp",
+        "sizes.cpp",
+    ],
     in_release = True,
     target = ":session",
 )

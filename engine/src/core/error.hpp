@@ -120,6 +120,7 @@ private:
 enum class WarningKind : std::uint8_t {
     defaults_used,    ///< sqlearn.errors.DefaultsUsedWarning
     undefined_metric, ///< sqlearn.errors.UndefinedMetricWarning
+    general,          ///< sqlearn.errors.SqlearnWarning, the base of the others
 };
 
 } // namespace sq::core
