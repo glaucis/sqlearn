@@ -2,11 +2,12 @@
 /// Physical memory, one function a place: no dependency, no library of ours.
 #include "memory/memory.hpp"
 
-#include <cstddef>
 #include <cstdint>
 
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
+
+#include <cstddef>
 #elif defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
