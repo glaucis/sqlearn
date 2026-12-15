@@ -38,9 +38,9 @@ its reason; loosening one needs a written reason here, never a quiet edit):
   numpy's mean (pairwise summation).
 
 Where the exact mean is finite but the sum of the column is not (``extreme``,
-values at the largest double), ``favg`` answers infinity (measured on DuckDB
-2.0.1; the ``mean`` docstring says NaN) and ``range`` answers infinity, its
-subtraction's: the case asks only that the answer is not a finite number.
+values at the largest double), ``favg`` answers infinity (DuckDB 2.0.1; ADR
+0033's NaN was written against an older DuckDB) and ``range`` answers
+infinity, its subtraction's: both are pinned, so a change breaks the gate.
 
 The datasets are made here from `_cases.SEED` (ADR 0053: sqlearn ships and
 fetches none): the project's ``small``, ``medium`` and ``large`` (4, 1,000 and
@@ -252,14 +252,16 @@ def _case(name: str, loaded: Loaded) -> list[dict]:
             )
         ]
     if loaded.data.name == "extreme" and name in ("mean", "range"):
-        # The sum (the difference) of the largest doubles is past a double: the
-        # answer is not a finite number, which is all the case asks.
-        ok = isinstance(got, float) and not math.isfinite(got)
+        # The sum (the difference) of the largest doubles is past a double.
+        # Pinned to what DuckDB 2.0's favg and a double subtraction answer,
+        # infinity (ADR 0033's NaN was written against an older DuckDB): a
+        # change in DuckDB's answer breaks the gate.
+        ok = got == math.inf
         return [
             _cases.exact_case(
                 mismatches=0 if ok else 1,
                 cells=1,
-                compared_with="a non-finite answer, the sum being past a double",
+                compared_with="infinity, the sum being past a double",
                 note=f"answered {got!r}",
                 **{k: row[k] for k in ("step", "formula", "dataset", "rows", "type")},
             )
@@ -277,12 +279,12 @@ def _case(name: str, loaded: Loaded) -> list[dict]:
         ]
     if got is None or not isinstance(got, float):
         return [
-            _cases.skipped(
-                reference="sqlearn",
-                result="fail",
-                note=f"answered {got!r}, expected a number",
-                bound=bound,
-                **row,
+            _cases.exact_case(
+                mismatches=1,
+                cells=1,
+                compared_with="a number",
+                note=f"answered {got!r}",
+                **{k: row[k] for k in ("step", "formula", "dataset", "rows", "type")},
             )
         ]
     out = [

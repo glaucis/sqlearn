@@ -130,8 +130,8 @@ mean = _built_in(
     """The mean, summed with compensation (DuckDB's ``favg``, ADR 0033).
 
     It lands on the double nearest the exact mean where the plain ``avg``
-    drifted by 119 ULPs (``validation/``). DOUBLE; NaN, not infinity, when the
-    data holds an infinity or the sum overflows.
+    drifted by 119 ULPs (``validation/``). DOUBLE; infinity (as DuckDB 2.0's
+    ``favg`` answers) when the data holds one or the sum overflows.
 
     Examples
     --------
