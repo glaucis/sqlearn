@@ -11,7 +11,7 @@ expressions, the expression helpers and markers, the naming rule and the
 selectors.
 
 **Architecture:** See the index plan
-([2026-12-14-native-engine-g1.md](../2026-12-14-native-engine-g1.md)): rules in
+([2026-12-14-native-engine-g1.md](2026-12-14-native-engine-g1.md)): rules in
 DuckDB-free `sq_group`s, trees in `engine/src/expr` (DuckDB-linked, release and
 macOS's sanitized twin), Python trees rebuilt node by node in the bindings.
 

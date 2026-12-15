@@ -24,16 +24,16 @@ with DuckDB's Python constructors, so the old text (`ln("a")`) holds.
 nanobind, Catch2 and RapidCheck, pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/archived/native-engine-g1-expressions-and-names.md](../specs/archived/native-engine-g1-expressions-and-names.md)
+[docs/specs/archived/native-engine-g1-expressions-and-names.md](../../specs/archived/native-engine-g1-expressions-and-names.md)
 
 ## The parts
 
 - [x] **Part 1, the foundations** (Tasks 1 to 6):
-  [2026-12-14-native-engine-g1-part-1.md](archived/2026-12-14-native-engine-g1-part-1.md):
+  [2026-12-14-native-engine-g1-part-1.md](2026-12-14-native-engine-g1-part-1.md):
   the DuckDB-linked library and its C++ test program, the errors and warnings,
   the bridge, the expression helpers and markers, the naming rule, the
   selectors.
-- [ ] **Part 2, the user-facing names and the close** (Tasks 7 to 13):
+- [x] **Part 2, the user-facing names and the close** (Tasks 7 to 13):
   [2026-12-14-native-engine-g1-part-2.md](2026-12-14-native-engine-g1-part-2.md):
   the group methods' column reading, `sq.fn`, `sq.agg`'s built-ins, the
   user-built `Aggregate`, the validation runner, the fuzzing, the docs and the

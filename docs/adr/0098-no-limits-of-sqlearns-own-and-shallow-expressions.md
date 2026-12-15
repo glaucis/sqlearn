@@ -26,7 +26,9 @@ an expression (`expression_binder.cpp`, `binder.cpp`), in the pinned DuckDB.
 Both walk an expression by recursion; the limit is their guard against
 overflowing the stack. An extension cannot change the binder's walk, a tree
 built in C++ is bound like a parsed one, and the submodules are never edited.
-`a + b + c + …` over 1,001 columns is 1,000 levels deep and refused.
+`a + b + c + …` is refused from 501 columns: DuckDB's parser counts two
+levels for each `+`, so the chain passes 1,000 levels there (measured
+2026-12-15, after G1).
 
 ## Decision
 

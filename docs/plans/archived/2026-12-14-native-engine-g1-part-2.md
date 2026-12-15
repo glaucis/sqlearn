@@ -19,7 +19,7 @@ pytest, mpmath-free exact references (integers, `Fraction`), Bazel under
 `just`.
 
 **Spec:**
-[docs/specs/archived/native-engine-g1-expressions-and-names.md](../specs/archived/native-engine-g1-expressions-and-names.md)
+[docs/specs/archived/native-engine-g1-expressions-and-names.md](../../specs/archived/native-engine-g1-expressions-and-names.md)
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@ The index plan's; Tasks 9 and 11 own its last two lines.
 ## Carried from Part 1
 
 Part 1 is built and reviewed (archived plan
-[2026-12-14-native-engine-g1-part-1.md](archived/2026-12-14-native-engine-g1-part-1.md),
+[2026-12-14-native-engine-g1-part-1.md](2026-12-14-native-engine-g1-part-1.md),
 commits `9f1c5676` to `042ccecd`, `just loop` passed on all three). What it
 leaves for this part:
 
@@ -86,15 +86,15 @@ leaves for this part:
   is a Python property); the rule "a setting given beside a per-column dict is
   refused" is C++, the binding passing whether each setting `is` its `Unset`.
 
-- [ ] **Step 1: Write the failing tests**: in C++, one case a refusal of the
+- [x] **Step 1: Write the failing tests**: in C++, one case a refusal of the
   old module with its exact message, and `call_repr`'s old output for a mixed
   call; in Python, the old `_group` tests that reach behaviour, rewritten
   through `sqlearn._group`.
-- [ ] **Step 2: Run** `just test local engine` and `just test local python` →
+- [x] **Step 2: Run** `just test local engine` and `just test local python` →
   fail.
-- [ ] **Step 3: Implement** the group, the binding and `_group.py`.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: the group methods' column reading in C++
+- [x] **Step 3: Implement** the group, the binding and `_group.py`.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: the group methods' column reading in C++
   (#82)`.
 
 ### Task 8: `sq.fn`
@@ -117,15 +117,15 @@ leaves for this part:
 - A plain Python argument becomes a constant through `constant_from_python`,
   as the old `_expr(value)` did.
 
-- [ ] **Step 1: Write the failing tests**: in Python, one test a function
+- [x] **Step 1: Write the failing tests**: in Python, one test a function
   asserting the old docstring's text (`str(sq.fn.ln(duckdb.col("a"))) ==
   'ln("a")'`), a test that a plain value is accepted (`sq.fn.greatest("a",
   0)`), and the public names' record; in C++, each function's tree.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement** the functions, the binding and `fn.py` (the old
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement** the functions, the binding and `fn.py` (the old
   docstrings, their doctests run).
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: sq.fn from the engine (#82)`.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: sq.fn from the engine (#82)`.
 
 ### Task 9: `sq.agg`'s built-in aggregates
 
@@ -161,18 +161,18 @@ leaves for this part:
   without one, a new aggregate with params merged; equal and hashing alike for
   equal name and params; pickled through the old `_rebuild(name, params)`.
 
-- [ ] **Step 1: Write the failing tests**: in Python, the old docstring's
+- [x] **Step 1: Write the failing tests**: in Python, the old docstring's
   `sq.agg.quantile(q=0.9) == sq.agg.quantile(q=0.9, method="linear")` and its
   `repr`, `hash` equal for those two, `str(sq.agg.mean(duckdb.col("a")))`
   starting `favg(`, each check's refusal message byte for byte (`q=2`,
   `method="nearest"`, an unknown param), `pickle` round trip; in C++, each
   aggregate's tree, and a property that `with` in any order gives equal
   aggregates.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement** the group, the trees, the binding and the Python
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement** the group, the trees, the binding and the Python
   modules.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: sq.agg's aggregates from the engine (#82)`.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: sq.agg's aggregates from the engine (#82)`.
 
 ### Task 10: The user-built `Aggregate`
 
@@ -189,16 +189,16 @@ leaves for this part:
   user's own step's expressions cross (ADR 0075); equality, `repr` and
   `hash` as the built-ins'.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
       `test_a_user_aggregate_builds_its_expression`: an
       `Aggregate("double_mean", build=lambda x: 2 * F("avg", x))` (`F` being
       `duckdb.FunctionExpression`)
       called on `duckdb.col("a")` gives `'(2 * avg("a"))'`, its check refusing a
       bad param with the user's message, and two equal user aggregates equal.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement** it.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: sq.agg.Aggregate built by users (#82)`.
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement** it.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: sq.agg.Aggregate built by users (#82)`.
 
 ### Task 11: The aggregates' validation runner
 
@@ -221,11 +221,11 @@ leaves for this part:
   it is the comparable library), the bound per aggregate set from measurement
   with its reason; the markers' aggregates are G3's.
 
-- [ ] **Step 1: Write the failing test** of the runner's rules (a NaN is left
+- [x] **Step 1: Write the failing test** of the runner's rules (a NaN is left
   out of `mean`; an all-missing column gives NULL), then the runner.
-- [ ] **Step 2: Run** `just validate local agg` → fails until the runner
+- [x] **Step 2: Run** `just validate local agg` → fails until the runner
   exists, then passes; `just build local results` writes the results file.
-- [ ] **Step 3: Commit** `feat: the aggregates' validation runner (#82)`.
+- [x] **Step 3: Commit** `feat: the aggregates' validation runner (#82)`.
 
 ### Task 12: The fuzzing
 
@@ -242,11 +242,11 @@ leaves for this part:
   parser input is DuckDB's parser, fuzzed upstream; its round trip is Task 3's
   property.
 
-- [ ] **Step 1: Write the two fuzzers** and their replay tests, as
+- [x] **Step 1: Write the two fuzzers** and their replay tests, as
   `engine/fuzz/BUILD.bazel` does for `dist`.
-- [ ] **Step 2: Run** `just test local fuzz` (on Tomas's word for the full
+- [x] **Step 2: Run** `just test local fuzz` (on Tomas's word for the full
   tier's length, else the replay tests by change) → PASS.
-- [ ] **Step 3: Commit** `test: fuzzing of the naming rule and the selectors
+- [x] **Step 3: Commit** `test: fuzzing of the naming rule and the selectors
   (#82)`.
 
 ### Task 13: The close
@@ -263,10 +263,10 @@ leaves for this part:
   `GLOSSARY.md`, `HANDOFF.md`, `CLAUDE.md`'s state paragraph
 - Delete: whatever of G1's old Python and tests remains in `old_python/`
 
-- [ ] **Step 1: Write the ADR and the docs**; `just check local links` and
+- [x] **Step 1: Write the ADR and the docs**; `just check local links` and
   `just build local docs` → PASS.
-- [ ] **Step 2: Run** `just check local all`, `just verify local`, `just loop`
+- [x] **Step 2: Run** `just check local all`, `just verify local`, `just loop`
   → PASS, every failure named.
-- [ ] **Step 3: Commit** `docs: G1 built, its ADR and the docs (#82)`; tick
+- [x] **Step 3: Commit** `docs: G1 built, its ADR and the docs (#82)`; tick
   Part 2 in the index plan; comment on #82 with the summary; the push on
   Tomas's word.
