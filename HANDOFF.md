@@ -384,6 +384,17 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
+0. **The agents' search tools at full use** (his words, 2026-12-16, a session
+   of its own): qmd and `mdindex` (filterable `qmd.metadata`, folder
+   contexts, how agents should query, `qmd bench`), then CodeGraph, then a
+   full re-index of both. sqlearn's `.mdindex/config.json` already asks for
+   Sonnet 5.5 with room (300-character summaries, 8 tags, 12 related paths,
+   effort medium, whole docs, `related_paths_only`); the re-index was stopped
+   at 133 of 356 and put back, its state cleared, so the next run re-tags
+   all. `mdindex`'s fixes (Sonnet's thinking setting, whole-word summaries,
+   per-project limits) are on `claude_setup`'s branch
+   `mdindex-thinking-per-model` (worktree `claude_setup-mdindex`), installed
+   at `~/.local/bin/mdindex`, not merged.
 0. **#115 in a fresh session** (his words, 2026-12-15): a spec and plan for
    metadata first, the hash only when in doubt, from the research and the
    testing plan on the issue.
