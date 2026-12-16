@@ -13,7 +13,15 @@ sq_pytest_files(
         # A user's aggregate crosses the engine's binding: sqlearn is imported.
         "test_agg_user.py": {"imports_sqlearn": True},
         # The expressions cross the engine's binding: sqlearn is imported.
-        "test_bridge.py": {"imports_sqlearn": True},
+        "test_bridge.py": {
+            "imports_sqlearn": True,
+            # With its own skipif reason; Linux and macOS run it.
+            "skips_on": {"windows": {
+                "test_bridge.py::test_a_chain_as_deep_as_a_raised_limit_crosses_back_without_a_crash": (
+                    "DuckDB's Python prints by recursion, past Windows' 1 MB main stack"
+                ),
+            }},
+        },
         # The session crosses the engine's binding: sqlearn is imported.
         "test_config.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
