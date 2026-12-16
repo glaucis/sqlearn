@@ -15,7 +15,11 @@ TYPE_NAME = re.compile(
 )
 """The Python name a binding gives its type, on the line that binds it."""
 
-COUNTED = {"Aggregate": "_live_aggregates", "Selector": "_live_selectors"}
+COUNTED = {
+    "Aggregate": "_live_aggregates",
+    "Selector": "_live_selectors",
+    "Source": "_live_sources",
+}
 """Each type bound, by its Python name, and the hook that counts its live
 instances, which its leak test reads (tests/library/test_selectors.py)."""
 

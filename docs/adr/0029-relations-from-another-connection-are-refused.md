@@ -6,7 +6,9 @@ related: [docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/ad
 ---
 # 0029: Relations from another connection are refused
 
-Status: accepted (2026-11-05). Made during the core build, reviewed after it.
+Status: accepted (2026-11-05). Amended by
+[ADR 0100](0100-g2-the-session-and-inputs.md): a relation of a cursor of the
+session's database is accepted. Made during the core build, reviewed after it.
 
 ## Context
 

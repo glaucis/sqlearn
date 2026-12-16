@@ -99,16 +99,20 @@ built.
      is built, run on GitHub and merged (2026-12-12). Phase 3b is pushed (green
      on five places); its benchmark run waits on Tomas's word. Phase 4's first
      group, G1 (expressions and names: the errors, the helpers, the naming rule,
-     `sq.cols`, `sq.fn`, `sq.agg`, on DuckDB's own trees), is built, merged
-     into `main` and pushed (2026-12-15), the weekly full tier green on five
-     places: spec
-     `docs/specs/archived/native-engine-g1-expressions-and-names.md`, plans
+     `sq.cols`, `sq.fn`, `sq.agg`, on DuckDB's own trees), is built, merged into
+     `main` and pushed (2026-12-15), the weekly full tier green on five places:
+     spec `docs/specs/archived/native-engine-g1-expressions-and-names.md`, plans
      `docs/plans/archived/2026-12-14-native-engine-g1*.md`, ADRs 0098–0099,
-     issue #82. **Next:** Phase 4's G2 (the session and inputs, #82), one spec;
-     the audit of what still runs twice
-     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
-     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
-     up".
+     issue #82. Phase 4's G2 (the session and inputs: `sq.set_config`, the
+     memory budget, every input DuckDB reads, the data keys) is built and merged
+     into `main` (2026-12-16): spec
+     `docs/specs/archived/native-engine-g2-session-and-inputs.md`, plans
+     `docs/plans/archived/2026-12-15-native-engine-g2*.md`, ADR 0100. **Next:**
+     the Windows VM's self-recovery, #115 (metadata before hashing) in its own
+     session, then Phase 4's G3 (#82), one spec; the audit of what still runs
+     twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of
+     the tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s
+     "Next up".
 
 Rules from the ADRs:
 

@@ -1,0 +1,391 @@
+/// @file
+/// The data keys: the content hash, the keys of files, and the tables of a
+/// database file, on DuckDB connections.
+#include "core/error.hpp"
+#include "session/session.hpp"
+
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+// std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using sq::core::UserError;
+using sq::session::content_key;
+using sq::session::file_key;
+using sq::session::file_table;
+using sq::session::key_named;
+using sq::session::Named;
+using sq::session::notice_edit;
+using sq::session::storage;
+
+/// An in-memory DuckDB and its connection.
+struct Fixture {
+    duckdb::DuckDB db{nullptr};
+    duckdb::Connection con{db};
+};
+
+/// A folder of its own, removed with it.
+struct Folder {
+    std::filesystem::path path;
+    Folder() {
+        static std::atomic<int> counter = 0;
+        path = std::filesystem::temp_directory_path() /
+               ("sqlearn_keys_" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+                std::to_string(counter++));
+        std::filesystem::create_directories(path);
+    }
+    Folder(const Folder &) = delete;
+    Folder(Folder &&) = delete;
+    Folder &operator=(const Folder &) = delete;
+    Folder &operator=(Folder &&) = delete;
+    ~Folder() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+/// A database file with one table, `customers`, of 5000 doubles, checkpointed.
+struct Shop {
+    Folder folder;
+    duckdb::DuckDB db;
+    duckdb::Connection con;
+    Shop() : db((folder.path / "shop.duckdb").string()), con(db) {
+        con.Query("CREATE TABLE customers AS SELECT range::DOUBLE AS x FROM range(5000)");
+        con.Query("CHECKPOINT");
+    }
+
+    /// Read the table as a learning read does.
+    /// @return What it is keyed by and the warning it gave.
+    std::pair<std::vector<std::int64_t>, std::optional<std::string>> read() {
+        const auto table = file_table(con, "customers").value_or(sq::session::FileTable{});
+        const auto key = content_key(con, "SELECT * FROM " + table.sql_name);
+        const auto st = storage(con, table.sql_name);
+        auto warning = notice_edit(table, key.rows, key.schema, st);
+        auto blocks = st.blocks;
+        blocks.insert(blocks.end(), st.edited_groups.begin(), st.edited_groups.end());
+        blocks.push_back(st.unwritten);
+        return {blocks, warning};
+    }
+};
+
+} // namespace
+
+TEST_CASE("a changed value, a moved row or a renamed column changes the content key", "[keys]") {
+    Fixture f;
+    const auto base = content_key(f.con, "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(i, s)");
+    CHECK(base.rows == 2);
+    CHECK(base.schema == sq::session::Schema{{"i", "INTEGER"}, {"s", "VARCHAR"}});
+    CHECK(base.hash ==
+          content_key(f.con, "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(i, s)").hash);
+    CHECK(base.hash !=
+          content_key(f.con, "SELECT * FROM (VALUES (1, 'a'), (2, 'c')) v(i, s)").hash);
+    CHECK(base.hash !=
+          content_key(f.con, "SELECT * FROM (VALUES (2, 'b'), (1, 'a')) v(i, s)").hash);
+    const auto renamed = content_key(f.con, "SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(j, s)");
+    CHECK(renamed.schema != base.schema);
+    CHECK(content_key(f.con, "SELECT 1 AS a WHERE false").rows == 0);
+    CHECK(content_key(f.con, "SELECT 1 AS a WHERE false").hash == 0);
+}
+
+TEST_CASE("an UPDATE keeping the row count changes the content key", "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE t AS SELECT range AS x FROM range(100)");
+    f.con.Query("CREATE VIEW v AS SELECT * FROM t");
+    const auto table = content_key(f.con, "SELECT * FROM t");
+    const auto view = content_key(f.con, "SELECT * FROM v");
+    f.con.Query("UPDATE t SET x = x + 1 WHERE x = 5");
+    const auto table_after = content_key(f.con, "SELECT * FROM t");
+    const auto view_after = content_key(f.con, "SELECT * FROM v");
+    CHECK(table_after.rows == table.rows);
+    CHECK(table_after.hash != table.hash);
+    CHECK(view_after.hash != view.hash);
+}
+
+TEST_CASE("equal data on two connections has one content key", "[keys]") {
+    Fixture a;
+    Fixture b;
+    const std::string sql = "SELECT i, i::VARCHAR AS s FROM range(50) t(i)";
+    const auto first = content_key(a.con, sql);
+    const auto second = content_key(b.con, sql);
+    CHECK(first.rows == second.rows);
+    CHECK(first.hash == second.hash);
+    CHECK(first.schema == second.schema);
+}
+
+TEST_CASE("a query DuckDB refuses is named", "[keys]") {
+    Fixture f;
+    CHECK_THROWS_AS(content_key(f.con, "SELECT * FROM nowhere"), UserError);
+}
+
+TEST_CASE("a file's key is its real path, size and time", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto b = folder.path / "b.csv";
+    const auto a = folder.path / "a.csv";
+    std::ofstream(b) << "x\n1\n2\n";
+    std::ofstream(a) << "x\n1\n";
+    const auto keys = file_key(f.con, (folder.path / "*.csv").string());
+    REQUIRE(keys.size() == 2);
+    CHECK(keys.at(0).path == std::filesystem::canonical(a).string());
+    CHECK(keys.at(1).path == std::filesystem::canonical(b).string());
+    CHECK(keys.at(0).size == 4);
+    CHECK(keys.at(1).size == 6);
+    CHECK(keys.at(0).mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
+    CHECK(keys.at(0).mtime_ns == file_key(f.con, a.string()).at(0).mtime_ns);
+    std::filesystem::last_write_time(a,
+                                     std::filesystem::last_write_time(a) + std::chrono::hours(1));
+    CHECK(file_key(f.con, a.string()).at(0).mtime_ns != keys.at(0).mtime_ns);
+}
+
+TEST_CASE("a glob matching nothing is named", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto pattern = (folder.path / "*.parquet").string();
+    CHECK_THROWS_WITH(file_key(f.con, pattern),
+                      Catch::Matchers::ContainsSubstring("No file matches '" + pattern + "'"));
+    const auto missing = (folder.path / "missing.csv").string();
+    CHECK_THROWS_WITH(file_key(f.con, missing),
+                      Catch::Matchers::ContainsSubstring("No file matches '" + missing + "'"));
+}
+
+TEST_CASE("a table of a database file is found, a temporary or in-memory one is not", "[keys]") {
+    Shop shop;
+    const auto table = file_table(shop.con, "customers").value_or(sq::session::FileTable{});
+    CHECK(table.file == std::filesystem::canonical(shop.folder.path / "shop.duckdb").string());
+    CHECK(table.qualified == "main.customers");
+    CHECK(table.sql_name == "\"shop\".\"main\".\"customers\"");
+    CHECK(file_table(shop.con, "main.customers").has_value());
+    CHECK(file_table(shop.con, "shop.customers").has_value());
+    CHECK(file_table(shop.con, "shop.main.customers").has_value());
+    CHECK_FALSE(file_table(shop.con, "a.b.c.d").has_value());
+    CHECK_FALSE(file_table(shop.con, "customers.").has_value());
+    CHECK_FALSE(file_table(shop.con, "nothing").has_value());
+    shop.con.Query("CREATE VIEW v AS SELECT * FROM customers");
+    CHECK_FALSE(file_table(shop.con, "v").has_value());
+    shop.con.Query("CREATE TEMP TABLE customers AS SELECT 1 AS x");
+    CHECK_FALSE(file_table(shop.con, "customers").has_value());
+    Fixture memory;
+    memory.con.Query("CREATE TABLE m AS SELECT 1 AS x");
+    CHECK_FALSE(file_table(memory.con, "m").has_value());
+}
+
+TEST_CASE("a table updated in place gets a new key", "[keys]") {
+    Shop shop;
+    const auto [first, none] = shop.read();
+    CHECK_FALSE(none.has_value());
+    shop.con.Query("UPDATE customers SET x = x * 2");
+    shop.con.Query("CHECKPOINT");
+    const auto [second, warning] = shop.read();
+    CHECK(second != first);
+    REQUIRE(warning.has_value());
+    CHECK_THAT(warning.value_or(""),
+               Catch::Matchers::ContainsSubstring("main.customers in shop.duckdb"));
+    CHECK_THAT(warning.value_or(""), Catch::Matchers::ContainsSubstring("Fix: nothing to do"));
+}
+
+TEST_CASE("an unchanged table keeps its key", "[keys]") {
+    Shop shop;
+    const auto first = shop.read();
+    shop.con.Query("CHECKPOINT");
+    const auto second = shop.read();
+    CHECK(second.first == first.first);
+    CHECK_FALSE(second.second.has_value());
+}
+
+TEST_CASE("a new table written at its first checkpoint is not warned about", "[keys]") {
+    Folder folder;
+    duckdb::DuckDB db((folder.path / "new.duckdb").string());
+    duckdb::Connection con(db);
+    con.Query("CREATE TABLE customers AS SELECT range::DOUBLE AS x FROM range(5000)");
+    const auto read = [&] {
+        const auto table = file_table(con, "customers").value_or(sq::session::FileTable{});
+        const auto key = content_key(con, "SELECT * FROM " + table.sql_name);
+        const auto st = storage(con, table.sql_name);
+        return std::pair{st, notice_edit(table, key.rows, key.schema, st)};
+    };
+    const auto first = read();
+    CHECK(first.first.unwritten > 0);
+    con.Query("CHECKPOINT");
+    const auto second = read();
+    CHECK(second.first != first.first);
+    CHECK_FALSE(second.second.has_value());
+}
+
+TEST_CASE("an edit before a checkpoint gets a new key", "[keys]") {
+    Shop shop;
+    shop.con.Query("CREATE TABLE other AS SELECT 1 AS a");
+    shop.con.Query("CHECKPOINT");
+    const auto first = shop.read();
+    shop.con.Query("UPDATE other SET a = 2"); // another table: no new key
+    CHECK(shop.read().first == first.first);
+    shop.con.Query("UPDATE customers SET x = -x WHERE x = 3");
+    const auto edited = shop.read();
+    CHECK(edited.first != first.first);
+    REQUIRE(edited.second.has_value());
+    CHECK_THAT(edited.second.value_or(""),
+               Catch::Matchers::ContainsSubstring("changed since sqlearn last"));
+    shop.con.Query("CHECKPOINT"); // writes the edit seen above: said once only
+    const auto written = shop.read();
+    CHECK(written.first != edited.first);
+    CHECK_FALSE(written.second.has_value());
+    CHECK_FALSE(shop.read().second.has_value());
+}
+
+TEST_CASE("a checkpoint writing inserted rows is not warned about", "[keys]") {
+    Shop shop;
+    CHECK_FALSE(shop.read().second.has_value());
+    shop.con.Query("INSERT INTO customers VALUES (1)");
+    CHECK_FALSE(shop.read().second.has_value()); // more rows: a new key, said by it
+    shop.con.Query("CHECKPOINT");
+    CHECK_FALSE(shop.read().second.has_value());
+}
+
+TEST_CASE("a reused block list with other data is a new key", "[keys]") {
+    // DuckDB hands out the smallest free block id, so after enough updates and
+    // checkpoints a table's block list repeats with other values in it (the
+    // research of #115, e1). The key must not repeat with it.
+    Folder folder;
+    duckdb::DuckDB db((folder.path / "reuse.duckdb").string());
+    duckdb::Connection con(db);
+    con.Query("CREATE TABLE t AS SELECT range AS a FROM range(300000)");
+    con.Query("CHECKPOINT");
+    constexpr int most_steps = 8;
+    constexpr int first_row = 5;
+    std::vector<std::pair<std::vector<std::int64_t>, std::uint64_t>> seen;
+    bool repeated = false;
+    for (int step = 0; step < most_steps && !repeated; ++step) {
+        con.Query("UPDATE t SET a = -" + std::to_string(step + 1) +
+                  " WHERE a = " + std::to_string(step + first_row));
+        con.Query("CHECKPOINT");
+        const auto table = file_table(con, "t").value_or(sq::session::FileTable{});
+        const auto blocks = storage(con, table.sql_name).blocks;
+        const auto named = key_named(con, Named::table, "t", false, false);
+        REQUIRE(named.content.has_value());
+        const auto now = named.content.value_or(sq::session::ContentKey{-1, 0, {}}).hash;
+        for (const auto &[earlier, hash] : seen) {
+            if (earlier == blocks) {
+                repeated = true;
+                CHECK(hash != now);
+            }
+        }
+        seen.emplace_back(blocks, now);
+    }
+    CHECK(repeated);
+}
+
+TEST_CASE("0.0 and -0.0 are different content", "[keys]") {
+    Fixture f;
+    const auto key = [&](const std::string &sql) { return content_key(f.con, sql).hash; };
+    CHECK(key("SELECT 0.0::DOUBLE AS x") != key("SELECT -0.0::DOUBLE AS x"));
+    CHECK(key("SELECT 0.0::FLOAT AS x") != key("SELECT -0.0::FLOAT AS x"));
+    CHECK(key("SELECT 0.0::DOUBLE AS x") == key("SELECT 0.0::DOUBLE AS x"));
+    CHECK(key("SELECT 1::INTEGER AS i, 0.0::DOUBLE AS x") !=
+          key("SELECT 1::INTEGER AS i, -0.0::DOUBLE AS x"));
+    // A zero in a list or a struct: the sign is folded in by the same rule.
+    CHECK(key("SELECT [1.0, 0.0::DOUBLE] AS x") != key("SELECT [1.0, -0.0::DOUBLE] AS x"));
+    CHECK(key("SELECT {'a': 0.0::DOUBLE} AS x") != key("SELECT {'a': -0.0::DOUBLE} AS x"));
+}
+
+TEST_CASE("every NaN is one value to the key", "[keys]") {
+    // DuckDB treats all NaNs as one value (so a NaN with another payload is no
+    // stale answer: nothing computed in DuckDB tells them apart).
+    Fixture f;
+    CHECK(content_key(f.con, "SELECT 'nan'::DOUBLE AS x").hash ==
+          content_key(f.con, "SELECT -'nan'::DOUBLE AS x").hash);
+}
+
+TEST_CASE("values DuckDB's hash folds together are different content", "[keys]") {
+    // DuckDB hashes an INTERVAL as the XOR of its three parts' hashes, and a
+    // 128-bit value (HUGEINT, UHUGEINT, UUID, a DECIMAL past 18 digits) as
+    // the XOR of its halves': a permutation of the parts, or two equal halves,
+    // gives one hash. The key reads such values as their text.
+    Fixture f;
+    const auto key = [&](const std::string &value) {
+        return content_key(f.con, "SELECT " + value + " AS x").hash;
+    };
+    const auto differ = [&](const std::string &a, const std::string &b) {
+        INFO(a << " against " << b);
+        CHECK(key(a) != key(b));
+    };
+    differ("INTERVAL '3 months 2 days'", "INTERVAL '2 months 3 days'");
+    const std::string swapped_a = "(2 * 18446744073709551616 + 1)";
+    const std::string swapped_b = "(18446744073709551616 + 2)";
+    differ(swapped_a + "::HUGEINT", swapped_b + "::HUGEINT");
+    differ(swapped_a + "::UHUGEINT", swapped_b + "::UHUGEINT");
+    differ(swapped_a + "::DECIMAL(38, 0)", swapped_b + "::DECIMAL(38, 0)");
+    // Equal halves hash to 0 whatever they hold.
+    differ("'80000000-0000-0001-0000-000000000001'::UUID",
+           "'80000000-0000-0002-0000-000000000002'::UUID");
+    // Inside a list, a struct, a map or an array, by the same rule.
+    differ("[INTERVAL '3 months 2 days']", "[INTERVAL '2 months 3 days']");
+    differ("{'a': " + swapped_a + "::HUGEINT}", "{'a': " + swapped_b + "::HUGEINT}");
+    differ("MAP {1: " + swapped_a + "::UHUGEINT}", "MAP {1: " + swapped_b + "::UHUGEINT}");
+    differ("[" + swapped_a + "::DECIMAL(38, 0)]::DECIMAL(38, 0)[1]",
+           "[" + swapped_b + "::DECIMAL(38, 0)]::DECIMAL(38, 0)[1]");
+    // A type of the user's own over one of them.
+    f.con.Query("CREATE TYPE big AS HUGEINT");
+    differ(swapped_a + "::big", swapped_b + "::big");
+    // Equal values keep one key.
+    CHECK(key("INTERVAL '3 months 2 days'") == key("INTERVAL '3 months 2 days'"));
+    CHECK(key(swapped_a + "::HUGEINT") == key(swapped_a + "::HUGEINT"));
+}
+
+TEST_CASE("an empty or NULL nested value is different content", "[keys]") {
+    // DuckDB hashes an empty list, a NULL list, an empty map and a NULL map
+    // alike, and a struct of NULLs as a NULL struct; past the first column
+    // an empty or NULL list adds nothing at all. The key reads every nested
+    // column's text.
+    Fixture f;
+    const auto key = [&](const std::string &select) {
+        return content_key(f.con, "SELECT " + select).hash;
+    };
+    const auto differ = [&](const std::string &a, const std::string &b) {
+        INFO(a << " against " << b);
+        CHECK(key(a) != key(b));
+    };
+    differ("[]::INTEGER[] AS x", "NULL::INTEGER[] AS x");
+    differ("1 AS i, []::INTEGER[] AS x", "1 AS i, NULL::INTEGER[] AS x");
+    differ("[[]]::INTEGER[][] AS x", "[NULL]::INTEGER[][] AS x");
+    differ("MAP {}::MAP(INTEGER, INTEGER) AS x", "NULL::MAP(INTEGER, INTEGER) AS x");
+    differ("{'a': NULL::INTEGER} AS x", "NULL::STRUCT(a INTEGER) AS x");
+}
+
+TEST_CASE("text changed only in letter case is different content under any collation", "[keys]") {
+    // DuckDB's hash of a VARCHAR follows its collation: under NOCASE 'A' and
+    // 'a' hash alike. The key reads the text's bytes.
+    Fixture f;
+    const auto key = [&](const std::string &select) {
+        return content_key(f.con, "SELECT " + select).hash;
+    };
+    f.con.Query("SET default_collation = 'nocase'");
+    CHECK(key("'A' AS s") != key("'a' AS s"));
+    CHECK(key("['A'] AS s") != key("['a'] AS s"));
+    CHECK(key("{'f': 'A'} AS s") != key("{'f': 'a'} AS s"));
+    f.con.Query("SET default_collation = 'binary'");
+    f.con.Query("CREATE TABLE named (s VARCHAR COLLATE NOCASE)");
+    f.con.Query("INSERT INTO named VALUES ('A')");
+    const auto before = key("* FROM named");
+    f.con.Query("UPDATE named SET s = 'a'");
+    CHECK(key("* FROM named") != before);
+}

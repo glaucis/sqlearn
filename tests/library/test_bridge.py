@@ -5,6 +5,7 @@ import functools
 import operator
 import string
 import sys
+import time
 import uuid
 from decimal import Decimal
 
@@ -273,10 +274,89 @@ def test_an_expression_nested_past_duckdbs_limit_is_the_users_mistake():
     message = users_mistake(raised)
     assert message.startswith("The expression ((((")
     assert "does not parse in DuckDB. Why: " in message
-    assert "nests deeper than DuckDB's default limit of 1000 levels" in message
+    assert "nests deeper than max_expression_depth, 1000 levels" in message
     assert "SET" not in message
-    assert "max_expression_depth" not in message
     assert "Fix: Write it flatter" in message
+
+
+def test_the_bridge_follows_the_connections_expression_depth():
+    """The bridge parses at the session connection's max_expression_depth.
+
+    A sum of 900 columns (about two levels each) crosses once the user raised
+    it to 2,000, and is the user's mistake, naming the setting and the limit in
+    force, otherwise."""
+    deep = functools.reduce(operator.add, [C(f"c{i}") for i in range(900)])
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(10_000)
+    con = duckdb.connect()
+    try:
+        sq.set_config(connection=con)
+        with pytest.raises(SqlearnError) as raised:
+            engine._round_trip(deep)
+        message = users_mistake(raised)
+        assert "max_expression_depth" in message
+        assert "1000 levels" in message
+        con.execute("SET max_expression_depth = 2000")
+        assert str(engine._round_trip(deep)) == str(deep)
+        con.execute("SET max_expression_depth = 1200")
+        with pytest.raises(SqlearnError) as raised:
+            engine._round_trip(deep)
+        assert "1200 levels" in users_mistake(raised)
+    finally:
+        engine._reset_session()
+        sys.setrecursionlimit(limit)
+
+
+def test_a_chain_as_deep_as_a_raised_limit_crosses_back_without_a_crash():
+    """With max_expression_depth raised, a sum 20,000 deep crosses to the
+    engine and back on the main thread: the bridge walks the tree with a
+    stack of its own, never by recursion (ADR 0098), so no depth the parser
+    takes overflows the thread's stack."""
+    deep = functools.reduce(operator.add, [C(f"c{i}") for i in range(20_000)])
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print this one.
+    sys.setrecursionlimit(200_000)
+    con = duckdb.connect()
+    try:
+        con.execute("SET max_expression_depth = 80000")
+        sq.set_config(connection=con)
+        back = engine._round_trip(deep)
+        assert str(back) == str(deep)
+    finally:
+        engine._reset_session()
+        sys.setrecursionlimit(limit)
+        con.close()
+
+
+def test_a_deep_constant_or_sql_chain_crosses_without_converting_every_subtree():
+    """A node that crosses whole (a constant, or a node crossing as its SQL)
+    has no child converted, so the deepest trees DuckDB's default parser
+    takes cross in a moment: a list nested 999 deep, and 500 IS DISTINCT
+    FROM, which no Python builder writes, nested 999 levels deep. A guard
+    against converting every subtree again at each level, not a benchmark:
+    each took seconds to minutes so."""
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print these.
+    sys.setrecursionlimit(100_000)
+    try:
+        nested = duckdb.SQLExpression("[" * 999 + "1" + "]" * 999)
+        start = time.perf_counter()
+        back = engine._round_trip(nested)
+        assert time.perf_counter() - start < 5
+        # Where duckdb-python's printer cannot write so deep a constant (its
+        # recursion, on Windows), the list crosses node by node, its text
+        # then list_value's.
+        assert isinstance(back, duckdb.Expression)
+        text = "c0"
+        for i in range(1, 500):
+            text = f"({text} IS DISTINCT FROM c{i})"
+        chain = duckdb.SQLExpression(text)
+        start = time.perf_counter()
+        back = engine._round_trip(chain)
+        assert time.perf_counter() - start < 0.5
+        assert str(back) == str(chain)
+    finally:
+        sys.setrecursionlimit(limit)
 
 
 def test_the_deepest_expression_the_bridge_takes_goes_through_an_aggregate():

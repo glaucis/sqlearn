@@ -300,6 +300,8 @@
 //engine/tests/expr:test_expr_includes_test_functions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_round_trip include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/session:session_includes_sizes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/session:test_session_includes_test_sizes include-what-you-use runs on macOS alone, as today's `systems=macos`
 
 [dev]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -624,6 +626,9 @@
 //engine/tests/expr:test_expr_includes_test_round_trip include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:test_expr_includes_test_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/src/session:session_includes_sizes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/session:test_session_includes_test_sizes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -843,6 +848,7 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [tsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1058,6 +1064,7 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [lsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1273,3 +1280,4 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_runner_objects_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

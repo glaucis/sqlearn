@@ -4,8 +4,9 @@
 # Xcode compiles what ships on macOS: Apple clang, its linker and the SDK.
 [xcode]
 # The builds accepted, as `xcodebuild -version` prints them ("Build version").
-# This Mac's and the runner's are Xcode 27.2's.
-builds = ["27B52"]
+# The runner's is Xcode 27.2's; this Mac's is Xcode 27.3's (27C47, since
+# 2026-12-15, when the Mac's Xcode was updated and 27.2 removed).
+builds = ["27B52", "27C47"]
 # Where GitHub's xcode-27 runner has that build: every job's steps take it
 # (DEVELOPER_DIR, `just runner tools`), since the image's default is another
 # (27.1, 27A9275, in xcode-27-arm64 20261123.0387). When GitHub removes it, the

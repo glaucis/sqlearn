@@ -5,7 +5,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_coverage_test", "sq_pytest_files")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -39,6 +39,11 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+# pyarrow, which has no Windows arm64 wheel (pyproject.toml's marker): the
+# tests that need it are incompatible on both Windows places, one list
+# serving both (SQ_WINDOWS_NOT_BUILT, engine/bazel/skipped_on_windows.txt).
+_PYARROW = ["@sqlearn_pypi//pyarrow"]
+
 # Every package of the lock the suite imports, from Bazel's hub.
 py_library(
     name = "requirements",
@@ -50,11 +55,19 @@ py_library(
         "@sqlearn_pypi//nanobind",
         "@sqlearn_pypi//numpy",
         "@sqlearn_pypi//pandas",
+        "@sqlearn_pypi//polars",
         "@sqlearn_pypi//pytest",
         "@sqlearn_pypi//pyyaml",
         "@sqlearn_pypi//ruff",
         "@sqlearn_pypi//scipy",
-    ]),
+    ]) + sq_by_place(
+        "pyarrow, which has no Windows arm64 wheel",
+        linux_aarch64 = _PYARROW,
+        linux_x86_64 = _PYARROW,
+        macos_arm64 = _PYARROW,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
+    ),
 )
 
 sq_pytest_files(

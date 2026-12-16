@@ -748,8 +748,9 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     refusals, the leak check's canary), Windows' alone; and 2 of part 7's
     task 14: expect_gap.sh's own cases, macOS's, where the gap check runs;
     and 1 of part 5 of the build loop: the SQL runner's paths test,
-    macOS's alone (Apple clang); DuckDB's flags tests run on Linux since
-    its task 6."""
+    macOS's alone (Apple clang); and 2 of G2's task 2: include-what-you-use
+    on the session library's two units, macOS's alone; DuckDB's flags tests
+    run on Linux since its task 6."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -813,7 +814,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert sorted(label for label in found if "_tidy_" in label) == tidy
     includes = [label for label in found if "_includes_" in label]
-    assert len(includes) == 105
+    assert len(includes) == 107
     assert {label.replace("_includes_", "_tidy_") for label in includes} >= set(tidy)
     assert all("include-what-you-use" in found[label] for label in includes)
     assert not [label for label in found if ":leaks_" in label]

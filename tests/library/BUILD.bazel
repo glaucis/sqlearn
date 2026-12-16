@@ -14,6 +14,8 @@ sq_pytest_files(
         "test_agg_user.py": {"imports_sqlearn": True},
         # The expressions cross the engine's binding: sqlearn is imported.
         "test_bridge.py": {"imports_sqlearn": True},
+        # The session crosses the engine's binding: sqlearn is imported.
+        "test_config.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
         "test_errors.py": {"imports_sqlearn": True},
         # The functions cross the engine's binding: sqlearn is imported.
@@ -22,6 +24,21 @@ sq_pytest_files(
         "test_group.py": {"imports_sqlearn": True},
         # The helpers cross the engine's binding: sqlearn is imported.
         "test_helpers.py": {"imports_sqlearn": True},
+        # The inputs cross the engine's binding: sqlearn is imported.
+        "test_inputs.py": {
+            "imports_sqlearn": True,
+            # With its own skipif reason; Linux and macOS run it.
+            "skips_on": {"windows": {
+                "test_inputs.py::test_a_path_with_undecodable_bytes_is_refused": (
+                    "Windows paths are text: no undecodable bytes"
+                ),
+            }},
+        },
+        # Arrow's and Polars' inputs cross the engine's binding; incompatible
+        # on Windows, where pyarrow has no arm64 wheel (SQ_WINDOWS_NOT_BUILT).
+        "test_inputs_arrow.py": {"imports_sqlearn": True},
+        # The memory budget crosses the engine's binding: sqlearn is imported.
+        "test_memory.py": {"imports_sqlearn": True},
         # The naming rule crosses the engine's binding: sqlearn is imported.
         "test_names.py": {"imports_sqlearn": True},
         # The naming rule's lowercase is Python 3.12's, Unicode 15.0.0: on

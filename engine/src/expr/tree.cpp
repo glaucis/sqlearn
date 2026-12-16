@@ -18,6 +18,7 @@
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/parser_options.hpp"
 
 #include <format>
 #include <string>
@@ -46,9 +47,13 @@ Tree call(std::string_view function, std::vector<Tree> args) {
 }
 
 Tree parse(std::string_view sql) {
+    return parse(sql, duckdb::ParserOptions::Builtin());
+}
+
+Tree parse(std::string_view sql, const duckdb::ParserOptions &options) {
     duckdb::vector<Tree> trees;
     try {
-        trees = duckdb::Parser::GetBuiltinParser().ParseExpressionList(std::string(sql));
+        trees = duckdb::Parser(options).ParseExpressionList(std::string(sql));
     } catch (const duckdb::Exception &error) {
         throw core::Error(std::format("the SQL expression '{}' does not parse", sql),
                           duckdb::ErrorData(error).RawMessage(),

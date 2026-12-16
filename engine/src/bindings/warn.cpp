@@ -25,6 +25,8 @@ const char *class_name(core::WarningKind kind) noexcept {
         return "DefaultsUsedWarning";
     case core::WarningKind::undefined_metric:
         return "UndefinedMetricWarning";
+    case core::WarningKind::general:
+        return "SqlearnWarning";
     }
     return "SqlearnWarning";
 }

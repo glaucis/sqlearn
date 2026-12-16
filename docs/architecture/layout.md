@@ -36,12 +36,17 @@ sqlearn/
                          BUILD.bazel, the root's MODULE.bazel
     src/                 our groups: core/, raw/ (the one layer for
                          raw memory, ADR 0065), crash/, gram/,
-                         linalg/ (macOS and Linux); expr/ (the
+                         linalg/ (macOS and Linux); memory/ (the
+                         memory budget's rules, no DuckDB, every
+                         place; its test is tests/memory/); expr/ (the
                          expressions, DuckDB's own trees, no group:
-                         it needs DuckDB); and bindings/ (nanobind,
+                         it needs DuckDB); session/ (sizes and the
+                         memory limit as DuckDB reads them, no group
+                         either); and bindings/ (nanobind,
                          built only in the module)
     tests/               each group's Catch2 program, expr/'s
-                         (linked with DuckDB, not on Windows), the
+                         and session/'s (linked with DuckDB, not on
+                         Windows), the
                          must-not-compile tests, the canaries
     extension/           the sqlearn DuckDB extension, its SQL tests
                          in test/sql/

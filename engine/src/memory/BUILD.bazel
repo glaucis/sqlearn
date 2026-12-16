@@ -1,0 +1,33 @@
+# The memory group: the budget's arithmetic (the old `_memory.py`'s rules,
+# docs/specs/archived/native-engine-g2-session-and-inputs.md §4.4): physical memory,
+# the budget, DuckDB's share, the estimate of a fetch and the check before
+# it, with the old messages. It knows no DuckDB, and it builds on every
+# place, Windows included.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "memory",
+    srcs = [
+        "memory.cpp",
+        "physical.cpp",
+    ],
+    hdrs = ["memory.hpp"],
+    tests = ["//engine/tests/memory:test_memory.cpp"],
+    deps = ["//engine/src/core"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

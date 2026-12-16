@@ -90,6 +90,10 @@ sqlearn's computation in C++, inside its own DuckDB build.
   the bridge rebuilds a tree node by node one way and parses its SQL the
   other; a user's mistake and a bug as two C++ error kinds; the naming rule
   lowercases as Python's `str.lower()`.
+- [0100: G2, the session and the inputs](0100-g2-the-session-and-inputs.md):
+  everything DuckDB takes, in and out; inputs read in place through
+  duckdb-python's reader, a stream alone copied; a change of data seen by its
+  content hash; amends 0076's data key and 0029's cursor refusal.
 
 ## The API
 
