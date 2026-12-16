@@ -644,6 +644,24 @@ def test_a_relation_of_a_cursor_is_accepted():
     assert source.key == _native.read(con.sql("SELECT a FROM shared")).key
 
 
+def test_a_join_is_keyed_by_its_rows_in_the_order_it_gives_them():
+    """The content key holds each row's number, so it follows the order a
+    relation gives its rows (ADR 0100). A JOIN without ORDER BY has no fixed
+    order: reading it twice may give two keys, never a stale one. With ORDER
+    BY over a unique key its order is fixed, and so is its key (#116: a key
+    free of the order)."""
+    con = engine._connection()
+    con.execute(
+        "CREATE TABLE l AS SELECT range AS id, range % 7 AS g FROM range(200000)"
+    )
+    con.execute("CREATE TABLE r AS SELECT range AS g, range * 10 AS w FROM range(7)")
+    join = "SELECT l.id, l.g, r.w FROM l JOIN r USING (g)"
+    unordered = [_native.read(con.sql(join)).key for _ in range(2)]
+    assert all(key[:3] == ("content", 1, 200000) for key in unordered)
+    ordered = {_native.read(con.sql(join + " ORDER BY l.id")).key for _ in range(3)}
+    assert len(ordered) == 1
+
+
 def test_a_relation_of_another_database_is_refused():
     """A relation of another database, or of a closed connection, is refused
     as DuckDB refuses it, saying how to fix it."""

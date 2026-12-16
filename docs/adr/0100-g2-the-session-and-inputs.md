@@ -90,6 +90,13 @@ Three calls of the plan's, against the spec's letter, his to overrule:
 - No fuzz target for the size parser and the string rule: both hand their text
   to DuckDB; RapidCheck properties over random text cover them instead.
 
+The key holds each row's number, so it follows the order a relation gives its
+rows (the controller's ruling, Tomas agreeing: "do what is best for now"). A
+relation with no fixed order, such as a JOIN without ORDER BY, may get a new key
+each read: never a stale answer, but sqlearn learns again what it learned
+before. The user's fix is an ORDER BY over a unique key; a key free of the
+order is #116.
+
 The hash reads the data once per `learn`, `train` or search call; its cost is
 not measured (about one simple aggregate pass), and G3 may fold it into the
 learn pass. Polars and pyarrow join the `test` group only.
