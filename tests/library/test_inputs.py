@@ -980,3 +980,25 @@ def test_a_table_that_changed_since_saved_says_how(tmp_path):
     unschemed = ("content", 3, 7, (("a", "BIGINT"),))
     with pytest.warns(SqlearnWarning, match="sqlearn now keys its content another way"):
         _native.warn_changed_since_saved(origin, saved, "p.json", unschemed)
+
+
+def test_each_read_of_a_table_is_one_full_read(reads):
+    """Reading a table twice hashes its content twice: the count is what the
+    later parts' memory of signs must lower."""
+    engine._connection().sql("CREATE TABLE counted AS SELECT 1 AS a")
+    assert reads() == 0
+    first = _native.read("counted").key
+    second = _native.read("counted").key
+    assert reads() == 2
+    assert first == second
+
+
+def test_the_fresh_key_equals_the_read_key(oracle, tmp_path):
+    """The oracle gives the key `read` gives, for a table, a frame and a
+    file: the one every later test compares against."""
+    engine._connection().sql("CREATE TABLE oracled AS SELECT 1 AS a")
+    frame = pd.DataFrame({"a": [1, 2, 3]})
+    file = tmp_path / "oracle.csv"
+    file.write_text("a\n1\n2\n")
+    for data in ("oracled", frame, str(file)):
+        assert oracle(data) == _native.read(data).key

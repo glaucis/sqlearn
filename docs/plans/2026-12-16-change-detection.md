@@ -74,7 +74,7 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 | Part | What | Plan | State |
 |---|---|---|---|
 | 1 | The trial: each unproven point shown or refuted | [part 1](archived/2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 |
-| 2 | The tests of the spec's §4.6, proving today's hash | [part 2](2026-12-16-change-detection-part-2-tests.md) | to do |
+| 2 | The tests of the spec's §4.6, proving today's hash | [part 2](archived/2026-12-16-change-detection-part-2-tests.md) | built 2026-12-16 on `change-detection-part-2`, not merged |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](2026-12-16-change-detection-part-3-tables.md) | to do |
 | 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](2026-12-16-change-detection-part-4-files.md) | to do |
 | 5 | E1: relations | [part 5](2026-12-16-change-detection-part-5-relations.md) | to do |

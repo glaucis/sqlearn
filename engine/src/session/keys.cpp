@@ -14,6 +14,7 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,10 @@ using detail::shadowed;
 using detail::split_name;
 
 namespace {
+
+/// The content hashes computed so far.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint64_t> full_read_count{0};
 
 /// The sort of the memory of the last reads: a database file and a table.
 using Place = std::pair<std::string, std::string>;
@@ -125,6 +130,10 @@ Hashing hashing_of(const duckdb::LogicalType &type) {
 
 } // namespace
 
+std::uint64_t full_reads() noexcept {
+    return full_read_count.load();
+}
+
 ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
     const std::string source(from_sql);
     ContentKey key{0, 0, {}};
@@ -170,6 +179,7 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
     const auto chunk = hashed->Fetch();
     key.rows = chunk->GetValue(0, 0).GetValue<std::int64_t>();
     key.hash = chunk->GetValue(1, 0).GetValue<std::uint64_t>();
+    ++full_read_count;
     return key;
 }
 

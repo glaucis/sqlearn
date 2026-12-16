@@ -51,11 +51,18 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   filed as an idea, #117); question 2, "Add the variables" (a view's and a
   relation's memory holds the connection's variables beside its settings);
   question 3, "Keep them hashed" (Arrow datasets keep G2's hash).
-- **Next: part 2, the tests proving today's hash**
-  (`docs/plans/2026-12-16-change-detection-part-2-tests.md`, 7 tasks), then
-  parts 3 (tables and views), 4 (files), 5 (relations), 6 (the ADR), each
-  its own plan beside the index plan. How each is carried out (subagents or
-  this session) is his to choose.
+- **Part 2, the tests proving today's hash, built** (2026-12-16, on the
+  branch `change-detection-part-2`, **not merged, not pushed**;
+  `docs/plans/archived/2026-12-16-change-detection-part-2-tests.md`):
+  subagent-driven (his "Subagent-driven"), every task reviewed, the branch
+  reviewed whole and its fix wave re-reviewed; `just loop` passed on all
+  three. A counter of full reads and an oracle; tests for tables, views,
+  the C++ and C APIs, files, relations, datasets and generated sequences;
+  two file cases today's key gets wrong are strict expected failures
+  (part 4 fixes them). Waits on him: the merge into `main`.
+- **Next: part 3** (tables and views,
+  `docs/plans/2026-12-16-change-detection-part-3-tables.md`), then 4, 5, 6.
+  Part 3 relaxes `tests/library/_changes.py`'s one-full-read assertion.
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
   relations; 6 the ADR 0101 and the documents), and six later ones, each
@@ -461,7 +468,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 2, the tests proving today's hash** (its plan is written)
+0. **#115, part 2's merge (built), then part 3, tables and views**
    ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate

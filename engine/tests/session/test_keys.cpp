@@ -4,26 +4,40 @@
 #include "core/error.hpp"
 #include "session/session.hpp"
 
+#include "duckdb.h"
+#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/appender.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <rapidcheck.h>
+#include <rapidcheck/catch.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <numeric>
 #include <optional>
+// std::ostream, showValue's stream: misc-include-cleaner counts it used,
+// include-what-you-use takes it from another header.
+#include <ostream> // IWYU pragma: keep
 #include <utility>
 #include <vector>
 
@@ -33,6 +47,7 @@ using sq::core::UserError;
 using sq::session::content_key;
 using sq::session::file_key;
 using sq::session::file_table;
+using sq::session::full_reads;
 using sq::session::key_named;
 using sq::session::Named;
 using sq::session::notice_edit;
@@ -89,6 +104,41 @@ struct Shop {
     }
 };
 
+/// A C API result, destroyed on every path.
+struct Result {
+    duckdb_result value{};
+    Result() = default;
+    Result(const Result &) = delete;
+    Result(Result &&) = delete;
+    Result &operator=(const Result &) = delete;
+    Result &operator=(Result &&) = delete;
+    ~Result() { duckdb_destroy_result(&value); }
+};
+
+/// A C API appender, destroyed on every path.
+struct Appender {
+    duckdb_appender value = nullptr;
+    Appender() = default;
+    Appender(const Appender &) = delete;
+    Appender(Appender &&) = delete;
+    Appender &operator=(const Appender &) = delete;
+    Appender &operator=(Appender &&) = delete;
+    ~Appender() { duckdb_appender_destroy(&value); }
+};
+
+/// The content key of a table `t` of `x` holding exactly these rows, built in
+/// a database of its own, so no key under test is ever its own oracle.
+/// @param rows The rows of `t`, in order.
+/// @return The key of `SELECT * FROM t` there.
+sq::session::ContentKey key_of_rows(const std::vector<std::int32_t> &rows) {
+    Fixture oracle;
+    oracle.con.Query("CREATE TABLE t (x INTEGER)");
+    for (const auto row : rows) {
+        oracle.con.Query("INSERT INTO t VALUES (" + std::to_string(row) + ")");
+    }
+    return content_key(oracle.con, "SELECT * FROM t");
+}
+
 } // namespace
 
 TEST_CASE("a changed value, a moved row or a renamed column changes the content key", "[keys]") {
@@ -136,6 +186,17 @@ TEST_CASE("equal data on two connections has one content key", "[keys]") {
 TEST_CASE("a query DuckDB refuses is named", "[keys]") {
     Fixture f;
     CHECK_THROWS_AS(content_key(f.con, "SELECT * FROM nowhere"), UserError);
+}
+
+TEST_CASE("every content hash is one full read", "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE counted AS SELECT range::BIGINT AS x FROM range(100)");
+    const auto before = full_reads();
+    static_cast<void>(content_key(f.con, "SELECT * FROM counted"));
+    static_cast<void>(content_key(f.con, "SELECT * FROM counted"));
+    CHECK(full_reads() == before + 2);
+    CHECK_THROWS_AS(content_key(f.con, "SELECT * FROM nowhere"), UserError);
+    CHECK(full_reads() == before + 2);
 }
 
 TEST_CASE("a file's key is its real path, size and time", "[keys]") {
@@ -388,4 +449,210 @@ TEST_CASE("text changed only in letter case is different content under any colla
     const auto before = key("* FROM named");
     f.con.Query("UPDATE named SET s = 'a'");
     CHECK(key("* FROM named") != before);
+}
+
+// Broken by: the hash fixed at 0 with the row count kept in `content_key`.
+TEST_CASE("a write through the C++ appender gives a new content key", "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE t (x INTEGER)");
+    f.con.Query("INSERT INTO t VALUES (1), (2)");
+    const auto before = content_key(f.con, "SELECT * FROM t");
+    CHECK(before.hash == key_of_rows({1, 2}).hash);
+    {
+        duckdb::Appender appender(f.con, "t");
+        appender.AppendRow(3);
+        appender.Close();
+    }
+    const auto after = content_key(f.con, "SELECT * FROM t");
+    CHECK(after.rows == 3);
+    CHECK(after.hash != before.hash);
+    const auto expected = key_of_rows({1, 2, 3});
+    CHECK(after.hash == expected.hash);
+    CHECK(after.schema == expected.schema);
+}
+
+// Broken by: the hash fixed at 0 with the row count kept in `content_key`.
+TEST_CASE("a write through the C API's duckdb_query and appender gives a new content key",
+          "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE t (x INTEGER)");
+    f.con.Query("INSERT INTO t VALUES (1), (2)");
+    // A duckdb_connection is a Connection *, as the C API makes it.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    auto *handle = reinterpret_cast<duckdb_connection>(&f.con);
+    const auto before = content_key(f.con, "SELECT * FROM t");
+
+    {
+        // duckdb_query fills the result even when it fails, so the guard owns it first.
+        Result result;
+        REQUIRE(duckdb_query(handle, "INSERT INTO t VALUES (3)", &result.value) == DuckDBSuccess);
+    }
+    const auto by_query = content_key(f.con, "SELECT * FROM t");
+    CHECK(by_query.rows == 3);
+    CHECK(by_query.hash != before.hash);
+    CHECK(by_query.hash == key_of_rows({1, 2, 3}).hash);
+
+    {
+        Appender appender;
+        REQUIRE(duckdb_appender_create(handle, nullptr, "t", &appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_begin_row(appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_append_int32(appender.value, 4) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_end_row(appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_flush(appender.value) == DuckDBSuccess);
+    }
+    const auto by_appender = content_key(f.con, "SELECT * FROM t");
+    CHECK(by_appender.rows == 4);
+    CHECK(by_appender.hash != by_query.hash);
+    CHECK(by_appender.hash == key_of_rows({1, 2, 3, 4}).hash);
+}
+
+// Broken by: the row count fixed at 0 in `content_key` (the hash fixed at 0
+// is not caught here: every allowed key then has one hash, and only the
+// rows tell them apart).
+TEST_CASE("a write from a thread during a read gives the key of one content, never a third",
+          "[keys]") {
+    constexpr std::int32_t writes = 5;
+    constexpr std::int32_t initial = 1000;
+    Fixture f;
+    f.con.Query("CREATE TABLE t AS SELECT range::INTEGER AS x FROM range(" +
+                std::to_string(initial) + ")");
+    std::vector<std::int32_t> rows(initial);
+    std::iota(rows.begin(), rows.end(), 0);
+    // The keys of the contents the table passes through, one per write.
+    std::vector<sq::session::ContentKey> allowed{key_of_rows(rows)};
+    for (std::int32_t i = 0; i < writes; ++i) {
+        rows.push_back(initial + i);
+        allowed.push_back(key_of_rows(rows));
+    }
+
+    std::atomic<bool> reading = false;
+    std::atomic<bool> done = false;
+    std::exception_ptr writer_failure;
+    std::thread writer([&] {
+        try {
+            // Starts once the reader has begun, so a write overlaps a read.
+            while (!reading) {
+                std::this_thread::yield();
+            }
+            duckdb::Connection other(f.db);
+            for (std::int32_t i = 0; i < writes; ++i) {
+                other.Query("INSERT INTO t VALUES (" + std::to_string(initial + i) + ")");
+            }
+        } catch (...) {
+            writer_failure = std::current_exception();
+        }
+        done = true;
+    });
+    std::vector<sq::session::ContentKey> seen;
+    std::exception_ptr reader_failure;
+    reading = true;
+    try {
+        while (!done) {
+            seen.push_back(content_key(f.con, "SELECT * FROM t"));
+        }
+    } catch (...) {
+        reader_failure = std::current_exception();
+    }
+    writer.join();
+    if (writer_failure) {
+        std::rethrow_exception(writer_failure);
+    }
+    if (reader_failure) {
+        std::rethrow_exception(reader_failure);
+    }
+    seen.push_back(content_key(f.con, "SELECT * FROM t"));
+
+    for (const auto &key : seen) {
+        const bool one_of_them = std::ranges::any_of(
+            allowed, [&](const auto &ok) { return ok.rows == key.rows && ok.hash == key.hash; });
+        CHECK(one_of_them);
+    }
+    CHECK(seen.back().rows == initial + writes);
+    CHECK(seen.back().hash == allowed.back().hash);
+}
+
+namespace {
+
+/// One generated write to `t`: an insert, an update or a delete of a value,
+/// each perhaps inside a transaction rolled back.
+struct Write {
+    int kind = 0; // 0 insert, 1 update, 2 delete
+    std::int32_t value = 0;
+    std::int32_t other = 0;
+    bool rolled_back = false;
+};
+
+/// Apply a write to the model of `t`'s rows, in the order DuckDB keeps them:
+/// an insert appends, an update changes rows in place, a delete removes.
+void apply(std::vector<std::int32_t> &rows, const Write &write) {
+    if (write.rolled_back) {
+        return;
+    }
+    if (write.kind == 0) {
+        rows.push_back(write.value);
+    } else if (write.kind == 1) {
+        std::ranges::replace(rows, write.value, write.other);
+    } else {
+        std::erase(rows, write.value);
+    }
+}
+
+/// The statement of a write.
+std::string statement(const Write &write) {
+    const auto value = std::to_string(write.value);
+    if (write.kind == 0) {
+        return "INSERT INTO t VALUES (" + value + ")";
+    }
+    if (write.kind == 1) {
+        return "UPDATE t SET x = " + std::to_string(write.other) + " WHERE x = " + value;
+    }
+    return "DELETE FROM t WHERE x = " + value;
+}
+
+/// Show a write as its statement in a falsifying case.
+/// @param write The write.
+/// @param os Where it is shown.
+void showValue(const Write &write, std::ostream &os) {
+    os << statement(write) << (write.rolled_back ? " (rolled back)" : "");
+}
+
+} // namespace
+
+// Broken by: `content_key` hashing nothing (`SELECT count(*), 0`: the
+// schema and the row count alone): an update keeping the row count then
+// keeps the key.
+TEST_CASE("generated writes and rollbacks give the key of the same rows built from scratch, "
+          "and a new key exactly when the rows change",
+          "[keys]") {
+    rc::prop("the content key equals the key of a database holding the same rows", [] {
+        const auto writes = *rc::gen::container<std::vector<Write>>(
+            rc::gen::build<Write>(rc::gen::set(&Write::kind, rc::gen::inRange(0, 3)),
+                                  rc::gen::set(&Write::value, rc::gen::inRange(0, 4)),
+                                  rc::gen::set(&Write::other, rc::gen::inRange(0, 4)),
+                                  rc::gen::set(&Write::rolled_back, rc::gen::arbitrary<bool>())));
+        Fixture f;
+        f.con.Query("CREATE TABLE t (x INTEGER)");
+        std::vector<std::int32_t> rows;
+        auto last = content_key(f.con, "SELECT * FROM t");
+        for (const auto &write : writes) {
+            const auto before = rows;
+            if (write.rolled_back) {
+                f.con.Query("BEGIN");
+            }
+            const auto result = f.con.Query(statement(write));
+            RC_ASSERT(!result->HasError());
+            if (write.rolled_back) {
+                f.con.Query("ROLLBACK");
+            }
+            apply(rows, write);
+            const auto key = content_key(f.con, "SELECT * FROM t");
+            const auto expected = key_of_rows(rows);
+            RC_ASSERT(key.rows == expected.rows);
+            RC_ASSERT(key.schema == expected.schema);
+            RC_ASSERT(key.hash == expected.hash);
+            // Other rows, or the same in another order, are another key.
+            RC_ASSERT((key.hash != last.hash || key.rows != last.rows) == (rows != before));
+            last = key;
+        }
+    });
 }

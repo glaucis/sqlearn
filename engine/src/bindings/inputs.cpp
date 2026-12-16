@@ -776,6 +776,20 @@ void add_inputs(nb::module_ &m) {
           "Warn that a source changed since the values in a saved file were learned,\n"
           "naming it as the user would and what differs.");
     m.def(
+        "_full_reads", [] { return session::full_reads(); },
+        "Return how many content hashes this process has computed, for the tests\n"
+        "that count full reads.");
+    m.def(
+        "_fresh_key",
+        [](const nb::object &data) {
+            // The source is dropped on return: the oracle leaks nothing.
+            const auto source = read(data, false);
+            return source->key();
+        },
+        nb::arg("data"), nb::sig("def _fresh_key(data: object) -> tuple[object, ...]"),
+        "Return the key `read` gives `data`, from a full read; the oracle the tests\n"
+        "compare every shortcut with.");
+    m.def(
         "_live_sources", [] { return live_sources.load(); },
         "Return how many sources are alive, for the test that none leaks.");
     // A module loaded again (sqlearn._native.load) finds the type bound.

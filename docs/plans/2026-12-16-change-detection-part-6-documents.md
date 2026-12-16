@@ -1,3 +1,11 @@
+---
+type: task
+tags: [change-detection, adr, documentation, glossary, archiving, data-key]
+summary: "Part 6 plan to record the change-detection work in ADR 0101, amend ADRs 0076 and 0100, update the glossary and inventory, and archive the research, spec and plans."
+related: [docs/adr/index.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, GLOSSARY.md, docs/architecture/engine-inventory.md, HANDOFF.md, CLAUDE.md]
+mdindex: [type=0ebb42, tags=4312f4, summary=ae7024, related=3011d2, qmd=b447d7]
+qmd: {metadata: {type: task, tags: [change-detection, adr, documentation, glossary, archiving, data-key], archived: false}}
+---
 # Knowing that data changed, part 6: the ADR and the documents
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

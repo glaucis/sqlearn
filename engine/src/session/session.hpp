@@ -94,6 +94,11 @@ struct ContentKey {
 /// @throws core::UserError When DuckDB refuses the query.
 [[nodiscard]] ContentKey content_key(duckdb::Connection &con, std::string_view from_sql);
 
+/// Count the content hashes computed in this process.
+/// @return The number of `content_key` calls that ran their hashing query, an
+///         atomic count never reset; a test takes two readings and compares.
+[[nodiscard]] std::uint64_t full_reads() noexcept;
+
 /// What one local file is known by.
 struct FileStat {
     /// The file's real path (links resolved).

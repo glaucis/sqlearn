@@ -1,3 +1,11 @@
+---
+type: task
+tags: [change-detection, duckdb, relations, caching, implementation-plan, content-key, testing]
+summary: "Implementation plan for part 5 of change detection (E1): keying a DuckDB relation over unchanged tables, views and local files without reading its data, reusing part 3's sign and part 4's file facts, with tasks, tests and review focus."
+related: [docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, docs/plans/2026-12-16-change-detection.md, engine/src/session/session.hpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, HANDOFF.md]
+mdindex: [type=0ebb42, tags=3e7efb, summary=7612af, related=ea7637, qmd=c1e19d]
+qmd: {metadata: {type: task, tags: [change-detection, duckdb, relations, caching, implementation-plan, content-key, testing], archived: false}}
+---
 # Knowing that data changed, part 5: E1, relations
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
