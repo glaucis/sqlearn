@@ -732,6 +732,29 @@ def test_a_connection_busy_with_the_users_result_is_refused_with_a_fix(kind, tmp
     con.close()
 
 
+def test_a_connection_whose_transaction_aborted_is_refused_with_a_fix():
+    """A connection whose open transaction failed refuses every statement
+    until it is rolled back: a SqlearnError carrying DuckDB's reason, whose
+    Fix: rolls back; once rolled back, the read works."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    sq.set_config(connection=con)
+    con.execute("BEGIN")
+    with pytest.raises(duckdb.Error):
+        con.execute("SELECT error('boom')")
+    with pytest.raises(SqlearnError) as raised:
+        _native.read("t")
+    message = str(raised.value)
+    assert "transaction" in message
+    assert "Why: " in message
+    assert "Current transaction is aborted" in message
+    assert "Fix: " in message
+    assert "ROLLBACK" in message.split("Fix: ")[1]
+    con.execute("ROLLBACK")
+    assert _native.read("t").relation.fetchall() == [(1,)]
+    con.close()
+
+
 def test_a_connection_used_inside_its_own_query_is_refused_with_duckdbs_reason():
     """A read from inside the connection's own query is refused, carrying
     DuckDB's reason, not called an unfinished result."""

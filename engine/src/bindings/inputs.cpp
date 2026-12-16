@@ -347,14 +347,25 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
 /// leaves the result alone; duckdb-python's own check is defined in its
 /// sources, which do not all link under MSVC. The same exception says the
 /// connection is busy on another thread, or used from inside its own query:
-/// told apart by its message, as duckdb-python names them.
+/// told apart by its message, as duckdb-python names them. A connection whose
+/// transaction failed refuses every statement until it is rolled back
+/// (`TransactionException`): that one's fix is the rollback.
 /// @param py_con The session's connection, as Python holds it.
 /// @throws core::UserError When it is refused so.
 void refuse_busy(const nb::object &py_con) {
     try {
         (void)py_con.attr("sql")("SELECT 1").attr("fetchall")();
     } catch (nb::python_error &e) {
-        if (!e.matches(nb::module_::import_("_duckdb").attr("ResourceInUseException"))) {
+        const nb::module_ duckdb_module = nb::module_::import_("_duckdb");
+        if (e.matches(duckdb_module.attr("TransactionException"))) {
+            throw core::UserError(
+                "sqlearn's connection is in a transaction DuckDB will not go on with, so sqlearn "
+                "cannot run its queries on it.",
+                printable(nb::str(e.value())),
+                "roll the transaction back with con.rollback() (or ROLLBACK) first, or give "
+                "sqlearn a connection of its own with sq.set_config(connection=con.cursor()).");
+        }
+        if (!e.matches(duckdb_module.attr("ResourceInUseException"))) {
             throw;
         }
         const auto reason = printable(nb::str(e.value()));
