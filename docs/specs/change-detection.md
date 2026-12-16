@@ -138,6 +138,22 @@ one function of DuckDB that calls a public extension hook. sqlearn registers
 there and adds one to the database's count for each commit that wrote to it.
 The count only goes up, so no earlier value can come back.
 
+How the hook counts, as the trial showed it (the research, "The trial", T1):
+a transaction that changed nothing is freed during the commit, before the
+hook runs, so the hook never reads the per-database transactions there. It
+counts the meta-transaction's `ModifiedDatabase()` (DuckDB lets one
+transaction write to one attached database, and the temporary database is
+left out of it), and the writes each statement's end notes while the
+transactions still live (the temporary database's); a rollback forgets what
+was noted. It saw every write path the trial tried (SQL's `INSERT`,
+`UPDATE`, `DELETE`, `TRUNCATE`, `ALTER`, `DROP` and `CREATE`, `CREATE INDEX`,
+`COPY FROM`, `MERGE`, both appenders, the C API, explicit transactions, other
+connections, writes to an attached file, and duckdb-python's paths), and no
+read, setting, variable, rollback or failed write. `nextval` in a plain
+`SELECT` advances a sequence with no count moved: no table's data changes,
+and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
+`COPY FROM DATABASE`, an extension's own writes; part 3's tests add them.
+
 | # | Case | Rule |
 |---|---|---|
 | A1 | A table of an in-memory database | The write count of its database |
@@ -170,16 +186,26 @@ part (§7).
   remote catalogue. Another program can write there without DuckDB's commit.
   (The agent's addition, put to Tomas on 2026-12-16 with remote files; it
   stands under his "hash all remote... simple and safe.")
-- The database is a file attached read-only or over the network: DuckDB
-  may hold no lock on it there, so another program could write it. (The
-  agent's call, from the review; the trial may lift it where it shows a
-  lock is held.)
+- The database is a file attached read-only **on Windows**. On macOS and
+  Linux the trial lifted this doubt (T5): on one machine DuckDB's lock keeps
+  every other process from writing a file attached read-only, as one
+  attached read-write (APFS, the Linux machine's own disk, virtiofs).
+  Windows was not tried.
+- A file another machine can write (a shared or network folder): the trial
+  refuted the lock there (T5). Another machine wrote a file the Mac held,
+  read-write or read-only, and nothing on the Mac's side said the folder was
+  shared (virtiofs; SMB and NFS not tried). sqlearn cannot always see this
+  case, so it is no doubt sqlearn can apply. Tomas's to decide
+  ([change-detection-trial.md](../questions/change-detection-trial.md),
+  question 1); **until he rules, a table of a database file (A2) stays
+  hashed, as today**.
 - sqlearn cannot say which database a commit wrote to.
 
 **What a name means.** The memory is filed by the table DuckDB resolves the
 name to (database, schema, table), resolved on every read, so `USE` or a
 temporary table appearing over a real one of the same name (A3) reaches
-another entry. The database's identity must be a value never used again in
+another entry (the bound plan names it as database, schema and table, shown
+by the trial, T4). The database's identity must be a value never used again in
 the process (not a pointer, not a name): detaching one file and attaching
 another under the same name is another database.
 
@@ -188,7 +214,15 @@ is attached. For a file attached again in one process, the memory also holds
 the facts of the file and of its `.wal` file (§4.3) and the checkpoint number
 in the file's header; all the same means nobody wrote to it meanwhile.
 Anything else is a hash. While the file is attached DuckDB's lock keeps other
-programs from writing it (to be shown by the trial, §5).
+programs on the same machine from writing it (shown by the trial, T5;
+another machine: the doubt above).
+
+**The identity, as the trial showed it (T3):** (an id sqlearn gives each
+DuckDB instance when it installs the hook; the attachment's `oid`). DuckDB
+hands every attachment, temporary databases included, an `oid` from one
+counter per instance that only goes up; the address of an attachment was
+reused in 19 of 20 rounds, and five instances shared one `oid` for
+`memory`.
 
 **A4, a view.** DuckDB records no list of a view's tables, so sqlearn has
 DuckDB bind the view **again on every read** and collects what the plan
@@ -211,6 +245,18 @@ zone, the search path). Anything sqlearn cannot name: the hash, as today.
 (The binding on every read and the allowed list are the agent's calls, from
 the review, under Tomas's "in any doubt, hash".)
 
+**What the trial found for A4 (T7, T8).** The bound plan, read with an
+explicit stack, names every table through views across databases; the views
+on the way leave no node, but the binder's `StatementProperties::read_databases`
+names their databases. Read the bound plan, not the optimized one, which folds
+`now()` and `current_setting` into constants. **Refuted as written:** DuckDB
+folds `getvariable` into a plain constant at bind, which a list of what is
+allowed cannot refuse, and `SET VARIABLE` moves no count and is no setting,
+so a view holding a variable would be trusted after it changed. Until Tomas
+rules ([change-detection-trial.md](../questions/change-detection-trial.md),
+question 2; the agent recommends the variables in the sign beside the
+settings), A4 stays hashed.
+
 **sqlearn's own writes** (a stream's copy, anything a later group stages) go
 to its private database, so they never move the count of a user's database.
 
@@ -227,8 +273,8 @@ the file system keeps that stays the same while the data does:
 | Size in bytes | Most rewrites |
 | Modification time, in nanoseconds | A rewrite of the same size |
 | Change time, which the system sets and no tool can set back | A modification time put back (`cp -p`, `rsync -t`, `touch -d`) |
-| Creation time, where the system has one | A file deleted and made anew |
-| Identity number (inode, or Windows' file index) and device | A file swapped for another by rename |
+| Creation time, where the system has one (Linux's through `statx`) | A file deleted and made anew; not on NTFS, which gives a file made anew under the same name within seconds the old one (the trial, T13) |
+| Identity number (inode, or Windows' file index) and device | A file swapped for another by rename; ext4 gives a deleted file's number to the next one at once (T13), so it catches a rename, not a new file |
 | For Parquet: the footer's row count and each column's statistics | A further cheap fact; no data is read |
 
 The last-read time stays out: it moves when anyone reads the file, sqlearn
@@ -244,7 +290,12 @@ with the file no longer fresh; from then on the memory gives the key for those
 facts with no read. After a restart, or for a saved pipeline, the memory is
 empty, so a key holding a bytes' hash is found again by hashing the bytes once.
 The margin is never narrower than the file system's time step and is 10 seconds
-where that is unknown (DuckDB's own margin for its file cache). The facts are
+where that is unknown (DuckDB's own margin for its file cache). The trial (T13)
+shows why it matters: on Windows, ReFS and NTFS alike, 2000 same-size rewrites
+in a loop shared 25 to 32 modification times, the change time with them, so a
+rewrite within one tick leaves every fact the same; on macOS and Linux every
+rewrite had its own. Setting the modification time back moved the change time
+on all five file systems tried. The facts are
 read before the file and again after it; if they differ, the file changed during
 the read and nothing is remembered.
 
@@ -266,7 +317,12 @@ the documentation promises".
 **B3, an Arrow dataset over files.** The dataset's own list of files, each by
 B1, plus its description: the schema, the partitioning and any filter it
 carries. A dataset with any remote file is hashed, as B2; a dataset over tables
-in memory is a frame (§4.4). Not tried in the research: the trial shows whether
+in memory is a frame (§4.4). **Refuted by the trial (T11): B3 stays hashed**
+unless Tomas rules otherwise
+([change-detection-trial.md](../questions/change-detection-trial.md),
+question 3). The file list, schema and partitioning are public, but a
+filtered dataset lists the same files and keeps its filter in the private
+`_scan_options`, which DuckDB honours. Before the trial: whether
 the list and the description can be read reliably; if not, B3 stays hashed.
 
 ### 4.4 Group C: frames in Python's memory
@@ -363,7 +419,8 @@ indexes, Windows' change time), so no place stands for another.
 
 ## 5. The parts, in order
 
-1. **The trial**: a throwaway C++ program and scripts, kept out of the checks,
+1. **The trial** (done 2026-12-16; its findings in the research, "The
+   trial"): a throwaway C++ program and scripts, kept out of the checks,
    that show or refute each unproven point: the commit hook sees every write
    (duckdb-python's default connection, cursors, appenders, the C API, temporary
    tables, `ATTACH`ed files); a database identity never reused; DuckDB's lock on
@@ -429,7 +486,11 @@ spec.
 
 ## 9. Open questions
 
-None of Tomas's. Not measured, and offered to him without an answer yet: the
+Three from the trial, Tomas's to decide:
+[change-detection-trial.md](../questions/change-detection-trial.md) (a file
+another machine shares, a view holding a variable, a dataset's filter).
+
+Not measured, and offered to him without an answer yet: the
 hash's cost beside a plain pass over the same table (about 1 GB, under a
 minute).
 

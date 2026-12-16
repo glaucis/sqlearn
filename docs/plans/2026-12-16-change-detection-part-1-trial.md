@@ -76,15 +76,15 @@ the findings' reviewer checks each "shown" against its pasted output.
 - Produces, on the Python module beside `read`: `_trial_install(con)` and
   `_trial_writes(con, database: str) -> int`.
 
-- [ ] **Step 1:** Make the worktree and branch `trial-115` from `main`
+- [x] **Step 1:** Make the worktree and branch `trial-115` from `main`
   (superpowers:using-git-worktrees); `bash tools/fetch.sh` in it.
-- [ ] **Step 2:** Write the hook, the two functions and the bindings.
-- [ ] **Step 3:** In `test_trial_writes.cpp`, one case: `install`, `CREATE
+- [x] **Step 2:** Write the hook, the two functions and the bindings.
+- [x] **Step 3:** In `test_trial_writes.cpp`, one case: `install`, `CREATE
   TABLE t`, `INSERT`, and `writes(db, "memory")` went up by two; a `SELECT`
   leaves it. Run `tools/bin/bazel test //engine/tests/session:all`; expected:
   passes. If the hook is never called, stop: that refutes the design (Task
   8's rule).
-- [ ] **Step 4:** `just build local module`, then in Python
+- [x] **Step 4:** `just build local module`, then in Python
   `_trial_install(con)`, a write through `con.execute`, and `_trial_writes`
   went up. Commit on `trial-115`.
 
@@ -93,7 +93,7 @@ the findings' reviewer checks each "shown" against its pasted output.
 **Files:** `engine/tests/session/test_trial_writes.cpp`; a script
 `trial/writes.py` on the branch.
 
-- [ ] **Step 1:** C++ cases, each asserting the count's move. **Up by at
+- [x] **Step 1:** C++ cases, each asserting the count's move. **Up by at
   least one:** `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `ALTER TABLE …
   RENAME`, `DROP` and `CREATE` under the same name, `CREATE OR REPLACE
   VIEW`, `COPY … FROM`, `MERGE`, `duckdb::Appender`, the C API
@@ -102,11 +102,11 @@ the findings' reviewer checks each "shown" against its pasted output.
   `install`, `CHECKPOINT`. **Not at all:** a `SELECT`, a `BEGIN … ROLLBACK`
   holding a write, a write still uncommitted (read the count before
   `COMMIT`), a `SET`, a `SET VARIABLE`.
-- [ ] **Step 2:** `trial/writes.py`: the same through duckdb-python's
+- [x] **Step 2:** `trial/writes.py`: the same through duckdb-python's
   default connection (`duckdb.sql`), `con.cursor()`, `con.execute`,
   `executemany`, `con.append`, `con.register` then `CREATE TABLE AS`, and a
   write from a second thread.
-- [ ] **Step 3:** Record each path as shown or refuted, with the output.
+- [x] **Step 3:** Record each path as shown or refuted, with the output.
   Note what `CHECKPOINT` and a `CREATE TEMP TABLE` do to the count of the
   main database (a needless move is allowed; write it down).
 
@@ -114,17 +114,17 @@ the findings' reviewer checks each "shown" against its pasted output.
 
 **Files:** `test_trial_writes.cpp`, `trial/databases.py`.
 
-- [ ] **Step 1:** Two attached files and the in-memory database: a write to
+- [x] **Step 1:** Two attached files and the in-memory database: a write to
   one moves that one's count alone. A temporary table's write moves `temp`
   alone, and only for its connection. A write to sqlearn's private database
   (`__sqlearn_feed`, a stream copied through `read`) moves no other count.
-- [ ] **Step 2:** `DETACH` a file and `ATTACH` another under the same name,
+- [x] **Step 2:** `DETACH` a file and `ATTACH` another under the same name,
   twenty rounds: find a value that is never the same for two attachments
   (`duckdb_databases()`'s `database_oid`, read where DuckDB hands it out in
   its source to learn whether reuse is impossible or only unseen; else an
   id the trial mints itself on first sight of an `AttachedDatabase`). An
   address must not be it: show an address reused, if one is.
-- [ ] **Step 3:** `USE` another schema and database: the name `t` resolves
+- [x] **Step 3:** `USE` another schema and database: the name `t` resolves
   to another table; record how the resolved table (database, schema, name)
   is read for a one-part name, a temporary table over it included.
 
@@ -132,13 +132,13 @@ the findings' reviewer checks each "shown" against its pasted output.
 
 **Files:** `trial/lock.py`, `trial/transactions.py`.
 
-- [ ] **Step 1:** A file attached read-write here: a second process
+- [x] **Step 1:** A file attached read-write here: a second process
   (`subprocess`, the same `.venv`) that opens it to write is refused; one
   that opens it read-only is refused or not (record). Then attached
   read-only here: can a second process write it? On macOS, in the Linux
   machine (`just test linux-vm`'s machine, by hand over its share) and on a
   shared folder (virtiofs).
-- [ ] **Step 2:** The stale answer the spec's doubt rule prevents, built on
+- [x] **Step 2:** The stale answer the spec's doubt rule prevents, built on
   purpose: connection A holds `BEGIN` with a snapshot; B commits a write; a
   key taken through A is the old data's under the new count. Show that
   `context.transaction.IsAutoCommit()` is false there and true outside, and
@@ -155,19 +155,19 @@ the findings' reviewer checks each "shown" against its pasted output.
   plan with an explicit stack, giving one line a leaf: a table as
   `table:<database>.<schema>.<name>`, anything else as `other:<what>`.
 
-- [ ] **Step 1:** Write `sources` and its binding.
-- [ ] **Step 2:** Run it on: a table; a view; a view over a view over two
+- [x] **Step 1:** Write `sources` and its binding.
+- [x] **Step 2:** Run it on: a table; a view; a view over a view over two
   tables of two attached databases; a join of a table, a Parquet file and a
   pandas frame by its Python name; `read_csv(...)`; a CTE; a subquery; a
   temporary table over a real one.
-- [ ] **Step 3:** What binding hides. For each, record whether anything in
+- [x] **Step 3:** What binding hides. For each, record whether anything in
   the bound plan still shows it: `random()`, `now()`, `nextval('s')`,
   `getvariable('k')`, a scalar macro, a table macro, a Python function made
   by `con.create_function` (and what re-registering it commits to), a
   setting read by `current_setting`.
-- [ ] **Step 4:** A relation: `con.sql(...)`, `con.table("t").filter(...)`,
+- [x] **Step 4:** A relation: `con.sql(...)`, `con.table("t").filter(...)`,
   a relation of a cursor: the text `sql_query()` gives, and `sources` of it.
-- [ ] **Step 5:** `duckdb_settings()`: its row count, whether any value
+- [x] **Step 5:** `duckdb_settings()`: its row count, whether any value
   moves by itself between two reads with nothing set.
 
 ### Task 6: (dropped)
@@ -181,12 +181,12 @@ kept so the other tasks' numbers stand.
 **Files:** `trial/dataset.py`, `trial/facts.py` (or a small C++ program
 where Python cannot read a fact).
 
-- [ ] **Step 1:** `pyarrow.dataset`: from a folder of Parquet files, the
+- [x] **Step 1:** `pyarrow.dataset`: from a folder of Parquet files, the
   file list (`.files`), the schema, the partitioning, a filter
   (`.filter(...)`): which attributes give them, and how a dataset over
   tables in memory is told from one over files. Does DuckDB read the same
   files the list names?
-- [ ] **Step 2:** `trial/facts.py`, run on macOS, in the Linux machine (its
+- [x] **Step 2:** `trial/facts.py`, run on macOS, in the Linux machine (its
   own disk and the virtiofs share) and in the Windows VM: for one file,
   each fact of the spec's §4.3 table as the system gives it (on Windows the
   file index and `FILE_BASIC_INFO`'s `ChangeTime`); then the experiments: a
@@ -194,10 +194,10 @@ where Python cannot read a fact).
   modification time seen), `touch` to an old time (does the change time
   move?), replace by rename (does the identity number?), delete and make
   anew (the creation time).
-- [ ] **Step 3:** `parquet_file_metadata` and `parquet_metadata` on a large
+- [x] **Step 3:** `parquet_file_metadata` and `parquet_metadata` on a large
   file: the row count and the column statistics, read with no data page
   (the bytes read, from DuckDB's profiling output, not timed).
-- [ ] **Step 4:** Stop the Linux machine and suspend the Windows VM if this
+- [x] **Step 4:** Stop the Linux machine and suspend the Windows VM if this
   task started them by hand (`HANDOFF.md`, traps).
 
 ### Task 8: The findings, and the end of the branch
@@ -212,14 +212,14 @@ where Python cannot read a fact).
 - Modify: `docs/plans/2026-12-16-change-detection.md` (part 1's state),
   `HANDOFF.md`
 
-- [ ] **Step 1:** Write the findings. **If the commit hook failed any path
+- [x] **Step 1:** Write the findings. **If the commit hook failed any path
   of Task 2 that a user can reach, write that first and stop: group A
   stays hashed and the design goes back to Tomas.**
-- [ ] **Step 2:** A fresh reviewer checks every "shown" against its pasted
+- [x] **Step 2:** A fresh reviewer checks every "shown" against its pasted
   output and every changed rule of the spec against the finding (the
   brief: the two documents, this plan, `docs/agents/background-work.md`'s
   rules, read-only).
-- [ ] **Step 3:** `just fmt local all`, `just check local links`,
+- [x] **Step 3:** `just fmt local all`, `just check local links`,
   `just check local all`; commit the documents on `main` with this plan's
   ticks.
 - [ ] **Step 4:** Remove the worktree and delete `trial-115`; check that

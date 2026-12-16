@@ -73,7 +73,7 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 
 | Part | What | Plan | State |
 |---|---|---|---|
-| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | to do |
+| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 but Task 8's Step 5 (these plans), waiting on the questions below |
 | 2 | The tests of the spec's §4.6, proving today's hash | written after part 1 | |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | written after part 1 | |
 | 4 | Group B: the file's facts and the "too fresh" rule, datasets (remote files stay hashed) | written after part 1 | |
@@ -97,4 +97,7 @@ Where the work will land (to be fixed by each part's plan):
 
 ## Open questions
 
-None.
+- [change-detection-trial.md](../questions/change-detection-trial.md): three
+  points from the trial (a file another machine shares, a view holding a
+  variable, a dataset's filter). They decide parts 3 to 5; part 2, the tests
+  proving today's hash, does not wait on them.

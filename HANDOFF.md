@@ -10,8 +10,9 @@ GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
 (run 49740784750); since then the search tools and the faster GitHub runs,
 `b46efccd` to `a72feed2`, all pushed, `push.yml` green on all five places
 (run 49809478601); #115's spec and plan since, docs only (`fe9d8fb5`,
-`ce760c79`, `4b533edf` and this file's commit), **not pushed**, `just check
-local all` passed, no `just loop` yet
+`ce760c79`, `4b533edf` and this file's commit), then #115's trial (part 1),
+docs only on `main`, **not pushed**, `just check local all` passed, no `just
+loop` yet
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -20,25 +21,34 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**#115, knowing that data changed without a hash: spec approved, plan written,
-nothing built** (Tomas, 2026-12-16: "Approve", after going through every case
-one at a time). The rule: the cheapest question first, the hash only when in
-doubt, never a stale answer. DuckDB tables by a count of writing commits (a
-commit hook), local files by the file system's facts; remote files and tables of
-another kind of database stay hashed (his "hash all remote... simple and safe",
-after the approval); frames in memory, streams and LazyFrames keep the hash (his
-"hash" for each). Spec `docs/specs/change-detection.md`, index plan
+**#115, knowing that data changed without a hash: spec approved, part 1 (the
+trial) done, three questions waiting on him** (Tomas, 2026-12-16: "Approve",
+after going through every case one at a time). The rule: the cheapest question
+first, the hash only when in doubt, never a stale answer. DuckDB tables by a
+count of writing commits (a commit hook), local files by the file system's
+facts; remote files and tables of another kind of database stay hashed (his
+"hash all remote... simple and safe", after the approval); frames in memory,
+streams and LazyFrames keep the hash (his "hash" for each). Spec
+`docs/specs/change-detection.md`, index plan
 `docs/plans/2026-12-16-change-detection.md`, part 1
 `docs/plans/2026-12-16-change-detection-part-1-trial.md`.
 
-- **Where a fresh session starts** (he continues there, 2026-12-16): read
-  the spec, then the index plan, then part 1's plan, and begin part 1 at
-  its Task 1. Nothing of part 1 is started: no branch `trial-115`, no
-  worktree, no code.
-- **Next: part 1, the trial** (8 tasks), a throwaway on a branch never
-  merged that shows or refutes each unproven point; parts 2 to 6 are
-  planned from its findings (part 1's Task 8, Step 5). If the commit hook
-  fails, group A stays hashed and the design goes back to him.
+- **Part 1, the trial, done** (2026-12-16, in this session itself, on a
+  plain branch `trial-115` in the main checkout, his "why you just do not
+  make a simple branch?"; the branch deleted after): findings in the
+  research page, "The trial" (T1 to T14, the code in its appendix), the
+  spec amended. The commit hook saw every write a user can make, and
+  nothing else, so group A stands; the plan's form of the hook read freed
+  memory (a transaction that changed nothing is freed before
+  `TransactionCommit` runs) and was corrected. Refuted: DuckDB's lock
+  between two machines (a shared folder), A4 as written (`getvariable`
+  folds into a constant), B3 (a dataset's filter is private).
+- **Waits on him: the trial's three questions**,
+  `docs/questions/change-detection-trial.md` (a database file another
+  machine can write; a view holding a variable; a dataset's filter), each
+  with the agent's recommendation. They decide parts 3 to 5.
+- **Next: part 1's last step**, the plans of parts 2 to 6 (part 2, the
+  tests proving today's hash, does not wait on the questions).
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
   relations; 6 the ADR 0101 and the documents), and six later ones, each
@@ -47,9 +57,7 @@ after the approval); frames in memory, streams and LazyFrames keep the hash (his
   count per table; the hash of raw memory for numpy, pandas, Polars and
   Arrow; a LazyFrame over files; a remote file by its server's tag (the official
   documentation's findings are in the research page). Twelve at most.
-- **Waits on him:** how part 1 is carried out, asked twice and not answered (the
-  agent recommends the session itself, not subagents: throwaway code, each task
-  building on the last one's findings); the small measurement of the hash's
+- **Waits on him, older:** the small measurement of the hash's
   cost, offered and not answered (about 1 GB, under a minute, all cores, about 2
   GB of memory).
 - **What he decided, case by case:** when the write count moved, hash the
@@ -444,8 +452,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 1, the trial** (the spec and plan are written, 2026-12-16;
-   "In progress" above).
+0. **#115, the trial's three questions, then the plans of parts 2 to 6**
+   ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
@@ -492,6 +500,16 @@ in two layers, exact references in C++ first). DuckDB stays built from source
 ("then lets compile it"), by Bazel since part 5 (ADR 0093).
 
 ## Dead ends and traps
+
+- **A `TransactionCommit` hook must not read the per-database transactions**
+  (2026-12-16, #115's trial): `MetaTransaction::Commit` has freed each one
+  that changed nothing before the hook runs, so `IsReadOnly()` there reads
+  freed memory and every read looked like a write. Read
+  `ModifiedDatabase()` in the hook and the transactions at `StatementEnd`.
+- **zsh does not split a string variable into words**: `S="ssh -i k host";
+  $S cmd` runs a program named the whole string (2026-12-16: it made the
+  Windows VM look down, and it was reset for nothing). Use an array,
+  `S=(ssh -i k host)`.
 
 Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 `docs/agents/working-with-tomas.md`: one plain answer with its reason, then one
@@ -607,6 +625,16 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **#115's trial (part 1)** (2026-12-16, on `trial-115`, deleted): every
+  unproven point of the spec shown or refuted on the Mac, the Linux machine
+  (ext4 and virtiofs) and the Windows VM (ReFS and NTFS); the findings in
+  `docs/questions/change-detection-metadata.md`, "The trial", the spec amended,
+  three questions in `docs/questions/change-detection-trial.md`. Reviewed by a
+  fresh reviewer against the raw outputs (no Critical; its six Important and
+  five Minor findings fixed, three by running the case). The Linux machine's
+  service was started by hand and stopped after; the Windows VM woken, reset
+  once for nothing (the zsh trap below), and suspended again.
 
 - **The slow GitHub places, measured** (2026-12-16, his "do this task
   here"): macOS's 15 to 21 minutes were mostly runfiles trees made for
