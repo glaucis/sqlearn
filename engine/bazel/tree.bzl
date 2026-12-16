@@ -60,22 +60,46 @@ _PLACES = {
     for name, place in _LOCAL_REPOSITORIES.items()
 }
 
-# $1 the folder, $2 a file of "<source>\t<place>" lines. A folder is copied
-# with what it holds, links followed, so the copy holds files alone.
-_COMMAND = r"""
-set -eu
-tree=$1
-mkdir -p "$tree"
-while IFS="$(printf '\t')" read -r source place; do
-  mkdir -p "$tree/$(dirname "$place")"
-  if [ -d "$source" ]; then
-    mkdir -p "$tree/$place"
-    cp -RL "$source/." "$tree/$place/"
-  else
-    cp -L "$source" "$tree/$place"
-  fi
-done < "$2"
-"""
+def _copy(ctx, folder, copies, sources, mnemonic):
+    """Copy the files `copies` lists into `folder`, in one process.
+
+    tree_copy.py copies the whole list: a shell's `dirname`, `mkdir` and `cp`
+    a file took about 9 minutes for one tree of 1,746 files on Windows arm64,
+    where each process starts slowly (push run 49801158307).
+
+    Args:
+        ctx: The rule's context, with its `_copier` and `_python`.
+        folder: The folder to make.
+        copies: The file of `<source>\t<place>` lines.
+        sources: The files the lines name.
+        mnemonic: The action's mnemonic.
+    """
+    python = ctx.attr._python[DefaultInfo]
+    ctx.actions.run(
+        executable = ctx.file._python,
+        arguments = ["-I", ctx.file._copier.path, folder.path, copies.path],
+        inputs = depset(
+            [copies, ctx.file._copier] + sources,
+            transitive = [python.files, python.default_runfiles.files],
+        ),
+        outputs = [folder],
+        mnemonic = mnemonic,
+        progress_message = "Copying %{label}'s files",
+    )
+
+# The copier and the Python that runs it, Bazel's own, on the machine that
+# builds: both rules take them.
+_COPIER_ATTRS = {
+    "_copier": attr.label(
+        allow_single_file = True,
+        default = Label("//engine/bazel:tree_copy.py"),
+    ),
+    "_python": attr.label(
+        allow_single_file = True,
+        cfg = "exec",
+        default = Label("//engine/bazel/python:interpreter"),
+    ),
+}
 
 def _place(file):
     """Return a file's place in the repository, or fail naming its repository."""
@@ -127,14 +151,7 @@ def _impl(ctx):
         copies,
         "".join(["{}\t{}\n".format(places[place][0].path, place) for place in sorted(places)]),
     )
-    ctx.actions.run_shell(
-        command = _COMMAND,
-        arguments = [tree.path, copies.path],
-        inputs = [copies] + [file for file, _ in places.values()],
-        outputs = [tree],
-        mnemonic = "SqTree",
-        progress_message = "Copying %{label}'s files",
-    )
+    _copy(ctx, tree, copies, [file for file, _ in places.values()], "SqTree")
     return [DefaultInfo(
         files = depset([tree]),
         runfiles = ctx.runfiles(files = [tree]),
@@ -144,7 +161,7 @@ sq_tree = rule(
     implementation = _impl,
     cfg = sq_default_python_transition,
     doc = "A copy of the files of srcs, each at its place in the repository, in the folder <name>.",
-    attrs = {
+    attrs = _COPIER_ATTRS | {
         "placed": attr.label_keyed_string_dict(
             doc = "A target of one file or folder and its place in the copy, a path in the repository.",
             allow_files = True,
@@ -172,14 +189,7 @@ def _folder_impl(ctx):
         fail("{} is given no file.\nFix: name the files it holds (sq_folder)".format(ctx.label))
     copies = ctx.actions.declare_file(ctx.label.name + ".copies")
     ctx.actions.write(copies, "".join(sorted(lines)))
-    ctx.actions.run_shell(
-        command = _COMMAND,
-        arguments = [folder.path, copies.path],
-        inputs = [copies] + ctx.files.srcs,
-        outputs = [folder],
-        mnemonic = "SqFolder",
-        progress_message = "Copying %{label}'s files",
-    )
+    _copy(ctx, folder, copies, ctx.files.srcs, "SqFolder")
     return [DefaultInfo(
         files = depset([folder]),
         runfiles = ctx.runfiles(files = [folder]),
@@ -191,7 +201,7 @@ def _folder_impl(ctx):
 sq_folder = rule(
     implementation = _folder_impl,
     doc = "A folder holding the files of srcs, each at its path in its repository less prefix.",
-    attrs = {
+    attrs = _COPIER_ATTRS | {
         "prefix": attr.string(
             doc = "The folder, ending in /, every file lies under; the folder's top.",
             mandatory = True,

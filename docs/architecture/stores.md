@@ -62,21 +62,19 @@ repository's cache outlives 90 days is not established (one of GitHub's pages,
 read that day, gives 90 days as the most a public repository can set; the API
 took 365; issue #90).
 
-The cache's own 10 GB is free on every plan; storage past it is charged
-monthly, by the month's peak, which GitHub allows only on a paid plan (the
-organisation is on Team) and within the Actions budget. Tomas raised the
-organisation's Actions budget from $0 to $5 a month on 2026-12-12, with
-"prevent further usage" on and its alerts on, so the repository's 100 GB
-setting now applies past the free 10 GB (a full 100 GB would cost about $6.30 a
-month, past the cap, but storage is charged by the month's peak, about 12 GB
-on 2026-12-16; five of `main`'s entries at their 12 GB bound pass the free 10
-GB;
-[ADR 0095](../adr/0095-github-runs-bazel-on-each-push.md)). Past the budget's
-cap the cache turns read-only until the next billing cycle: runs still
-restore, a save is refused, and `bazel.yml`'s step "The saved entry is there"
-fails the run, loudly, never saving nothing in silence. Under the 100 GB limit
-GitHub evicts nothing for size; past it, it evicts the least recently used
-caches.
+The cache's own 10 GB is free on every plan; storage past it is charged monthly,
+by the month's peak, which GitHub allows only on a paid plan (the organisation
+is on Team) and within the Actions budget. Tomas raised the organisation's
+Actions budget from $0 to $5 a month on 2026-12-12, with "prevent further usage"
+on and its alerts on, and to 15 dollars on 2026-12-16, so the repository's 100
+GB setting applies past the free 10 GB (a full 100 GB costs about 6.30 dollars a
+month, within the budget; about 12 GB was held on 2026-12-16; five of `main`'s
+entries at their 12 GB bound pass the free 10 GB; [ADR
+0095](../adr/0095-github-runs-bazel-on-each-push.md)). Past the budget's cap the
+cache turns read-only until the next billing cycle: runs still restore, a save
+is refused, and `bazel.yml`'s step "The saved entry is there" fails the run,
+loudly, never saving nothing in silence. Under the 100 GB limit GitHub evicts
+nothing for size; past it, it evicts the least recently used caches.
 
 A run restores caches saved on its own ref or on the default branch, `main`; a
 run started by a pull request also its base branch's. Never a sibling's, nor the

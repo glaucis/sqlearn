@@ -566,8 +566,12 @@ and what is only planned. Do not reopen what he has ruled.
   logs now searches `testlogs/` alone (11.7 s to 0.2 s locally, 2.8
   minutes on the runner) and `build:ci --nobuild_runfile_links` makes a
   tree only for a test that runs. Windows arm64's 45 minutes were the image
-  rollout (trap below). `sq_tree`'s file-by-file copy showed no cost on
-  GitHub, so it stays. Not yet measured on GitHub: the next push's times.
+  rollout (trap below), fixed by doubling the bounds. `sq_tree`'s copy,
+  one `cp` a file, took about 9 minutes for `test_extension_tree` (1,746
+  files) on Windows arm64 and 2 on x64 (run 49801158307): the copy is one
+  Python process now (`engine/bazel/tree_copy.py`), and each place's Bazel
+  profile is kept with its run's artifact (`profile-build.json.gz`,
+  `profile-test.json.gz`) for the next look at setup, restore and save.
 
 - **The agents' search tools at full use** (2026-12-16, his "make the best
   setup"; not pushed): mdindex fixed and extended in `claude_setup`

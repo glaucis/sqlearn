@@ -267,8 +267,22 @@ exports_files(
 exports_files([
     "licence_facts.py",
     "metadata.py",
+    "tree_copy.py",
     "wheel.py",
 ])
+
+# The test trees' copier held to made-up lists: each line at its place, a
+# real file never a link, a folder's links followed, a missing source
+# refused (engine/bazel/tree.bzl copies a tree with it, in one process).
+py_test(
+    name = "tree_copy_cases_test",
+    size = "small",
+    srcs = [
+        "tree_copy.py",
+        "tree_copy_cases_test.py",
+    ],
+    legacy_create_init = 0,
+)
 
 # The licence facts' mapper held to made-up compiles and a made-up map: an
 # entry the link did not take is dropped, an include folder with no

@@ -10,15 +10,16 @@ qmd: {metadata: {type: adr, tags: [ci, github-actions, bazel, caching, workflows
 # 0095: GitHub runs Bazel on each push
 
 Status: accepted (2026-12-12); its bounds doubled on 2026-12-16 (Tomas: "i
-increased total cache size to 100GB, so double all limits"): the trim to 12
-GB a place, the cleaning to 90 GB, the repository's setting to 100 GB, after
-GitHub's gradual rollout of a new Windows arm64 image made each switch of
-image recompile DuckDB under the 6 GB bound. Supersedes
-[ADR 0083](0083-linux-and-windows-on-github-alone.md) in its "workflows started
-by hand" alone: Linux and Windows are still proven on GitHub's runners, now on
-each push as well as by hand. Decided by Tomas on 2026-12-10 (the spec, "GitHub
-on each push, by change, all five places in parallel": "yes, github on each
-push"; "Six bounds and rules", items 2 to 4: "Yes, all six"). The design is
+increased total cache size to 100GB, so double all limits"): the trim to 12 GB a
+place, the cleaning to 90 GB, the repository's setting to 100 GB and the budget
+to 15 dollars a month, after GitHub's gradual rollout of a new Windows arm64
+image made each switch of image recompile DuckDB under the 6 GB bound.
+Supersedes [ADR 0083](0083-linux-and-windows-on-github-alone.md) in its
+"workflows started by hand" alone: Linux and Windows are still proven on
+GitHub's runners, now on each push as well as by hand. Decided by Tomas on
+2026-12-10 (the spec, "GitHub on each push, by change, all five places in
+parallel": "yes, github on each push"; "Six bounds and rules", items 2 to 4:
+"Yes, all six"). The design is
 [the build loop's spec](../specs/archived/build-loop.md); the work is
 [part 7's plan](../plans/archived/2026-12-12-build-loop-part-7-github.md). The
 builder's calls below are the agent's and the controller's, each Tomas's to
@@ -93,14 +94,14 @@ clean five times over one list of caches.
 - **The budget**: Tomas raised the organisation's Actions budget to 5 dollars a
   month on 2026-12-12, with "prevent further usage" on and its alerts on, so the
   repository's 50 GB setting applies past GitHub's free 10 GB (the whole 50 GB
-  costs about 2.80 dollars a month). Since 2026-12-16 the setting is 100 GB: a
-  full 100 GB would cost about 6.30 dollars a month, past the 5-dollar cap, but
-  storage is charged by the month's peak and the caches held about 12 GB that
-  day. The repository is public, so the runners cost nothing; the budget pays
-  for cache storage alone, which five entries at their 12 GB bound would take
-  past 10 GB. Past the cap the cache turns read-only: runs still restore, a save
-  is refused, and the run's step "The saved entry is there" fails the run,
-  loudly, rather than saving nothing in silence.
+  costs about 2.80 dollars a month). Since 2026-12-16 the setting is 100 GB and
+  the budget 15 dollars a month (Tomas): a full 100 GB costs about 6.30 dollars
+  a month, within it, and the caches held about 12 GB that day. The repository
+  is public, so the runners cost nothing; the budget pays for cache storage
+  alone, which five entries at their 12 GB bound would take past 10 GB. Past the
+  cap the cache turns read-only: runs still restore, a save is refused, and the
+  run's step "The saved entry is there" fails the run, loudly, rather than
+  saving nothing in silence.
 
 ## Why
 
