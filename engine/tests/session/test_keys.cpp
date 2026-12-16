@@ -4,6 +4,9 @@
 #include "core/error.hpp"
 #include "session/session.hpp"
 
+#include "duckdb.h"
+#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/main/appender.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 
@@ -12,6 +15,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -20,9 +24,11 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -89,6 +95,19 @@ struct Shop {
         return {blocks, warning};
     }
 };
+
+/// The content key of a table `t` of `x` holding exactly these rows, built in
+/// a database of its own, so no key under test is ever its own oracle.
+/// @param rows The rows of `t`, in order.
+/// @return The key of `SELECT * FROM t` there.
+sq::session::ContentKey key_of_rows(const std::vector<std::int32_t> &rows) {
+    Fixture oracle;
+    oracle.con.Query("CREATE TABLE t (x INTEGER)");
+    for (const auto row : rows) {
+        oracle.con.Query("INSERT INTO t VALUES (" + std::to_string(row) + ")");
+    }
+    return content_key(oracle.con, "SELECT * FROM t");
+}
 
 } // namespace
 
@@ -400,4 +419,98 @@ TEST_CASE("text changed only in letter case is different content under any colla
     const auto before = key("* FROM named");
     f.con.Query("UPDATE named SET s = 'a'");
     CHECK(key("* FROM named") != before);
+}
+
+// Broken by: the hash fixed at 0 with the row count kept in `content_key`.
+TEST_CASE("a write through the C++ appender gives a new content key", "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE t (x INTEGER)");
+    f.con.Query("INSERT INTO t VALUES (1), (2)");
+    const auto before = content_key(f.con, "SELECT * FROM t");
+    CHECK(before.hash == key_of_rows({1, 2}).hash);
+    {
+        duckdb::Appender appender(f.con, "t");
+        appender.AppendRow(3);
+        appender.Close();
+    }
+    const auto after = content_key(f.con, "SELECT * FROM t");
+    CHECK(after.rows == 3);
+    CHECK(after.hash != before.hash);
+    const auto expected = key_of_rows({1, 2, 3});
+    CHECK(after.hash == expected.hash);
+    CHECK(after.schema == expected.schema);
+}
+
+// Broken by: the hash fixed at 0 with the row count kept in `content_key`.
+TEST_CASE("a write through the C API's duckdb_query and appender gives a new content key",
+          "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE t (x INTEGER)");
+    f.con.Query("INSERT INTO t VALUES (1), (2)");
+    // A duckdb_connection is a Connection *, as the C API makes it.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    auto *handle = reinterpret_cast<duckdb_connection>(&f.con);
+    const auto before = content_key(f.con, "SELECT * FROM t");
+
+    duckdb_result result;
+    REQUIRE(duckdb_query(handle, "INSERT INTO t VALUES (3)", &result) == DuckDBSuccess);
+    duckdb_destroy_result(&result);
+    const auto by_query = content_key(f.con, "SELECT * FROM t");
+    CHECK(by_query.rows == 3);
+    CHECK(by_query.hash != before.hash);
+    CHECK(by_query.hash == key_of_rows({1, 2, 3}).hash);
+
+    duckdb_appender appender = nullptr;
+    REQUIRE(duckdb_appender_create(handle, nullptr, "t", &appender) == DuckDBSuccess);
+    REQUIRE(duckdb_appender_begin_row(appender) == DuckDBSuccess);
+    REQUIRE(duckdb_append_int32(appender, 4) == DuckDBSuccess);
+    REQUIRE(duckdb_appender_end_row(appender) == DuckDBSuccess);
+    REQUIRE(duckdb_appender_destroy(&appender) == DuckDBSuccess);
+    const auto by_appender = content_key(f.con, "SELECT * FROM t");
+    CHECK(by_appender.rows == 4);
+    CHECK(by_appender.hash != by_query.hash);
+    CHECK(by_appender.hash == key_of_rows({1, 2, 3, 4}).hash);
+}
+
+// Broken by: the row count fixed at 0 in `content_key` (the hash fixed at 0
+// is not caught here: every allowed key then has one hash, and only the
+// rows tell them apart).
+TEST_CASE("a write from a thread during a read gives the key of one content, never a third",
+          "[keys]") {
+    constexpr std::int32_t writes = 5;
+    constexpr std::int32_t initial = 1000;
+    Fixture f;
+    f.con.Query("CREATE TABLE t AS SELECT range::INTEGER AS x FROM range(" +
+                std::to_string(initial) + ")");
+    std::vector<std::int32_t> rows(initial);
+    std::iota(rows.begin(), rows.end(), 0);
+    // The keys of the contents the table passes through, one per write.
+    std::vector<sq::session::ContentKey> allowed{key_of_rows(rows)};
+    for (std::int32_t i = 0; i < writes; ++i) {
+        rows.push_back(initial + i);
+        allowed.push_back(key_of_rows(rows));
+    }
+
+    std::atomic<bool> done = false;
+    std::thread writer([&] {
+        duckdb::Connection other(f.db);
+        for (std::int32_t i = 0; i < writes; ++i) {
+            other.Query("INSERT INTO t VALUES (" + std::to_string(initial + i) + ")");
+        }
+        done = true;
+    });
+    std::vector<sq::session::ContentKey> seen;
+    while (!done) {
+        seen.push_back(content_key(f.con, "SELECT * FROM t"));
+    }
+    writer.join();
+    seen.push_back(content_key(f.con, "SELECT * FROM t"));
+
+    for (const auto &key : seen) {
+        const bool one_of_them = std::ranges::any_of(
+            allowed, [&](const auto &ok) { return ok.rows == key.rows && ok.hash == key.hash; });
+        CHECK(one_of_them);
+    }
+    CHECK(seen.back().rows == initial + writes);
+    CHECK(seen.back().hash == allowed.back().hash);
 }
