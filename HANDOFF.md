@@ -22,7 +22,7 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 ## In progress
 
 **#115, knowing that data changed without a hash: spec approved, part 1 (the
-trial) done, two questions waiting on him** (Tomas, 2026-12-16: "Approve",
+trial) done, one question waiting on him** (Tomas, 2026-12-16: "Approve",
 after going through every case one at a time). The rule: the cheapest question
 first, the hash only when in doubt, never a stale answer. DuckDB tables by a
 count of writing commits (a commit hook), local files by the file system's
@@ -43,13 +43,13 @@ streams and LazyFrames keep the hash (his "hash" for each). Spec
   `TransactionCommit` runs) and was corrected. Refuted: DuckDB's lock
   between two machines (a shared folder), A4 as written (`getvariable`
   folds into a constant), B3 (a dataset's filter is private).
-- **Waits on him: the trial's questions 2 and 3**,
-  `docs/questions/change-detection-trial.md` (a view holding a variable; a
-  dataset's filter), each with the agent's recommendation, asked one at a
-  time. They decide parts 3 to 5. Question 1 answered (2026-12-16): "if i
-  hold connection, no one els can connect to same duckdb database. it is one
-  only"; DuckDB's lock is trusted, the other machine over a shared folder
-  filed as an idea, #117.
+- **Waits on him: the trial's question 3**,
+  `docs/questions/change-detection-trial.md` (a dataset's filter, the agent
+  recommends keeping datasets hashed). Answered 2026-12-16: question 1, "if
+  i hold connection, no one els can connect to same duckdb database. it is
+  one only" (DuckDB's lock trusted, the other machine over a shared folder
+  filed as an idea, #117); question 2, "Add the variables" (a view's and a
+  relation's memory holds the connection's variables beside its settings).
 - **Next: part 1's last step**, the plans of parts 2 to 6 (part 2, the
   tests proving today's hash, does not wait on the questions).
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
@@ -457,7 +457,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, the trial's questions 2 and 3, then the plans of parts 2 to 6**
+0. **#115, the trial's question 3, then the plans of parts 2 to 6**
    ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate

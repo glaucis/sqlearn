@@ -159,7 +159,7 @@ and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
 | A1 | A table of an in-memory database | The write count of its database |
 | A2 | A table of a database file | The same, plus the file's facts (§4.3) for the time the file was not attached |
 | A3 | A temporary table | The write count of its connection's temporary database |
-| A4 | A view | The write counts of every database its tables are in, plus the connection's settings |
+| A4 | A view | The write counts of every database its tables are in, plus the connection's settings and variables |
 
 For all four (Tomas, in his words: "if counter ... has not changed... we
 know what to do"; "if it changed... we check hash... if hash is same again we
@@ -232,14 +232,18 @@ another database, is seen. The view is trusted by signs only when **every**
 source is a table of A1 to A3 (or a file of §4.3) and nothing in it can
 answer differently without a write: a function that moves by itself
 (`random()`, `now()`, a sequence), a user's own function (a Python function
-is taken as able to change, whatever it declares), a variable
-(`getvariable`, which DuckDB folds into a constant at bind), a macro, a
-table function, or anything else folded at bind. The test is a list of what
+is taken as able to change, whatever it declares), a table function, or
+anything else folded at bind but a variable (below) and a macro (whose
+database's count is in the sign, T7). The test is a list of what
 is allowed, not of what is refused: a plan node or function sqlearn does not
-know is doubt. Its memory is filed by the view's query text and **the
+know is doubt. Its memory is filed by the view's query text, **the
 connection's settings** (all of them: a chosen list would drift from
 DuckDB's), since a setting changes an answer without a write (the time
-zone, the search path). Anything sqlearn cannot name: the hash, as today.
+zone, the search path), and **the connection's variables**
+(`duckdb_variables()`, all of them), since DuckDB folds `getvariable` into a
+plain constant when it binds (the trial, T8), so a variable changed under a
+view is seen only there. Any `SET VARIABLE` sends every view to the hash
+once. Anything sqlearn cannot name: the hash, as today.
 (The binding on every read and the allowed list are the agent's calls, from
 the review, under Tomas's "in any doubt, hash".)
 
@@ -250,10 +254,11 @@ names their databases. Read the bound plan, not the optimized one, which folds
 `now()` and `current_setting` into constants. **Refuted as written:** DuckDB
 folds `getvariable` into a plain constant at bind, which a list of what is
 allowed cannot refuse, and `SET VARIABLE` moves no count and is no setting,
-so a view holding a variable would be trusted after it changed. Until Tomas
-rules ([change-detection-trial.md](../questions/change-detection-trial.md),
-question 2; the agent recommends the variables in the sign beside the
-settings), A4 stays hashed.
+so a view holding a variable would be trusted after it changed. **Tomas,
+2026-12-16: "Add the variables"**
+([change-detection-trial.md](../questions/change-detection-trial.md),
+question 2): the connection's variables join the settings in the view's
+memory (above), and A4 follows its rule.
 
 **sqlearn's own writes** (a stream's copy, anything a later group stages) go
 to its private database, so they never move the count of a user's database.
@@ -355,12 +360,11 @@ memory; the faster hash of raw buffers is a later part (§7).
   but that reads a Polars format Polars may change, a plan may hold frames
   and the user's own functions, and the user with files can pass the path
   (B1). A later part (§7).
-- **E1, a DuckDB relation:** as a view (A4): every source by its own rule
-  (a table by its write count, a view by its sources, a file by its facts, a
-  frame by its hash), filed by the relation's query text and the
-  connection's settings. Trusted without a hash only when every source can
-  be named and is unchanged; otherwise the query runs and its result is
-  hashed.
+- **E1, a DuckDB relation:** as a view (A4): every source by its own rule (a
+  table by its write count, a view by its sources, a file by its facts, a frame
+  by its hash), filed by the relation's query text and the connection's settings
+  and variables. Trusted without a hash only when every source can be named and
+  is unchanged; otherwise the query runs and its result is hashed.
 
 ### 4.6 The tests
 
@@ -484,10 +488,9 @@ spec.
 
 ## 9. Open questions
 
-Two from the trial, Tomas's to decide:
-[change-detection-trial.md](../questions/change-detection-trial.md) (a view
-holding a variable, a dataset's filter; the first, a file another machine
-shares, answered).
+One from the trial, Tomas's to decide:
+[change-detection-trial.md](../questions/change-detection-trial.md), question
+3 (a dataset's filter; questions 1 and 2 answered).
 
 Not measured, and offered to him without an answer yet: the
 hash's cost beside a plain pass over the same table (about 1 GB, under a

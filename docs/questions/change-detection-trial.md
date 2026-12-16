@@ -73,6 +73,11 @@ stay functions in the bound plan, so the list of what is allowed sees them;
 what registering a Python function again does was not tried. The other
 choice is to hash every view, as today, which gives up A4.
 
+**Answered (Tomas, 2026-12-16):** "Add the variables". The connection's
+variables (`duckdb_variables()`, all of them) join its settings in a view's
+and a relation's memory; any `SET VARIABLE` sends them to the hash once.
+Written into the spec's §4.2 (A4) and §4.5 (E1).
+
 ## 3. An Arrow dataset with a filter
 
 **What the trial showed (T11).** A dataset's files, schema and partitioning
