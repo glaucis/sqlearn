@@ -458,6 +458,9 @@ list)
     echo "Network:"
     echo "  IP Addresses: $ip" ;;
 resume|start) echo running > "$state/vm-state" ;;
+reset)
+    after="$state/probe-after-reset"
+    [ -e "$after" ] && cp "$after" "$state/probe" ;;
 suspend) echo suspended > "$state/vm-state" ;;
 stop) echo stopped > "$state/vm-state" ;;
 esac
@@ -720,16 +723,56 @@ def test_a_vm_that_never_answers_is_suspended_and_named(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """A machine whose ssh does not answer within the bound: nothing is
-    carried, it is suspended, and the run gives 125 with a Fix: line."""
+    """A machine whose ssh does not answer within the bound, even after the
+    one reset: nothing is carried, it is suspended, and the run gives 125
+    with a Fix: line."""
     monkeypatch.setattr(_windows_vm, "READY_SECONDS", 0)
+    monkeypatch.setattr(_windows_vm, "RESET_SECONDS", 0)
     (vm / "probe").write_text("255")
     assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 125
     err = capfd.readouterr().err
     assert "did not answer over ssh" in err
     assert "Fix:" in err
+    assert calls(vm).count(["prlctl", "reset", "Windows 11"]) == 1
     assert "carry" not in [w[0] for w in calls(vm)]
     assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+
+
+def test_a_vm_woken_without_its_network_is_reset_and_runs(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """Windows sometimes resumes with its network stuck (no address, ssh
+    refused; 2026-12-16): a machine the run woke that does not answer is
+    reset once, and the run goes on when it answers after the reset."""
+    monkeypatch.setattr(_windows_vm, "READY_SECONDS", 0)
+    monkeypatch.setattr(_windows_vm, "RESET_SECONDS", 0)
+    (vm / "probe").write_text("255")
+    (vm / "probe-after-reset").write_text("0")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    assert ["prlctl", "reset", "Windows 11"] in calls(vm)
+    assert len(remote(vm)) == 2
+    assert "reset" in capfd.readouterr().err
+
+
+def test_a_vm_already_running_is_never_reset(
+    tmp_path: Path,
+    vm: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """A machine that was running before the run may hold the user's own
+    work: when it does not answer it is named (125), never reset."""
+    monkeypatch.setattr(_windows_vm, "READY_SECONDS", 0)
+    monkeypatch.setattr(_windows_vm, "RESET_SECONDS", 0)
+    (vm / "vm-state").write_text("running\n")
+    (vm / "probe").write_text("255")
+    (vm / "probe-after-reset").write_text("0")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 125
+    assert ["prlctl", "reset", "Windows 11"] not in calls(vm)
+    assert "Fix:" in capfd.readouterr().err
 
 
 def test_a_failed_carry_suspends_and_says_its_fix(

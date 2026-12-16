@@ -384,11 +384,6 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **The Windows VM recovers by itself** (his "Yes fix it here after g2",
-   2026-12-16): after a resume Windows sometimes comes back with its network
-   stuck (no address, exit 125); `prlctl reset "Windows 11"` brings SSH back
-   in about 50 s, no sign-in needed. The run should reset and retry by
-   itself, and the adapter's power saving be turned off in Windows.
 0. **#115 in a fresh session** (his words, 2026-12-15): a spec and plan for
    metadata first, the hash only when in doubt, from the research and the
    testing plan on the issue.
@@ -448,7 +443,8 @@ and what is only planned. Do not reopen what he has ruled.
 - **The Windows VM resumed with its network stuck** (2026-12-16): at the
   lock screen with no address, SSH refused (exit 125); a replug of its
   adapter did not help, `prlctl reset "Windows 11"` did, SSH in 50 s. No
-  sign-in exists or is needed. Fixing it in the run is "Next up" 0.
+  sign-in exists or is needed. A run that woke the VM now resets it once
+  by itself (`windows-vm-reset`, `docs/architecture/setup.md`).
 - **MSVC does not link duckdb-python's out-of-line functions**
   (`DuckDBPyConnection::Connect` unresolved, 2026-12-15; cause unproven):
   the bindings call only DuckDB core, header-inline members,
@@ -535,6 +531,12 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The Windows VM recovers by itself** (2026-12-16, his "Yes fix it here
+  after g2"): a run that woke the VM and gets no ssh answer within 60 s
+  resets it once and waits up to 180 s more; one already running is never
+  reset; the refusal's `Fix:` names the reset. The adapter's power
+  management is "Unsupported" in Windows, so that guess is ruled out.
 
 - **G2, the session and inputs, built and merged into `main`** (2026-12-15 to
   2026-12-16, on `g2-session`; ADR 0100; #82): Part 1 the memory group, sizes

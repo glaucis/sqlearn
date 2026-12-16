@@ -142,6 +142,11 @@ READY_SECONDS: float = 60
 """How long the machine may take, once resumed, to answer over SSH before
 the run gives up on it."""
 
+RESET_SECONDS: float = 180
+"""How long a machine the run woke may take to answer over ssh after its one
+reset: Windows sometimes resumes with its network stuck (no address, ssh
+refused, 2026-12-16), and a reset brought ssh back in about 50 s."""
+
 SUSPEND_SECONDS: float = 60
 """How long ``prlctl suspend`` may take before it is given up: it runs deaf
 to signals, so a hung Parallels would otherwise leave the run unstoppable."""
@@ -476,6 +481,11 @@ def resume_args(spec: VmSpec) -> list[str]:
     return ["prlctl", "resume", spec.name]
 
 
+def reset_args(spec: VmSpec) -> list[str]:
+    """Return the ``prlctl`` arguments that reset (restart) the machine."""
+    return ["prlctl", "reset", spec.name]
+
+
 def suspend_args(spec: VmSpec) -> list[str]:
     """Return the ``prlctl`` arguments that suspend the machine."""
     return ["prlctl", "suspend", spec.name]
@@ -727,11 +737,11 @@ def _answers(spec: VmSpec) -> bool:
     return done.returncode == 0
 
 
-def _reached(base: VmSpec) -> VmSpec | None:
+def _reached(base: VmSpec, seconds: float | None = None) -> VmSpec | None:
     """Wait, for at most ``READY_SECONDS``, until the machine has an address
     and answers over ssh there; return it reached at that address, None
     when it never did."""
-    deadline = time.monotonic() + READY_SECONDS
+    deadline = time.monotonic() + (READY_SECONDS if seconds is None else seconds)
     while True:
         try:
             host = address(base)
@@ -744,13 +754,33 @@ def _reached(base: VmSpec) -> VmSpec | None:
         time.sleep(1)
 
 
+def _answering(base: VmSpec, woke: dict[str, object]) -> VmSpec | None:
+    """Wait until the machine answers over ssh (``_reached``); a machine this
+    run woke that does not is reset once, and waited for again for at most
+    ``RESET_SECONDS``: Windows sometimes resumes with its network stuck. A
+    machine that was already running is never reset: it may hold the user's
+    own work. None when it still does not answer."""
+    spec = _reached(base)
+    if spec is not None or not woke.get("woke"):
+        return spec
+    _say(
+        f"The machine {base.name!r} did not answer over ssh within "
+        f"{READY_SECONDS:g} s of waking: resetting it once (Windows sometimes "
+        "resumes with its network stuck)."
+    )
+    if _step(reset_args(base)):
+        return None
+    return _reached(base, RESET_SECONDS)
+
+
 def _down(spec: VmSpec, why: str) -> int:
     """Say that the machine failed, `why`, and return ``MACHINE_DOWN``."""
     _say(
         f"The machine {spec.name!r} {why}: its failure, not the command's.\n"
-        f"Fix: prlctl list -i {shlex.quote(spec.name)}, and start it in "
-        "Parallels Desktop if it will not resume; then the same just command "
-        "again"
+        f"Fix: prlctl reset {shlex.quote(spec.name)} and wait a minute "
+        "(Windows sometimes resumes with its network stuck), or prlctl list "
+        f"-i {shlex.quote(spec.name)} and start it in Parallels Desktop if it "
+        "will not resume; then the same just command again"
     )
     return MACHINE_DOWN
 
@@ -855,9 +885,9 @@ def _in_the_machine(
     it fetches Bazel alone, and costs a second when nothing changed."""
     if code := _woken(base, woke):
         return code
-    spec = _reached(base)
+    spec = _answering(base, woke)
     if spec is None:
-        return _down(base, f"did not answer over ssh within {READY_SECONDS:g} s")
+        return _down(base, "did not answer over ssh, a reset included where it woke it")
     if code := _ended(spec):
         return _lost(spec, "taskkill") if code == SSH_FAILED else code
     try:
@@ -1323,9 +1353,9 @@ def _trimmed_inside(base: VmSpec, woke: dict[str, object]) -> int:
     in its clone; return the trim's code, or the ending's."""
     if code := _woken(base, woke):
         return code
-    spec = _reached(base)
+    spec = _answering(base, woke)
     if spec is None:
-        return _down(base, f"did not answer over ssh within {READY_SECONDS:g} s")
+        return _down(base, "did not answer over ssh, a reset included where it woke it")
     if code := _ended(spec):
         return _lost(spec, "taskkill") if code == SSH_FAILED else code
     code = _step(exec_args(spec, [remote_command(spec, TRIM)]))
