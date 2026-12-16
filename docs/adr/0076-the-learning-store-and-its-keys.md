@@ -9,7 +9,7 @@ mdindex: [type=0fc814, tags=05f5a7, summary=314d6d]
 
 Status: accepted (2026-11-27). Amended by
 [ADR 0100](0100-g2-the-session-and-inputs.md): the data key (Polars and Arrow
-hashed by content, a DuckDB table keyed by content or storage). Written on
+hashed by content, a DuckDB table keyed by content). Written on
 Tomas's decision of 2026-11-27, in the docs cleanup, to consolidate the records
 below: it states their rules as they stand and takes no new decision. Supersedes
 [ADR 0014](archived/0014-learning-store.md),

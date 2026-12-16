@@ -57,8 +57,10 @@ def set_config(
     connection : duckdb.DuckDBPyConnection, optional
         The connection to compute in; None restores the shared in-memory one.
         sqlearn never changes a connection passed here, save one addition:
-        the first streamed prediction attaches ``__sqlearn_feed``, a private
-        in-memory database that stays attached and holds the predictions. The
+        the first stream read as an input (an Arrow reader or capsule, which
+        can be read once, so is copied) or the first streamed prediction
+        attaches ``__sqlearn_feed``, a private in-memory database that stays
+        attached and holds those copies and the predictions. The
         connection's ``memory_limit`` counts as at most half
         the memory budget; when it is above half, a `SqlearnWarning` says
         so, once per process.
