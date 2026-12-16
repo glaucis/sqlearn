@@ -53,6 +53,14 @@ sq_pytest_files(
                 "_changes.py",
             ],
         },
+        # Generated sequences of changes to tables and a view (Hypothesis).
+        "test_change_sequences.py": {
+            "imports_sqlearn": True,
+            "data": [
+                "conftest.py",
+                "_changes.py",
+            ],
+        },
         # The change tests of relations: the key follows the rows each gives.
         "test_change_relations.py": {
             "imports_sqlearn": True,

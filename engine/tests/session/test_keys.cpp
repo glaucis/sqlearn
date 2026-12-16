@@ -6,14 +6,18 @@
 
 #include "duckdb.h"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/appender.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <rapidcheck.h>
+#include <rapidcheck/catch.h>
 
 #include <algorithm>
 #include <atomic>
@@ -31,6 +35,9 @@
 #include <memory> // IWYU pragma: keep
 #include <numeric>
 #include <optional>
+// std::ostream, showValue's stream: misc-include-cleaner counts it used,
+// include-what-you-use takes it from another header.
+#include <ostream> // IWYU pragma: keep
 #include <utility>
 #include <vector>
 
@@ -562,4 +569,90 @@ TEST_CASE("a write from a thread during a read gives the key of one content, nev
     }
     CHECK(seen.back().rows == initial + writes);
     CHECK(seen.back().hash == allowed.back().hash);
+}
+
+namespace {
+
+/// One generated write to `t`: an insert, an update or a delete of a value,
+/// each perhaps inside a transaction rolled back.
+struct Write {
+    int kind = 0; // 0 insert, 1 update, 2 delete
+    std::int32_t value = 0;
+    std::int32_t other = 0;
+    bool rolled_back = false;
+};
+
+/// Apply a write to the model of `t`'s rows, in the order DuckDB keeps them:
+/// an insert appends, an update changes rows in place, a delete removes.
+void apply(std::vector<std::int32_t> &rows, const Write &write) {
+    if (write.rolled_back) {
+        return;
+    }
+    if (write.kind == 0) {
+        rows.push_back(write.value);
+    } else if (write.kind == 1) {
+        std::ranges::replace(rows, write.value, write.other);
+    } else {
+        std::erase(rows, write.value);
+    }
+}
+
+/// The statement of a write.
+std::string statement(const Write &write) {
+    const auto value = std::to_string(write.value);
+    if (write.kind == 0) {
+        return "INSERT INTO t VALUES (" + value + ")";
+    }
+    if (write.kind == 1) {
+        return "UPDATE t SET x = " + std::to_string(write.other) + " WHERE x = " + value;
+    }
+    return "DELETE FROM t WHERE x = " + value;
+}
+
+/// Show a write as its statement in a falsifying case.
+/// @param write The write.
+/// @param os Where it is shown.
+void showValue(const Write &write, std::ostream &os) {
+    os << statement(write) << (write.rolled_back ? " (rolled back)" : "");
+}
+
+} // namespace
+
+// Broken by: `content_key` hashing nothing (`SELECT count(*), 0`: the
+// schema and the row count alone): an update keeping the row count then
+// keeps the key.
+TEST_CASE("generated writes and rollbacks give the key of the same rows built from scratch, "
+          "and a new key exactly when the rows change",
+          "[keys]") {
+    rc::prop("the content key equals the key of a database holding the same rows", [] {
+        const auto writes = *rc::gen::container<std::vector<Write>>(
+            rc::gen::build<Write>(rc::gen::set(&Write::kind, rc::gen::inRange(0, 3)),
+                                  rc::gen::set(&Write::value, rc::gen::inRange(0, 4)),
+                                  rc::gen::set(&Write::other, rc::gen::inRange(0, 4)),
+                                  rc::gen::set(&Write::rolled_back, rc::gen::arbitrary<bool>())));
+        Fixture f;
+        f.con.Query("CREATE TABLE t (x INTEGER)");
+        std::vector<std::int32_t> rows;
+        auto last = content_key(f.con, "SELECT * FROM t");
+        for (const auto &write : writes) {
+            const auto before = rows;
+            if (write.rolled_back) {
+                f.con.Query("BEGIN");
+            }
+            const auto result = f.con.Query(statement(write));
+            RC_ASSERT(!result->HasError());
+            if (write.rolled_back) {
+                f.con.Query("ROLLBACK");
+            }
+            apply(rows, write);
+            const auto key = content_key(f.con, "SELECT * FROM t");
+            const auto expected = key_of_rows(rows);
+            RC_ASSERT(key.rows == expected.rows);
+            RC_ASSERT(key.schema == expected.schema);
+            RC_ASSERT(key.hash == expected.hash);
+            // Other rows, or the same in another order, are another key.
+            RC_ASSERT((key.hash != last.hash || key.rows != last.rows) == (rows != before));
+            last = key;
+        }
+    });
 }
