@@ -12,6 +12,7 @@ import pyarrow.dataset as ds
 import pytest
 
 from sqlearn import _native
+from sqlearn.errors import SqlearnError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -29,7 +30,9 @@ def _catalogue():
     """Return the tables and views of the session's connection, the user's
     own: what a read in place must leave as it was."""
     con = engine._connection()
-    tables = con.sql("SELECT table_name FROM duckdb_tables()").fetchall()
+    tables = con.sql(
+        "SELECT table_name FROM duckdb_tables() WHERE database_name <> '__sqlearn_feed'"
+    ).fetchall()
     views = con.sql(
         "SELECT view_name FROM duckdb_views() WHERE NOT internal"
     ).fetchall()
@@ -99,10 +102,50 @@ def test_a_polars_frame_is_read_in_place():
 
 
 def test_a_polars_lazy_frame_is_read():
-    """A LazyFrame is run by Polars when it is read; equal plans, equal keys."""
+    """A LazyFrame is run by Polars when it is read; equal results, equal
+    keys."""
     lazy = pl.LazyFrame(_COLUMNS).filter(pl.col("a") > 0)
     source = _read_in_place(lazy, _ROWS, _SCHEMA)
     assert _native.read(pl.DataFrame(_COLUMNS)).key == source.key
+
+
+def test_a_polars_lazy_frame_is_run_once(tmp_path):
+    """A LazyFrame runs its plan on every read, so it is a stream: run once
+    into sqlearn's copy, and its key and its rows stay the same data when its
+    file changes after the read."""
+    path = tmp_path / "data.csv"
+    pl.DataFrame(_COLUMNS).write_csv(path)
+    source = _native.read(pl.scan_csv(path))
+    pl.DataFrame({"a": [7], "b": ["z"]}).write_csv(path)
+    assert source.relation.fetchall() == _ROWS
+    assert source.key == _native.read(pl.DataFrame(_COLUMNS)).key
+
+
+def test_a_record_batch_reader_reads_the_same_rows_twice():
+    """A RecordBatchReader hands out its batches once; sqlearn copies it on
+    its first read, so the hash and every later read see the same rows."""
+    reader = pa.table(_COLUMNS).to_reader()
+    source = _native.read(reader)
+    assert source.relation.fetchall() == _ROWS
+    assert source.relation.fetchall() == _ROWS
+    assert source.key == _native.read(pa.table(_COLUMNS)).key
+
+
+def test_a_record_batch_reader_read_again_is_refused():
+    """The reader is spent by its copy: a second read is DuckDB's own
+    refusal, as a SqlearnError with a Fix: line."""
+    reader = pa.table(_COLUMNS).to_reader()
+    _native.read(reader)
+    with pytest.raises(SqlearnError, match=r"(?s)already been consumed.*Fix: "):
+        _native.read(reader)
+
+
+def test_a_scanner_reads_the_same_rows_twice():
+    """A Scanner over a reader can be scanned once; sqlearn copies it."""
+    scanner = ds.Scanner.from_batches(pa.table(_COLUMNS).to_reader())
+    source = _native.read(scanner)
+    assert source.relation.fetchall() == _ROWS
+    assert source.relation.fetchall() == _ROWS
 
 
 def test_an_arrow_table_is_read_in_place():

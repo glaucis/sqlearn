@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import sqlearn as sq
 from sqlearn import _native
 from sqlearn.errors import SqlearnError
 
@@ -174,3 +175,86 @@ def test_anything_else_is_duckdbs_own_refusal():
         SqlearnError, match=r"(?s)not suitable for replacement scans.*Fix: "
     ):
         _native.read(object())
+
+
+_FEED = "__sqlearn_feed"
+
+
+def _copies():
+    """Return the tables of sqlearn's private database: the streams' copies."""
+    con = engine._connection()
+    return con.sql(
+        "SELECT table_name FROM duckdb_tables() WHERE database_name = $1",
+        params=[_FEED],
+    ).fetchall()
+
+
+def _users_tables(con):
+    """Return every table of the connection outside sqlearn's private
+    database: the user's own catalogue, temporary tables included."""
+    return sorted(
+        con.sql(
+            "SELECT database_name, schema_name, table_name FROM duckdb_tables() "
+            "WHERE database_name <> $1",
+            params=[_FEED],
+        ).fetchall()
+    )
+
+
+def _capsule():
+    """Return an Arrow stream capsule of two rows, which DuckDB's relation
+    exports without pyarrow: a stream that can be read once."""
+    relation = duckdb.sql("SELECT * FROM (VALUES (1, 'x'), (2, 'y')) AS t(a, b)")
+    assert relation is not None
+    return relation.__arrow_c_stream__()
+
+
+def test_an_arrow_stream_capsule_reads_the_same_rows_twice():
+    """A capsule can be read once; sqlearn copies it on its first read, so
+    the hash and every later read see the same rows."""
+    source = _native.read(_capsule())
+    assert source.relation.fetchall() == [(1, "x"), (2, "y")]
+    assert source.relation.fetchall() == [(1, "x"), (2, "y")]
+    assert source.key[:2] == ("frame", 2)
+    assert source.key[3] == (("a", "INTEGER"), ("b", "VARCHAR"))
+    assert _native.read(_capsule()).key == source.key
+
+
+def test_a_stream_leaves_no_table_in_the_users_catalogue():
+    """The copy goes into sqlearn's private database, never into the user's
+    catalogue, not even as a temporary table."""
+    con = engine._connection()
+    before = _users_tables(con)
+    source = _native.read(_capsule())
+    assert _users_tables(con) == before
+    assert len(_copies()) == 1
+    del source
+
+
+def test_a_stream_works_on_a_read_only_database(tmp_path):
+    """A read-only database takes no table, but the private database sqlearn
+    attaches is its own, so a stream is still read."""
+    path = str(tmp_path / "user.duckdb")
+    with duckdb.connect(path) as writer:
+        writer.execute("CREATE TABLE kept AS SELECT 1 AS a")
+    with duckdb.connect(path, read_only=True) as con:
+        sq.set_config(connection=con)
+        before = _users_tables(con)
+        source = _native.read(_capsule())
+        assert source.relation.fetchall() == [(1, "x"), (2, "y")]
+        assert _users_tables(con) == before
+        del source
+        gc.collect()
+
+
+def test_a_dropped_stream_drops_its_copy():
+    """The copy goes with its source: nothing of the stream is kept."""
+    first = _native.read(_capsule())
+    second = _native.read(_capsule())
+    assert len(_copies()) == 2
+    del first
+    gc.collect()
+    assert len(_copies()) == 1
+    del second
+    gc.collect()
+    assert _copies() == []

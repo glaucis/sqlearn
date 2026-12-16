@@ -1,7 +1,9 @@
 /// @file
 /// Reading an input (the old `_inputs.py`): whatever DuckDB's Python reads,
 /// recognised and registered by duckdb-python's own replacement scan and
-/// source registry, read in place, and keyed by its content (spec §4.2, §4.3).
+/// source registry, read in place, and keyed by its content; a stream, which
+/// can be read only once, copied once into sqlearn's private database (spec
+/// §4.2, §4.3).
 #pragma once
 
 #include <nanobind/nanobind.h>
@@ -16,10 +18,13 @@ class SourceHandle;
 
 namespace sq::bindings {
 
+class StreamCopy;
+
 /// An input read as a DuckDB relation on the session's connection, with its
 /// key and schema. It holds the registration of what it reads: dropping it
 /// unregisters the name from duckdb-python's source registry, so sqlearn never
-/// keeps the user's data alive (ADR 0076). Made and dropped with the GIL held.
+/// keeps the user's data alive (ADR 0076). A stream's source holds its copy
+/// instead, dropped with it. Made and dropped with the GIL held.
 class Source {
 public:
     /// Hold what `read` made.
@@ -29,9 +34,10 @@ public:
     /// @param stable The key the same in any process, or null for None.
     /// @param origin Where the input comes from, or null for None.
     /// @param handle The registration, or null when nothing was registered.
+    /// @param copy A stream's copy, or null when the input is read in place.
     Source(nanobind::object relation, nanobind::object key, nanobind::object schema,
            nanobind::object stable, nanobind::object origin,
-           std::shared_ptr<duckdb::SourceHandle> handle);
+           std::shared_ptr<duckdb::SourceHandle> handle, std::unique_ptr<StreamCopy> copy);
     Source(const Source &) = delete;
     Source(Source &&) = delete;
     Source &operator=(const Source &) = delete;
@@ -60,9 +66,10 @@ private:
     nanobind::object schema_;
     nanobind::object stable_; // null for None
     nanobind::object origin_; // null for None
-    // Last, so it is destroyed first: the name goes before the relation that
-    // reads it.
+    // Last, so they are destroyed first: the name, or the copy, goes before
+    // the relation that reads it.
     std::shared_ptr<duckdb::SourceHandle> handle_;
+    std::unique_ptr<StreamCopy> copy_;
 };
 
 /// Add `Source`, `read` and `_live_sources`, their leak check's hook, to the
