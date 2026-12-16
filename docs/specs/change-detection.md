@@ -403,7 +403,9 @@ Each needs Tomas's go-ahead for its measurement (ADR 0072) and its own short
 spec.
 
 - The hash taken during the learning pass, so the first `learn` of a table
-  has no extra read.
+  has no extra read. It serves a remote file too, which today is
+  downloaded twice on a first call or after a change, once to hash and once
+  to learn (Tomas's question, 2026-12-16; kept as it is for now).
 - Only the columns the pipeline reads hashed, so a change in an unused
   column learns nothing again.
 - A write count per table (DuckDB's private internals: its own trial).
