@@ -34,10 +34,13 @@ def _fresh_session():
 def con(request):
     """The session's own connection, then a user's, passed by `set_config`."""
     if request.param == "session":
-        return engine._connection()
+        yield engine._connection()
+        return
     user = duckdb.connect()
     sq.set_config(connection=user)
-    return user
+    yield user
+    engine._reset_session()
+    user.close()
 
 
 def _key_of_rows(*values):
@@ -50,7 +53,9 @@ def _key_of_rows(*values):
 def test_a_rename_chain_never_gives_a_stale_key(con, one_transaction):
     """Tomas's case: `a`, `b`, `c`; learn from `a`; `a` renamed `d`, then `c`
     renamed `a`. The name `a` now holds other content, `d` the old.
-    Break: key `a` by its name and row count alone."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a).
+    """
     con.execute("CREATE TABLE a AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE TABLE b AS SELECT * FROM (VALUES (5), (6)) v(x)")
     con.execute("CREATE TABLE c AS SELECT * FROM (VALUES (3), (4)) v(x)")
@@ -75,7 +80,9 @@ def test_a_rename_chain_never_gives_a_stale_key(con, one_transaction):
 
 def test_a_table_dropped_and_made_again_with_its_row_count_gets_a_new_key(con):
     """A table dropped and made again with as many rows is other content.
-    Break: key a table by its name and row count."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a).
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     first = assert_key("t", changed=False, before=None)
     con.execute("DROP TABLE t")
@@ -85,7 +92,9 @@ def test_a_table_dropped_and_made_again_with_its_row_count_gets_a_new_key(con):
 
 def test_a_value_changed_and_changed_back_gets_its_first_key_again(con):
     """A, B, A: the key follows the content, not the count of writes.
-    Break: key a table by a count of its writes."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a).
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     first = assert_key("t", changed=False, before=None)
     con.execute("UPDATE t SET x = 9 WHERE x = 2")
@@ -95,9 +104,27 @@ def test_a_value_changed_and_changed_back_gets_its_first_key_again(con):
     assert middle != first
 
 
+def test_the_same_rows_in_another_order_get_a_new_key(con):
+    """The key holds the order of the rows (a pipeline's learning reads in
+    it): the same rows reversed are another key, and back again the first.
+    Break: `content_key` (keys.cpp) drops `row_number()` from the hash: the rows'
+    order no longer counts (mutation b).
+    """
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    first = assert_key("t", changed=False, before=None)
+    con.execute("CREATE OR REPLACE TABLE t AS SELECT * FROM (VALUES (2), (1)) v(x)")
+    assert_key("t", changed=True, before=first)
+    con.execute("CREATE OR REPLACE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    assert_key("t", changed=False, before=first)
+
+
 def test_a_rolled_back_write_keeps_the_key(con):
     """A write rolled back leaves the content, so the key.
-    Break: key a table by a count that a rolled back write also moves."""
+    Break: a stateful key (a count per table, or a cache of the last read) that
+    a rolled back write, or a second reader, can move or leave stale; no
+    mutation of today's source fails it: it holds the later parts to today's
+    answers.
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     first = assert_key("t", changed=False, before=None)
     con.execute("BEGIN")
@@ -110,7 +137,10 @@ def test_a_read_inside_an_open_transaction_keys_what_it_sees():
     """Through a connection whose snapshot is older than another's commit, a
     read keys the data the connection sees (the trial's T6: sums 1, then 101
     once it ends), never the committed data it cannot see.
-    Break: key a table by what the latest commit holds."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    Also guards later parts that read the committed state through another
+    connection (no mutation of today's source does)
+    """
     a = duckdb.connect()
     b = a.cursor()
     a.execute("CREATE TABLE t AS SELECT 1 AS x")
@@ -131,7 +161,9 @@ def test_a_read_inside_an_open_transaction_keys_what_it_sees():
 def test_a_read_through_an_older_snapshot_then_after_it_ends():
     """The key of a read through an older snapshot is not the key of the same
     table once the snapshot ends: the sums are 1, then 101.
-    Break: keep a key taken inside the transaction under the new count."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    Also guards a later cache of a key taken inside the transaction.
+    """
     a = duckdb.connect()
     b = a.cursor()
     a.execute("CREATE TABLE t AS SELECT 1 AS x")
@@ -179,7 +211,10 @@ def test_a_write_from_another_connection_a_cursor_an_appender_or_a_thread_gets_a
     write, tmp_path
 ):
     """However another party writes, the key follows the content.
-    Break: key a table by writes made through the session's own connection."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    Also guards a later write count that misses a writer; mutation a leaves
+    it passing, as the row count moves with each insert.
+    """
     db_file = str(tmp_path / "w.duckdb")
     con = duckdb.connect(db_file)
     con.execute("CREATE TABLE t AS SELECT 1 AS x")
@@ -192,7 +227,9 @@ def test_a_write_from_another_connection_a_cursor_an_appender_or_a_thread_gets_a
 
 def test_use_another_schema_keys_the_table_it_resolves_to(con):
     """`t` is the table of the schema `USE` names, so its key moves with it.
-    Break: resolve `t` once and keep the table it named."""
+    Break: `table_sql` (strings.cpp) resolves a one-part name to `memory.main.<name>`:
+    `USE` and temporary tables are ignored (mutation c2).
+    """
     con.execute("CREATE SCHEMA s1; CREATE SCHEMA s2")
     con.execute("CREATE TABLE s1.t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE TABLE s2.t AS SELECT * FROM (VALUES (3), (4)) v(x)")
@@ -208,7 +245,8 @@ def test_a_file_detached_and_another_attached_under_its_name_gets_a_new_key(
     con, tmp_path
 ):
     """The name `x` stays while the file under it changes.
-    Break: key `x.t` by the name and the row count."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    """
     for name, value in (("one", 1), ("two", 2)):
         other = duckdb.connect(str(tmp_path / f"{name}.duckdb"))
         other.execute(f"CREATE TABLE t AS SELECT {value} AS x")
@@ -223,7 +261,11 @@ def test_a_file_detached_and_another_attached_under_its_name_gets_a_new_key(
 def test_the_same_file_attached_twice_has_one_key(tmp_path):
     """DuckDB refuses a file attached twice under two names in one
     connection; two connections to it share its content, so one key.
-    Break: let a connection's identity into the key."""
+    Break: a stateful key (a count per table, or a cache of the last read) that
+    a connection's identity, or a second reader, can move or leave stale; no
+    mutation of today's source fails it: it holds the later parts to today's
+    answers.
+    """
     path = str(tmp_path / "shared.duckdb")
     first_con = duckdb.connect(path)
     first_con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
@@ -240,7 +282,11 @@ def test_the_same_file_attached_twice_has_one_key(tmp_path):
 
 def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
     """A file attached read-only gives the key its content gives anywhere.
-    Break: key a read-only file by its path and size."""
+    Break: a stateful key (a count per table, or a cache of the last read) that
+    a file's path or size, a read-only mode, can move or leave stale; no
+    mutation of today's source fails it: it holds the later parts to today's
+    answers.
+    """
     path = str(tmp_path / "ro.duckdb")
     writer = duckdb.connect(path)
     writer.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
@@ -256,7 +302,9 @@ def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
 def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     """A temporary table shadows the real one of its name, and its key is its
     own while it exists; the real table's again once it is gone.
-    Break: resolve `t` to the real table whatever shadows it."""
+    Break: `table_sql` (strings.cpp) resolves a one-part name to `memory.main.<name>`:
+    `USE` and temporary tables are ignored (mutation c2).
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     real = assert_key("t", changed=False, before=None)
     con.execute("CREATE TEMP TABLE t AS SELECT * FROM (VALUES (8), (9)) v(x)")
@@ -268,7 +316,9 @@ def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
 
 def test_a_view_redefined_gets_a_new_key(con):
     """A view given another query is other content.
-    Break: key a view by its name and its columns' names."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a).
+    """
     con.execute("CREATE VIEW v AS SELECT 1 AS x")
     first = assert_key("v", changed=False, before=None)
     con.execute("CREATE OR REPLACE VIEW v AS SELECT 2 AS x")
@@ -277,7 +327,9 @@ def test_a_view_redefined_gets_a_new_key(con):
 
 def test_a_view_over_a_view_gets_a_new_key_when_the_inner_view_changes(con):
     """A change two views down is a change of the outer view.
-    Break: look only at the outer view's own definition."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a).
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE VIEW inner_v AS SELECT x FROM t")
     con.execute("CREATE VIEW outer_v AS SELECT x FROM inner_v")
@@ -290,7 +342,10 @@ def test_a_view_over_a_view_gets_a_new_key_when_the_inner_view_changes(con):
 
 def test_a_view_reading_a_file_a_frame_a_table_function_or_random(con, tmp_path):
     """A view's content is what its query gives now, whatever it reads.
-    Break: trust a view whose tables did not change."""
+    Break: `content_key` (keys.cpp) hashes nothing: `SELECT count(*), 0`, the schema
+    and the row count alone (mutation a). Mutation c2 fails its
+    temporary view too.
+    """
     path = tmp_path / "d.csv"
     path.write_text("x\n1\n2\n")
     con.execute(f"CREATE VIEW over_file AS FROM read_csv('{path}')")
@@ -305,16 +360,21 @@ def test_a_view_reading_a_file_a_frame_a_table_function_or_random(con, tmp_path)
     con.register("fr", pd.DataFrame({"x": [1, 3]}))
     assert_key("over_frame", changed=True, before=frame_key)
 
-    con.execute("CREATE VIEW over_fn AS SELECT * FROM range(3) t(x)")
+    # A table function whose output moves with no change to the view.
+    con.execute(
+        "CREATE VIEW over_fn AS SELECT table_name FROM duckdb_tables() "
+        "WHERE NOT internal AND table_name <> 'unrelated' ORDER BY table_name"
+    )
     fn_key = assert_key("over_fn", changed=False, before=None)
-    con.execute("CREATE OR REPLACE VIEW over_fn AS SELECT * FROM range(4) t(x)")
+    con.execute("CREATE TABLE made_later AS SELECT 1 AS x")
     assert_key("over_fn", changed=True, before=fn_key)
 
 
 def test_a_view_over_random_gives_a_new_key_at_each_read(con, reads):
     """`random()` is another value at each read: two reads, two keys, and one
     full read each (the oracle cannot equal a random answer).
-    Break: trust a view whose tables did not change."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    """
     con.execute("CREATE VIEW r AS SELECT random() AS x FROM range(3)")
     first = _native.read("r").key
     second = _native.read("r").key
@@ -325,7 +385,8 @@ def test_a_view_over_random_gives_a_new_key_at_each_read(con, reads):
 def test_a_setting_changed_under_a_view_gets_a_new_key(con):
     """A setting the view's query reads is part of its content: `TimeZone`
     moves a timestamp cast, `search_path` moves the table a name names.
-    Break: trust a view whose tables did not change."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    """
     con.execute("SET TimeZone = 'UTC'")
     con.execute(
         "CREATE VIEW vz AS "
@@ -348,7 +409,8 @@ def test_a_setting_changed_under_a_view_gets_a_new_key(con):
 def test_a_variable_changed_under_a_view_gets_a_new_key(con):
     """A variable leaves no trace in a bound plan (the trial's T8), so only
     the content tells: 2024, then 2020.
-    Break: trust a view whose tables did not change."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    """
     con.execute(
         "CREATE TABLE t AS SELECT * FROM (VALUES (2019), (2021), (2025)) v(year)"
     )
@@ -363,7 +425,9 @@ def test_a_variable_changed_under_a_view_gets_a_new_key(con):
 
 def test_a_table_and_a_view_over_it_share_a_key(con):
     """The same content is the same key, a table or a view.
-    Break: let the kind of the object into the key."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    Also guards a key that lets the kind of object in.
+    """
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE VIEW v AS FROM t")
     table_key = assert_key("t", changed=False, before=None)
@@ -375,7 +439,9 @@ def test_a_table_and_a_view_over_it_share_a_key(con):
 
 def test_an_empty_table_and_one_row_have_different_keys(con):
     """No rows and one row are other content.
-    Break: key a table by its columns alone when it holds no rows."""
+    Break: `content_key` keeps the schema alone: `SELECT 0, 0` (mutation e).
+    Mutation a leaves it passing: the row count tells no rows from one.
+    """
     con.execute("CREATE TABLE t (x INTEGER)")
     empty = assert_key("t", changed=False, before=None)
     con.execute("INSERT INTO t VALUES (1)")
