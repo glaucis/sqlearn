@@ -365,7 +365,21 @@ std::optional<nb::object> as_constant(const duckdb::ParsedExpression &node,
         return std::nullopt;
     }
     auto candidate = constant_expression(*value, duckdb_module);
-    if (candidate && parses_to(text_of(*candidate), node)) {
+    if (!candidate) {
+        return std::nullopt;
+    }
+    std::string text;
+    try {
+        text = text_of(*candidate);
+    } catch (const nb::python_error &error) {
+        if (!error.matches(PyExc_Exception)) {
+            throw; // KeyboardInterrupt and its kind stop the bridge
+        }
+        // duckdb-python's printer cannot write it (a list nested deeper than
+        // its recursion goes, on Windows' smaller C stack): node by node.
+        return std::nullopt;
+    }
+    if (parses_to(text, node)) {
         return candidate;
     }
     return std::nullopt;
