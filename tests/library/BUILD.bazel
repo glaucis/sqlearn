@@ -25,7 +25,15 @@ sq_pytest_files(
         # The helpers cross the engine's binding: sqlearn is imported.
         "test_helpers.py": {"imports_sqlearn": True},
         # The inputs cross the engine's binding: sqlearn is imported.
-        "test_inputs.py": {"imports_sqlearn": True},
+        "test_inputs.py": {
+            "imports_sqlearn": True,
+            # With its own skipif reason; Linux and macOS run it.
+            "skips_on": {"windows": {
+                "test_inputs.py::test_a_path_with_undecodable_bytes_is_refused": (
+                    "Windows paths are text: no undecodable bytes"
+                ),
+            }},
+        },
         # Arrow's and Polars' inputs cross the engine's binding; incompatible
         # on Windows, where pyarrow has no arm64 wheel (SQ_WINDOWS_NOT_BUILT).
         "test_inputs_arrow.py": {"imports_sqlearn": True},
