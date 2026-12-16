@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session]
 summary: "Index plan for issue #115: the six parts that make sqlearn ask the cheapest question first to know whether data changed (the trial, the tests, DuckDB tables, files, relations, the ADR), with their order, constraints and review focus."
-related: [docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection-part-1-trial.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
+related: [docs/specs/change-detection.md, docs/plans/archived/2026-12-16-change-detection-part-1-trial.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
 qmd: {metadata: {type: task, tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session], archived: false}}
 mdindex: [qmd=00db17]
 ---
@@ -73,16 +73,17 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 
 | Part | What | Plan | State |
 |---|---|---|---|
-| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 but Task 8's Step 5 (these plans) |
-| 2 | The tests of the spec's §4.6, proving today's hash | written after part 1 | |
-| 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | written after part 1 | |
-| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | written after part 1 | |
-| 5 | E1: relations | written after part 1 | |
-| 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | written after part 1 | |
+| 1 | The trial: each unproven point shown or refuted | [part 1](archived/2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 |
+| 2 | The tests of the spec's §4.6, proving today's hash | [part 2](2026-12-16-change-detection-part-2-tests.md) | to do |
+| 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](2026-12-16-change-detection-part-3-tables.md) | to do |
+| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](2026-12-16-change-detection-part-4-files.md) | to do |
+| 5 | E1: relations | [part 5](2026-12-16-change-detection-part-5-relations.md) | to do |
+| 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | [part 6](2026-12-16-change-detection-part-6-documents.md) | to do |
 
-Parts 2 to 6 get their plans once part 1's findings are in the spec: the
-trial decides which cases follow their rule and which stay hashed, and the
-names and signatures of the hook, so a plan written before it would guess.
+Parts 2 to 6 were planned on 2026-12-16 from part 1's findings and Tomas's
+three answers. They run in order: part 2's tests first, proving today's
+hash; parts 3 and 4 each lower part 2's counts of full reads; part 5 uses
+both; part 6 records what was built.
 **If the trial refutes the commit hook, group A stays hashed and the design
 goes back to Tomas before part 3 is planned.**
 

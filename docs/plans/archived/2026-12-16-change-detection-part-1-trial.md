@@ -26,12 +26,12 @@ evidence, pasted into the findings.
 binding for the Python paths, Catch2 in the session test program, Python
 scripts run with `.venv/bin/python -I`.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md)
+**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
 (§4.2, §4.3, §5 part 1)
 
 ## Global Constraints
 
-The [index plan](2026-12-16-change-detection.md)'s, all of them. The trial's
+The [index plan](../2026-12-16-change-detection.md)'s, all of them. The trial's
 own:
 
 - Nothing of the branch `trial-115` is merged; `main` gets documents only.
@@ -224,5 +224,5 @@ where Python cannot read a fact).
   ticks.
 - [x] **Step 4:** Remove the worktree and delete `trial-115`; check that
   nothing of the trial still runs (`docs/agents/background-work.md`).
-- [ ] **Step 5:** Write the plans of parts 2 to 6 from the findings
+- [x] **Step 5:** Write the plans of parts 2 to 6 from the findings
   (superpowers:writing-plans), or go back to Tomas if Step 1 said so.

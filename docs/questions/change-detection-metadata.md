@@ -484,19 +484,19 @@ all remote... simple and safe"); this is kept for the later part.
 
 ## The trial (part 1, 2026-12-16)
 
-Run on 2026-12-16 on the throwaway branch `trial-115` (deleted after part 1;
-its code is in the appendix, "The trial's code"), following
-[part 1's plan](../plans/2026-12-16-change-detection-part-1-trial.md). A point
-is **shown** only by an experiment's output, **refuted** by a counter-example,
-and **unverified** otherwise. The outputs are pasted as they ran, trimmed of
-temporary folder names. What rests on reading DuckDB's source, not on an
-output, is marked "from the source". After the review, a few cases it found
-untried were run the same day from the branch's module (the "added after the
-review" blocks). Places: the Mac (macOS 27.2, APFS), the Linux machine
+Run on 2026-12-16 on the throwaway branch `trial-115` (deleted after part 1; its
+code is in the appendix, "The trial's code"), following
+[part 1's plan](../plans/archived/2026-12-16-change-detection-part-1-trial.md).
+A point is **shown** only by an experiment's output, **refuted** by a
+counter-example, and **unverified** otherwise. The outputs are pasted as they
+ran, trimmed of temporary folder names. What rests on reading DuckDB's source,
+not on an output, is marked "from the source". After the review, a few cases it
+found untried were run the same day from the branch's module (the "added after
+the review" blocks). Places: the Mac (macOS 27.2, APFS), the Linux machine
 (Ubuntu 24.04 arm64: its own disk, `/tmp` on `/dev/vdb`, called "ext4" below
-though no output printed its file system, and the checkout shared from the
-Mac over virtiofs) and the Windows VM (Windows 11 arm64: the Dev Drive `D:`,
-ReFS, and `C:`, NTFS). DuckDB 2.0.1 throughout.
+though no output printed its file system, and the checkout shared from the Mac
+over virtiofs) and the Windows VM (Windows 11 arm64: the Dev Drive `D:`, ReFS,
+and `C:`, NTFS). DuckDB 2.0.1 throughout.
 
 **The commit hook did not fail any path a user can reach.** Group A's design
 stands, with the corrections below.

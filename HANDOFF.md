@@ -22,16 +22,16 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 ## In progress
 
 **#115, knowing that data changed without a hash: spec approved, part 1 (the
-trial) done, its three questions answered** (Tomas, 2026-12-16: "Approve",
-after going through every case one at a time). The rule: the cheapest question
-first, the hash only when in doubt, never a stale answer. DuckDB tables by a
-count of writing commits (a commit hook), local files by the file system's
-facts; remote files and tables of another kind of database stay hashed (his
-"hash all remote... simple and safe", after the approval); frames in memory,
-streams and LazyFrames keep the hash (his "hash" for each). Spec
+trial) done, its three questions answered, parts 2 to 6 planned** (Tomas,
+2026-12-16: "Approve", after going through every case one at a time). The rule:
+the cheapest question first, the hash only when in doubt, never a stale answer.
+DuckDB tables by a count of writing commits (a commit hook), local files by the
+file system's facts; remote files and tables of another kind of database stay
+hashed (his "hash all remote... simple and safe", after the approval); frames in
+memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
 `docs/specs/change-detection.md`, index plan
 `docs/plans/2026-12-16-change-detection.md`, part 1
-`docs/plans/2026-12-16-change-detection-part-1-trial.md`.
+`docs/plans/archived/2026-12-16-change-detection-part-1-trial.md`.
 
 - **Part 1, the trial, done** (2026-12-16, in this session itself, on a
   plain branch `trial-115` in the main checkout, his "why you just do not
@@ -51,8 +51,11 @@ streams and LazyFrames keep the hash (his "hash" for each). Spec
   filed as an idea, #117); question 2, "Add the variables" (a view's and a
   relation's memory holds the connection's variables beside its settings);
   question 3, "Keep them hashed" (Arrow datasets keep G2's hash).
-- **Next: part 1's last step**, the plans of parts 2 to 6, from the
-  findings and his three answers.
+- **Next: part 2, the tests proving today's hash**
+  (`docs/plans/2026-12-16-change-detection-part-2-tests.md`, 7 tasks), then
+  parts 3 (tables and views), 4 (files), 5 (relations), 6 (the ADR), each
+  its own plan beside the index plan. How each is carried out (subagents or
+  this session) is his to choose.
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
   relations; 6 the ADR 0101 and the documents), and six later ones, each
@@ -458,7 +461,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, the plans of parts 2 to 6** (part 1's last step)
+0. **#115, part 2, the tests proving today's hash** (its plan is written)
    ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate
