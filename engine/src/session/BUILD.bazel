@@ -7,7 +7,9 @@
 # with DuckDB is skipped where DuckDB's libraries are (under --config=llvm on
 # macOS, engine/bazel/duckdb/library.bzl). So far it holds the sizes, the
 # memory limit (sizes.cpp) and the estimate and check of a fetch
-# (estimate.cpp), the data keys (keys.cpp, names.cpp and internal.hpp holding what the files share) the string rule (strings.cpp) and the key of what a string names (reading.cpp). Its tests:
+# (estimate.cpp), the data keys (keys.cpp, names.cpp and internal.hpp holding what the files share) the string rule (strings.cpp), the key of what a string names (reading.cpp)
+# and the write count, the commit hook counting each database's writing
+# commits (writes.cpp). Its tests:
 #   tools/bin/bazel test //engine/src/session:all //engine/tests/session:all
 #   tools/bin/bazel test --config=release //engine/src/session:all //engine/tests/session:all
 
@@ -39,10 +41,12 @@ cc_library(
         "reading.cpp",
         "sizes.cpp",
         "strings.cpp",
+        "writes.cpp",
     ],
     hdrs = [
         "internal.hpp",
         "session.hpp",
+        "writes.hpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
@@ -71,6 +75,7 @@ sq_tidy_tests(
         "reading.cpp",
         "sizes.cpp",
         "strings.cpp",
+        "writes.cpp",
     ],
     in_release = True,
     target = ":session",
