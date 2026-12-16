@@ -3,16 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-16 · Branch: `main`, G2, the Windows VM's self-reset and
-the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
-`dd7eba8d`) · Checks: `just loop` passed on all three at each pushed tip; on
-GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
-(run 49740784750); since then the search tools and the faster GitHub runs,
-`b46efccd` to `a72feed2`, all pushed, `push.yml` green on all five places
-(run 49809478601); #115's spec and plan since, docs only (`fe9d8fb5`,
-`ce760c79`, `4b533edf` and this file's commit), then #115's trial (part 1),
-docs only on `main`, **not pushed**, `just check local all` passed, no `just
-loop` yet
+Updated: 2026-12-16 · Branch: `main`, the last push `a72feed2` (`push.yml`
+green on all five places, run 49809478601) · Since then, **not pushed**: 29
+commits, #115's spec, plans, the trial's findings (docs only) and part 2,
+merged at `0fe5bea9` (tests only, no production change) · Checks: `just loop`
+passed on all three at part 2's tip `8a536fbb`, the merge's content; the two
+docs commits after it (`e2213d39` and this file's) passed `just check local
+all`, so a push needs one more `just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -61,9 +58,41 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   the C++ and C APIs, files, relations, datasets and generated sequences;
   two file cases today's key gets wrong are strict expected failures
   (part 4 fixes them). Waits on him: the push.
-- **Next: part 3** (tables and views,
-  `docs/plans/2026-12-16-change-detection-part-3-tables.md`), then 4, 5, 6.
-  Part 3 relaxes `tests/library/_changes.py`'s one-full-read assertion.
+- **Where a fresh session starts: part 3, tables and views** (he continues
+  there, as he asked on 2026-12-16). Read the spec, the
+  index plan, then `docs/plans/2026-12-16-change-detection-part-3-tables.md`
+  (6 tasks), and the research page's "The trial" T1 to T8 with its appendix
+  "The trial's code" (`trial_writes.cpp` and `trial_sources.cpp`, the
+  starting point of Tasks 1 and 4). Nothing of part 3 is started. Ask him
+  how to carry it out (part 2 was subagent-driven, his choice; a plain
+  branch in the main checkout, as he asked for the trial, e.g.
+  `change-detection-part-3`). Then parts 4, 5, 6, each with its plan beside
+  the index plan.
+- **What part 3 must know from part 2:** every change test reads through
+  `tests/library/_changes.py`'s `assert_key`, which asserts exactly one full
+  read per read: part 3 relaxes that one line when a sign saves the read,
+  and lowers `test_each_read_of_a_table_is_one_full_read`'s count with a
+  reason. The oracle `_fresh_key` must bypass part 3's memory (part 3's Task
+  2 makes it call `forget_all` around its read). A new Python test file
+  needs `conftest.py` and `_changes.py` as Bazel `data`, and its `_py313` and
+  `_py314` twins in `engine/bazel/skipped_on_windows.txt`'s `[dev]` and
+  `[release]`. Three table tests (rolled-back write, same file twice,
+  read-only file) no change to today's code fails: they pin today's
+  answers against part 3's shortcut.
+- **Part 2's deferred minors** (the final review's triage: none blocks):
+  the put-back strict xfail has no `raises=AssertionError`; a `finally`
+  whose `_reset_session` raises leaves a connection open; when both threads
+  of the C++ thread test fail only the writer's error is shown; the
+  state machine's rules on a missing table waste steps; the C++ property
+  leaves `CREATE`, `BEGIN` and `ROLLBACK` results unchecked; the shared-folder
+  test (`SQ_SHARED_FOLDER`) never ran (part 4's Task 5 runs it by hand in
+  the Linux machine).
+- **The calls in the plans of parts 3 to 6, his to overrule** (the spec
+  left them to the builder): the memory of signs bounded at 4096 entries,
+  the least recently used dropped; the "too fresh" margin 10 seconds on
+  every place; a fresh file's bytes hashed by DuckDB's SHA-256; the file
+  key gains every fact, so a pipeline saved before part 4 sees its files as
+  changed once.
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
   relations; 6 the ADR 0101 and the documents), and six later ones, each
@@ -86,10 +115,11 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   first, plain words ("lest go one at a time. please."); "commit hook" and
   "hash" had to be explained from the start. Keep to that.
 - The agent's calls in the spec, his to overrule: a view bound again on
-  every read and trusted only by a list of what is allowed; a database file
-  attached read-only or over the network, and a table of another kind of
-  database (SQLite, PostgreSQL), always hashed; a "too fresh" file
-  keeping its bytes' hash in its key.
+  every read and trusted only by a list of what is allowed; a table of
+  another kind of database (SQLite, PostgreSQL) always hashed; a database
+  file attached read-only hashed on Windows alone (the trial lifted it on
+  macOS and Linux; Windows untried); a "too fresh" file keeping its bytes'
+  hash in its key.
 
 **Phase 4's first group, G1 (#82), expressions and names: built, merged into
 `main` and pushed (2026-12-15, his "Merge all to main").**
@@ -517,6 +547,17 @@ in two layers, exact references in C++ first). DuckDB stays built from source
 ("then lets compile it"), by Bazel since part 5 (ADR 0093).
 
 ## Dead ends and traps
+
+- **The Python test runner is strict about skips both ways**
+  (`engine/bazel/pytest_main.py`, 2026-12-16): a skip its target does not
+  list fails, a listed skip that runs fails, an xfail is not a skip, and
+  one id may not be listed under both `linux` and `macos` (then it belongs
+  in `allowed_skips`). A test that skips on some places alone is written so
+  it does not skip (part 2's clock-tick test calls `pytest.xfail`
+  imperatively instead).
+- **Linux kernels before multigrain timestamps stamp files from a coarse
+  clock**: our Linux machine (6.18) gave 2000 distinct mtimes in 2000
+  rewrites, GitHub's runners may not; no test assumes distinct times.
 
 - **A `TransactionCommit` hook must not read the per-database transactions**
   (2026-12-16, #115's trial): `MetaTransaction::Commit` has freed each one
