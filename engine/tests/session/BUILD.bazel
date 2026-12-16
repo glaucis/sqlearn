@@ -60,6 +60,7 @@ cc_binary(
     srcs = [
         "test_estimate.cpp",
         "test_keys.cpp",
+        "test_signs.cpp",
         "test_sizes.cpp",
         "test_strings.cpp",
         "test_writes.cpp",
@@ -137,6 +138,7 @@ sq_tidy_tests(
     srcs = [
         "test_estimate.cpp",
         "test_keys.cpp",
+        "test_signs.cpp",
         "test_sizes.cpp",
         "test_strings.cpp",
         "test_writes.cpp",

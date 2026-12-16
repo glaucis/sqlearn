@@ -9,7 +9,7 @@
 # memory limit (sizes.cpp) and the estimate and check of a fetch
 # (estimate.cpp), the data keys (keys.cpp, names.cpp and internal.hpp holding what the files share) the string rule (strings.cpp), the key of what a string names (reading.cpp)
 # and the write count, the commit hook counting each database's writing
-# commits (writes.cpp). Its tests:
+# commits (writes.cpp), and the memory of signs (signs.cpp). Its tests:
 #   tools/bin/bazel test //engine/src/session:all //engine/tests/session:all
 #   tools/bin/bazel test --config=release //engine/src/session:all //engine/tests/session:all
 
@@ -39,6 +39,7 @@ cc_library(
         "keys.cpp",
         "names.cpp",
         "reading.cpp",
+        "signs.cpp",
         "sizes.cpp",
         "strings.cpp",
         "writes.cpp",
@@ -46,6 +47,7 @@ cc_library(
     hdrs = [
         "internal.hpp",
         "session.hpp",
+        "signs.hpp",
         "writes.hpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -73,6 +75,7 @@ sq_tidy_tests(
         "keys.cpp",
         "names.cpp",
         "reading.cpp",
+        "signs.cpp",
         "sizes.cpp",
         "strings.cpp",
         "writes.cpp",
