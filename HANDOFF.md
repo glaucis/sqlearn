@@ -7,7 +7,8 @@ Updated: 2026-12-16 · Branch: `main`, G2, the Windows VM's self-reset and
 the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
 `dd7eba8d`) · Checks: `just loop` passed on all three at each pushed tip; on
 GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
-(run 49740784750)
+(run 49740784750); since then the search tools' commits on `main`
+(`b46efccd` to this one), not pushed, `just verify local` passed
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -144,6 +145,14 @@ run; both stay unarchived until it runs), ADR 0089.
   Windows arm64, one skip list for both places). The bridge's `to_python` is
   no longer recursive (G2's fix wave), so the note below on its recursion is
   out of date. (since 2026-12-16)
+- **The search tools, his to overrule** (2026-12-16): DuckDB stays out of
+  CodeGraph (a separate index of it would need a copy of its source kept in
+  step with the submodule, or a `.codegraph/` inside it); CodeGraph's
+  UserPromptSubmit hook (`codegraph prompt-hook`) left off, as since
+  2026-12-08; the qmd and CodeGraph sections of `~/.claude/CLAUDE.md` not
+  restored, each project's `CLAUDE.md` saying how. The SessionStart hook
+  tags docs changed by hand at each session's start, a model call each.
+  (since 2026-12-16)
 - **Ideas filed 2026-12-15, for his review later**: #114 (DuckDB's own
   signed extensions installed in our build), #115 (metadata before hashing;
   the research in `docs/questions/change-detection-metadata.md`, the testing
@@ -384,17 +393,6 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **The agents' search tools at full use** (his words, 2026-12-16, a session
-   of its own): qmd and `mdindex` (filterable `qmd.metadata`, folder
-   contexts, how agents should query, `qmd bench`), then CodeGraph, then a
-   full re-index of both. sqlearn's `.mdindex/config.json` already asks for
-   Sonnet 5.5 with room (300-character summaries, 8 tags, 12 related paths,
-   effort medium, whole docs, `related_paths_only`); the re-index was stopped
-   at 133 of 356 and put back, its state cleared, so the next run re-tags
-   all. `mdindex`'s fixes (Sonnet's thinking setting, whole-word summaries,
-   per-project limits) are on `claude_setup`'s branch
-   `mdindex-thinking-per-model` (worktree `claude_setup-mdindex`), installed
-   at `~/.local/bin/mdindex`, not merged.
 0. **#115 in a fresh session** (his words, 2026-12-15): a spec and plan for
    metadata first, the hash only when in doubt, from the research and the
    testing plan on the issue.
@@ -553,6 +551,20 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The agents' search tools at full use** (2026-12-16, his "make the best
+  setup"; not pushed): mdindex fixed and extended in `claude_setup`
+  (`361724d` to `2af697b`, installed, its three hooks back): retries on
+  dropped connections, a `qmd:` line (type, tags, `archived`) qmd can
+  filter on, `sync --adopt`, the collection, folder contexts and embed per
+  project, `archived_paths`, `related_exclude`, the related list bounded in
+  the prompt. Here: `docs/agents/finding-things.md` and `CLAUDE.md`'s
+  pointer, `.mdindex/config.json` (18 contexts, `old_python/` as history),
+  the bench `docs/agents/qmd-bench.json`, `codegraph.json` without
+  `old_python/` (DuckDB tried in the same graph and left out: it crowded
+  sqlearn's own code out of plain questions), every doc re-tagged
+  (`554e3646`). Measured: the answer in the top three for 50% of plain
+  questions, 86% of structured, filtered ones (MRR 0.43 to 0.85).
 
 - **The Windows VM recovers by itself** (2026-12-16, his "Yes fix it here
   after g2"): a run that woke the VM and gets no ssh answer within 60 s

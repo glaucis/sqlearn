@@ -1,10 +1,10 @@
 ---
 type: guide
-tags: [codegraph, qmd, search, tooling, documentation, agents, code-navigation]
-summary: "Guide to choosing between CodeGraph, qmd and grep for finding code, docs and exact text in sqlearn, with query examples, filters, freshness behavior and a snippet for subagent briefs."
+tags: [codegraph, qmd, search, tooling, agents, documentation, grep]
+summary: "Guide for agents on choosing between CodeGraph, qmd and grep to find code, docs and exact text in sqlearn, including query construction, filtering, freshness and search-quality benchmarks."
 related: [docs/agents/qmd-bench.json, codegraph.json]
-mdindex: [type=83ca68, tags=c3828b, summary=cd8357, related=896e96, qmd=a71038]
-qmd: {metadata: {type: guide, tags: [codegraph, qmd, search, tooling, documentation, agents, code-navigation], archived: false}}
+mdindex: [type=83ca68, tags=1588e3, summary=379f7f, related=896e96, qmd=ad7871]
+qmd: {metadata: {type: guide, tags: [codegraph, qmd, search, tooling, agents, documentation, grep], archived: false}}
 ---
 # Finding things: CodeGraph, qmd and grep
 
@@ -92,8 +92,14 @@ hand, moved or was deleted. `mdindex status` counts what is untagged;
 
 Search quality is measured by
 `qmd bench docs/agents/qmd-bench.json -c sqlearn` (about ten minutes): each
-question twice, as an agent would type it and as written above. When a search
-misses a doc it should find, add that question to the bench.
+question twice, as an agent would type it and as written above. `qmd bench`
+cannot filter, so the filter is measured by running the structured questions
+through `qmd query --filter`. On 2026-12-16, after the re-tag, the answer was
+in the top three for 50% of plain questions (MRR 0.43), 64% of structured ones
+(0.65) and 86% of structured, filtered ones (0.85): the filter does most of the
+work, since history outnumbers current docs (209 to 148) and an archived plan
+often outranks the ADR it led to. When a search misses a doc it should find,
+add that question to the bench.
 
 ## In a subagent's brief
 
