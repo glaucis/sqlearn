@@ -51,15 +51,16 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   filed as an idea, #117); question 2, "Add the variables" (a view's and a
   relation's memory holds the connection's variables beside its settings);
   question 3, "Keep them hashed" (Arrow datasets keep G2's hash).
-- **Part 2, the tests proving today's hash, built** (2026-12-16, on the
-  branch `change-detection-part-2`, **not merged, not pushed**;
+- **Part 2, the tests proving today's hash, built and merged into `main`**
+  (2026-12-16, `0fe5bea9`, his "Merge locally"; **not pushed**; the branch
+  `change-detection-part-2` kept until he says to delete it;
   `docs/plans/archived/2026-12-16-change-detection-part-2-tests.md`):
   subagent-driven (his "Subagent-driven"), every task reviewed, the branch
   reviewed whole and its fix wave re-reviewed; `just loop` passed on all
   three. A counter of full reads and an oracle; tests for tables, views,
   the C++ and C APIs, files, relations, datasets and generated sequences;
   two file cases today's key gets wrong are strict expected failures
-  (part 4 fixes them). Waits on him: the merge into `main`.
+  (part 4 fixes them). Waits on him: the push.
 - **Next: part 3** (tables and views,
   `docs/plans/2026-12-16-change-detection-part-3-tables.md`), then 4, 5, 6.
   Part 3 relaxes `tests/library/_changes.py`'s one-full-read assertion.
@@ -468,7 +469,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 2's merge (built), then part 3, tables and views**
+0. **#115, part 3, tables and views** (part 2 merged, not pushed)
    ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate
