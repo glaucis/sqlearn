@@ -307,6 +307,12 @@ def test_the_bridge_follows_the_connections_expression_depth():
         sys.setrecursionlimit(limit)
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="DuckDB's Python prints an expression by recursion, past the 1 MB "
+    "of Windows' main thread at this depth; the bridge's own walk is proven "
+    "on macOS and Linux",
+)
 def test_a_chain_as_deep_as_a_raised_limit_crosses_back_without_a_crash():
     """With max_expression_depth raised, a sum 20,000 deep crosses to the
     engine and back on the main thread: the bridge walks the tree with a

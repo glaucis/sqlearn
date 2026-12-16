@@ -445,6 +445,17 @@ and what is only planned. Do not reopen what he has ruled.
   adapter did not help, `prlctl reset "Windows 11"` did, SSH in 50 s. No
   sign-in exists or is needed. A run that woke the VM now resets it once
   by itself (`windows-vm-reset`, `docs/architecture/setup.md`).
+- **A VM started or reset by hand stays running** (2026-12-16): a run
+  suspends only a VM it woke itself, so after a manual `prlctl reset` or
+  `start` no later run suspends it (it held about 8 GB of the Mac's memory
+  for hours). After a manual start or reset, `prlctl suspend "Windows 11"`
+  when done.
+- **The skip lists are checked on GitHub alone** (again, 2026-12-16): G2's
+  13 new include-what-you-use checks were missing from Linux's list, so
+  `push.yml` failed on both Linux places though `just loop` passed; and a
+  deep-expression test overflowed Windows x64's 1 MB main stack (DuckDB's
+  Python prints by recursion), which the Windows arm64 VM did not. Read every
+  place's result after a push, not the loop's alone.
 - **MSVC does not link duckdb-python's out-of-line functions**
   (`DuckDBPyConnection::Connect` unresolved, 2026-12-15; cause unproven):
   the bindings call only DuckDB core, header-inline members,
