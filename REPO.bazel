@@ -35,5 +35,4 @@ ignore_directories([
     # The scratch folders of the checks and the coverage report.
     ".tmp",
     "htmlcov",
-    ".idea",
 ])

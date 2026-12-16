@@ -9,8 +9,6 @@ __pycache__/
 .*.mdindex-tmp-*
 .claude/worktrees/
 .worktrees/
-# CLion's project files: each machine's own, rewritten by the IDE
-.idea/
 # What the build writes: the package, the site, and the pages it generates
 dist/
 # but the C++ group of the distribution functions, its tests, its fuzz
