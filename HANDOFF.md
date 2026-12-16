@@ -450,6 +450,14 @@ Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. Do not reopen what he has ruled.
 
+- **GitHub rolls a new runner image out gradually** (2026-12-16, Windows
+  arm64: 20261207.238.1 and 20261213.244.1 alternating): each image's
+  compiler needs its own DuckDB objects, both sets pass the 6 GB trim bound
+  (`trimmed 4500 files, 4.20 GB`), and every switch recompiles DuckDB, 25 to
+  30 minutes. It ends with the rollout. Watch the next Windows arm64 runs:
+  still compiling and trimming once every run is on one image would mean
+  the trim's oldest-first order is wrong there (ADR 0095, "Not yet
+  proven"). Read a place's `trimmed … files` line first when it slows.
 - **The Windows VM resumed with its network stuck** (2026-12-16): at the
   lock screen with no address, SSH refused (exit 125); a replug of its
   adapter did not help, `prlctl reset "Windows 11"` did, SSH in 50 s. No
@@ -552,6 +560,15 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The slow GitHub places, measured** (2026-12-16, his "do this task
+  here"): macOS's 15 to 21 minutes were mostly runfiles trees made for
+  every cached test and a log search walking them; the copy of the test
+  logs now searches `testlogs/` alone (11.7 s to 0.2 s locally, 2.8
+  minutes on the runner) and `build:ci --nobuild_runfile_links` makes a
+  tree only for a test that runs. Windows arm64's 45 minutes were the image
+  rollout (trap below). `sq_tree`'s file-by-file copy showed no cost on
+  GitHub, so it stays. Not yet measured on GitHub: the next push's times.
 
 - **The agents' search tools at full use** (2026-12-16, his "make the best
   setup"; not pushed): mdindex fixed and extended in `claude_setup`

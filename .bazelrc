@@ -108,6 +108,11 @@ test --test_env=DEVELOPER_DIR
 # of a test that failed.
 common:ci --color=no --curses=no --show_progress_rate_limit=60
 test:ci --test_output=errors
+# On a runner, a runfiles tree is made only for a test that runs, not for
+# each test whose result comes from the cache: making them all cost most of
+# macOS's build step and 11 to 18 s a tree on Windows arm64 (2026-12-16).
+# Local builds keep them, which the benchmarks run outside Bazel read.
+build:ci --nobuild_runfile_links
 
 # Linux's own sandbox, seen to be on by //engine/bazel/tests:sandbox_test;
 # local for the actions tagged no-sandbox alone (OpenBLAS's step).
