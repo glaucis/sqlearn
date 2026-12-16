@@ -1,10 +1,10 @@
 ---
 type: question
-tags: [change-detection, duckdb, pandas, polars, arrow, hashing, caching, metadata]
-summary: "Research for issue #115 into when sqlearn can detect that an input's data changed from metadata alone instead of hashing everything, per input kind (DuckDB tables, pandas/numpy, Polars, Arrow, remote and local files, streams), with experiments and a proposed rule."
-related: [engine/duckdb-python/src/include/duckdb_python/engine/connection.hpp, engine/src/session/keys.cpp]
-mdindex: [type=1f5087, tags=54b034, summary=60c17c, related=61acea, qmd=23dfd3]
-qmd: {metadata: {type: question, tags: [change-detection, duckdb, pandas, polars, arrow, hashing, caching, metadata], archived: false}}
+tags: [change-detection, duckdb, hashing, caching, pandas, polars, arrow, metadata]
+summary: "Research for issue #115 on whether metadata can replace full data hashing to detect input changes across DuckDB tables, pandas/numpy, Polars, Arrow, remote and local files and streams, with experiment results and a proposed rule."
+related: [docs/plans/archived/2026-12-16-change-detection-part-1-trial.md, docs/questions/archived/change-detection-trial.md, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, engine/bazel/sanitize.bzl, engine/duckdb-python/src/include/duckdb_python/engine/connection.hpp, engine/duckdb-python/src/engine/connection.cpp]
+mdindex: [type=1f5087, tags=7d543c, summary=78537e, related=e63229, qmd=5a439c]
+qmd: {metadata: {type: question, tags: [change-detection, duckdb, hashing, caching, pandas, polars, arrow, metadata], archived: false}}
 ---
 # Knowing when an input's data changed, without hashing all of it
 
