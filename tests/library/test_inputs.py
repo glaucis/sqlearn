@@ -63,9 +63,9 @@ def _read_in_place(data, rows, schema):
     assert source.relation.fetchall() == rows
     assert [(name, str(dtype)) for name, dtype in source.schema] == schema
     assert _catalogue() == before
-    assert source.key[0] == "content"
-    assert source.key[1] == len(rows)
-    assert source.key[3] == tuple(schema)
+    assert source.key[:2] == ("content", 1)  # the content key's scheme
+    assert source.key[2] == len(rows)
+    assert source.key[4] == tuple(schema)
     assert source.stable_key() == source.key
     assert source.origin is None
     assert _native.read(data).key == source.key
@@ -221,8 +221,8 @@ def test_an_arrow_stream_capsule_reads_the_same_rows_twice():
     source = _native.read(_capsule())
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
-    assert source.key[:2] == ("content", 2)
-    assert source.key[3] == (("a", "INTEGER"), ("b", "VARCHAR"))
+    assert source.key[:3] == ("content", 1, 2)
+    assert source.key[4] == (("a", "INTEGER"), ("b", "VARCHAR"))
     assert _native.read(_capsule()).key == source.key
 
 
@@ -494,8 +494,8 @@ def test_a_table_in_a_database_file_is_keyed_by_its_content(tmp_path):
     source = _native.read("t")
     assert source.relation.fetchall() == [(1,)]
     key = source.key
-    assert key[:2] == ("content", 1)
-    assert key[3] == (("a", "INTEGER"),)
+    assert key[:3] == ("content", 1, 1)
+    assert key[4] == (("a", "INTEGER"),)
     assert source.stable_key() == key
     con.execute("INSERT INTO t VALUES (2)")
     assert _native.read("t").key != key
@@ -556,7 +556,7 @@ def test_a_table_updated_in_place_gets_a_new_key(tmp_path):
         second = _native.read("customers", learning=True)
     assert caught[0].filename == __file__
     assert second.key != first.key
-    assert second.key[1] == first.key[1] == 5000  # the row count is equal
+    assert second.key[2] == first.key[2] == 5000  # the row count is equal
     con.close()
 
 
@@ -854,13 +854,18 @@ def test_a_glob_that_matches_other_files_says_which(tmp_path):
 
 def test_a_table_that_changed_since_saved_says_how(tmp_path):
     """A table of a database file is named with its file; rows, then columns,
-    then values are what differ."""
+    then values are what differ; a key of another scheme is sqlearn's
+    change, not the data's."""
     origin = ("table", str(tmp_path / "shop.duckdb"), "main.t")
-    saved = ("content", 3, 7, (("a", "BIGINT"),))
+    saved = ("content", 1, 3, 7, (("a", "BIGINT"),))
     for now, why in (
-        (("content", 4, 7, (("a", "BIGINT"),)), "its row count differs"),
-        (("content", 3, 7, (("b", "BIGINT"),)), "its columns differ"),
-        (("content", 3, 8, (("a", "BIGINT"),)), "its values differ"),
+        (("content", 1, 4, 7, (("a", "BIGINT"),)), "its row count differs"),
+        (("content", 1, 3, 7, (("b", "BIGINT"),)), "its columns differ"),
+        (("content", 1, 3, 8, (("a", "BIGINT"),)), "its values differ"),
+        (
+            ("content", 2, 3, 7, (("a", "BIGINT"),)),
+            "sqlearn now keys its content another way",
+        ),
     ):
         with pytest.warns(SqlearnWarning) as caught:
             _native.warn_changed_since_saved(origin, now, "p.json", saved)
@@ -868,3 +873,7 @@ def test_a_table_that_changed_since_saved_says_how(tmp_path):
             f"the table main.t in shop.duckdb changed since the values in "
             f"p.json were learned ({why}), "
         )
+    # A key saved before the scheme was in it.
+    unschemed = ("content", 3, 7, (("a", "BIGINT"),))
+    with pytest.warns(SqlearnWarning, match="sqlearn now keys its content another way"):
+        _native.warn_changed_since_saved(origin, saved, "p.json", unschemed)

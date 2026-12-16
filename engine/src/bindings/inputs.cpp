@@ -404,12 +404,17 @@ nb::tuple schema_tuple(const session::Schema &schema) {
     return nb::tuple(described);
 }
 
+/// The scheme of the content key: raised whenever sqlearn hashes the content
+/// another way (or DuckDB's hash changes under it), so a key of the old
+/// scheme reads as sqlearn's change, not the data's.
+constexpr int content_scheme = 1;
+
 /// Turn a content key into the key: every part is the content, so the key
 /// is the same in any process.
 /// @param content The content's key.
-/// @return `("content", rows, hash, schema)`.
+/// @return `("content", scheme, rows, hash, schema)`.
 nb::object content_tuple(const session::ContentKey &content) {
-    return nb::make_tuple("content", content.rows, nb::int_(content.hash),
+    return nb::make_tuple("content", content_scheme, content.rows, nb::int_(content.hash),
                           schema_tuple(content.schema));
 }
 
@@ -586,13 +591,16 @@ std::string why_changed(const nb::handle &saved, const nb::handle &now) {
     if (nb::cast<std::string>(fields(saved, 1).at(0)) == "file") {
         return why_files_changed(saved, now);
     }
-    // A content key: ("content", rows, hash, schema).
-    const auto before = fields(saved, 4);
-    const auto after = fields(now, 4);
-    if (!before.at(1).equal(after.at(1))) {
+    // A content key: ("content", scheme, rows, hash, schema).
+    const auto after = fields(now, 5);
+    const auto before = fields(saved, 2);
+    if (before.size() != after.size() || !before.at(1).equal(after.at(1))) {
+        return "sqlearn now keys its content another way";
+    }
+    if (!before.at(2).equal(after.at(2))) {
         return "its row count differs";
     }
-    if (!before.at(3).equal(after.at(3))) {
+    if (!before.at(4).equal(after.at(4))) {
         return "its columns differ";
     }
     return "its values differ";

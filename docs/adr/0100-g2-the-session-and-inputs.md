@@ -59,7 +59,10 @@ api. We can change it any time.", 2026-12-14).
   INTERVAL, HUGEINT, UHUGEINT, UUID and DECIMAL past 18 digits, alone or
   nested, whose hash DuckDB makes symmetric in their parts, so swapped parts
   would collide), with the column
-  names and types, except a local file or glob (each file's real path, size
+  names and types, and the number of the hashing's scheme, raised whenever
+  sqlearn hashes another way or DuckDB's hash changes under it, so an old key
+  reads as sqlearn's change, not the data's: `("content", scheme, rows, hash,
+  schema)`; except a local file or glob (each file's real path, size
   and modification time). A table of a database file is hashed too: its block
   ids are reused by DuckDB after enough updates and checkpoints, so its storage
   is no key (#115); the storage is read only for the changed-in-place warning
