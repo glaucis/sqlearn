@@ -7,6 +7,7 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -312,4 +313,40 @@ TEST_CASE("every NaN is one value to the key", "[keys]") {
     Fixture f;
     CHECK(content_key(f.con, "SELECT 'nan'::DOUBLE AS x").hash ==
           content_key(f.con, "SELECT -'nan'::DOUBLE AS x").hash);
+}
+
+TEST_CASE("values DuckDB's hash folds together are different content", "[keys]") {
+    // DuckDB hashes an INTERVAL as the XOR of its three parts' hashes, and a
+    // 128-bit value (HUGEINT, UHUGEINT, UUID, a DECIMAL past 18 digits) as
+    // the XOR of its halves': a permutation of the parts, or two equal halves,
+    // gives one hash. The key reads such values as their text.
+    Fixture f;
+    const auto key = [&](const std::string &value) {
+        return content_key(f.con, "SELECT " + value + " AS x").hash;
+    };
+    const auto differ = [&](const std::string &a, const std::string &b) {
+        INFO(a << " against " << b);
+        CHECK(key(a) != key(b));
+    };
+    differ("INTERVAL '3 months 2 days'", "INTERVAL '2 months 3 days'");
+    const std::string swapped_a = "(2 * 18446744073709551616 + 1)";
+    const std::string swapped_b = "(18446744073709551616 + 2)";
+    differ(swapped_a + "::HUGEINT", swapped_b + "::HUGEINT");
+    differ(swapped_a + "::UHUGEINT", swapped_b + "::UHUGEINT");
+    differ(swapped_a + "::DECIMAL(38, 0)", swapped_b + "::DECIMAL(38, 0)");
+    // Equal halves hash to 0 whatever they hold.
+    differ("'80000000-0000-0001-0000-000000000001'::UUID",
+           "'80000000-0000-0002-0000-000000000002'::UUID");
+    // Inside a list, a struct, a map or an array, by the same rule.
+    differ("[INTERVAL '3 months 2 days']", "[INTERVAL '2 months 3 days']");
+    differ("{'a': " + swapped_a + "::HUGEINT}", "{'a': " + swapped_b + "::HUGEINT}");
+    differ("MAP {1: " + swapped_a + "::UHUGEINT}", "MAP {1: " + swapped_b + "::UHUGEINT}");
+    differ("[" + swapped_a + "::DECIMAL(38, 0)]::DECIMAL(38, 0)[1]",
+           "[" + swapped_b + "::DECIMAL(38, 0)]::DECIMAL(38, 0)[1]");
+    // A type of the user's own over one of them.
+    f.con.Query("CREATE TYPE big AS HUGEINT");
+    differ(swapped_a + "::big", swapped_b + "::big");
+    // Equal values keep one key.
+    CHECK(key("INTERVAL '3 months 2 days'") == key("INTERVAL '3 months 2 days'"));
+    CHECK(key(swapped_a + "::HUGEINT") == key(swapped_a + "::HUGEINT"));
 }

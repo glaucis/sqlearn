@@ -83,6 +83,77 @@ std::int64_t nanoseconds(std::filesystem::file_time_type time) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(system.time_since_epoch()).count();
 }
 
+/// What a column adds to its row's hash beside DuckDB's own.
+enum class Hashing : std::uint8_t {
+    plain, ///< Nothing: DuckDB's hash tells its values apart.
+    sign,  ///< A float: the sign of a zero, which DuckDB's hash drops.
+    text,  ///< Its text: DuckDB's hash folds some of its values together.
+};
+
+/// The children of a nested type, for `hashing_of`.
+/// @param type The type; one that is not nested has none.
+/// @return Its children's types, or nothing for a nested layout this walk
+/// does not know, whose text is then read instead.
+std::optional<std::vector<const duckdb::LogicalType *>>
+children_of(const duckdb::LogicalType &type) {
+    const auto id = type.id();
+    const auto stored = type.InternalType();
+    std::vector<const duckdb::LogicalType *> children;
+    if (stored == duckdb::PhysicalType::STRUCT) {
+        if (id != duckdb::LogicalTypeId::STRUCT && id != duckdb::LogicalTypeId::UNION) {
+            return std::nullopt;
+        }
+        for (const auto &child : duckdb::StructType::GetChildTypes(type)) {
+            children.push_back(&child.second);
+        }
+    } else if (stored == duckdb::PhysicalType::LIST) {
+        if (id != duckdb::LogicalTypeId::LIST && id != duckdb::LogicalTypeId::MAP) {
+            return std::nullopt;
+        }
+        children.push_back(&duckdb::ListType::GetChildType(type));
+    } else if (stored == duckdb::PhysicalType::ARRAY) {
+        children.push_back(&duckdb::ArrayType::GetChildType(type));
+    }
+    return children;
+}
+
+/// Say what a column of this type adds to its row's hash. DuckDB hashes an
+/// INTERVAL as the XOR of its three parts' hashes and a 128-bit value
+/// (HUGEINT, UHUGEINT, UUID, a DECIMAL past 18 digits) as the XOR of its
+/// halves': a permutation of the parts, or two equal halves, gives one hash
+/// (duckdb/src/common/types/hash.cpp). Strings, lists, arrays and structs
+/// combine their parts in order, so they need nothing of their own. The type
+/// is walked by its storage, so a type of the user's own over one of these
+/// is seen; with an explicit stack, as every tree (ADR 0098).
+/// @param type The column's type.
+/// @return What the column adds.
+Hashing hashing_of(const duckdb::LogicalType &type) {
+    bool floats = false;
+    std::vector<const duckdb::LogicalType *> stack{&type};
+    while (!stack.empty()) {
+        const auto *current = stack.back();
+        stack.pop_back();
+        const auto stored = current->InternalType();
+        if (stored == duckdb::PhysicalType::FLOAT || stored == duckdb::PhysicalType::DOUBLE) {
+            floats = true;
+        } else if (stored == duckdb::PhysicalType::INT128 ||
+                   stored == duckdb::PhysicalType::UINT128 ||
+                   stored == duckdb::PhysicalType::INTERVAL) {
+            return Hashing::text;
+        } else {
+            const auto children = children_of(*current);
+            if (!children) {
+                return Hashing::text;
+            }
+            stack.insert(stack.end(), children->begin(), children->end());
+        }
+    }
+    if (!floats) {
+        return Hashing::plain;
+    }
+    return type.IsNested() ? Hashing::text : Hashing::sign;
+}
+
 } // namespace
 
 ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
@@ -95,10 +166,11 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
         key.schema.emplace_back(names.at(i).GetIdentifierName(), types.at(i).ToString());
     }
     // The columns are renamed by position, so a source with two columns of one
-    // name still has names to refer to. DuckDB's `hash` gives 0.0 and -0.0 one
-    // value, so the sign of each float zero joins the row's hash; a nested
-    // column holding floats joins as its text (which writes the sign). Every
-    // NaN stays one value, as in DuckDB's own comparisons.
+    // name still has names to refer to. DuckDB's `hash` folds some different
+    // values into one (see `hashing_of`): a float column adds the sign of its
+    // zero to the row's hash, and a column holding a value whose hash is
+    // symmetric, or a nested column holding floats, adds its text. Every NaN
+    // stays one value, as in DuckDB's own comparisons.
     std::string aliases;
     std::string extras;
     for (std::size_t i = 0; i < names.size(); ++i) {
@@ -107,16 +179,15 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
             aliases += ", ";
         }
         aliases += column;
-        const auto &type = types.at(i);
-        if (type.id() == duckdb::LogicalTypeId::FLOAT ||
-            type.id() == duckdb::LogicalTypeId::DOUBLE) {
+        switch (hashing_of(types.at(i))) {
+        case Hashing::sign:
             extras += std::format(", (t.{0} = 0 AND signbit(t.{0}))", column);
-        } else if (type.IsNested()) {
-            const auto text = type.ToString();
-            if (text.find("FLOAT") != std::string::npos ||
-                text.find("DOUBLE") != std::string::npos) {
-                extras += std::format(", CAST(t.{} AS VARCHAR)", column);
-            }
+            break;
+        case Hashing::text:
+            extras += std::format(", CAST(t.{} AS VARCHAR)", column);
+            break;
+        case Hashing::plain:
+            break;
         }
     }
     const auto hashed = run(con,

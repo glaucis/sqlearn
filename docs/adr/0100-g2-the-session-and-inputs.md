@@ -55,7 +55,10 @@ api. We can change it any time.", 2026-12-14).
   "everything is read in place, everything in memory is hashed, only a stream
   is copied": "yes"): every input is hashed, the row count and DuckDB's hash of
   each row with its row number (and the sign of each float zero, which
-  DuckDB's hash does not see; every NaN stays one value), with the column
+  DuckDB's hash does not see; every NaN stays one value; and the text of each
+  INTERVAL, HUGEINT, UHUGEINT, UUID and DECIMAL past 18 digits, alone or
+  nested, whose hash DuckDB makes symmetric in their parts, so swapped parts
+  would collide), with the column
   names and types, except a local file or glob (each file's real path, size
   and modification time). A table of a database file is hashed too: its block
   ids are reused by DuckDB after enough updates and checkpoints, so its storage

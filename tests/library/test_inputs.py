@@ -516,6 +516,34 @@ def test_a_frame_whose_zero_turns_negative_gets_a_new_key():
     con.close()
 
 
+@pytest.mark.parametrize(
+    ("kind", "before", "after"),
+    [
+        ("INTERVAL", "INTERVAL '2 months 3 days'", "INTERVAL '3 months 2 days'"),
+        ("HUGEINT", "18446744073709551618", "36893488147419103233"),
+        ("UHUGEINT", "18446744073709551618", "36893488147419103233"),
+        ("DECIMAL(38, 0)", "18446744073709551618", "36893488147419103233"),
+        (
+            "UUID",
+            "'80000000-0000-0001-0000-000000000001'",
+            "'80000000-0000-0002-0000-000000000002'",
+        ),
+        ("INTERVAL[]", "[INTERVAL '2 months 3 days']", "[INTERVAL '3 months 2 days']"),
+    ],
+)
+def test_a_value_whose_hash_duckdb_folds_gets_a_new_key(kind, before, after):
+    """DuckDB's hash gives an INTERVAL's parts, or a 128-bit value's halves,
+    swapped one value: the key reads them as text, so an UPDATE swapping
+    them is new content."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    con.execute(f"CREATE TABLE iv AS SELECT {before}::{kind} AS i")
+    first = _native.read("iv").key
+    con.execute(f"UPDATE iv SET i = {after}::{kind}")
+    assert _native.read("iv").key != first
+    con.close()
+
+
 def test_a_table_updated_in_place_gets_a_new_key(tmp_path):
     """A table updated in place and checkpointed gets a new key, and says so."""
     con = _shop(tmp_path)
