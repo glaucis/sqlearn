@@ -1,0 +1,263 @@
+{
+  "description": "sqlearn's docs: real questions agents ask, each with the doc that answers it, first as typed, then written as docs/agents/finding-things.md says (-structured).",
+  "version": 1,
+  "collection": "sqlearn",
+  "queries": [
+    {
+      "id": "why-cpp",
+      "query": "why is the library rewritten in C++ from scratch rather than ported",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0070-sqlearn-is-rewritten-in-cpp.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "licences",
+      "query": "which licences may code shipped at runtime carry",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0066-permissive-licences-never-copyleft.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "fma",
+      "query": "may a kernel fuse a multiply and an add",
+      "type": "alias",
+      "expected_files": [
+        "docs/adr/0071-fused-multiply-add-only-on-purpose.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "tiers",
+      "query": "when does each tier of the checks run",
+      "type": "topical",
+      "expected_files": [
+        "docs/architecture/testing.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "stores",
+      "query": "who owns each cache folder, its size bound and its cleaner",
+      "type": "topical",
+      "expected_files": [
+        "docs/architecture/stores.md",
+        "docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "loop-record",
+      "query": "how a recorded pass of just loop lets the git hooks skip checks",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "windows-vm",
+      "query": "Windows arm64 machine in Parallels on the Mac",
+      "type": "exact",
+      "expected_files": [
+        "docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md",
+        "docs/architecture/setup.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "dist-accuracy",
+      "query": "how accurate must the normal, t, chi-squared and F functions be",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0096-the-distribution-functions.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "gram",
+      "query": "sqlearn_gram one argument per column",
+      "type": "exact",
+      "expected_files": [
+        "docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "depth",
+      "query": "what happens to a very deeply nested expression",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "hash-key",
+      "query": "why DuckDB hash() alone is not a content key for the data",
+      "type": "cross-domain",
+      "expected_files": [
+        "docs/adr/0100-g2-the-session-and-inputs.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "metadata-first",
+      "query": "detect a changed input file from its metadata before hashing it",
+      "type": "semantic",
+      "expected_files": [
+        "docs/questions/change-detection-metadata.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "weekly-cost",
+      "query": "why the weekly full tier takes over two hours on macOS",
+      "type": "topical",
+      "expected_files": [
+        "docs/questions/weekly-full-tier-cost.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "datasets",
+      "query": "does sqlearn ship or download any datasets",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0053-sqlearn-ships-no-datasets.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "why-cpp-structured",
+      "query": "intent: Why the library is rewritten in C++ group by group rather than ported, not the build's move to Bazel.\nlex: rewrite C++ \"from scratch\" Python frozen\nvec: why is sqlearn rewritten in C++ rather than ported under its Python tests",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0070-sqlearn-is-rewritten-in-cpp.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "licences-structured",
+      "query": "intent: Which licences runtime code may carry, not the licence of the docs.\nlex: licence permissive copyleft MIT BSD Apache\nvec: which licences may the code shipped in the wheel carry",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0066-permissive-licences-never-copyleft.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "fma-structured",
+      "query": "intent: Whether FMA contraction is allowed in kernels, not general compiler flags.\nlex: \"fused multiply-add\" FMA contraction std::fma\nvec: may a kernel fuse a multiply and an add, and when is contraction turned on",
+      "type": "alias",
+      "expected_files": [
+        "docs/adr/0071-fused-multiply-add-only-on-purpose.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "tiers-structured",
+      "query": "intent: When each tier of the checks runs: by change and full, not the benchmark rules.\nlex: tier \"by change\" full verify deep\nvec: when does each tier of the checks run, at a commit and when work is done",
+      "type": "topical",
+      "expected_files": [
+        "docs/architecture/testing.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "stores-structured",
+      "query": "intent: Which cache and build folders exist, who owns each, its bound and its cleaner.\nlex: store owner bound cleaner cache\nvec: every cache and build folder with its owner, size bound and cleaner",
+      "type": "topical",
+      "expected_files": [
+        "docs/architecture/stores.md",
+        "docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "loop-record-structured",
+      "query": "intent: How a passing just loop is recorded so the git hooks can skip checks.\nlex: \"just loop\" record passes hooks pre-push\nvec: how a recorded pass of just loop lets the hooks skip the checks",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "windows-vm-structured",
+      "query": "intent: How the Windows arm64 machine runs on the Mac, not GitHub's Windows runners.\nlex: Windows arm64 Parallels VM SSH\nvec: how is the Windows arm64 machine in Parallels set up and used",
+      "type": "exact",
+      "expected_files": [
+        "docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md",
+        "docs/architecture/setup.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "dist-accuracy-structured",
+      "query": "intent: The accuracy bar of the distribution functions against mpmath.\nlex: ULP mpmath normal chi F distribution\nvec: how accurate must sqlearn's normal, t, chi-squared and F functions be",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0096-the-distribution-functions.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "gram-structured",
+      "query": "intent: Why sqlearn_gram takes one argument per column, the decision not the benchmark.\nlex: sqlearn_gram aggregate argument column\nvec: why is sqlearn_gram an aggregate with one argument per column",
+      "type": "exact",
+      "expected_files": [
+        "docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "depth-structured",
+      "query": "intent: What sqlearn does with a very deeply nested expression and DuckDB's depth limit.\nlex: max_expression_depth nested limit balanced\nvec: what happens to a very deeply nested expression",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "hash-key-structured",
+      "query": "intent: Why DuckDB's hash() alone cannot key the data, and what the key adds.\nlex: hash() collides key encode\nvec: why DuckDB hash() alone is not a content key for the data",
+      "type": "cross-domain",
+      "expected_files": [
+        "docs/adr/0100-g2-the-session-and-inputs.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "metadata-first-structured",
+      "query": "intent: Detecting changed input files by metadata before hashing them, the open question.\nlex: metadata mtime hashing change detection\nvec: detect a changed input file from its metadata before hashing it",
+      "type": "semantic",
+      "expected_files": [
+        "docs/questions/change-detection-metadata.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "weekly-cost-structured",
+      "query": "intent: Why the weekly full tier is slow on macOS, the open question.\nlex: weekly \"full tier\" macOS hours\nvec: why the weekly full tier takes over two hours on macOS",
+      "type": "topical",
+      "expected_files": [
+        "docs/questions/weekly-full-tier-cost.md"
+      ],
+      "expected_in_top_k": 3
+    },
+    {
+      "id": "datasets-structured",
+      "query": "intent: Whether sqlearn ships, generates or downloads datasets.\nlex: datasets devdata ships\nvec: does sqlearn ship or download any datasets",
+      "type": "semantic",
+      "expected_files": [
+        "docs/adr/0053-sqlearn-ships-no-datasets.md"
+      ],
+      "expected_in_top_k": 3
+    }
+  ]
+}

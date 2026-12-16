@@ -360,8 +360,13 @@ commit both of these into it, without being asked:
 
 ## Project tools
 
-- **CodeGraph:** code map in `.codegraph/`, updates on save. Use
-  `codegraph_explore` before grep or reading files. Off: `codegraph uninit`.
+- **Finding things:** code (how it works, who calls it, what a change
+  touches) → `codegraph_explore` first, naming the symbols; docs (why, what
+  was decided, where it is written) → qmd's `query` on the collection
+  `sqlearn` with the filter `archived` false; text you know exactly → grep;
+  DuckDB's code → grep its tree. A subagent sees neither tool's guidance, so
+  its brief names them. How to ask each, what each leaves out, the brief's
+  wording: `docs/agents/finding-things.md`.
 - **Docs layout:** `docs/adr/` (decisions), `docs/architecture/` (how it works),
   `docs/specs/` (what to build), `docs/plans/` (how to build it),
   `docs/questions/` (open questions). New decision → new ADR. Answered question
@@ -373,14 +378,14 @@ commit both of these into it, without being asked:
   saying why, listed under "Archived" in `docs/adr/index.md`. ADR numbers and
   file names never change; an archived file is not edited, except its status
   line and any link a move broke. `just check local links` checks every link.
-- **Docs index:** docs are tagged automatically (frontmatter `type`, `tags`,
-  `summary`, `related`) and indexed in the qmd collection `sqlearn`. Search
-  it before grepping docs. Status: `mdindex status`. Off: delete
-  `.mdindex/` and run `qmd collection remove sqlearn`. The tagger's
-  frontmatter edits are committed, never left in the tree: check that every
-  `related:` path exists, then commit them on their own as `docs: refresh
-  the docs index frontmatter`; edit `summary` and `tags` by hand when
-  needed, never the `mdindex:` line.
+- **The docs index:** mdindex tags every doc (frontmatter `type`, `tags`,
+  `summary`, `related` and a `qmd:` line) and keeps qmd's collection
+  `sqlearn` current through its hooks (`.mdindex/config.json`). Its edits
+  are committed, never left in the tree: check that every `related:` path
+  exists, then commit them on their own as `docs: refresh the docs index
+  frontmatter`; edit `summary` and `tags` by hand when needed, never the
+  `mdindex:` or `qmd:` line. Off: delete `.mdindex/` and run
+  `qmd collection remove sqlearn`; for CodeGraph, `codegraph uninit`.
 - **Matt Pocock setup:** see `docs/agents/` for the issue tracker and the domain
   doc rules.
 

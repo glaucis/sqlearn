@@ -1,3 +1,7 @@
 {
-  "exclude": ["engine/duckdb-python/**", "engine/third_party/**"]
+  "exclude": ["engine/duckdb-python/**", "engine/third_party/**", "old_python/**"],
+  "extensions": {
+    ".bzl": "python",
+    ".inc": "cpp"
+  }
 }
