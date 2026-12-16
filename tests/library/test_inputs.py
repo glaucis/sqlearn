@@ -183,6 +183,19 @@ def test_anything_else_is_duckdbs_own_refusal():
         _native.read(object())
 
 
+def test_an_object_whose_type_name_is_no_valid_text_is_refused():
+    """A type whose module name holds a lone surrogate, which UTF-8 cannot
+    hold, is named with the surrogate escaped in DuckDB's refusal, not a
+    crash."""
+
+    class T:
+        pass
+
+    T.__module__ = "\udc80mod"
+    with pytest.raises(SqlearnError, match=r"(?s)\\udc80mod\.T passed.*Fix: "):
+        _native.read(T())
+
+
 _FEED = "__sqlearn_feed"
 
 

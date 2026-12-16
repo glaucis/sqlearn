@@ -288,15 +288,14 @@ std::string scan_reason(const std::string &raw) {
     return line == std::string::npos ? raw : raw.substr(line + 1);
 }
 
-/// Return the name of an object's type, for a message or a stream's kind.
-/// Read through the name's UTF-8, not `nb::cast<std::string>`: MSVC leaves
-/// that `__forceinline` cast out of line in `read_object` and warns (C4714),
-/// an error under warnings as errors.
+/// Return the name of an object's type, for a message or a stream's kind:
+/// its UTF-8, a lone surrogate (a user's `__module__` may hold one) written
+/// as an escape. Not `nb::cast<std::string>`, which MSVC leaves out of line
+/// in `read_object` and warns of (C4714), an error under warnings as errors.
 /// @param object The object.
 /// @return Its type's name.
 std::string type_name_of(const nb::handle &object) {
-    const nb::str name = nb::type_name(object.type());
-    return {name.c_str()};
+    return printable(nb::type_name(object.type()));
 }
 
 /// Register `data` in duckdb-python's source registry, through its own
