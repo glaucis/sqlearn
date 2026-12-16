@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -94,6 +95,28 @@ struct Shop {
         blocks.push_back(st.unwritten);
         return {blocks, warning};
     }
+};
+
+/// A C API result, destroyed on every path.
+struct Result {
+    duckdb_result value{};
+    Result() = default;
+    Result(const Result &) = delete;
+    Result(Result &&) = delete;
+    Result &operator=(const Result &) = delete;
+    Result &operator=(Result &&) = delete;
+    ~Result() { duckdb_destroy_result(&value); }
+};
+
+/// A C API appender, destroyed on every path.
+struct Appender {
+    duckdb_appender value = nullptr;
+    Appender() = default;
+    Appender(const Appender &) = delete;
+    Appender(Appender &&) = delete;
+    Appender &operator=(const Appender &) = delete;
+    Appender &operator=(Appender &&) = delete;
+    ~Appender() { duckdb_appender_destroy(&value); }
 };
 
 /// The content key of a table `t` of `x` holding exactly these rows, built in
@@ -452,20 +475,24 @@ TEST_CASE("a write through the C API's duckdb_query and appender gives a new con
     auto *handle = reinterpret_cast<duckdb_connection>(&f.con);
     const auto before = content_key(f.con, "SELECT * FROM t");
 
-    duckdb_result result;
-    REQUIRE(duckdb_query(handle, "INSERT INTO t VALUES (3)", &result) == DuckDBSuccess);
-    duckdb_destroy_result(&result);
+    {
+        // duckdb_query fills the result even when it fails, so the guard owns it first.
+        Result result;
+        REQUIRE(duckdb_query(handle, "INSERT INTO t VALUES (3)", &result.value) == DuckDBSuccess);
+    }
     const auto by_query = content_key(f.con, "SELECT * FROM t");
     CHECK(by_query.rows == 3);
     CHECK(by_query.hash != before.hash);
     CHECK(by_query.hash == key_of_rows({1, 2, 3}).hash);
 
-    duckdb_appender appender = nullptr;
-    REQUIRE(duckdb_appender_create(handle, nullptr, "t", &appender) == DuckDBSuccess);
-    REQUIRE(duckdb_appender_begin_row(appender) == DuckDBSuccess);
-    REQUIRE(duckdb_append_int32(appender, 4) == DuckDBSuccess);
-    REQUIRE(duckdb_appender_end_row(appender) == DuckDBSuccess);
-    REQUIRE(duckdb_appender_destroy(&appender) == DuckDBSuccess);
+    {
+        Appender appender;
+        REQUIRE(duckdb_appender_create(handle, nullptr, "t", &appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_begin_row(appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_append_int32(appender.value, 4) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_end_row(appender.value) == DuckDBSuccess);
+        REQUIRE(duckdb_appender_flush(appender.value) == DuckDBSuccess);
+    }
     const auto by_appender = content_key(f.con, "SELECT * FROM t");
     CHECK(by_appender.rows == 4);
     CHECK(by_appender.hash != by_query.hash);
@@ -491,19 +518,41 @@ TEST_CASE("a write from a thread during a read gives the key of one content, nev
         allowed.push_back(key_of_rows(rows));
     }
 
+    std::atomic<bool> reading = false;
     std::atomic<bool> done = false;
+    std::exception_ptr writer_failure;
     std::thread writer([&] {
-        duckdb::Connection other(f.db);
-        for (std::int32_t i = 0; i < writes; ++i) {
-            other.Query("INSERT INTO t VALUES (" + std::to_string(initial + i) + ")");
+        try {
+            // Starts once the reader has begun, so a write overlaps a read.
+            while (!reading) {
+                std::this_thread::yield();
+            }
+            duckdb::Connection other(f.db);
+            for (std::int32_t i = 0; i < writes; ++i) {
+                other.Query("INSERT INTO t VALUES (" + std::to_string(initial + i) + ")");
+            }
+        } catch (...) {
+            writer_failure = std::current_exception();
         }
         done = true;
     });
     std::vector<sq::session::ContentKey> seen;
-    while (!done) {
-        seen.push_back(content_key(f.con, "SELECT * FROM t"));
+    std::exception_ptr reader_failure;
+    reading = true;
+    try {
+        while (!done) {
+            seen.push_back(content_key(f.con, "SELECT * FROM t"));
+        }
+    } catch (...) {
+        reader_failure = std::current_exception();
     }
     writer.join();
+    if (writer_failure) {
+        std::rethrow_exception(writer_failure);
+    }
+    if (reader_failure) {
+        std::rethrow_exception(reader_failure);
+    }
     seen.push_back(content_key(f.con, "SELECT * FROM t"));
 
     for (const auto &key : seen) {
