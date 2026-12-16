@@ -53,6 +53,23 @@ sq_pytest_files(
                 "_changes.py",
             ],
         },
+        # The change tests of relations: the key follows the rows each gives.
+        "test_change_relations.py": {
+            "imports_sqlearn": True,
+            "data": [
+                "conftest.py",
+                "_changes.py",
+            ],
+        },
+        # The change tests of Arrow datasets, hashed on every read; they need
+        # pyarrow, which has no Windows arm64 wheel (SQ_WINDOWS_NOT_BUILT).
+        "test_change_datasets.py": {
+            "imports_sqlearn": True,
+            "data": [
+                "conftest.py",
+                "_changes.py",
+            ],
+        },
         # The change tests of local files and globs: the key follows each way
         # a file changes.
         "test_change_files.py": {

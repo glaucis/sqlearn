@@ -153,6 +153,11 @@ SQ_WINDOWS_NOT_BUILT = {
         "the linalg group needs LAPACK, off there as CMake's SQ_LAPACK is " +
         "(ruling 10); its tests skip there today"
     ),
+    "tests/library/test_change_datasets.py": (
+        "the Arrow dataset's tests, which need pyarrow, which has no Windows " +
+        "arm64 wheel; one list serves both Windows places, so Windows " +
+        "x86-64 skips them too"
+    ),
     "tests/library/test_inputs_arrow.py": (
         "the inputs that need pyarrow (Arrow and Polars objects, a pandas " +
         "Series), which " +
