@@ -43,6 +43,15 @@ the Mac shares out cannot be seen. The other choices: hash every table of
 every database file on every read (gives up group A's gain for files), or
 accept the gap with no network check.
 
+**Answered (Tomas, 2026-12-16):** "if i hold connection, no one els can
+connect to same duckdb database. it is one only", and of the other machine,
+"file it as an idea". sqlearn trusts DuckDB's lock: a database file's write
+count stands while it is attached, read-write or read-only, as on one
+machine the trial showed. A file another machine writes over a shared folder
+is an accepted gap, filed as
+[#117](https://github.com/glaucis/sqlearn/issues/117) (the network file system
+check and the rest are there). Written into the spec's §4.2.
+
 ## 2. A view holding a variable
 
 **What the trial showed (T8).** DuckDB folds `getvariable('k')` into a plain

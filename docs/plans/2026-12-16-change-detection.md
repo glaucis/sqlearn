@@ -97,7 +97,8 @@ Where the work will land (to be fixed by each part's plan):
 
 ## Open questions
 
-- [change-detection-trial.md](../questions/change-detection-trial.md): three
-  points from the trial (a file another machine shares, a view holding a
-  variable, a dataset's filter). They decide parts 3 to 5; part 2, the tests
-  proving today's hash, does not wait on them.
+- [change-detection-trial.md](../questions/change-detection-trial.md): two
+  points from the trial still open (a view holding a variable, a dataset's
+  filter; the first, a file another machine shares, answered 2026-12-16).
+  They decide parts 3 to 5; part 2, the tests proving today's hash, does not
+  wait on them.

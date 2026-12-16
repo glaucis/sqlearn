@@ -191,14 +191,12 @@ part (§7).
   every other process from writing a file attached read-only, as one
   attached read-write (APFS, the Linux machine's own disk, virtiofs).
   Windows was not tried.
-- A file another machine can write (a shared or network folder): the trial
-  refuted the lock there (T5). Another machine wrote a file the Mac held,
-  read-write or read-only, and nothing on the Mac's side said the folder was
-  shared (virtiofs; SMB and NFS not tried). sqlearn cannot always see this
-  case, so it is no doubt sqlearn can apply. Tomas's to decide
-  ([change-detection-trial.md](../questions/change-detection-trial.md),
-  question 1); **until he rules, a table of a database file (A2) stays
-  hashed, as today**.
+- ~~A file another machine can write~~: not a doubt. **Tomas, 2026-12-16:**
+  "if i hold connection, no one els can connect to same duckdb database. it
+  is one only": sqlearn trusts DuckDB's lock while a file is attached. The
+  trial showed another machine writing a file the Mac held over a shared
+  folder (T5); that case is an accepted gap, filed as an idea,
+  [#117](https://github.com/glaucis/sqlearn/issues/117).
 - sqlearn cannot say which database a commit wrote to.
 
 **What a name means.** The memory is filed by the table DuckDB resolves the
@@ -215,7 +213,7 @@ the facts of the file and of its `.wal` file (§4.3) and the checkpoint number
 in the file's header; all the same means nobody wrote to it meanwhile.
 Anything else is a hash. While the file is attached DuckDB's lock keeps other
 programs on the same machine from writing it (shown by the trial, T5;
-another machine: the doubt above).
+another machine over a shared folder: Tomas's accepted gap, #117).
 
 **The identity, as the trial showed it (T3):** (an id sqlearn gives each
 DuckDB instance when it installs the hook; the attachment's `oid`). DuckDB
@@ -486,9 +484,10 @@ spec.
 
 ## 9. Open questions
 
-Three from the trial, Tomas's to decide:
-[change-detection-trial.md](../questions/change-detection-trial.md) (a file
-another machine shares, a view holding a variable, a dataset's filter).
+Two from the trial, Tomas's to decide:
+[change-detection-trial.md](../questions/change-detection-trial.md) (a view
+holding a variable, a dataset's filter; the first, a file another machine
+shares, answered).
 
 Not measured, and offered to him without an answer yet: the
 hash's cost beside a plain pass over the same table (about 1 GB, under a
