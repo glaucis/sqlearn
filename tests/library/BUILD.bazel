@@ -53,6 +53,29 @@ sq_pytest_files(
                 "_changes.py",
             ],
         },
+        # The change tests of local files and globs: the key follows each way
+        # a file changes.
+        "test_change_files.py": {
+            "imports_sqlearn": True,
+            "data": [
+                "conftest.py",
+            ],
+            # Skipped off a virtiofs share (the Linux machine's checkout is
+            # one; no other test folder is), and where no two writes share a
+            # modification time (macOS and Linux showed none in 2000, the
+            # trial's T13; Windows' coarse times may share one).
+            "allowed_skips": {
+                "test_change_files.py::test_a_file_on_a_shared_folder_gets_a_new_key": (
+                    "the test folder is not on a virtiofs share"
+                ),
+                "test_change_files.py::test_a_file_rewritten_within_one_clock_tick_gets_a_new_key[file]": (
+                    "no two writes share a modification time here"
+                ),
+                "test_change_files.py::test_a_file_rewritten_within_one_clock_tick_gets_a_new_key[glob]": (
+                    "no two writes share a modification time here"
+                ),
+            },
+        },
         # Arrow's and Polars' inputs cross the engine's binding; incompatible
         # on Windows, where pyarrow has no arm64 wheel (SQ_WINDOWS_NOT_BUILT).
         "test_inputs_arrow.py": {"imports_sqlearn": True},
