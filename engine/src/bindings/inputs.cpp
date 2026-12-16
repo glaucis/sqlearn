@@ -288,6 +288,17 @@ std::string scan_reason(const std::string &raw) {
     return line == std::string::npos ? raw : raw.substr(line + 1);
 }
 
+/// Return the name of an object's type, for a message or a stream's kind.
+/// Read through the name's UTF-8, not `nb::cast<std::string>`: MSVC leaves
+/// that `__forceinline` cast out of line in `read_object` and warns (C4714),
+/// an error under warnings as errors.
+/// @param object The object.
+/// @return Its type's name.
+std::string type_name_of(const nb::handle &object) {
+    const nb::str name = nb::type_name(object.type());
+    return {name.c_str()};
+}
+
 /// Register `data` in duckdb-python's source registry, through its own
 /// replacement scan: every kind DuckDB's Python reads, and nothing else.
 /// @param con The session's connection.
@@ -321,8 +332,7 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
                 "table name, a file or a pandas frame.");
         }
         throw core::UserError(
-            std::format("sqlearn cannot read the {} passed.",
-                        nb::cast<std::string>(nb::type_name(data.type()))),
+            std::format("sqlearn cannot read the {} passed.", type_name_of(data)),
             error.RawMessage(),
             "Pass what DuckDB's Python reads: a pandas, Polars or Arrow object, a numpy array "
             "or a dict of them, a DuckDB relation, a table name or a file path.");
@@ -691,7 +701,7 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     // Asked before the lock, so no Python object is let go while it is held.
     const bool stream = is_stream(data);
     const bool relation_passed = !stream && is_relation(data);
-    const auto kind = stream ? nb::cast<std::string>(nb::type_name(data.type())) : std::string();
+    const auto kind = stream ? type_name_of(data) : std::string();
     std::unique_ptr<StreamCopy> copy;
     const auto content = hash_object(*con, *handle, kind, relation_passed, copy);
     if (copy) {
