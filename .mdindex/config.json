@@ -26,6 +26,10 @@
   "tags_max": 8,
   "related_max": 12,
   "related_paths_only": true,
+  "related_exclude": [
+    ".claude/**",
+    ".mdindex/**"
+  ],
   "qmd_pattern": "{*.md,docs/**/*.md,old_python/**/*.md}",
   "archived_paths": [
     "**/archived/**",
