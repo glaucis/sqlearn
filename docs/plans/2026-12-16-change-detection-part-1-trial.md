@@ -222,7 +222,7 @@ where Python cannot read a fact).
 - [x] **Step 3:** `just fmt local all`, `just check local links`,
   `just check local all`; commit the documents on `main` with this plan's
   ticks.
-- [ ] **Step 4:** Remove the worktree and delete `trial-115`; check that
+- [x] **Step 4:** Remove the worktree and delete `trial-115`; check that
   nothing of the trial still runs (`docs/agents/background-work.md`).
 - [ ] **Step 5:** Write the plans of parts 2 to 6 from the findings
   (superpowers:writing-plans), or go back to Tomas if Step 1 said so.
