@@ -4,7 +4,9 @@
     "**/*.md"
   ],
   "exclude": [
-    "raw/**"
+    "raw/**",
+    "**/fixture/**",
+    "**/fixtures/**"
   ],
   "types": [
     "adr",
@@ -18,5 +20,10 @@
     "note"
   ],
   "model": "claude-sonnet-5-5",
-  "max_chars": 12000
+  "max_chars": 200000,
+  "effort": "medium",
+  "summary_max": 300,
+  "tags_max": 8,
+  "related_max": 12,
+  "related_paths_only": true
 }
