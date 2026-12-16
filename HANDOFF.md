@@ -7,9 +7,9 @@ Updated: 2026-12-16 · Branch: `main`, G2, the Windows VM's self-reset and
 the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
 `dd7eba8d`) · Checks: `just loop` passed on all three at each pushed tip; on
 GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
-(run 49740784750); since then the search tools' commits on `main`
-(`b46efccd` to `1789dc45`) pushed, `push.yml` green on all five places (run
-49770966323); history taken out of qmd since, not pushed
+(run 49740784750); since then the search tools and the faster GitHub runs,
+`b46efccd` to `a72feed2`, all pushed, `push.yml` green on all five places
+(run 49809478601)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -30,11 +30,11 @@ Tomas, 2026-12-14: "Yes do phase 4", "Keep api. We can change it any time.",
   (no limits of sqlearn's own, DuckDB's depth) and 0099 (G1's decisions, the
   known differences and the departures from the old Python, his to overrule).
 - **What waits on him:** the rulings and departures under "Waiting on the
-  user"; G2 next (one spec).
+  user"; G2 built since (ADR 0100), G3 next (one spec).
 
 **Phase 3b (#81), the distribution functions: merged into `main` at `2bbc762`
-(Tomas, 2026-12-14: "Merge locally"), not pushed.** The normal, t, chi² and F as
-64 functions, `sqlearn_<d>_<kind>` with scipy's names, eight kinds (`pdf`,
+(Tomas, 2026-12-14: "Merge locally"), pushed since.** The normal, t, chi² and F
+as 64 functions, `sqlearn_<d>_<kind>` with scipy's names, eight kinds (`pdf`,
 `logpdf`, `cdf`, `logcdf`, `sf`, `logsf`, `ppf`, `isf`), DOUBLE and FLOAT
 overloads; NaN refused unless `SET sqlearn_nan = 'propagate'`; every answer
 within 4 ULPs of mpmath's (open lists empty, two corners ruled by him);
@@ -407,10 +407,9 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G2 to G12** (Phase 4, #82): G1 built (above), G2 next, one spec. G2's
-   spec takes from G1: the bridge reading the session's
-   `max_expression_depth` (ADR 0098), and the notes "For G3's spec" under
-   "Waiting on the user" where G2 keeps Python objects. Phase 3b's
+2. **G3 to G12** (Phase 4, #82): G1 and G2 built (ADRs 0099, 0100), G3
+   next, one spec, taking the notes "For G3's spec" under "Waiting on the
+   user". Phase 3b's
    follow-ups filed earlier: #104 (the review's later items), #105 (a check
    that `mull.yml` parses).
 3. **The audit of what still runs twice**
@@ -574,7 +573,7 @@ and what is only planned. Do not reopen what he has ruled.
   `profile-test.json.gz`) for the next look at setup, restore and save.
 
 - **The agents' search tools at full use** (2026-12-16, his "make the best
-  setup"; not pushed): mdindex fixed and extended in `claude_setup`
+  setup"; pushed): mdindex fixed and extended in `claude_setup`
   (`361724d` to `2af697b`, installed, its three hooks back): retries on
   dropped connections, a `qmd:` line (type, tags, `archived`) qmd can
   filter on, `sync --adopt`, the collection, folder contexts and embed per
