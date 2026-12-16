@@ -987,9 +987,10 @@ def test_each_read_of_a_table_is_one_full_read(reads):
     later parts' memory of signs must lower."""
     engine._connection().sql("CREATE TABLE counted AS SELECT 1 AS a")
     assert reads() == 0
-    _native.read("counted")
-    _native.read("counted")
+    first = _native.read("counted").key
+    second = _native.read("counted").key
     assert reads() == 2
+    assert first == second
 
 
 def test_the_fresh_key_equals_the_read_key(oracle, tmp_path):

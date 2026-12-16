@@ -1,17 +1,15 @@
 """A local file or glob never gives a stale data key (#115, spec §4.6).
 
 Today a file is keyed by its real path, size and modification time. Each test
-reads before and after a change with `assert_key`: the key must be the key a
+reads before and after a change with `assert_file_key`: the key must be the key a
 fresh full read gives (never stale), and must differ from the key before
 exactly when the content differs. The trial (T13) found these ways a file
 changes; two are ones today's key gets wrong, marked as expected failures
 until part 4 adds the change time.
 """
 
-import itertools
 import os
 import shutil
-import sys
 from pathlib import Path
 
 import _duckdb
@@ -39,7 +37,7 @@ def _write(path, text, mtime_ns):
     os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
-def assert_key(data, *, changed, before):
+def assert_file_key(data, *, changed, before):
     """Read `data`; its key must be the oracle's and differ from `before`
     exactly when `changed` (a file is keyed by its stat: no full read)."""
     key = _native.read(data).key
@@ -78,9 +76,9 @@ def test_a_file_touched_without_change_keeps_its_content(shape):
     target, data = shape
     _write(target, "a\n1\n", _T0)
     before = _rows(data())
-    assert_key(data(), changed=False, before=None)
+    assert_file_key(data(), changed=False, before=None)
     os.utime(target, ns=(_T0 + 5_000_000_000, _T0 + 5_000_000_000))
-    assert_key(data(), changed=False, before=None)
+    assert_file_key(data(), changed=False, before=None)
     assert _rows(data()) == before
 
 
@@ -92,11 +90,11 @@ def test_a_file_replaced_by_rename_gets_a_new_key(shape):
     target, data = shape
     folder = target.parent
     _write(target, "a\n1\n", _T0)
-    first = assert_key(data(), changed=False, before=None)
+    first = assert_file_key(data(), changed=False, before=None)
     other = folder / "new.tmp"
     _write(other, "a\n1\n2\n3\n", _T0)
     os.replace(other, target)
-    second = assert_key(data(), changed=True, before=first)
+    second = assert_file_key(data(), changed=True, before=first)
     assert second != first
     assert (1,) in _rows(data())
     assert (3,) in _rows(data())
@@ -110,13 +108,13 @@ def test_a_file_deleted_and_made_anew_gets_a_new_key(shape):
     """
     target, data = shape
     _write(target, "a\n1\n", _T0)
-    first = assert_key(data(), changed=False, before=None)
+    first = assert_file_key(data(), changed=False, before=None)
     target.unlink()
     if isinstance(data(), Path):
         with pytest.raises(Exception, match=r"(?i)no file|not exist|not found"):
             _native.read(data())
     _write(target, "a\n2\n", _T0 + 3_000_000_000)
-    second = assert_key(data(), changed=True, before=first)
+    second = assert_file_key(data(), changed=True, before=first)
     assert second != first
     assert (2,) in _rows(data())
 
@@ -128,14 +126,14 @@ def test_a_glob_gaining_or_losing_a_file_gets_a_new_key(tmp_path):
     """
     _write(tmp_path / "d1.csv", "a\n1\n", _T0)
     pattern = str(tmp_path / "d*.csv")
-    one = assert_key(pattern, changed=False, before=None)
+    one = assert_file_key(pattern, changed=False, before=None)
     _write(tmp_path / "d2.csv", "a\n2\n", _T0)
-    two = assert_key(pattern, changed=True, before=one)
+    two = assert_file_key(pattern, changed=True, before=one)
     (tmp_path / "d1.csv").unlink()
-    only_second = assert_key(pattern, changed=True, before=two)
+    only_second = assert_file_key(pattern, changed=True, before=two)
     assert only_second != one
     _write(tmp_path / "d1.csv", "a\n1\n", _T0)
-    assert_key(pattern, changed=False, before=two)
+    assert_file_key(pattern, changed=False, before=two)
 
 
 def _on_virtiofs(path):
@@ -179,38 +177,62 @@ def test_a_file_on_a_shared_folder_gets_a_new_key():
         assert _on_virtiofs(folder), f"{shared} is not on a virtiofs mount"
         path = folder / "d.csv"
         _write(path, "a\n1\n", _T0)
-        first = assert_key(path, changed=False, before=None)
+        first = assert_file_key(path, changed=False, before=None)
         _write(path, "a\n1\n2\n", _T0 + 4_000_000_000)
-        assert_key(path, changed=True, before=first)
+        assert_file_key(path, changed=True, before=first)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-@pytest.mark.xfail(
-    sys.platform == "win32", strict=True, reason="part 4: the change time"
-)
+@pytest.mark.xfail(strict=True, reason="part 4: the change time")
+def test_a_file_rewritten_at_the_same_size_with_its_time_put_back_gets_a_new_key(
+    shape,
+):
+    """The same size, the modification time put back: the content differs,
+    today's key does not (the change time moves, and part 4 reads it).
+    Break (when part 4 lands): none of today's source; the strict expected
+    failure turns into a failure once the key reads the change time.
+    """
+    target, data = shape
+    _write(target, "a\n1\n", _T0)
+    first = assert_file_key(data(), changed=False, before=None)
+    stat = target.stat()
+    target.write_bytes(b"a\n2\n")
+    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert (2,) in _rows(data())
+    assert_file_key(data(), changed=True, before=first)
+
+
 def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(tmp_path):
     """Two same-size writes under one modification time (a coarse clock).
-    On Windows they happen, and today's key cannot tell them apart. On macOS
-    and Linux none of 2000 do (the trial's T13): the premise that a key of
-    facts suffices there.
-    Break (macOS, Linux): a coarse clock in `last_write_time` (keys.cpp),
-    for example truncating `nanoseconds(time)` to whole seconds.
+    Where none share a time in 2000 writes (macOS, most Linux) no stale key
+    can come from a tie, and the test passes; Linux kernels before
+    multigrain timestamps, and Windows, do tie. There the key after the tie
+    must not equal the key of the first state: today it does, an expected
+    failure until part 4's too-fresh rule.
+    Break (macOS, Linux without ties): none; a coarse clock in
+    `last_write_time` (keys.cpp) makes ties, and the expected failure shows.
     """
     path = tmp_path / "d.csv"
-    stamps = []
+    real = os.path.realpath(path)
+
+    def built_key():
+        stat = path.stat()
+        return ("file", ((real, stat.st_size, stat.st_mtime_ns),))
+
+    # Prove the construction of the key first: it is what `read` gives.
+    path.write_bytes(b"a\n0\n")
+    assert built_key() == _native.read(path).key
+    stamp = None
     for tries in range(2000):
         path.write_bytes(b"a\n%d\n" % (tries % 2))
-        stamps.append(path.stat().st_mtime_ns)
-        if sys.platform == "win32" and len(stamps) > 1 and stamps[-1] == stamps[-2]:
+        now = path.stat().st_mtime_ns
+        if now == stamp:
             break
-    shared = any(a == b for a, b in itertools.pairwise(stamps))
-    if sys.platform != "win32":
-        assert not shared, "two writes shared a modification time"
-        return
-    assert shared, "no two writes of 2000 shared a modification time"
-    # The file holds the second write; the first, under the same time and
-    # size, had the key this one has: the key must still tell them apart.
-    real = os.path.realpath(path)
-    same_as_first = ("file", ((real, path.stat().st_size, stamps[-1]),))
-    assert _native.read(path).key != same_as_first
+        stamp = now
+    else:
+        return  # no tie: no stale key can come from one here
+    # The file holds the second write; the first had, by its size and time,
+    # the key built now: the key read must still tell them apart.
+    if _native.read(path).key == built_key():
+        pytest.xfail("part 4: the too-fresh rule")

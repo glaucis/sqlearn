@@ -70,6 +70,9 @@ def test_a_filtered_arrow_dataset_is_keyed_by_the_rows_it_gives(tmp_path):
     filtered = dataset.filter(ds.field("year") == 2025)
     whole = assert_key(dataset, changed=False, before=None)
     part = assert_key(filtered, changed=True, before=whole)
-    assert _native.read(dataset).key[2] == 8
-    assert _native.read(filtered).key[2] == 4
+    # A content key is (kind, scheme, row count, hash, schema).
+    _, _, whole_rows, *_ = _native.read(dataset).key
+    _, _, part_rows, *_ = _native.read(filtered).key
+    assert whole_rows == 8
+    assert part_rows == 4
     assert part != whole

@@ -142,20 +142,24 @@ def test_a_read_inside_an_open_transaction_keys_what_it_sees():
     connection (no mutation of today's source does)
     """
     a = duckdb.connect()
-    b = a.cursor()
-    a.execute("CREATE TABLE t AS SELECT 1 AS x")
-    sq.set_config(connection=a)
-    first = assert_key("t", changed=False, before=None)
-    a.execute("BEGIN")
-    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
-    b.execute("INSERT INTO t VALUES (100)")
-    inside = assert_key("t", changed=False, before=first)
-    assert inside == _key_of_rows(1)
-    a.execute("INSERT INTO t VALUES (7)")  # A's own uncommitted write
-    own = assert_key("t", changed=True, before=first)
-    assert own == _key_of_rows(1, 7)
-    a.execute("ROLLBACK")
-    assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
+    try:
+        b = a.cursor()
+        a.execute("CREATE TABLE t AS SELECT 1 AS x")
+        sq.set_config(connection=a)
+        first = assert_key("t", changed=False, before=None)
+        a.execute("BEGIN")
+        assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
+        b.execute("INSERT INTO t VALUES (100)")
+        inside = assert_key("t", changed=False, before=first)
+        assert inside == _key_of_rows(1)
+        a.execute("INSERT INTO t VALUES (7)")  # A's own uncommitted write
+        own = assert_key("t", changed=True, before=first)
+        assert own == _key_of_rows(1, 7)
+        a.execute("ROLLBACK")
+        assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
+    finally:
+        engine._reset_session()
+        a.close()
 
 
 def test_a_read_through_an_older_snapshot_then_after_it_ends():
@@ -165,18 +169,22 @@ def test_a_read_through_an_older_snapshot_then_after_it_ends():
     Also guards a later cache of a key taken inside the transaction.
     """
     a = duckdb.connect()
-    b = a.cursor()
-    a.execute("CREATE TABLE t AS SELECT 1 AS x")
-    sq.set_config(connection=a)
-    a.execute("BEGIN")
-    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
-    b.execute("INSERT INTO t VALUES (100)")
-    old = assert_key("t", changed=False, before=None)
-    assert old == _key_of_rows(1)
-    a.execute("COMMIT")
-    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(101,)]
-    new = assert_key("t", changed=True, before=old)
-    assert new == _key_of_rows(1, 100)
+    try:
+        b = a.cursor()
+        a.execute("CREATE TABLE t AS SELECT 1 AS x")
+        sq.set_config(connection=a)
+        a.execute("BEGIN")
+        assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
+        b.execute("INSERT INTO t VALUES (100)")
+        old = assert_key("t", changed=False, before=None)
+        assert old == _key_of_rows(1)
+        a.execute("COMMIT")
+        assert a.sql("SELECT sum(x) FROM t").fetchall() == [(101,)]
+        new = assert_key("t", changed=True, before=old)
+        assert new == _key_of_rows(1, 100)
+    finally:
+        engine._reset_session()
+        a.close()
 
 
 def _write_cursor(con, db_file):
@@ -189,8 +197,10 @@ def _write_appender(con, db_file):
 
 def _write_second_connection(con, db_file):
     other = duckdb.connect(db_file)
-    other.execute("INSERT INTO t VALUES (100)")
-    other.close()
+    try:
+        other.execute("INSERT INTO t VALUES (100)")
+    finally:
+        other.close()
 
 
 def _write_thread(con, db_file):
@@ -217,12 +227,15 @@ def test_a_write_from_another_connection_a_cursor_an_appender_or_a_thread_gets_a
     """
     db_file = str(tmp_path / "w.duckdb")
     con = duckdb.connect(db_file)
-    con.execute("CREATE TABLE t AS SELECT 1 AS x")
-    sq.set_config(connection=con)
-    first = assert_key("t", changed=False, before=None)
-    write(con, db_file)
-    assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
-    con.close()
+    try:
+        con.execute("CREATE TABLE t AS SELECT 1 AS x")
+        sq.set_config(connection=con)
+        first = assert_key("t", changed=False, before=None)
+        write(con, db_file)
+        assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
+    finally:
+        engine._reset_session()
+        con.close()
 
 
 def test_use_another_schema_keys_the_table_it_resolves_to(con):
@@ -268,16 +281,21 @@ def test_the_same_file_attached_twice_has_one_key(tmp_path):
     """
     path = str(tmp_path / "shared.duckdb")
     first_con = duckdb.connect(path)
-    first_con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
-    with pytest.raises(duckdb.Error, match="already attached"):
-        first_con.execute(f"ATTACH '{path}' AS again")
-    second_con = duckdb.connect(path)
-    sq.set_config(connection=first_con)
-    one = assert_key("t", changed=False, before=None)
-    sq.set_config(connection=second_con)
-    assert_key("t", changed=False, before=one)
-    first_con.close()
-    second_con.close()
+    second_con = None
+    try:
+        first_con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+        with pytest.raises(duckdb.Error, match="already attached"):
+            first_con.execute(f"ATTACH '{path}' AS again")
+        second_con = duckdb.connect(path)
+        sq.set_config(connection=first_con)
+        one = assert_key("t", changed=False, before=None)
+        sq.set_config(connection=second_con)
+        assert_key("t", changed=False, before=one)
+    finally:
+        engine._reset_session()
+        first_con.close()
+        if second_con is not None:
+            second_con.close()
 
 
 def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
@@ -289,14 +307,19 @@ def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
     """
     path = str(tmp_path / "ro.duckdb")
     writer = duckdb.connect(path)
-    writer.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
-    writer.close()
+    try:
+        writer.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    finally:
+        writer.close()
     con = duckdb.connect()
-    sq.set_config(connection=con)
-    con.execute(f"ATTACH '{path}' AS ro (READ_ONLY)")
-    key = assert_key("ro.t", changed=False, before=None)
-    assert key == _key_of_rows(1, 2)
-    con.close()
+    try:
+        sq.set_config(connection=con)
+        con.execute(f"ATTACH '{path}' AS ro (READ_ONLY)")
+        key = assert_key("ro.t", changed=False, before=None)
+        assert key == _key_of_rows(1, 2)
+    finally:
+        engine._reset_session()
+        con.close()
 
 
 def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
@@ -445,4 +468,7 @@ def test_an_empty_table_and_one_row_have_different_keys(con):
     con.execute("CREATE TABLE t (x INTEGER)")
     empty = assert_key("t", changed=False, before=None)
     con.execute("INSERT INTO t VALUES (1)")
-    assert_key("t", changed=True, before=empty)
+    one = assert_key("t", changed=True, before=empty)
+    con.execute("INSERT INTO t VALUES (2)")
+    two = assert_key("t", changed=True, before=one)
+    assert two != empty
