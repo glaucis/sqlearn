@@ -363,7 +363,8 @@ commit both of these into it, without being asked:
 - **Finding things:** code (how it works, who calls it, what a change
   touches) → `codegraph_explore` first, naming the symbols; docs (why, what
   was decided, where it is written) → qmd's `query` on the collection
-  `sqlearn` with the filter `archived` false; text you know exactly → grep;
+  `sqlearn`, which holds live docs alone; history (`archived/`, `old_python/`)
+  → its links, grep or `git log`; text you know exactly → grep;
   DuckDB's code → grep its tree. A subagent sees neither tool's guidance, so
   its brief names them. How to ask each, what each leaves out, the brief's
   wording: `docs/agents/finding-things.md`.
@@ -378,8 +379,8 @@ commit both of these into it, without being asked:
   saying why, listed under "Archived" in `docs/adr/index.md`. ADR numbers and
   file names never change; an archived file is not edited, except its status
   line and any link a move broke. `just check local links` checks every link.
-- **The docs index:** mdindex tags every doc (frontmatter `type`, `tags`,
-  `summary`, `related` and a `qmd:` line) and keeps qmd's collection
+- **The docs index:** mdindex tags every live doc (frontmatter `type`,
+  `tags`, `summary`, `related` and a `qmd:` line) and keeps qmd's collection
   `sqlearn` current through its hooks (`.mdindex/config.json`). Its edits
   are committed, never left in the tree: check that every `related:` path
   exists, then commit them on their own as `docs: refresh the docs index

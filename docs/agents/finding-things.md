@@ -1,10 +1,10 @@
 ---
 type: guide
-tags: [codegraph, qmd, search, tooling, agents, documentation, grep]
-summary: "Guide for agents on choosing between CodeGraph, qmd and grep to find code, docs and exact text in sqlearn, including query construction, filtering, freshness and search-quality benchmarks."
+tags: [codegraph, qmd, search, documentation, tooling, navigation, agents]
+summary: "Guide to choosing between CodeGraph, qmd and grep when finding code, docs and decisions in sqlearn, with usage tips for each tool and what to put in a subagent's brief."
 related: [docs/agents/qmd-bench.json, codegraph.json]
-mdindex: [type=83ca68, tags=1588e3, summary=379f7f, related=896e96, qmd=ad7871]
-qmd: {metadata: {type: guide, tags: [codegraph, qmd, search, tooling, agents, documentation, grep], archived: false}}
+mdindex: [type=83ca68, tags=826814, summary=60aa76, related=896e96, qmd=d1fc41]
+qmd: {metadata: {type: guide, tags: [codegraph, qmd, search, documentation, tooling, navigation, agents], archived: false}}
 ---
 # Finding things: CodeGraph, qmd and grep
 
@@ -46,12 +46,14 @@ questions, so it stays out.
 
 ## qmd, for docs
 
-The collection `sqlearn` holds the root's Markdown, `docs/` and `old_python/`
-(the pattern is `qmd_pattern` in `.mdindex/config.json`). mdindex tags each doc
+The collection `sqlearn` holds the live docs alone: the root's Markdown and
+`docs/` one folder deep (`qmd_pattern` in `.mdindex/config.json`). History
+is left out: the `archived/` folders and `old_python/`. A live ADR names the
+archived one it replaced, so follow its link, grep those folders, or read
+`git log` when you want how a decision came to be. mdindex tags each live doc
 with `type`, `tags`, `summary`, `related` and a `qmd:` line repeating type and
-tags with `archived`: true for an `archived/` folder and for `old_python/`
-(history, never a rule). Each folder carries a context, returned with its
-results, saying what the folder holds.
+tags; each folder carries a context, returned with its results, saying what
+the folder holds.
 
 Write the query yourself; it beats qmd's own expansion. With the MCP `query`
 tool:
@@ -62,9 +64,11 @@ tool:
   "intent": "Why the library is rewritten in C++ group by group, not the build's move to Bazel.",
   "searches": [
     { "type": "lex", "query": "rewrite C++ group \"from scratch\"" },
-    { "type": "vec", "query": "why is sqlearn rewritten in C++ rather than ported under its Python tests" }
-  ],
-  "filter": { "field": "archived", "operator": "eq", "value": false }
+    {
+      "type": "vec",
+      "query": "why is sqlearn rewritten in C++ rather than ported under its Python tests"
+    }
+  ]
 }
 ```
 
@@ -74,15 +78,14 @@ tool:
   `-word` to exclude.
 - **`vec`**: the question in the docs' own words; add a `hyde` passage, the
   answer as the doc would write it, for a subtle question.
-- **`filter`**: `archived` false leaves history out; drop it when you want how a
-  decision changed. Narrow by type with an `and` group:
-  `{"operator":"and","operands":[{"field":"archived","operator":"eq","value":false},{"field":"type","operator":"eq","value":"adr"}]}`.
-  The types: `adr`, `spec`, `architecture`, `guide`, `bug`, `idea`, `question`,
-  `task`, `note`; the `metadata` tool lists what is indexed.
+- **`filter`** narrows by type:
+  `{"field":"type","operator":"eq","value":"adr"}`. The types: `adr`,
+  `spec`, `architecture`, `guide`, `bug`, `idea`, `question`, `task`,
+  `note`; the `metadata` tool lists what is indexed.
 - **Results are leads.** Read the doc with `get` (`path:line:count` for a
   slice) before you rely on it.
 - **From the shell:**
-  `qmd query $'intent: …\nlex: …\nvec: …' -c sqlearn --filter '{"field":"archived","operator":"eq","value":false}'`;
+  `qmd query $'intent: …\nlex: …\nvec: …' -c sqlearn`;
   `qmd search "<words>" -c sqlearn` is keywords alone, instant.
 
 It stays current by mdindex's hooks: a doc Claude writes is queued and
@@ -92,14 +95,13 @@ hand, moved or was deleted. `mdindex status` counts what is untagged;
 
 Search quality is measured by
 `qmd bench docs/agents/qmd-bench.json -c sqlearn` (about ten minutes): each
-question twice, as an agent would type it and as written above. `qmd bench`
-cannot filter, so the filter is measured by running the structured questions
-through `qmd query --filter`. On 2026-12-16, after the re-tag, the answer was
-in the top three for 50% of plain questions (MRR 0.43), 64% of structured ones
-(0.65) and 86% of structured, filtered ones (0.85): the filter does most of the
-work, since history outnumbers current docs (209 to 148) and an archived plan
-often outranks the ADR it led to. When a search misses a doc it should find,
-add that question to the bench.
+question twice, as an agent would type it and as written above. On
+2026-12-16, with history still indexed, the answer was in the top three for
+50% of plain questions (MRR 0.43) and 64% of structured ones (0.65); history
+outnumbered live docs 209 to 148, and an archived plan often outranked the ADR
+it led to. With history left out, 57% of plain questions (0.56) and 86% of
+structured ones (0.85). When a search misses a doc it should find, add that
+question to the bench.
 
 ## In a subagent's brief
 
@@ -107,5 +109,6 @@ A subagent sees neither tool's own guidance. Put this in its brief:
 
 > Find code with `codegraph_explore` (or `codegraph explore "<question>"`),
 > naming the symbols. Find docs with qmd's `query` on the collection
-> `sqlearn`, with `intent`, a `lex` and a `vec` search, and the filter
-> `archived` false. Grep only for text you know exactly.
+> `sqlearn`, with `intent`, a `lex` and a `vec` search; it holds live docs
+> alone, so grep `archived/` folders and `old_python/` for history. Grep
+> only for text you know exactly.

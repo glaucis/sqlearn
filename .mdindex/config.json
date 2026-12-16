@@ -6,7 +6,9 @@
   "exclude": [
     "raw/**",
     "**/fixture/**",
-    "**/fixtures/**"
+    "**/fixtures/**",
+    "**/archived/**",
+    "old_python/**"
   ],
   "types": [
     "adr",
@@ -30,29 +32,19 @@
     ".claude/**",
     ".mdindex/**"
   ],
-  "qmd_pattern": "{*.md,docs/**/*.md,old_python/**/*.md}",
-  "archived_paths": [
-    "**/archived/**",
-    "old_python/**"
-  ],
+  "qmd_pattern": "{*.md,docs/*.md,docs/*/*.md}",
   "contexts": {
     "/": "sqlearn: a scikit-learn alternative whose computation runs as SQL inside DuckDB, being rewritten as a C++ library with thin Python bindings.",
     "HANDOFF.md": "The current state of work: in progress, waiting on Tomas, next up, dead ends and traps.",
     "CLAUDE.md": "The project's rules for agents, and a summary of what is built.",
     "GLOSSARY.md": "The project's terms and what each means.",
-    "docs/adr/": "Architecture decision records: binding decisions, in force unless an ADR in archived/ or a later ADR supersedes them.",
-    "docs/adr/archived/": "History: superseded ADRs or ADRs whose subject is gone. Not rules.",
+    "docs/adr/": "Architecture decision records: binding decisions, in force unless a later ADR supersedes them; superseded ones are in docs/adr/archived/, outside this index.",
     "docs/specs/": "Specs: what to build, for work not yet built.",
-    "docs/specs/archived/": "History: specs of work already built or replaced; the code and the ADRs are the current truth.",
     "docs/plans/": "Plans: how to build a spec, task by task, for work in progress.",
-    "docs/plans/archived/": "History: plans already carried out.",
     "docs/questions/": "Open questions waiting on Tomas's answer.",
-    "docs/questions/archived/": "History: answered questions; each answer lives on in an ADR or the docs.",
     "docs/architecture/": "How the project works now: the parts, the build, the checks, the stores, the setup.",
     "docs/agents/": "How agents work here: working with Tomas, background work, traps, the issue tracker.",
     "docs/benchmarks/": "Benchmark pages: what is measured, how, and the results.",
-    "docs/benchmarks/archived/": "History: benchmarks no longer run.",
-    "docs/reference/": "Reference pages of the public sq. API.",
-    "old_python/": "The old Python library before the C++ rewrite: reference only, never run; not how sqlearn works now."
+    "docs/reference/": "Reference pages of the public sq. API."
   }
 }

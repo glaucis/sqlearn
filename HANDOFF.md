@@ -8,7 +8,8 @@ the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
 `dd7eba8d`) · Checks: `just loop` passed on all three at each pushed tip; on
 GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
 (run 49740784750); since then the search tools' commits on `main`
-(`b46efccd` to this one), not pushed, `just verify local` passed
+(`b46efccd` to `1789dc45`) pushed, `push.yml` green on all five places (run
+49770966323); history taken out of qmd since, not pushed
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -563,8 +564,11 @@ and what is only planned. Do not reopen what he has ruled.
   the bench `docs/agents/qmd-bench.json`, `codegraph.json` without
   `old_python/` (DuckDB tried in the same graph and left out: it crowded
   sqlearn's own code out of plain questions), every doc re-tagged
-  (`554e3646`). Measured: the answer in the top three for 50% of plain
-  questions, 86% of structured, filtered ones (MRR 0.43 to 0.85).
+  (`554e3646`). Then history left out of qmd (his "take it out"): the
+  collection holds live docs alone (`archived/` folders and `old_python/`
+  are for links, grep and `git log`), so no filter is needed. Measured: the
+  answer in the top three for 50% of plain questions before, 57% after, and
+  86% of structured ones (MRR 0.43 to 0.85).
 
 - **The Windows VM recovers by itself** (2026-12-16, his "Yes fix it here
   after g2"): a run that woke the VM and gets no ssh answer within 60 s
