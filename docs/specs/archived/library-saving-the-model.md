@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [saving, loading, models, imports, security, library-breadth]
-summary: "Spec for #55 under ADR 0048: the user saves and opens the trained model in any format, pipe.model_ hands it out and pipe.use_model puts it back; sq.save writes only sqlearn's part, sq.load imports nothing and builds only steps, models and fold schemes from modules already imported; allow=, trust_model= and model= are removed."
-related: [docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md, docs/adr/archived/0047-a-pipeline-saves-as-json.md, docs/specs/archived/library-saving.md, old_python/docs/guide/saving-a-pipeline.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [saving, pipeline, model, serialization, security, load, use-model]
+summary: "Spec for changing sqlearn saving so users save and load their own trained models, sqlearn saves only its part as JSON, loading imports nothing, and pipe.model_ and pipe.use_model are added."
+related: [docs/specs/archived/library-saving.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md, GLOSSARY.md, HANDOFF.md]
+mdindex: [type=d4f02e, tags=0186ef, summary=4c7759, related=89fc5e, qmd=e94634]
+qmd: {metadata: {type: spec, tags: [saving, pipeline, model, serialization, security, load, use-model], archived: true}}
 ---
 # Library breadth: saving the model
 

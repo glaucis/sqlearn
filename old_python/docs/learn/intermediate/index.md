@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [intermediate, pipelines, feature-engineering, model-selection, metrics, python]
-summary: "Landing page for the Intermediate learning level, covering pipelines, feature engineering, model selection, metrics, and out-of-memory data."
-mdindex: [type=83ca68, tags=4920b3, summary=bd0b55, related=81e969]
+tags: [intermediate, learning, pipelines, feature-engineering, model-selection, metrics, large-data]
+summary: "Landing page for the Intermediate learning level, which builds on Beginner and covers pipelines, feature engineering, model selection, in-depth metrics, and out-of-memory data."
+mdindex: [type=83ca68, tags=dcc0fe, summary=1f0add, related=81e969, qmd=e41348]
 related: [old_python/docs/learn/beginner/index.md]
+qmd: {metadata: {type: guide, tags: [intermediate, learning, pipelines, feature-engineering, model-selection, metrics, large-data], archived: true}}
 ---
 # Intermediate
 

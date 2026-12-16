@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [bazel, build-system, checks, tiers, test-selection, cmake]
-summary: "Spec of the move of sqlearn's build and checks from CMake and its own selection to Bazel: two tiers (by change, and full on Tomas's word), what Bazel builds and what stays outside it, the eight parts with their pass marks, and what is deleted."
-related: [docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/before-phase-4.md, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, HANDOFF.md]
+tags: [bazel, build-system, caching, toolchains, ci, testing, migration, duckdb]
+summary: "Archived design spec for moving sqlearn's build, tests and checks from CMake and ad-hoc tooling to Bazel with by-change and full tiers, covering toolchains, flavours, DuckDB's step, wheel, Python tests, checks and the eight-part migration."
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/before-phase-4.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel-inventory.md, docs/architecture/testing.md, engine/bazel/flags.bzl, engine/bazel/pytest.bzl, engine/bazel/release.bzl, engine/bazel/sanitize.bzl, engine/bazel/windows_runner.bazelrc, engine/bazel/toolchain/msvc.bzl]
+mdindex: [type=d4f02e, tags=c7bc49, summary=c7ec48, related=a3fa09, qmd=9baec1]
+qmd: {metadata: {type: spec, tags: [bazel, build-system, caching, toolchains, ci, testing, migration, duckdb], archived: true}}
 ---
 # The move to Bazel
 

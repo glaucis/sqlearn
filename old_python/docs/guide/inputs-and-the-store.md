@@ -1,8 +1,10 @@
 ---
 type: guide
-tags: [inputs, learned-state, store, cache, tables, relations, keep-prepared, search]
-summary: "How sqlearn notices that the data passed to learn or train has changed: a table of a database file edited in place by its storage blocks once checkpointed, with a warning; what it does not notice: a relation or in-memory table edited in place with the same row count; and how a search keeps prepared folds in a DuckDB file across sessions (keep_prepared)."
-related: [docs/adr/0014-learning-store.md, docs/adr/0021-inputs-and-how-the-store-knows-them.md, docs/specs/library-core.md]
+tags: [learning-store, change-detection, duckdb, parquet, caching, keep-prepared, fingerprint]
+summary: "User guide to how sqlearn's learning store detects changed inputs (files, DuckDB tables, relations, DataFrames), what changes go unnoticed, wide-Parquet memory limits, and persisting prepared folds across sessions."
+related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/benchmarks/gram-streaming.md]
+mdindex: [type=83ca68, tags=e3a216, summary=ad4bfd, related=b9901f, qmd=6fa3f0]
+qmd: {metadata: {type: guide, tags: [learning-store, change-detection, duckdb, parquet, caching, keep-prepared, fingerprint], archived: true}}
 ---
 
 # Inputs and the learning store

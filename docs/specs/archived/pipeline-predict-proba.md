@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [pipeline, predict-proba, metrics, roc-curve, average-precision, search]
-summary: "Short spec for Pipeline.predict_proba: one call hands back the target beside one probability column per class, in input order, so every probability metric and curve reads the result directly; with Pipeline.classes_ and Search.predict_proba."
+tags: [pipeline, predict-proba, classification, metrics, duckdb, api-design]
+summary: "Archived spec for Pipeline.predict_proba and classes_: returns the target plus __sqlearn_proba_<i> columns so metrics like roc_curve can read them from one relation, including refusals and Search delegation."
 related: [docs/adr/0050-predict-proba-keeps-the-target.md, docs/specs/archived/library-more-metrics.md, docs/adr/0003-scikit-learn-style-api.md, old_python/docs/guide/evaluating-a-model.md]
+mdindex: [type=d4f02e, tags=bfeeeb, summary=ecf595, related=50970a, qmd=6d274c]
+qmd: {metadata: {type: spec, tags: [pipeline, predict-proba, classification, metrics, duckdb, api-design], archived: true}}
 ---
 # Pipeline.predict_proba
 

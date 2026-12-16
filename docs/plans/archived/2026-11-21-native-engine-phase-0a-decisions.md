@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, adr, documentation, duckdb, phase-0]
-summary: "Implementation plan (Phase 0a) recording the native engine's nine decisions as ADRs 0060-0068, with amendments to older ADRs and CLAUDE.md rules."
-related: [docs/specs/native-engine.md, docs/plans/archived/2026-11-21-native-engine-phase-0b-inventory.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/index.md, docs/questions/multi-engine-support.md, CLAUDE.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md]
-mdindex: [type=0ebb42, tags=26c26f, summary=5092e9]
+tags: [native-engine, adr, documentation, cpp, duckdb, implementation-plan, phase-0]
+summary: "Implementation plan for Phase 0a of the native engine: writing ADRs 0060-0068 with amendments to older ADRs and CLAUDE.md rules, then updating the overview, layout page and glossary, one task per ADR."
+related: [docs/specs/native-engine.md, docs/adr/index.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0004-apache-2-licence.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0009-sphinx-documentation-site.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md]
+mdindex: [type=0ebb42, tags=92199d, summary=c984fc, related=d22869, qmd=7fdc58]
+qmd: {metadata: {type: task, tags: [native-engine, adr, documentation, cpp, duckdb, implementation-plan, phase-0], archived: true}}
 ---
 # Native engine, Phase 0a: the decisions — Implementation Plan
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [learned-state, cache, store, dependencies, search, folds]
-summary: "Records that a store entry's key holds only the steps whose output that step reads, so changing a step relearns only the steps that depend on it, and that a grid search prepares each fold once."
-related: [docs/adr/archived/0014-learning-store.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md]
+tags: [learning-store, cache-keys, pipeline, dependencies, grid-search, superseded]
+summary: "Accepted decision (later archived) that a step's learning-store key depends only on the earlier steps whose output it reads, rather than every step above it, so changing a setting relearns only affected steps."
+related: [docs/adr/0076-the-learning-store-and-its-keys.md]
+mdindex: [type=0fc814, tags=390d50, summary=7fd86f, related=eff48c, qmd=3bd508]
+qmd: {metadata: {type: adr, tags: [learning-store, cache-keys, pipeline, dependencies, grid-search, superseded], archived: true}}
 ---
 # 0024: Store keys follow what a step reads
 

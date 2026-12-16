@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, step-specs, aggregates, duckdb, war-room, spec-review]
-summary: "Review notes on 32 v0.1.0 step specs (aggregates, scalers, imputers, encoders, transforms, filters) from the sqlearn-private war room, with DuckDB 2.0.0…"
+tags: [sqlearn, step-specs, aggregates, scalers, encoders, duckdb, archived-review, war-room]
+summary: "Review notes on batch C of the sqlearn-private war room (32 step-spec files for the v0.1.0 skeleton), comparing aggregates, scalers, imputers, encoders, filters and transforms against the April baseline with DuckDB 2.0.0 checks of the spec claims."
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/C-transform-specs.md]
-mdindex: [type=edb465, tags=8539b9, summary=45a53d]
+mdindex: [type=edb465, tags=519a26, related=5a683f, qmd=a1e451, summary=493f46]
+qmd: {metadata: {type: note, tags: [sqlearn, step-specs, aggregates, scalers, encoders, duckdb, archived-review, war-room], archived: true}}
 ---
 # Batch C: step specs (sqlearn-private war room, April to June 2026)
 

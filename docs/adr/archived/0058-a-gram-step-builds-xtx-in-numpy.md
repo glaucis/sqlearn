@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [execution, gram-matrix, streaming, numpy, step-contract, pca]
-summary: "Records that a Gram step (PCA, later linear regression) learns from XᵀX of its centred columns, which the core builds in numpy from batches DuckDB streams, because XᵀX in SQL alone fails past a few hundred columns; amends ADR 0002."
-related: [docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/specs/archived/library-decomposition.md]
+tags: [gram, numpy, pca, duckdb, streaming, covariance, archived]
+summary: "Archived ADR deciding that a Gram step streams centred rows from DuckDB in batches and builds XᵀX in numpy, because pure-SQL covariance does not scale with column count; later superseded by a C++ aggregate."
+related: [docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/specs/archived/library-decomposition.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md]
+mdindex: [type=0fc814, tags=98f969, summary=eeea37, related=cff655, qmd=e32d35]
+qmd: {metadata: {type: adr, tags: [gram, numpy, pca, duckdb, streaming, covariance, archived], archived: true}}
 ---
 # 0058: A Gram step builds XᵀX in numpy
 

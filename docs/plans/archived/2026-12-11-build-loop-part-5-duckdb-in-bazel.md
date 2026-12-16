@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, duckdb, bazel, unity, ccache, msvc]
-summary: "Part 5 of the build loop: DuckDB built by Bazel's own rules, in unity groups per folder with its own flags, instead of one CMake step; ccache and its stores gone; a check at each DuckDB version bump."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
+type: task
+tags: [bazel, duckdb, build, unity-build, cmake, ccache, cross-platform]
+summary: "Archived implementation plan (part 5 of the build-loop) replacing DuckDB's CMake step with Bazel-native cc_library targets built as per-folder unity groups, removing ccache, with a version-bump check, ADR 0093 and timings."
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, engine/bazel/duckdb/unity.bzl, engine/bazel/duckdb/BUILD.bazel, engine/bazel/duckdb/tests/BUILD.bazel, engine/bazel/duckdb/tests/unity_test.bzl, engine/bazel/flags.bzl, engine/bazel/third_party/duckdb_python.BUILD, engine/bazel/third_party/duckdb_targets.bzl, engine/module/BUILD.bazel, engine/bazel/licence_facts.py]
+mdindex: [type=0ebb42, tags=6b4ba0, summary=521424, related=eb0a5c, qmd=e065a8]
+qmd: {metadata: {type: task, tags: [bazel, duckdb, build, unity-build, cmake, ccache, cross-platform], archived: true}}
 ---
 
 # Part 5: DuckDB built by Bazel, implementation plan

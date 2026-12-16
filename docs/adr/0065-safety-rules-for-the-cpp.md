@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [cpp, safety, sanitizers, fuzzing, static-analysis, architecture-decision]
-summary: "Records the safety rules binding the engine's C++ from its first commit: Core Guidelines coding, strict compiler flags, static analysis, a hardened standard library, sanitizers and fuzzing in just verify and in workflows started by hand, and no crash reaching the user."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/specs/native-engine.md]
+tags: [cpp, memory-safety, sanitizers, fuzzing, static-analysis, compiler-warnings, hardened-stdlib, testing]
+summary: "ADR setting the binding safety rules for sqlearn's C++ engine: Core Guidelines, strict warnings, static analysis, hardened standard library, sanitizers, fuzzing, C++ and SQL tests, and no crash reaching the user."
+related: [docs/specs/native-engine.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/specs/archived/native-engine-phase-1.md, docs/benchmarks/hardened-library.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/specs/archived/bazel.md]
+mdindex: [type=0fc814, tags=d3beeb, summary=333523, related=0bcd8c, qmd=5ca8f1]
+qmd: {metadata: {type: adr, tags: [cpp, memory-safety, sanitizers, fuzzing, static-analysis, compiler-warnings, hardened-stdlib, testing], archived: false}}
 ---
 # 0065: Safety rules for the C++
 

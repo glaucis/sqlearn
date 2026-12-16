@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon]
-summary: "Spec recording the decisions to rewrite sqlearn as a C++ library embedding DuckDB with thin Python bindings, bundling its own DuckDB build, and defining Phase…"
-related: [docs/architecture/overview.md, docs/questions/multi-engine-support.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0007-python-3-12-floor.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md]
-mdindex: [type=d4f02e, tags=1bb9c6, summary=a9984c]
+tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon, gpu, port]
+summary: "Spec recording the decisions to rewrite sqlearn as a C++ library embedding its own DuckDB build with thin Python bindings, the phased plan (0-6), and Phase 0's deliverables such as ADRs, the module inventory, profiling and the backup."
+related: [docs/architecture/overview.md, docs/architecture/engine-inventory.md, docs/benchmarks/engine-profile.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, docs/specs/archived/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/engine-compute-libraries.md, docs/questions/multi-engine-support.md, docs/questions/application-front-end.md]
+mdindex: [type=d4f02e, tags=9fb6c9, related=1bc2dc, qmd=326b44, summary=70a380]
+qmd: {metadata: {type: spec, tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon, gpu, port], archived: false}}
 ---
 # Native engine: the decisions, and Phase 0
 

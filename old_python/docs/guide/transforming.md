@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [transform, log, log1p, sqrt, clip, lower, upper, numpy]
-summary: "How sq.transform changes values with one function (log, log1p, sqrt, clip, lower, upper), and how bad input such as the log of 0 is refused when the value is met."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md]
+tags: [transform, sqlearn, pipeline, log, sqrt, clip, text-normalization, error-handling]
+summary: "User guide for sq.transform, which applies a stateless function to each value of chosen columns, covering shortcuts, NULL handling, refusal of out-of-domain input, and options like keep and suffix."
+related: [docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=c8449d, summary=d147c7, related=5f4665, qmd=2e35b9]
+qmd: {metadata: {type: guide, tags: [transform, sqlearn, pipeline, log, sqrt, clip, text-normalization, error-handling], archived: true}}
 ---
 
 # Transforming: one function per value

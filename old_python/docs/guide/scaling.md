@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [scale, standardscaler, robustscaler, minmaxscaler, maxabsscaler, normalizer, scikit-learn]
-summary: "How sq.scale centres and divides numeric columns (standard, robust, minmax, maxabs), how a near-constant spread is handled, and how sq.scale.normalize divides each row by its norm."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0033-the-mean-is-summed-with-compensation.md, docs/adr/0032-the-median-is-exact-by-sorting.md]
+tags: [scaling, preprocessing, sqlearn, normalization, scikit-learn, pipeline]
+summary: "User guide to sq.scale in sqlearn: the standard, robust, minmax, maxabs and normalize scalers as presets of one centre-and-divide form, with constant-column and row-normalisation behaviour."
+related: [docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=178f31, summary=45b3b7, related=5f4665, qmd=45a207]
+qmd: {metadata: {type: guide, tags: [scaling, preprocessing, sqlearn, normalization, scikit-learn, pipeline], archived: true}}
 ---
 
 # Scaling: centre and divide

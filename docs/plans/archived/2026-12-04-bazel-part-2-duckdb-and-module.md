@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, duckdb, extension, bindings, module, sql-tests, macos]
-summary: "Plan of part 2 of the move to Bazel: sq_group's two copies, the flavour carried by the output folder's suffix, Bazel's own Python, DuckDB built once by a CMake step of our own rule, sqlearn's extension and bindings compiled by Bazel, the one binary linked by Bazel, and one test target a SQL test file, on macOS beside the CMake build."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel-part-1-foundations.md, docs/questions/archived/bazel-prototype.md]
+type: task
+tags: [bazel, duckdb, build-system, cmake, python-module, sql-tests, nanobind, ccache]
+summary: "Implementation plan for part 2 of the move to Bazel: building DuckDB once via a CMake step, compiling sqlearn's extension and bindings, linking the one Python module binary, and running each SQL test file as its own Bazel target."
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, engine/bazel/group.bzl, engine/bazel/flags.bzl, engine/bazel/release.bzl, engine/bazel/module.bzl, engine/bazel/sql_test.bzl, engine/bazel/sql_test.sh]
+mdindex: [type=0ebb42, tags=fac468, summary=f41a71, related=f40a44, qmd=226aef]
+qmd: {metadata: {type: task, tags: [bazel, duckdb, build-system, cmake, python-module, sql-tests, nanobind, ccache], archived: true}}
 ---
 # The move to Bazel, part 2: DuckDB's step, the module and the SQL tests
 

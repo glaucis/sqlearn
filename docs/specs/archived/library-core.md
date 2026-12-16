@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [library-core, pipeline, steps, learn, apply, search, selectors, learning-store]
-summary: "Spec for sqlearn's library core (overview 3.2): the step contract, how runs are planned, the learning store, selectors, lazy results, the search, and the vertical slice that proves them."
-related: [docs/architecture/overview.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0014-learning-store.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/adr/0016-validation-method.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/0020-column-selectors.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0023-lazy-results-out-and-feed.md]
+tags: [library-core, pipeline, duckdb, sql, learning-store, preprocessing, search, validation]
+summary: "Approved spec for sqlearn's core: the step contract, SQL run planning, learning store, column selectors, results, search, metrics, errors and validation, proven by one vertical slice."
+related: [docs/architecture/overview.md, docs/plans/archived/2026-11-04-library-core.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/0020-column-selectors.md, docs/adr/0023-lazy-results-out-and-feed.md]
+mdindex: [type=d4f02e, tags=71edba, summary=0995a5, related=d59a1b, qmd=1280e7]
+qmd: {metadata: {type: spec, tags: [library-core, pipeline, duckdb, sql, learning-store, preprocessing, search, validation], archived: true}}
 ---
 # Library core
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [custom-steps, static, dynamic, errors, feedback, performance]
-summary: "Records how a user's own step is classified static or dynamic (declared and trusted, or inspected with placeholders), and that diagnosis runs only after a failure, with a message naming the step, the cause and the fix."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0014-learning-store.md]
+tags: [custom-steps, static-dynamic, inspection, error-messages, failure-diagnosis, sql-compilation, archived]
+summary: "Archived ADR deciding how user-written steps are classified as static or dynamic by inspecting apply() with placeholders, and how failed runs are diagnosed and reported by locating the failing step."
+related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0014-learning-store.md, docs/adr/0075-the-contract-of-a-users-own-step.md]
+mdindex: [type=0fc814, tags=794ab6, summary=f7b93d, related=d59d85, qmd=af6db4]
+qmd: {metadata: {type: adr, tags: [custom-steps, static-dynamic, inspection, error-messages, failure-diagnosis, sql-compilation, archived], archived: true}}
 ---
 # 0019: Custom steps, and feedback when a run fails
 

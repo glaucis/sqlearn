@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, caches, bazel, uv, pixi, stores]
-summary: "Part 1 of the build loop: one cache folder, sqlearn_cache beside the main checkout, named by SQ_CACHE, holding Bazel's stores, uv's and pixi's caches, with a cleaner that keeps each folder to its bound."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
+type: task
+tags: [cache, bazel, uv, pixi, worktrees, justfile, implementation-plan, tooling]
+summary: "Implementation plan, part 1 of the build loop: one shared sqlearn_cache folder beside the main checkout for Bazel, uv and pixi caches, with a Bazel wrapper, a daily cleaner and workflow updates, split into seven tasks."
+related: [docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop.md, tools/cache_root.sh, tools/fetch.sh, justfile, ".bazelrc", validation/_stores.py, validation/_command.py, engine/bazel/toolchain/repos.bzl, docs/architecture/stores.md, docs/architecture/setup.md]
+mdindex: [type=0ebb42, tags=18fd43, summary=80d3cd, related=ff346c, qmd=0a7709]
+qmd: {metadata: {type: task, tags: [cache, bazel, uv, pixi, worktrees, justfile, implementation-plan, tooling], archived: true}}
 ---
 
 # Part 1: the cache folder, implementation plan

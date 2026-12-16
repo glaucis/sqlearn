@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, gram, pca, batches, sqlearn]
-summary: Times three ways to cut the batches of a Gram learn on 1,000,000 rows of 50, 200 and 500 columns, and the temporary-table way on 1,000,000 and 4,000,000 rows.
-related: [docs/benchmarks/index.md, docs/benchmarks/standard-deviation.md]
+tags: [benchmarks, gram-matrix, duckdb, numpy, batching, performance, parquet]
+summary: "Benchmark comparing three ways (table, fetchmany, file) to cut DuckDB batches for Gram matrix learning, concluding the table approach used by gram_matrix stays the default."
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, old_python/validation/benchmarks/gram_batches.py]
+mdindex: [type=edb465, tags=9f6963, summary=406b07, related=35a379, qmd=4b784e]
+qmd: {metadata: {type: note, tags: [benchmarks, gram-matrix, duckdb, numpy, batching, performance, parquet], archived: false}}
 ---
 # How the batches of a Gram learn are cut
 

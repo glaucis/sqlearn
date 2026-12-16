@@ -1,9 +1,10 @@
 ---
 type: architecture
-tags: [workflow, specs, plans, superpowers, documentation, git]
-summary: "Describes how a part of sqlearn goes from spec to plan to branch to merge, where each kind of document lives, and which agents and skills do the work."
-mdindex: [type=4ca303, tags=f748ff, summary=f2ae93]
-related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/github-actions.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md]
+tags: [workflow, specs, plans, adr, agents, skills, git, documentation]
+summary: "Describes how a part of the project goes from spec to plan to branch to merge, where each kind of document lives and is archived, and which agents and skills do the work."
+mdindex: [type=4ca303, tags=4fc972, summary=01fa2e, related=f40c30, qmd=c573f9]
+related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md, docs/questions/agents-and-skills.md]
+qmd: {metadata: {type: architecture, tags: [workflow, specs, plans, adr, agents, skills, git, documentation], archived: false}}
 ---
 # How work runs
 

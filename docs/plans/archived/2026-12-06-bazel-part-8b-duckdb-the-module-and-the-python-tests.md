@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, windows, msvc, duckdb, python, github-actions]
-summary: "Plan of part 8b of the move to Bazel, the second half of the Windows trial before part 7: Bazel's Python and the package hub on Windows, DuckDB's step under MSVC, the extension, the bindings and the module _duckdb.pyd, the Python tests of today's Windows scope, and the part's pass mark (today's two green Windows stages green under Bazel, or brought to Tomas). It depends on part 8a's places, toolchain and flags."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/architecture/stores.md, docs/architecture/testing.md]
+type: task
+tags: [bazel, windows, duckdb, msvc, python-tests, ci, build]
+summary: "Implementation plan for part 8b of the Bazel migration: Bazel's Python and package hub on Windows, DuckDB's build step under MSVC, the _duckdb.pyd module, Python tests on Windows, and the final pass-mark review and merge."
+related: [docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, engine/bazel/platforms.bzl, engine/bazel/python/BUILD.bazel, engine/bazel/python/package.bzl, engine/bazel/tests/python_versions_test.py, engine/bazel/toolchain/repos.bzl, engine/bazel/duckdb/BUILD.bazel]
+mdindex: [type=0ebb42, tags=352d51, summary=532636, related=f1bcbf, qmd=56022c]
+qmd: {metadata: {type: task, tags: [bazel, windows, duckdb, msvc, python-tests, ci, build], archived: true}}
 ---
 # The move to Bazel, part 8b: DuckDB, the module and the Python tests
 

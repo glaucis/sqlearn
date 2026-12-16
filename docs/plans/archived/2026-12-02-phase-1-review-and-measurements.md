@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [libraries, review, benchmarks, duckdb, hardening, phase-1]
-summary: "Implementation plan to review the libraries sqlearn uses, benchmark its DuckDB build against the official one, and measure the hardened standard library's…"
-related: [docs/specs/archived/native-engine-phase-1.md, just/check.just, docs/architecture/index.md, docs/architecture/testing.md]
-mdindex: [type=0ebb42, tags=2bf904, summary=613f0b]
+tags: [libraries, review, benchmarks, duckdb, hardening, libc++, phase-1]
+summary: "Implementation plan for Phase 1 step 4: a libraries review page with an enforcing check, a benchmark of sqlearn's DuckDB build against the official one, and a measurement of the hardened standard library's cost for Tomas to rule on."
+related: [docs/architecture/libraries.md, validation/_libraries.py, tests/validation/test__libraries.py, just/check.just, docs/architecture/index.md, docs/architecture/testing.md, validation/_licences.py, validation/_bench.py, validation/benchmarks/duckdb_builds.py, docs/benchmarks/duckdb-builds.md]
+mdindex: [type=0ebb42, tags=4e61cb, related=2ef946, qmd=8c275c, summary=a74013]
+qmd: {metadata: {type: task, tags: [libraries, review, benchmarks, duckdb, hardening, libc++, phase-1], archived: true}}
 ---
 # Phase 1 step 4: the review and the measurements Implementation Plan
 

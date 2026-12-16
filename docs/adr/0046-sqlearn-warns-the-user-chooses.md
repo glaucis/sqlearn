@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [api, warnings, opt-in, defaults, refusals, principles]
-summary: "Records that sqlearn never changes on its own what the user asked for or the method a step uses: it keeps the default, raises a SqlearnWarning in the house form naming the better choice, and the user opts in; an explicit choice is never warned about."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0045-datasets-are-relations-built-in-sql.md]
+tags: [warnings, defaults, api-design, user-control, reproducibility, scikit-learn]
+summary: Decision that sqlearn never silently changes what the user asked for; when a better choice exists it keeps the default and raises a SqlearnWarning with a Fix line so the user opts in.
+related: [docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/0003-scikit-learn-style-api.md]
+mdindex: [type=0fc814, tags=7810fb, summary=4f64db, related=ce843c, qmd=077d24]
+qmd: {metadata: {type: adr, tags: [warnings, defaults, api-design, user-control, reproducibility, scikit-learn], archived: false}}
 ---
 # 0046: sqlearn warns, the user chooses
 

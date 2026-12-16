@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [decomposition, pca, library-breadth, numpy, gram-matrix, streaming]
-summary: "Spec for PCA in sqlearn (overview 3.3): sq.decompose.pca as scikit-learn 1.9.1's PCA with svd_solver='covariance_eigh', learned by streaming centred batches from DuckDB into numpy to build XᵀX, applied in SQL; numpy becomes a runtime dependency and the core gains a learn that builds XᵀX."
-related: [docs/architecture/overview.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0016-validation-method.md]
+tags: [pca, decomposition, numpy, gram-matrix, sql, streaming, scikit-learn]
+summary: "Approved spec for sq.decompose.pca: PCA that learns from out-of-memory data by streaming batches into numpy to build XᵀX and eigendecompose it, and applies as plain SQL, plus the reusable Gram-step contract."
+related: [docs/architecture/overview.md, docs/specs/archived/library-feature-selection.md]
+mdindex: [type=d4f02e, tags=cee16e, summary=75e07e, related=d1df2c, qmd=7ed4dd]
+qmd: {metadata: {type: spec, tags: [pca, decomposition, numpy, gram-matrix, sql, streaming, scikit-learn], archived: true}}
 ---
 # Library breadth: decomposition (PCA)
 

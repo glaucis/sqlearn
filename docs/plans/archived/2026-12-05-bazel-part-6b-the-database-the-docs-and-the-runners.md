@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, checks, clangd, compile-commands, sphinx, validation, full-tier, linux]
-summary: "Plan of part 6b of the move to Bazel, the second half of the checks as targets: clangd's compile database from Bazel, the docs and their doctests as one test with MathJax fetched by a pinned repository rule, each validation runner a target with a run command that writes its results, the checks on Linux and in the full tier, and the part's pass mark, among it a docs-only change running the docs' checks alone. It depends on part 6a's main, aspect and mapping."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, docs/adr/0016-validation-method.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/architecture/validation.md]
+type: task
+tags: [bazel, build-system, clangd, docs, validation, ci, testing, migration]
+summary: "Implementation plan for part 6b of the Bazel migration: Bazel-generated clangd compile database, docs and doctests as a test with MathJax repository, validation runners as targets, Linux/full-tier CI checks, and the part's pass mark."
+related: [docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, engine/bazel/check_main.py, engine/bazel/checks.bzl, engine/bazel/tidy.bzl, engine/bazel/compile_lines.py, engine/bazel/compile_commands.bzl, engine/bazel/compile_commands.py, engine/bazel/BUILD.bazel, docs/architecture/setup.md, docs/architecture/stores.md, engine/bazel/toolchain/mathjax.bzl]
+mdindex: [type=0ebb42, tags=273372, summary=68f389, related=eeef6a, qmd=2252ad]
+qmd: {metadata: {type: task, tags: [bazel, build-system, clangd, docs, validation, ci, testing, migration], archived: true}}
 ---
 # The move to Bazel, part 6b: the database, the docs and the runners
 

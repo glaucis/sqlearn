@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [dependencies, updates, dependabot, renovate, pixi, github-actions, architecture-decision]
-summary: "No bot opens update pull requests: the locked tools, uv.lock, the actions' pins and the submodules are moved by hand, when the work calls for it, with the weekly vulnerability check as the alarm."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/archived/sqlearn-complete-setup.md, docs/architecture/setup.md, docs/plans/archived/2026-12-01-locked-tools.md]
+tags: [dependencies, dependabot, renovate, pinning, vulnerability-check, bazel, supply-chain]
+summary: "Decides that no bot (Dependabot, Renovate) opens update pull requests; all pins (tools, actions, uv.lock, submodules, downloads) move by hand, while the weekly vulnerability audit stays as an alarm."
+related: [docs/questions/archived/sqlearn-complete-setup.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/setup.md, docs/specs/archived/bazel.md, engine/cmake/pins.cmake, tools/pixi.lock, tools/checksums.txt, tools/links.txt, tools/expected.toml, tools/images.txt, uv.lock, tests/checks/test_tools_fetch.py]
+mdindex: [type=0fc814, tags=a709d6, summary=e98371, related=72d960, qmd=33238d]
+qmd: {metadata: {type: adr, tags: [dependencies, dependabot, renovate, pinning, vulnerability-check, bazel, supply-chain], archived: false}}
 ---
 # 0086: No bot opens update pull requests
 

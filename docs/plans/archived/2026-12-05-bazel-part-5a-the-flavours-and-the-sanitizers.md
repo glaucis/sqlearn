@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, sanitizers, flavours, leaks, benchmarks, full-tier]
-summary: "Plan of part 5a of the move to Bazel, the first half of the full tier's proofs: the leftovers parts 1 to 4 handed on, the runner's bookkeeping, AddressSanitizer's file and line, the eight flavours of CMake's presets, the sanitizers with their canaries and options, macOS's leaks and the benchmark programs. It holds the constraints, rulings and files both halves share; part 5b follows it on the same branch."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, docs/architecture/stores.md]
+type: task
+tags: [bazel, sanitizers, build-flavours, ci, macos, testing, llvm, migration]
+summary: "Implementation plan for part 5a of the Bazel migration: leftover fixes, runner bookkeeping, ASan file/line reports, eight build flavours, sanitizer tests with canaries and options, macOS leaks checks, and benchmark programs."
+related: [docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-03-bazel.md, engine/bazel/flags.bzl, engine/bazel/sanitizer_env.sh, engine/bazel/full.sh, engine/bazel/compile_test.bzl, engine/bazel/group.bzl, engine/bazel/leaks.bzl, engine/bazel/skipped_on_linux.txt, engine/bazel/toolchain/mull.bzl]
+mdindex: [type=0ebb42, tags=41b102, summary=931be1, related=cf23c1, qmd=14ea1a]
+qmd: {metadata: {type: task, tags: [bazel, sanitizers, build-flavours, ci, macos, testing, llvm, migration], archived: true}}
 ---
 # The move to Bazel, part 5a: the flavours and the sanitizers
 

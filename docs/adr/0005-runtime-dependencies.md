@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [dependencies, packaging, duckdb, numpy, licensing]
-summary: "Decision record on runtime dependencies (`duckdb`, and `numpy` since ADR 0057), each justified in writing and permissively licensed; originally limited to…"
+tags: [dependencies, duckdb, numpy, packaging, licensing, runtime]
+summary: "ADR 0005 limits sqlearn's runtime dependencies to duckdb (later amended to include numpy and sqlearn's own DuckDB build), requires a written justification and permissive licence for each, and allows any tooling in unpublished dev groups."
 related: [docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0004-apache-2-licence.md]
-mdindex: [type=0fc814, tags=85b197]
+mdindex: [type=0fc814, tags=2e4a7f, summary=5f6f65, related=1d09c6, qmd=87601a]
+qmd: {metadata: {type: adr, tags: [dependencies, duckdb, numpy, packaging, licensing, runtime], archived: false}}
 ---
 # 0005: Runtime dependencies, each one justified
 

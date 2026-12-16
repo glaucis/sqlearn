@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, linux, github-actions, openblas, manylinux, caches]
-summary: "Plan of part 4 of the move to Bazel: Linux x64 and arm64 on GitHub's runners. Part 2's and part 3's leftovers first on macOS, then one workflow of Bazel's with its caches, OpenBLAS and DuckDB's step on Linux, the module, the SQL and Python tests, and the manylinux wheel, until both places are green and a second run with nothing changed runs no test but the external ones."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/plans/archived/2026-12-04-bazel-part-3-python-tests-and-wheel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md, docs/architecture/stores.md]
+type: task
+tags: [bazel, linux, github-actions, ci, toolchain, manylinux, caching, wheel]
+summary: "Implementation plan for part 4 of the move to Bazel: building and testing on Linux x64 and arm64 via a new bazel.yml workflow, with OpenBLAS, DuckDB's step, the module, tests and manylinux wheel, plus caching and pass-mark decisions flagged for Tomas."
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/specs/archived/github-actions.md, docs/architecture/stores.md, docs/questions/archived/tool-pinning.md, docs/architecture/libraries.md, docs/architecture/setup.md, docs/architecture/testing.md, validation/_github_caches.py, validation/_manylinux.py, validation/_bazel_runs.py]
+mdindex: [type=0ebb42, tags=4e3bd1, summary=4e973c, related=fe48b0, qmd=10b793]
+qmd: {metadata: {type: task, tags: [bazel, linux, github-actions, ci, toolchain, manylinux, caching, wheel], archived: true}}
 ---
 # The move to Bazel, part 4: Linux x64 and arm64 on GitHub
 

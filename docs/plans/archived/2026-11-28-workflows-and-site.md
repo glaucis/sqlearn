@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [ci, github-actions, release, linux, crash-report, site]
-summary: "Implementation plan for phase 1 step 3: manual release-tier and Pages site workflows on macOS and Linux, with Linux build, linker map and crash-report fixes."
-related: [docs/specs/archived/native-engine-phase-1.md, HANDOFF.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
-mdindex: [type=0ebb42, tags=2661ef, summary=891a71]
+tags: [ci, github-actions, release-tier, linux, wheels, github-pages, cibuildwheel, linker-map]
+summary: "Implementation plan for phase 1 step 3 of the native engine: manually-dispatched release-tier GitHub workflows on macOS and Linux (wheels, linker maps, sanitizers, CodeQL), a GitHub Pages docs deployment, and the build changes Linux needs."
+related: [HANDOFF.md, validation/_crash_report.py, docs/architecture/crash-reports.md, pyproject.toml, validation/_wheel.py, tests/engine/test_crash_report.py, tests/engine/test_package.py]
+mdindex: [type=0ebb42, tags=c5fc89, summary=36043a, related=bea51c, qmd=de8b26]
+qmd: {metadata: {type: task, tags: [ci, github-actions, release-tier, linux, wheels, github-pages, cibuildwheel, linker-map], archived: true}}
 ---
 # The workflows and the site: implementation plan
 

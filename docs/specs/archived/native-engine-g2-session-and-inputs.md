@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [native-engine, phase-4, g2, config, connection, memory, inputs, data-key]
-summary: "Phase 4's second group, G2: the session (sq.set_config, sq.get_config, the connection), the memory budget and reading inputs, rewritten in C++; sqlearn takes every input DuckDB's Python takes, read in place, and recognises a change of in-memory data by hashing its content."
-related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g1-expressions-and-names.md]
+tags: [native-engine, duckdb, session, inputs, data-key, memory-budget, cpp, phase4]
+summary: "Design spec for Phase 4 group G2 of the native C++ engine: process-wide session/config, reading every input DuckDB's Python accepts in place, content-hash data keys, and the memory budget."
+related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, engine/src/bindings/connection.cpp, docs/questions/free-threaded-python.md, tests/public_api.txt, GLOSSARY.md, HANDOFF.md, pyproject.toml, uv.lock]
+mdindex: [type=d4f02e, tags=f57d4c, summary=fc4f0b, related=76d8cd, qmd=14c863]
+qmd: {metadata: {type: spec, tags: [native-engine, duckdb, session, inputs, data-key, memory-budget, cpp, phase4], archived: true}}
 ---
 # Native engine, Phase 4, G2: the session and inputs
 

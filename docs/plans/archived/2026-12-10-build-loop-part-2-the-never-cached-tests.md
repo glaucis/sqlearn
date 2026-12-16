@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, bazel, tests, caching, sharding, githooks]
-summary: "Part 2 of the build loop: the tests tagged external declare what they read and cache, pins_test moves to a new pre-push hook, and the slow tooling tests are sharded, so just verify local with nothing changed runs under 10 s."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/testing.md]
+type: task
+tags: [bazel, caching, tests, sharding, build-loop, githooks, pytest]
+summary: "Implementation plan, part 2 of the build loop, converting never-cached external tests into cached ones with declared inputs, moving pins_test to a pre-push hook, and sharding slow tooling tests."
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, engine/bazel/checks_cover.py, engine/bazel/pytest_main.py, engine/bazel/pytest.bzl, engine/bazel/paths.bzl, tests/githooks/BUILD.bazel, tests/docs/test_links.py, tests/engine/test_raw_layer.py, tests/checks/test_tools_by_path.py, tests/validation/test__bazel.py, tests/validation/BUILD.bazel]
+mdindex: [type=0ebb42, tags=d8b631, summary=f72caf, related=6ad164, qmd=4f266a]
+qmd: {metadata: {type: task, tags: [bazel, caching, tests, sharding, build-loop, githooks, pytest], archived: true}}
 ---
 
 # Part 2: the never-cached tests, implementation plan

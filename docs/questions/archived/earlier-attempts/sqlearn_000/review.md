@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [sqlearn-000, earlier-attempts, library-core, fit, sqlglot, validation, review]
-summary: "Review of the earlier sqlearn_000 repository: its architecture, what to keep, what went wrong, and what its evidence says about the four open library-core questions."
-related: [docs/questions/scikit-learn-api-survey.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/validation-method.md, docs/architecture/overview.md]
+type: note
+tags: [sqlearn, review, prior-art, duckdb, sqlglot, validation, fit-transform, archived]
+summary: "Review of the earlier sqlearn_000 attempt covering its architecture, worth-keeping SQL formulations and validation techniques, defects, and evidence bearing on the project's open questions, plus dependency/licence notes and later commits."
+related: [docs/architecture/overview.md, docs/questions/scikit-learn-api-survey.md, docs/questions/multi-engine-support.md, docs/questions/validation-method.md, docs/adr/0004-apache-2-licence.md, docs/questions/archived/earlier-attempts/README.md]
+mdindex: [type=edb465, tags=79f05a, summary=ab0a45, related=aeaa2e, qmd=0d3994]
+qmd: {metadata: {type: note, tags: [sqlearn, review, prior-art, duckdb, sqlglot, validation, fit-transform, archived], archived: true}}
 ---
 
 # What does `sqlearn_000` teach the library core?

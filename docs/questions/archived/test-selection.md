@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [testing, test-selection, bazel, ci, build-graph]
-summary: "Archived research on how large projects choose which tests to run per change, compared with sqlearn's group-based selection, with proposals and a literature…"
-related: [docs/specs/archived/selection-by-group.md, docs/architecture/testing.md, docs/architecture/overview.md, HANDOFF.md, docs/adr/0043-repeatable-within-rounding.md]
-mdindex: [type=1f5087, tags=04e2cd, summary=ec4957]
+tags: [test-selection, bazel, ci, regression-testing, build-graph, caching, flaky-tests]
+summary: "Archived research question on how large projects choose which tests run per change and which tools fit sqlearn's stack, concluding with Bazel's graph and caches taking over at the cut-over."
+related: [docs/specs/archived/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, docs/specs/archived/selection-by-group.md, docs/architecture/overview.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/architecture/engine-inventory.md, docs/questions/applications-home.md, HANDOFF.md]
+mdindex: [type=1f5087, tags=656920, related=0a6449, qmd=326b67, summary=d1b9b1]
+qmd: {metadata: {type: question, tags: [test-selection, bazel, ci, regression-testing, build-graph, caching, flaky-tests], archived: true}}
 ---
 # How should sqlearn choose which tests and validation run for a change?
 

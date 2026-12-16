@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [native-engine, duckdb, distributions, boost-math, accuracy, float32]
-summary: "Implementation plan for Phase 3b, part 2: the amendments of 2026-12-13 on top of part 1's 28 functions: logcdf, NaN refused with the sqlearn_nan setting, mpmath references with a strict 4-ULP gate on five places, the accuracy work per distribution, float32 overloads and kernels, fuzzing, the benchmark written, the close."
-related: [docs/specs/native-engine-phase-3b.md, docs/plans/2026-12-13-native-engine-phase-3b.md, engine/src/dist/dist.hpp, engine/extension/src/dist_functions.cpp, engine/tests/dist/test_reference.cpp]
+type: task
+tags: [distributions, native-engine, duckdb, float32, accuracy, nan-handling, mpmath, testing]
+summary: "Implementation plan for Phase 3b part 2: take the native engine's distribution functions to 64 (eight kinds, two precisions) with NaN refusal via sqlearn_nan, and every answer within 4 ULPs of mpmath references on five platforms."
+related: [docs/specs/native-engine-phase-3b.md, docs/plans/2026-12-13-native-engine-phase-3b.md, docs/architecture/validation.md, docs/adr/0096-the-distribution-functions.md, docs/adr/index.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, GLOSSARY.md, HANDOFF.md, CLAUDE.md, engine/src/dist/dist.hpp, engine/extension/src/dist_functions.cpp]
+mdindex: [type=0ebb42, tags=bd73e7, summary=921525, related=189d12, qmd=916cf9]
+qmd: {metadata: {type: task, tags: [distributions, native-engine, duckdb, float32, accuracy, nan-handling, mpmath, testing], archived: false}}
 ---
 # Native engine Phase 3b, part 2: the amendments Implementation Plan
 

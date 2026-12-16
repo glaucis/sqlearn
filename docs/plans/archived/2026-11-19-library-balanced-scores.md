@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [metrics, balanced-accuracy, mcc, brier, plan]
-summary: "Implementation plan for balanced_accuracy, mcc and brier in sq.metrics: a counts-based metric class in a new balanced module, a Brier class beside log_loss, validation runners, and the guide."
-related: [docs/specs/archived/library-balanced-scores.md, docs/adr/0042-a-metrics-settings-are-a-call.md]
+type: task
+tags: [metrics, balanced-accuracy, mcc, brier, classification, duckdb, scikit-learn, implementation-plan]
+summary: "Implementation plan to add balanced_accuracy, mcc and brier metrics to sq.metrics, matching scikit-learn 1.9.1 and computed in DuckDB, split into five tasks: three metrics, validation, and docs."
+related: [validation/__main__.py]
+mdindex: [type=0ebb42, tags=9711a9, summary=b3e3c8, related=973cb8, qmd=ac74b6]
+qmd: {metadata: {type: task, tags: [metrics, balanced-accuracy, mcc, brier, classification, duckdb, scikit-learn, implementation-plan], archived: true}}
 ---
 # Balanced scores Implementation Plan
 

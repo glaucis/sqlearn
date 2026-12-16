@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [aggregates, median, quantile, mode, learn, compositor, larger-than-memory]
-summary: "Records that sq.agg's staged aggregates (quantiles, median, mode) may appear anywhere in a learned value, including inside another aggregate, which supersedes the part of ADR 0032 requiring a median marker to be a whole learned value."
-related: [docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/specs/archived/library-preprocessing.md]
+tags: [aggregates, median, quantiles, duckdb, learn-stage, preprocessing, staged-aggregates]
+summary: "ADR 0036 allows staged aggregates (quantiles, median, mode) to appear anywhere within a learned value, including nested inside other aggregates, extending ADR 0032; it is archived and superseded by ADR 0078."
+related: [docs/adr/0078-how-aggregates-learn.md, docs/benchmarks/archived/category-lookup.md]
+mdindex: [type=0fc814, tags=02a84c, summary=548ca2, related=8e8cab, qmd=673255]
+qmd: {metadata: {type: adr, tags: [aggregates, median, quantiles, duckdb, learn-stage, preprocessing, staged-aggregates], archived: true}}
 ---
 # 0036: Staged aggregates anywhere in a learned value
 

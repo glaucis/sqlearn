@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [native-engine, phase-4, g2, config, connection, memory, inputs, data-key, architecture-decision]
-summary: "G2's decisions: sqlearn takes everything DuckDB takes, in and out; inputs are read through duckdb-python's own reader, in place, only a stream copied into one private database; a change of data is recognised by hashing its content, except local files; amends ADR 0076's data key and ADR 0029's refusal of a cursor's relation."
-related: [docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/plans/archived/2026-12-15-native-engine-g2.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
+tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, cpp]
+summary: "Accepted decision for G2 of the native engine: a process-wide C++ session, reading user inputs in place through duckdb-python, a content-hash data key for the learning store, a memory budget, and listed departures from the old Python."
+related: [docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/specs/archived/native-engine-g2-session-and-inputs.md]
+mdindex: [type=0fc814, tags=2ba2d0, summary=9cd0b7, related=442b47, qmd=b48b92]
+qmd: {metadata: {type: adr, tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, cpp], archived: false}}
 ---
 # 0100: G2, the session and the inputs
 

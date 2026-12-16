@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [exploration, eda, profiling, missing-values, correlations, cardinality]
-summary: "Spec for the first exploratory data analysis module (overview 3.6): sq.explore functions that run now on a dataset inside DuckDB (profile, histogram, top values, missing patterns, correlations) and return relations, checked against pandas and numpy."
-related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempts/sqlearn-v04/exploration-helpers.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md]
+tags: [explore, eda, duckdb, profiling, statistics, correlations, archived]
+summary: "Archived spec for the sq.explore module: DuckDB-based exploratory analysis functions (profile, histogram, top, missing, correlations) returning relations, with pandas-compatible statistics and build-time rulings."
+related: [docs/architecture/overview.md, docs/questions/application-front-end.md, docs/questions/applications-home.md, docs/benchmarks/explore-correlations.md]
+mdindex: [type=d4f02e, tags=4ad8df, summary=bfe47c, related=5d9189, qmd=34a485]
+qmd: {metadata: {type: spec, tags: [explore, eda, duckdb, profiling, statistics, correlations, archived], archived: true}}
 ---
 # Exploratory data analysis: the module (`sq.explore`)
 

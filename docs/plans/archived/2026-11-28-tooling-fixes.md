@@ -1,8 +1,10 @@
 ---
 type: task
-tags: [tooling, checks, build, ccache, uv, test-selection, cleanup]
-summary: "Plan for the small tooling fixes before the rewrite: the SQL tests' data files, the 24 s rebuild, just done's order, the compiler stamp, and the follow-ups of issues #85 and #86."
-related: [HANDOFF.md, justfile, pyproject.toml, docs/architecture/setup.md, docs/architecture/testing.md]
+tags: [tooling, build, testing, ccache, crash-handler, cmake, fuzzing, licences]
+summary: "Archived implementation plan of 22 tasks clearing small tooling fixes from HANDOFF.md and issues #85 and #86: group fingerprints, lockfile ordering, build isolation for ccache, Fix lines, flavour flags, fuzz corpus cap, licence digests, crash handler gaps and a crash-report reader."
+related: [docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/crash-reports.md, engine/cmake/pins.cmake, engine/src/crash/handler.cpp, engine/src/raw/images.cpp]
+mdindex: [type=0ebb42, tags=072909, summary=afca11, related=3c2943, qmd=90ee58]
+qmd: {metadata: {type: task, tags: [tooling, build, testing, ccache, crash-handler, cmake, fuzzing, licences], archived: true}}
 ---
 # The small tooling fixes: implementation plan
 

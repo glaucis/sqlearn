@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [select, feature-selection, variancethreshold, selectkbest, selectpercentile, f_classif, f_regression, chi2, search, scikit-learn]
-summary: "How sq.select drops columns that tell a model nothing: variance, best and percentile feature selectors, the f_classif, f_regression and chi2 scores, a search over k that learns each fold once, and the edge rules (no column left, missing values)."
-related: [docs/specs/library-feature-selection.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, docs/adr/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md, docs/guide/tuning-a-model.md, docs/guide/making-features.md]
+tags: [feature-selection, select, variance, duckdb, pipeline, scoring, scikit-learn]
+summary: "User guide for sq.select feature selectors (variance, best, percentile): scoring methods, target requirements, pipeline use, searching over k, and edge-case rules."
+related: [docs/adr/0055-a-target-step-need-not-cross-fit.md]
+mdindex: [type=83ca68, tags=593c9d, summary=5b6583, related=603bee, qmd=84a26b]
+qmd: {metadata: {type: guide, tags: [feature-selection, select, variance, duckdb, pipeline, scoring, scikit-learn], archived: true}}
 ---
 
 # Selecting features

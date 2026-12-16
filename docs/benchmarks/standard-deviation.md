@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, std, numerics, larger-than-memory, sqlearn]
-summary: "Times the two-pass standard deviation against DuckDB's one-pass stddev_pop on 20,000,000 rows under a 64 MB limit on one thread, and with no limit, with each result's distance from the exact value."
+tags: [benchmarks, standard-deviation, numerical-accuracy, duckdb, performance, two-pass]
+summary: "Benchmark report comparing DuckDB's one-pass stddev_pop with sqlearn's new two-pass sq.agg.std on 20M rows, giving timings (about 2.5-2.9x slower) and ULP error against an exact value, without making a recommendation."
 related: [docs/benchmarks/index.md, docs/benchmarks/onehot-second-run.md, docs/benchmarks/archived/category-lookup.md]
+mdindex: [type=edb465, tags=faf752, summary=ebfcae, related=3b3794, qmd=baa820]
+qmd: {metadata: {type: note, tags: [benchmarks, standard-deviation, numerical-accuracy, duckdb, performance, two-pass], archived: false}}
 ---
 # The standard deviation in two passes
 

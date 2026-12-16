@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [github-actions, caches, ccache, release-tier, cleaning, implementation-plan]
-summary: "Implementation plan for issue #90: the stores page and the cleaning recipes, the cleaning job and the cache key on GitHub, Python 3.12 tested once and in parallel, a cache for the Linux wheels, and the SQL tests' deployment target."
-related: [docs/specs/archived/actions-and-caches.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, .github/workflows/site.yml, .github/actions/prepare/action.yml, justfile]
+type: task
+tags: [github-actions, caching, ci, just, build-cache, cleanup, macos, release-tier]
+summary: "Archived implementation plan for issue #90: give every cache and build folder an owner and cleaning recipe, key the build cache on compilers, add Actions cache cleanup, and cut warm macos-checks from 41 to 28 minutes."
+related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/stores.md, docs/adr/index.md, docs/architecture/index.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/workflow.md, docs/architecture/python-versions.md, validation/_stores.py, validation/_github_caches.py]
+mdindex: [type=0ebb42, tags=442d57, summary=b2cb59, related=83c7b8, qmd=43f7d8]
+qmd: {metadata: {type: task, tags: [github-actions, caching, ci, just, build-cache, cleanup, macos, release-tier], archived: true}}
 ---
 # Actions and caches: implementation plan
 

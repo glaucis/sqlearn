@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [native-engine, duckdb, aggregate, gram-matrix, blas, numerical-accuracy]
-summary: "Archived spec for sqlearn_gram, a one-pass DuckDB C++ aggregate computing centred XᵀX (and Xᵀy) with Chan merging, BLAS, and memory counted against…"
-related: [docs/specs/native-engine.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md]
-mdindex: [type=d4f02e, tags=950eed, summary=730f47]
+tags: [native-engine, duckdb, gram-matrix, pca, blas, cpp, aggregate, numerics]
+summary: "Archived, as-built spec for Phase 2 of the native engine: the sqlearn_gram and sqlearn_gram_target DuckDB aggregates computing XtX in one pass with inline centring, via Accelerate/OpenBLAS, with memory, validation and benchmark rules."
+related: [docs/specs/native-engine.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/architecture/stores.md, docs/architecture/validation.md, docs/architecture/engine-inventory.md, docs/architecture/libraries.md, docs/benchmarks/gram.md, docs/questions/archived/phase-2-review.md, tests/engine/test_gram_memory.py, engine/extension/src/gram_function.cpp, THIRD_PARTY.md]
+mdindex: [type=d4f02e, tags=586763, related=ddbcd4, qmd=d4c009, summary=1b3dc9]
+qmd: {metadata: {type: spec, tags: [native-engine, duckdb, gram-matrix, pca, blas, cpp, aggregate, numerics], archived: true}}
 ---
 # Native engine, Phase 2: `sqlearn_gram`
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [caches, build-folders, cleaning, process, architecture-decision]
-summary: "Every cache and build folder has an owner, a bound and a rule that removes it, listed on the stores page; a new one joins the page in the commit that creates it."
-related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md]
+tags: [caches, storage, cleanup, ci, build-folders, ownership]
+summary: "Decision that every cache or build folder must have an owner, a bound and an automated removal rule, and be listed on the stores page when created."
+related: [docs/architecture/stores.md]
+mdindex: [type=0fc814, tags=e2e702, summary=21868a, related=10ac0a, qmd=034f4c]
+qmd: {metadata: {type: adr, tags: [caches, storage, cleanup, ci, build-folders, ownership], archived: false}}
 ---
 # 0082: Every store has an owner and a cleaner
 

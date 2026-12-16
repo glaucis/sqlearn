@@ -1,3 +1,11 @@
+---
+type: guide
+tags: [codegraph, qmd, search, tooling, documentation, agents, code-navigation]
+summary: "Guide to choosing between CodeGraph, qmd and grep for finding code, docs and exact text in sqlearn, with query examples, filters, freshness behavior and a snippet for subagent briefs."
+related: [docs/agents/qmd-bench.json, codegraph.json]
+mdindex: [type=83ca68, tags=c3828b, summary=cd8357, related=896e96, qmd=a71038]
+qmd: {metadata: {type: guide, tags: [codegraph, qmd, search, tooling, documentation, agents, code-navigation], archived: false}}
+---
 # Finding things: CodeGraph, qmd and grep
 
 Three tools find things in sqlearn, each best at one kind of question. Pick by

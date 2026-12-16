@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [glossary, terminology, pipeline, duckdb, engine, definitions]
-summary: "Glossary defining sqlearn domain terms: recipe, learned part, stable key, and trained model for saved pipelines."
+tags: [glossary, terminology, sqlearn, pipeline, duckdb, selectors, engine, kernels]
+summary: "Glossary defining sqlearn's domain terms such as recipe, learned part, data key, stream, gram step, profile, native engine, kernel, selector, aggregate and marker, as the code and docs use them."
 related: [docs/adr/archived/0047-a-pipeline-saves-as-json.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md]
-mdindex: [type=edb465, tags=507f8d]
+mdindex: [type=edb465, tags=aa7e9a, summary=221343, related=06529e, qmd=6f70ae]
+qmd: {metadata: {type: note, tags: [glossary, terminology, sqlearn, pipeline, duckdb, selectors, engine, kernels], archived: false}}
 ---
 # Glossary
 

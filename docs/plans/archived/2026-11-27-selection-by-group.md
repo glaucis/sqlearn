@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [checks, selection, tests, validation, benchmarks, groups, plan]
-summary: "Plan for selecting by group: a CMake manifest of the C++ groups and what they claim, comment-free per-group fingerprints of the module, per-group records for the validation runners and the Python test sets, the module fingerprint in the other checks, the coverage audit, and the benchmarks' due list."
-related: [docs/specs/archived/selection-by-group.md]
+type: task
+tags: [testing, fingerprints, cpp-groups, cmake, validation, benchmarks, caching, bazel]
+summary: "Archived implementation plan for selecting tests, validation runners and benchmarks by C++ group fingerprint (comments stripped) instead of rerunning everything; superseded by the Bazel cut-over."
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/selection-by-group.md, validation/__main__.py, tests/validation/test___main__.py]
+mdindex: [type=0ebb42, tags=c19ac0, summary=352eb2, related=b8ee11, qmd=b15f37]
+qmd: {metadata: {type: task, tags: [testing, fingerprints, cpp-groups, cmake, validation, benchmarks, caching, bazel], archived: true}}
 ---
 # Selecting by group Implementation Plan
 

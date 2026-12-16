@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [build-loop, github-actions, bazel, caches, weekly, architecture-decision]
-summary: "Every branch push runs bazel.yml by change on the five places at once (push.yml), then one cleaning; the full tier runs warm on the five places each week. The Actions cleaner keeps main's entries for good, a branch's 30 days unread or until the branch is deleted, within 45 GB, and the prune after a by-change run gives way to a 6 GB least-recently-used trim before every save."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
+tags: [ci, github-actions, bazel, caching, workflows, build-loop]
+summary: "Decides that GitHub runs Bazel on all five platforms on every branch push, adds a weekly full-tier run, and replaces cache pruning with a size-bounded trim and revised cleaner rules and budget."
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/plans/2026-12-04-bazel-audit-by-change.md]
+mdindex: [type=0fc814, tags=4f8d7c, summary=b7d0e9, related=929396, qmd=5d844c]
+qmd: {metadata: {type: adr, tags: [ci, github-actions, bazel, caching, workflows, build-loop], archived: false}}
 ---
 
 # 0095: GitHub runs Bazel on each push

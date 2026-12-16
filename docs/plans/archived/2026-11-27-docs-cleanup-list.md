@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [docs-cleanup, adr, archiving, consolidation, documentation]
-summary: "Archived cleanup plan listing a keep/archive/amend/consolidate verdict per docs file, six proposed consolidated ADRs, and Tomas's answers to open questions."
-related: [docs/plans/archived/2026-11-27-docs-cleanup.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
-mdindex: [type=0ebb42, tags=5b8cd6, summary=eed21e]
+tags: [docs-cleanup, documentation, adr, archive, consolidation, audit, old-python]
+summary: "Per-document audit table for the docs cleanup, giving each file a keep, archive, amend or consolidate verdict, with Tomas's recorded answers and six proposed consolidated ADRs."
+related: [docs/plans/archived/2026-11-27-docs-cleanup.md, docs/architecture/overview.md, docs/agents/issue-tracker.md]
+mdindex: [type=0ebb42, tags=85436d, summary=08598d, related=ca2fb4, qmd=d748c2]
+qmd: {metadata: {type: task, tags: [docs-cleanup, documentation, adr, archive, consolidation, audit, old-python], archived: true}}
 ---
 # The docs cleanup: what is kept, archived, amended, consolidated
 

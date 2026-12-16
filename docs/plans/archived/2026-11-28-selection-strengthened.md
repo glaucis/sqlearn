@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [test-selection, cmake, layering, build, validation, archived]
-summary: "Archived implementation plan to strengthen test selection: static-archive test programs, a layering check, `just affected`, and `just sweep`."
-related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
-mdindex: [type=0ebb42, tags=3739fc, summary=335c45]
+tags: [testing, test-selection, cmake, validation, layering, sweep, archived-plan]
+summary: "Archived four-task implementation plan to strengthen test selection: link test programs from static archives, add a group layering check, `just affected` to explain reruns, and `just sweep` to compare a full run with the selection."
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/test-selection.md, docs/architecture/testing.md]
+mdindex: [type=0ebb42, tags=2392cd, summary=055888, related=a501f8, qmd=bcd396]
+qmd: {metadata: {type: task, tags: [testing, test-selection, cmake, validation, layering, sweep, archived-plan], archived: true}}
 ---
 # The selection, strengthened: implementation plan
 

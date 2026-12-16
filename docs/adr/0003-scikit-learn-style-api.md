@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [api-design, scikit-learn, conventions, estimator]
-summary: "Accepted decision that sqlearn's public API follows scikit-learn conventions (fit/transform, Pipeline, learned attributes ending in _), with later ADRs…"
+tags: [api-design, scikit-learn, estimator, pipeline, naming]
+summary: "Accepted decision that sqlearn's user-facing API follows scikit-learn conventions, with later ADRs amending verbs, search, results and naming, and departures requiring their own ADR."
 related: [docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0034-a-grouped-api.md, docs/adr/0039-the-search-names-as-groups.md, docs/questions/scikit-learn-api-survey.md]
-mdindex: [type=0fc814, tags=16d5f3, summary=44f028, related=8cd0af]
+mdindex: [type=0fc814, tags=a4cb7e, related=8cd0af, qmd=ee06cb, summary=727ea1]
+qmd: {metadata: {type: adr, tags: [api-design, scikit-learn, estimator, pipeline, naming], archived: false}}
 ---
 # 0003: scikit-learn-style API
 

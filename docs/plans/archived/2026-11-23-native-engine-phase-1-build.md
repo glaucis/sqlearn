@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [native-engine, phase-1, build, cmake, cpp, plan]
-summary: "Phase 1 step 2: DuckDB 2.0.1 and its Python package as submodules under engine/, sqlearn's C++ skeleton and nanobind module compiled into DuckDB's own binary, one wheel, sq.version() from C++, the start-up check, and every C++ tool of spec §3.2 and §3.9 on the skeleton."
-related: [docs/specs/archived/native-engine-phase-1.md, docs/specs/native-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md]
+type: task
+tags: [cmake, duckdb, native-engine, cpp, build, testing, sanitizers, submodules]
+summary: "Implementation plan for Phase 1 step 2: building sqlearn as one package embedding DuckDB 2.0.1 with its C++ engine, plus the C++ test, sanitizer, fuzzing, coverage and licence tooling, in 13 tasks."
+related: [docs/specs/native-engine.md, docs/questions/free-threaded-python.md, validation/_licences.py, engine/cmake/pins.cmake, pyproject.toml, justfile, THIRD_PARTY.md]
+mdindex: [type=0ebb42, tags=0202ea, summary=381fd9, related=5c14de, qmd=51bcdc]
+qmd: {metadata: {type: task, tags: [cmake, duckdb, native-engine, cpp, build, testing, sanitizers, submodules], archived: true}}
 ---
 # Phase 1 step 2: the build, Implementation Plan
 

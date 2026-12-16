@@ -1,8 +1,9 @@
 ---
 type: adr
-tags: [spelling, conventions, style, british-english, identifiers]
-summary: Decision to write prose in British English while keeping code identifiers in American spelling to match scientific-Python conventions.
-mdindex: [type=0fc814, tags=df4dad, summary=bdc446]
+tags: [spelling, conventions, british-english, american-english, identifiers, style]
+summary: "Decides that prose (docs, comments, docstrings) uses British English while code identifiers use American spelling to match the scientific-Python ecosystem, with typos checking at locale en."
+mdindex: [type=0fc814, tags=420353, summary=87af6b, qmd=b7f07e]
+qmd: {metadata: {type: adr, tags: [spelling, conventions, british-english, american-english, identifiers, style], archived: false}}
 ---
 # 0010: British prose, American identifiers
 

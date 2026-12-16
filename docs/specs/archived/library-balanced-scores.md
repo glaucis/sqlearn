@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [metrics, balanced-accuracy, mcc, brier, imbalanced-classes, library-breadth]
-summary: "Short spec for three more scores in sq.metrics: balanced accuracy, the Matthews correlation coefficient (mcc) and the Brier score (brier), computed in SQL and matching scikit-learn 1.9.1, usable in a search."
-related: [docs/specs/archived/library-metrics.md, docs/specs/archived/library-more-metrics.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0016-validation-method.md]
+tags: [metrics, balanced-accuracy, mcc, brier, classification, scikit-learn, sql]
+summary: "Design spec adding three scores to the sqlearn metrics library, balanced_accuracy, mcc and brier, computed in SQL by DuckDB and matching scikit-learn 1.9.1 behavior."
+related: [docs/architecture/overview.md, docs/specs/archived/library-more-metrics.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+mdindex: [type=d4f02e, tags=6bfd7b, summary=d27983, related=9956fc, qmd=e8d901]
+qmd: {metadata: {type: spec, tags: [metrics, balanced-accuracy, mcc, brier, classification, scikit-learn, sql], archived: true}}
 ---
 # Library breadth: balanced scores
 

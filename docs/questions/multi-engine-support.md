@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [multi-engine, duckdb, polars, sqlglot, postgres, translation]
-summary: "Open question on whether sqlearn should support engines beyond DuckDB (Postgres via translation, Polars), with evidence from earlier attempts and blockers."
-mdindex: [type=1f5087, tags=ff8465, summary=ad8813]
-related: [docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/questions/archived/earlier-attempts/README.md, docs/benchmarks/median-reach.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0057-numpy-is-a-runtime-dependency.md]
+tags: [multi-engine, duckdb, polars, postgres, sqlglot, transpilation, compositor]
+summary: "Open question on whether sqlearn should support engines beyond DuckDB (Postgres, Polars), weighing sqlglot transpilation versus native renderers, with evidence from earlier attempts and blockers such as out-of-core limits and parity testing."
+mdindex: [type=1f5087, tags=ff0abe, summary=788988, related=b3021c, qmd=b3de9b]
+related: [docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/questions/archived/earlier-attempts/README.md, docs/benchmarks/median-reach.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md]
+qmd: {metadata: {type: question, tags: [multi-engine, duckdb, polars, postgres, sqlglot, transpilation, compositor], archived: false}}
 ---
 # Should sqlearn run on engines other than DuckDB?
 

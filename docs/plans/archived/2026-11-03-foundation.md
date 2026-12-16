@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [foundation, implementation-plan, packaging, justfile, git-hooks, tooling]
-summary: "Archived implementation plan for sqlearn's repository skeleton: installable package, just recipes, quality gates, git hooks and an offline Sphinx site, broken…"
-related: [docs/specs/archived/foundation.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0010-british-prose-american-identifiers.md, CLAUDE.md]
-mdindex: [type=0ebb42, tags=969d3e, summary=8948a9]
+tags: [implementation-plan, foundation, packaging, tooling, git-hooks, sphinx, just, testing]
+summary: "Task-by-task implementation plan for sqlearn's foundation: installable hatch-vcs package, just recipes, markdown gates, offline Sphinx site, MathJax, convention docs, pre-commit and commit-msg hooks, and an acceptance run."
+related: [docs/specs/archived/foundation.md, CLAUDE.md, pyproject.toml, justfile, commitlint.config.mjs, ".githooks/pre-commit", ".githooks/commit-msg", docs/conf.py, docs/architecture/index.md]
+mdindex: [type=0ebb42, tags=6e4b32, related=00c255, qmd=584362, summary=c260b7]
+qmd: {metadata: {type: task, tags: [implementation-plan, foundation, packaging, tooling, git-hooks, sphinx, just, testing], archived: true}}
 ---
 # Foundation Implementation Plan
 

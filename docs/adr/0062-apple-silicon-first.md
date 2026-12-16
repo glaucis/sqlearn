@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [platforms, apple-silicon, macos, gpu, ci, github-pages, architecture-decision]
-summary: "Records that macOS 27 or later (amended from 15) on Apple silicon gets the tuned build, Linux and Windows get the safe CPU build, Intel Macs and musl get none, and the public repository serves the site from GitHub Pages; amends ADR 0009."
-related: [docs/adr/0009-sphinx-documentation-site.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/specs/native-engine.md]
+tags: [apple-silicon, platform-support, build, macos, cpu-optimization, wheels, ci]
+summary: "Decides that sqlearn targets Apple silicon first with a tuned build (macOS 27 floor after amendment) and ships a safe optimized CPU build for Linux and Windows, with Apple-only GPU support and a public repository."
+related: [docs/specs/native-engine.md, docs/adr/0009-sphinx-documentation-site.md]
+mdindex: [type=0fc814, tags=f37a06, summary=82f2e7, related=e362b9, qmd=f7d779]
+qmd: {metadata: {type: adr, tags: [apple-silicon, platform-support, build, macos, cpu-optimization, wheels, ci], archived: false}}
 ---
 # 0062: Apple silicon first, a safe CPU build elsewhere
 

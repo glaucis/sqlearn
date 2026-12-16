@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, expressions, naming, cpp, nanobind, plan]
-summary: "Index plan for G1 of the native engine: rebuilding expression, naming, selector and aggregate modules in C++ with nanobind bindings, split into two parts with…"
-related: [docs/plans/archived/2026-12-14-native-engine-g1-part-1.md, docs/plans/archived/2026-12-14-native-engine-g1-part-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
-mdindex: [type=0ebb42, tags=e1b0dd, summary=564cf2, related=d6187f]
+tags: [native-engine, cpp, bindings, duckdb, expressions, naming-rule, selectors, migration]
+summary: "Index plan for Phase 4 G1 rebuilding the old Python expressions and names modules in C++ with nanobind bindings, split into two parts, with global constraints and review focus areas."
+related: [docs/plans/archived/2026-12-14-native-engine-g1-part-1.md, docs/plans/archived/2026-12-14-native-engine-g1-part-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, engine/bazel/flags.bzl, engine/src/bindings/guard.hpp, tests/public_api.txt, docs/architecture/stores.md, engine/bazel/skipped_on_windows.txt, GLOSSARY.md]
+mdindex: [type=0ebb42, tags=743286, qmd=4dcddc, summary=f6807e, related=548403]
+qmd: {metadata: {type: task, tags: [native-engine, cpp, bindings, duckdb, expressions, naming-rule, selectors, migration], archived: true}}
 ---
 # Native engine, Phase 4, G1: expressions and names — index plan
 

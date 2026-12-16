@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [search, tuning, folds, metrics, optuna, random, grid, keep-prepared, cross-validation]
-summary: "How sq.search tunes a model: the methods (grid, random, Optuna) and ranges, the fold schemes (kfold, stratified, group, time, holdout), the metrics, what a search returns, and keeping prepared folds in a file with keep_prepared."
-related: [docs/specs/library-model-selection.md, docs/adr/0022-one-search-with-pluggable-methods.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md, docs/guide/handing-data-to-models.md, docs/guide/inputs-and-the-store.md]
+tags: [hyperparameter-tuning, cross-validation, search, folds, metrics, duckdb, optuna, sqlearn]
+summary: "User guide to sq.search for tuning a pipeline's model settings: search methods (grid, random, optuna), fold schemes, SQL-computed metrics, result attributes, and caching prepared folds with keep_prepared."
+related: [docs/adr/0043-repeatable-within-rounding.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md]
+mdindex: [type=83ca68, tags=1dd61e, summary=bdbb25, related=69e2b9, qmd=579af5]
+qmd: {metadata: {type: guide, tags: [hyperparameter-tuning, cross-validation, search, folds, metrics, duckdb, optuna, sqlearn], archived: true}}
 ---
 
 # Tuning a model

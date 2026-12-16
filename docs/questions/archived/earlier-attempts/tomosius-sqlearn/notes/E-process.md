@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [process, retrospective, sqlearn, commit-history, agents, skills]
-summary: "Retrospective of Tomosius's March 2026 sqlearn attempt: workflow, commit history, parallel agents, review sweep, process overhead, and why work paused."
+tags: [process, retrospective, archived-attempt, sqlearn, agents, skills, git-history, review-sweep]
+summary: "Process retrospective of Tomosius's March 2026 sqlearn attempt covering workflow, agents, skills, and commit history, comparing it to the baseline and listing practices to keep or avoid."
 related: []
-mdindex: [type=edb465, tags=865b89, summary=69fa60]
+mdindex: [type=edb465, tags=6c33b3, summary=b72a8c, related=4f53cd, qmd=2a9845]
+qmd: {metadata: {type: note, tags: [process, retrospective, archived-attempt, sqlearn, agents, skills, git-history, review-sweep], archived: true}}
 ---
 # E-process notes: Tomosius/sqlearn (Mar 13 - Apr 9 2026)
 

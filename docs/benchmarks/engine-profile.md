@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [benchmarks, profiling, duckdb, performance, cpp-port]
-summary: "Profiling results of where sqlearn's Python+DuckDB heavy paths (pca, spearman, scale, median, variance, profile) spend time at 1M rows, to order the C++ port."
-related: [docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/specs/native-engine.md, docs/benchmarks/gram-batches.md]
-mdindex: [type=edb465, tags=6fb6e1, summary=188bd2]
+tags: [benchmarks, profiling, duckdb, performance, cpp-port, pca, spearman, median]
+summary: "Measured profile of where Python and DuckDB sqlearn spends time on six heavy paths (pca, spearman, scale, median, variance, profile) over 1M-row Parquet data, to inform the ordering of the C++ port."
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, old_python/validation/benchmarks/engine_profile.py]
+mdindex: [type=edb465, tags=8fe63a, summary=d33a40, related=df6c81, qmd=5bc2b5]
+qmd: {metadata: {type: note, tags: [benchmarks, profiling, duckdb, performance, cpp-port, pca, spearman, median], archived: false}}
 ---
 # Where sqlearn's heavy paths spend their time
 

@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [ci, github-actions, full-tier, weekly, macos, bazel]
-summary: "Open question on whether to make the weekly full tier cheaper on macOS, where it runs eleven rows against Linux's four and Windows' three: fewer rows weekly, cached test results, or a bigger runner."
-related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/architecture/testing.md]
+tags: [ci, macos, weekly-full-tier, cost, github-actions, test-tiers]
+summary: "Open question on whether to cut the cost of the 2h8min weekly full CI tier on macOS, weighing fewer rows, cached test results, a bigger paid runner, or skipping unchanged Monday runs."
+related: [engine/bazel/full.sh]
+mdindex: [type=1f5087, tags=4d7cc1, summary=d02cf4, related=82b278, qmd=f0c420]
+qmd: {metadata: {type: question, tags: [ci, macos, weekly-full-tier, cost, github-actions, test-tiers], archived: false}}
 ---
 # Should the weekly full tier cost less on macOS?
 

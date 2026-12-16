@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [gram, duckdb, aggregate, xtx, blas, memory, architecture-decision]
-summary: "sqlearn_gram is a DuckDB aggregate with one argument per column, one pass with the centring inside (Chan's merge), each block's cross-products summed apart, a shift per state, a STRUCT of LISTs as result, NULL for no rows, NULL, NaN and infinity refused, at most 4,096 columns, and a one-thread memory check at bind."
-related: [docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/archived/native-engine-phase-2.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md]
+tags: [duckdb, aggregate, gram-matrix, blas, pca, numerical-stability, memory-limit]
+summary: "Decides that sqlearn_gram is a single-pass DuckDB C++ aggregate taking one argument per column, computing centred XtX with Chan merging, per-block dsyrk sums and a shift, with bind-time column and memory limits."
+related: [docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/questions/archived/phase-2-review.md, docs/specs/archived/native-engine-phase-2.md]
+mdindex: [type=0fc814, tags=038bec, summary=40a482, related=cee820, qmd=cf5023]
+qmd: {metadata: {type: adr, tags: [duckdb, aggregate, gram-matrix, blas, pca, numerical-stability, memory-limit], archived: false}}
 ---
 # 0088: `sqlearn_gram` is an aggregate of one argument per column
 

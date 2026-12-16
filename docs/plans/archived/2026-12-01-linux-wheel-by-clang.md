@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [linux, wheel, clang, manylinux, implementation-plan]
-summary: "Task 6 of the locked tools: the Linux wheel is built by the locked Clang on the runner, tagged and tried in the manylinux image, and the GCC container goes."
-related: [docs/plans/archived/2026-12-01-locked-tools.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/questions/archived/tool-pinning.md]
+type: task
+tags: [linux, wheels, clang, manylinux, ci, packaging, auditwheel, github-actions]
+summary: "Archived implementation plan for building the Linux release wheel with the locked Clang on the runner, tagging it with auditwheel and testing it in the manylinux_2_28 image, removing GCC and the cibuildwheel container."
+related: [docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/plans/archived/2026-12-01-locked-tools.md, pyproject.toml, tools/images.txt, validation/_manylinux.py, validation/_wheel.py]
+mdindex: [type=0ebb42, tags=7357c4, summary=05dec0, related=5677d1, qmd=bf9573]
+qmd: {metadata: {type: task, tags: [linux, wheels, clang, manylinux, ci, packaging, auditwheel, github-actions], archived: true}}
 ---
 # The Linux wheel by Clang: implementation plan
 

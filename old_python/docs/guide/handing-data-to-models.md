@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [model, feed, pandas, polars, arrow, stream, partial-fit, categories, memory, catboost]
-summary: "How sq.Model hands prepared data to a model from another library: the forms (numpy, pandas, Polars, Arrow, a stream through partial_fit), text columns as categories, streaming data larger than memory, and the memory budget that refuses a fold rather than swapping."
-related: [docs/specs/library-model-selection.md, docs/adr/0041-the-hand-over.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/guide/tuning-a-model.md]
+tags: [feed, models, pandas, polars, arrow, streaming, memory, duckdb]
+summary: "Guide to how sqlearn hands DuckDB-prepared data to external models via feeds (numpy, pandas, polars, arrow, stream), covering categorical handling, partial_fit streaming, streamed predictions, and the memory budget."
+related: [docs/adr/0017-models-from-other-libraries.md, docs/adr/0041-the-hand-over.md]
+mdindex: [type=83ca68, tags=c9bb97, summary=c5b5eb, related=4bb301, qmd=e5e193]
+qmd: {metadata: {type: guide, tags: [feed, models, pandas, polars, arrow, streaming, memory, duckdb], archived: true}}
 ---
 
 # Handing data to models

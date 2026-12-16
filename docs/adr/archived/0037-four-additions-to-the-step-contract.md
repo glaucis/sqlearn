@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [steps, step-contract, apply, apply_row, learned, keeps_inputs, labels]
-summary: "Records four additions the preprocessing build made to the step contract: label pairs from apply, the row values argument of apply_row, the Step.learned hook, and the keeps_inputs declaration."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/0035-names-of-generated-columns.md, docs/specs/archived/library-preprocessing.md]
+tags: [step-contract, preprocessing, custom-steps, pipeline, api, apply, archived]
+summary: "Archived ADR recording four additions to the step contract (sequence-of-pairs apply, apply_row values argument, learned hook, declared keeps_inputs), later superseded by ADR 0075."
+related: [docs/adr/0075-the-contract-of-a-users-own-step.md]
+mdindex: [type=0fc814, tags=b6dc34, summary=46cd1c, related=d7f68a, qmd=4c598d]
+qmd: {metadata: {type: adr, tags: [step-contract, preprocessing, custom-steps, pipeline, api, apply, archived], archived: true}}
 ---
 # 0037: Four additions to the step contract
 

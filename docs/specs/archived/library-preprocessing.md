@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [preprocessing, library-breadth, api, aggregates, impute, scale, encode, transform, bin, features]
-summary: "Spec for the first area of sqlearn's library breadth (overview 3.3): the grouped API, the aggregates group, and the first preprocessing steps chosen to exercise every part of the step contract, validated against scikit-learn."
-related: [docs/architecture/overview.md, docs/specs/archived/library-core.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0016-validation-method.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md]
+tags: [preprocessing, api-design, imputation, scaling, encoding, aggregates, pipeline, scikit-learn-parity]
+summary: "Approved spec for sqlearn's preprocessing library breadth: grouped API names, the sq.agg aggregates, and a first set of impute/scale/encode/bin/transform/features steps, plus the contract additions they require."
+related: [docs/architecture/overview.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md, docs/plans/archived/2026-11-06-library-preprocessing.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md]
+mdindex: [type=d4f02e, tags=b9e852, summary=1fb378, related=e927ad, qmd=987304]
+qmd: {metadata: {type: spec, tags: [preprocessing, api-design, imputation, scaling, encoding, aggregates, pipeline, scikit-learn-parity], archived: true}}
 ---
 # Library breadth: preprocessing
 

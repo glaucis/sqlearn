@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [explore, profile, histogram, top-values, missing-patterns, correlations, spearman, notes, eda]
-summary: "Looking at a dataset before building a pipeline with sq.explore: a profile with one row per column and its notes (constant, all-missing, id-like, high-cardinality) and the step each note points to, then histograms, the commonest values, missing patterns and correlations, all computed in DuckDB and handed back as relations."
-related: [docs/specs/library-exploration.md, docs/benchmarks/explore-larger-than-memory.md, docs/benchmarks/explore-correlations.md, docs/guide/imputing.md, docs/guide/selecting-features.md, docs/guide/encoding.md]
+tags: [explore, profile, histogram, correlations, missing-values, duckdb, data-exploration]
+summary: "User guide to sq.explore: profile, histogram, top values, missing patterns and correlations over DuckDB, including notes flags, exact vs estimated stats, and larger-than-memory behaviour."
+related: [docs/benchmarks/explore-larger-than-memory.md, docs/benchmarks/explore-correlations.md]
+mdindex: [type=83ca68, tags=56b269, summary=519f3f, related=2faf91, qmd=7c7eea]
+qmd: {metadata: {type: guide, tags: [explore, profile, histogram, correlations, missing-values, duckdb, data-exploration], archived: true}}
 ---
 
 # Exploring data

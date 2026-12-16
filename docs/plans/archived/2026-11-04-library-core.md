@@ -1,8 +1,10 @@
 ---
 type: task
-tags: [library-core, pipeline, steps, learn, apply, search, validation]
-summary: "Implementation plan for sqlearn's library core (overview 3.2): the step contract, run planner, compositor, learning store, selectors, pipeline, models, search, metric, validation results and docs, in 17 tasks."
-related: [docs/specs/archived/library-core.md, docs/architecture/overview.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/0025-results-stored-as-data-in-mirrored-folders.md]
+tags: [implementation-plan, duckdb, sqlearn, pipeline, validation, scikit-learn, testing]
+summary: "Task-by-task implementation plan for sqlearn's library core: selectors, step contract, run planner, learning store, SQL compositor, pipeline, built-in steps, model search, validation runners and docs."
+related: [docs/specs/archived/library-core.md, docs/reference/index.md, tests/test_environment.py, pyproject.toml, justfile]
+mdindex: [type=0ebb42, tags=f47fb9, summary=685f3b, related=c8d70f, qmd=a54d56]
+qmd: {metadata: {type: task, tags: [implementation-plan, duckdb, sqlearn, pipeline, validation, scikit-learn, testing], archived: true}}
 ---
 # Library Core Implementation Plan
 

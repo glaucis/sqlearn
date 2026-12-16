@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, multi-engine, fit, specs]
-summary: "Lessons from the war room (glaucis/sqlearn-private, 26 April – 13 June 2026): a multi-engine redesign specified in full and never coded; the fit defect stayed, NaN went unnoticed, and filters finally reached fit."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/earlier-attempts/sqlearn_000/review.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/review.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md]
+type: note
+tags: [sqlearn, retrospective, review, duckdb, multi-dialect, specs, scope-creep, war-room]
+summary: "A retrospective review of the archived sqlearn-private 'war room' repo (Apr-Jun 2026): what its specs and plans taught, what to keep and what to guard against; no library code was ever written."
+related: [docs/questions/archived/earlier-attempts/sqlearn_000/review.md]
+mdindex: [type=edb465, tags=c90d73, summary=b095ce, related=8c9c4e, qmd=e262f2]
+qmd: {metadata: {type: note, tags: [sqlearn, retrospective, review, duckdb, multi-dialect, specs, scope-creep, war-room], archived: true}}
 ---
 # What does the war room teach the library core?
 

@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [aggregates, nested, compositor, median, std, learn]
-summary: "Implementation plan for learning nested aggregates in levels (#49): a planner by level in the compositor, slice by slice (staged in staged, std in std, plain in staged, plain in plain, sharing and depth), then validation, reach, cost and docs."
-related: [docs/specs/archived/learn-nested-aggregates.md, docs/adr/archived/0051-aggregates-learn-in-levels.md]
+type: task
+tags: [nested-aggregates, learn, sql, planner, duckdb, testing, validation]
+summary: "Implementation plan to let a step's learn return any aggregate inside any other by planning aggregates in levels within one WITH query, with six tasks covering code, tests, validation, benchmarks and docs."
+related: [docs/benchmarks/median-reach.md, HANDOFF.md, GLOSSARY.md]
+mdindex: [type=0ebb42, tags=eb2fe4, summary=d5f0f4, related=608b7d, qmd=6b4a06]
+qmd: {metadata: {type: task, tags: [nested-aggregates, learn, sql, planner, duckdb, testing, validation], archived: true}}
 ---
 # Learning nested aggregates Implementation Plan
 

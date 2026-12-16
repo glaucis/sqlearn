@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [gpu, metal, apple-silicon, opt-in, float64, architecture-decision]
-summary: "Records that on Apple silicon a kernel runs on the GPU by itself only when its answer is bit for bit the CPU's and the job is above the kernel's measured size, that other kernels stay on the CPU, and that this amends ADR 0046."
-related: [docs/adr/0016-validation-method.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/native-engine.md]
+tags: [gpu, apple-silicon, determinism, native-engine, metal, float64, kernels]
+summary: "Decides that sqlearn runs a kernel on the Apple GPU by itself only when its answer is bit for bit identical to the CPU's and the job exceeds a benchmarked size; other kernels stay on CPU unless the user opts in."
+related: [docs/specs/native-engine.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0016-validation-method.md]
+mdindex: [type=0fc814, tags=33d7e9, summary=babfba, related=326bdd, qmd=98bb36]
+qmd: {metadata: {type: adr, tags: [gpu, apple-silicon, determinism, native-engine, metal, float64, kernels], archived: false}}
 ---
 # 0064: The GPU runs by itself only when the answer is the same
 

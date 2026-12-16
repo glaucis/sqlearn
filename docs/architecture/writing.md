@@ -5,10 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: architecture
-tags: [documentation, markdown, myst, style, formatting, math]
-summary: "Conventions for writing the repo's docs: Markdown/MyST vs reStructuredText, British prose, 80-column wrapping, MathJax math, and MyST-NB text notebooks."
-related: [docs/specs/archived/foundation.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0006-local-and-offline.md, pyproject.toml]
-mdindex: [type=4ca303, tags=9317a9, summary=badd53]
+tags: [documentation, markdown, myst, restructuredtext, line-length, spelling, math, notebooks]
+summary: "Describes how documentation and Markdown are written in the repo: MyST Markdown versus reStructuredText, British prose, 80-column wrapping, math rendering with MathJax, and MyST-NB text notebooks."
+related: [docs/specs/archived/foundation.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0006-local-and-offline.md, engine/bazel/toolchain/mathjax.bzl, pyproject.toml, docs/conf.py]
+mdindex: [type=4ca303, tags=e60200, summary=494e3e, related=62bc4f, qmd=a98ed9]
+qmd: {metadata: {type: architecture, tags: [documentation, markdown, myst, restructuredtext, line-length, spelling, math, notebooks], archived: false}}
 ---
 
 # Writing the documentation

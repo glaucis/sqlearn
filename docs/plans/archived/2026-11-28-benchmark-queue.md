@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [benchmark, profiling, queue, samply, implementation-plan, idle-load]
-summary: "Implementation plan for a benchmark and profiling queue that runs due benchmarks and samply profiles on one go-ahead, only while the machine is idle."
-related: [docs/specs/archived/benchmark-queue.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/index.md, docs/architecture/testing.md, docs/architecture/setup.md]
-mdindex: [tags=39626c, summary=8a0a5e]
+tags: [benchmarks, profiling, queue, samply, validation, just, idle-detection]
+summary: "Implementation plan for a benchmark and profiling queue that runs all due benchmarks and samply profiles on one go-ahead, only while the machine is idle, with summaries and comparisons against the last clean run."
+related: [docs/specs/archived/benchmark-queue.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/index.md, docs/architecture/testing.md, docs/architecture/setup.md, validation/_bench.py, validation/_load.py, validation/_profile.py, validation/_queue.py, tests/validation/test__load.py, tests/validation/test__bench.py]
+mdindex: [tags=14a911, summary=ccb613, type=0ebb42, related=38a9c8, qmd=7a1907]
+qmd: {metadata: {type: task, tags: [benchmarks, profiling, queue, samply, validation, just, idle-detection], archived: true}}
 ---
 # The benchmark and profiling queue: implementation plan
 

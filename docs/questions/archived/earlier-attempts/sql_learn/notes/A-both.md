@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sql-learn, earlier-attempts, retrospective, duckdb, agent-harness, process-lessons]
-summary: "Retrospective review of two archived sql_learn attempts (OLD1, OLD2) that built agent harness and process tooling instead of the library, with lessons and…"
-related: [docs/questions/archived/earlier-attempts/sql_learn/notes/A-both.md]
-mdindex: [type=edb465, tags=eb70d6, summary=0f9ca6]
+tags: [earlier-attempts, sql_learn, duckdb, harness, relation-api, lessons-learned, process, orchestrator]
+summary: "Review notes on two earlier sql_learn attempts (OLD1 and OLD2) whose effort went into agent harness and a task-tracker CLI rather than the library, with DuckDB relation findings, contradictions and confirmations against the README baseline."
+related: [docs/agents/issue-tracker.md, docs/adr/0007-python-3-12-floor.md]
+mdindex: [type=edb465, tags=bdd618, related=fab1ce, qmd=72ba06, summary=e44150]
+qmd: {metadata: {type: note, tags: [earlier-attempts, sql_learn, duckdb, harness, relation-api, lessons-learned, process, orchestrator], archived: true}}
 ---
 # sql_learn: batch A, both histories
 

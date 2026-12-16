@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [refactor, python, cpp, migration, tooling, docs]
-summary: "Implementation plan to move the frozen Python library, its tests, validation, examples and docs into old_python/ while keeping a minimal sqlearn package for…"
-related: [docs/questions/archived/test-selection.md, engine/src/bindings/module.cpp, tests/public_api.txt, tests/engine/test_package.py, HANDOFF.md, CLAUDE.md]
-mdindex: [type=0ebb42, tags=589656, summary=85a312]
+tags: [refactor, python, cpp-port, migration, repo-layout, tooling, documentation]
+summary: "Implementation plan to git-mv the frozen Python library, its tests, validation runners, devdata, examples and docs into old_python/, shrink src/sqlearn to a minimal bindings package, and repoint every check, tool config and doc."
+related: [docs/questions/archived/test-selection.md, old_python/README.md, src/sqlearn/__init__.py, src/sqlearn/errors.py, tests/engine/test_package.py, engine/src/bindings/module.cpp, pyproject.toml, justfile, validation/__main__.py]
+mdindex: [type=0ebb42, tags=7be3a0, related=1b11dc, qmd=71def7, summary=c1a3cf]
+qmd: {metadata: {type: task, tags: [refactor, python, cpp-port, migration, repo-layout, tooling, documentation], archived: true}}
 ---
 # The old Python moves to `old_python/`: implementation plan
 

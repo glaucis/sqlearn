@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, redesign, multi-dialect, sqlglot, war-room, fit-layers]
-summary: "Batch A analysis of the sqlearn private war room: the April-June 2026 multi-dialect redesign, fit/layer rules, learned state, sqlglot dispatch, and an…"
+tags: [sqlearn, multi-dialect, redesign, war-room, sqlglot, engine-alias, specs, archived-attempt]
+summary: "Research notes analysing the archived sqlearn-private war room: the 30 April multi-dialect redesign, fit/state/SQL design, API surface, validation, the May-June spec-only arcs, and how it compares to the baseline."
 related: []
-mdindex: [type=edb465, tags=57f55f, summary=46a6fe]
+mdindex: [type=edb465, tags=56e414, related=4f53cd, qmd=00635e, summary=f65271]
+qmd: {metadata: {type: note, tags: [sqlearn, multi-dialect, redesign, war-room, sqlglot, engine-alias, specs, archived-attempt], archived: true}}
 ---
 # Batch A: direction and the redesign
 

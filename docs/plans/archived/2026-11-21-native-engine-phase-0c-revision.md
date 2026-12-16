@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, cpp, documentation, adr, migration, phase-0]
-summary: "Plan 0c revises the ADRs, CLAUDE.md, architecture pages, plan 0b and phase issues so sqlearn becomes a C++ library embedding DuckDB with Python as thin…"
-related: [docs/specs/native-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0068-sqlearns-own-models.md, docs/adr/index.md]
-mdindex: [tags=54e6fd, summary=450831]
+tags: [native-engine, cpp, adr, documentation, port, duckdb, phase-0]
+summary: "Implementation plan to revise ADRs, CLAUDE.md, architecture pages, plan 0b and GitHub issues so they match the revised spec: sqlearn becomes a C++ library embedding DuckDB with Python as thin bindings."
+related: [docs/specs/native-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0068-sqlearns-own-models.md, docs/adr/index.md, CLAUDE.md, GLOSSARY.md, docs/architecture/overview.md, docs/architecture/layout.md]
+mdindex: [tags=aefcb5, type=0ebb42, related=3ec616, qmd=60c87c, summary=d27036]
+qmd: {metadata: {type: task, tags: [native-engine, cpp, adr, documentation, port, duckdb, phase-0], archived: true}}
 ---
 # Native engine, Phase 0c: the revision — Implementation Plan
 

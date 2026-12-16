@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [learned-state, learn, apply, cross-validation, cache, pipeline]
-summary: "Records where learned values live: a store kept while the program runs, keyed by data, fold and steps, so nothing is learned twice and nothing is overwritten."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0003-scikit-learn-style-api.md, docs/questions/archived/earlier-attempts/README.md]
+tags: [learning-store, caching, cross-validation, keys, archived, pipeline]
+summary: "Archived ADR deciding that learned step values and apply SQL are kept in a runtime store keyed by data, fold and steps, so reused entries are matched and folds or trials never overwrite each other."
+related: [docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0003-scikit-learn-style-api.md, docs/questions/archived/earlier-attempts/README.md]
+mdindex: [type=0fc814, tags=34c9ce, summary=0e007f, related=9efd54, qmd=d2f8fb]
+qmd: {metadata: {type: adr, tags: [learning-store, caching, cross-validation, keys, archived, pipeline], archived: true}}
 ---
 # 0014: Learned values live in a store while the program runs
 

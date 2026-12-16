@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [native-engine, phase-1, checks, selection, plan]
-summary: "Rework of Phase 1 step 1's checks: drop pytest-testmon, run each check (format, lint, docstrings, types, test, validate, docs) only when its inputs changed, `just full <task>` to run one in full, keep the validation records and the passed tree."
-related: [docs/specs/archived/native-engine-phase-1.md, docs/plans/archived/2026-11-22-native-engine-phase-1-checks.md, docs/architecture/testing.md, docs/adr/0008-just-task-runner.md, docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md]
+type: task
+tags: [checks, testing, justfile, ci, testmon, selection, phase-1]
+summary: "Implementation plan to replace pytest-testmon with a per-check, input-digest-based selection helper (validation/_checks.py) so each check reruns only when its inputs changed, with five tasks from the task table to proof of done-when."
+related: [docs/architecture/testing.md, docs/architecture/workflow.md, docs/architecture/setup.md, docs/architecture/engine-inventory.md, CLAUDE.md]
+mdindex: [type=0ebb42, tags=16ff33, summary=1d05de, related=908c80, qmd=8e4eaf]
+qmd: {metadata: {type: task, tags: [checks, testing, justfile, ci, testmon, selection, phase-1], archived: true}}
 ---
 # Phase 1 step 1: per-check selection, Implementation Plan
 

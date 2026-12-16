@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [datasets, scope, packaging, licensing, api, development]
-summary: "Records that sqlearn ships, generates and fetches no datasets: the user brings their own. The former sq.datasets moves to devdata/ at the repository root, for developing sqlearn only, outside the wheel and the sdist, and the package never imports it."
-related: [docs/adr/archived/0045-datasets-are-relations-built-in-sql.md, docs/adr/archived/0052-meta-sqlearn.md, docs/adr/0006-local-and-offline.md, docs/architecture/layout.md]
+tags: [datasets, packaging, devdata, licensing, api, testing]
+summary: "Decides that sqlearn ships, generates and fetches no datasets, removing sq.datasets and moving the data and meta_sqlearn into a development-only devdata directory that is never packaged."
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/archived/0045-datasets-are-relations-built-in-sql.md, docs/adr/archived/0052-meta-sqlearn.md, docs/adr/0006-local-and-offline.md]
+mdindex: [type=0fc814, tags=183081, summary=ab6bc9, related=64d35a, qmd=7e3ce5]
+qmd: {metadata: {type: adr, tags: [datasets, packaging, devdata, licensing, api, testing], archived: false}}
 ---
 # 0053: sqlearn ships no datasets
 

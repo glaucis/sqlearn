@@ -1,9 +1,10 @@
 ---
-type: note
-tags: [static-dynamic, fit, sql-layers, classification, earlier-attempts, query-count]
-summary: "Evidence review of how earlier sqlearn attempts defined static/dynamic steps, drew fit layer boundaries, classified steps, promised query counts, and where…"
+type: question
+tags: [static-dynamic, fit, compiler, layers, classification, sql, earlier-attempts]
+summary: "Evidence review across earlier sqlearn attempts of how static vs dynamic steps were defined, classified and used to split fit into layers, ending with a synthesized proposal for run boundaries and class definitions."
 related: [docs/questions/archived/earlier-attempts/static-dynamic.md]
-mdindex: [type=edb465, tags=91d76f, summary=21926f]
+mdindex: [type=1f5087, tags=5e73ff, related=115585, qmd=a4b9ce, summary=435225]
+qmd: {metadata: {type: question, tags: [static-dynamic, fit, compiler, layers, classification, sql, earlier-attempts], archived: true}}
 ---
 # Static and dynamic steps in the earlier attempts
 

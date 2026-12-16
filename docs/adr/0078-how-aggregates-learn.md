@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [aggregates, median, quantiles, standard-deviation, compensated-sum, duckdb]
-summary: "Consolidates five ADRs into one record of how sq.agg aggregates learn: exact spilling sorts for quantiles, Kahan-compensated mean, two-pass std and var, and…"
-related: [docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md, docs/adr/archived/0051-aggregates-learn-in-levels.md, docs/adr/0030-infinity-is-refused.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md]
-mdindex: [type=0fc814, tags=c8badf, summary=aeb8de]
+tags: [aggregates, quantiles, median, standard-deviation, compensated-sum, duckdb, nesting, learning]
+summary: "Consolidates five earlier ADRs into one record of how sq.agg aggregates learn: exact spilling-sort quantiles, Kahan-compensated means, two-pass std/var, and leveled nesting of aggregates."
+related: [docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md, docs/adr/archived/0051-aggregates-learn-in-levels.md, docs/adr/0030-infinity-is-refused.md, docs/adr/0043-repeatable-within-rounding.md, docs/benchmarks/median-reach.md, docs/benchmarks/standard-deviation.md, docs/benchmarks/archived/category-lookup.md, validation/sqlearn/agg/validate_agg.py]
+mdindex: [type=0fc814, tags=7e4781, related=042796, qmd=c9f418, summary=9cc296]
+qmd: {metadata: {type: adr, tags: [aggregates, quantiles, median, standard-deviation, compensated-sum, duckdb, nesting, learning], archived: false}}
 ---
 # 0078: How aggregates learn: exact quantiles by sorting, compensated sums, levels
 

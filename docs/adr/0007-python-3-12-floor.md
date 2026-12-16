@@ -1,8 +1,9 @@
 ---
 type: adr
-tags: [python, versioning, support-policy, packaging, testing]
-summary: "Sets Python 3.12 as the minimum supported version, with a 3.12-3.14 test matrix and a four-year support policy tied to DuckDB wheel availability."
-mdindex: [type=0fc814, tags=812926, summary=ecb2f5]
+tags: [python, versioning, support-policy, duckdb, ci, packaging]
+summary: "Decision to set Python 3.12 as the minimum supported version, test on 3.12-3.14, and adopt a four-year support policy tied to Python release and DuckDB wheel availability."
+mdindex: [type=0fc814, tags=b54619, summary=d5c40a, qmd=d71b37]
+qmd: {metadata: {type: adr, tags: [python, versioning, support-policy, duckdb, ci, packaging], archived: false}}
 ---
 # 0007: Python 3.12 as the floor
 

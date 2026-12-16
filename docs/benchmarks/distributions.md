@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [benchmarks, performance, distributions, scipy, sqlearn]
-summary: "Times the 64 distribution functions (normal, t, chi², F; eight kinds; DOUBLE and FLOAT) against scipy's on one thread and on every thread, over 10,000,000 values, and each float32 kernel against the float64 function rounded to float. Not yet run."
-related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-3b.md, docs/benchmarks/linalg.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+type: spec
+tags: [benchmarks, distributions, scipy, performance, float32, duckdb, sqlearn]
+summary: "Benchmark plan comparing sqlearn's 64 native distribution functions against scipy on one thread and its float32 kernels against float64, with methodology, accuracy checks, run-cost forecast, and not-yet-run results."
+related: [docs/specs/native-engine-phase-3b.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, validation/benchmarks/distributions.py, engine/bench/bench_dist.cpp]
+mdindex: [type=d4f02e, tags=b72af3, summary=dc0e63, related=963311, qmd=ce08e5]
+qmd: {metadata: {type: spec, tags: [benchmarks, distributions, scipy, performance, float32, duckdb, sqlearn], archived: false}}
 ---
 # The distribution functions against scipy
 

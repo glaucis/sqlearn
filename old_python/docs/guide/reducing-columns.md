@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [decompose, pca, dimensionality-reduction, whiten, explained-variance, gram, scikit-learn]
-summary: "How sq.decompose.pca replaces many correlated columns with a few components: the shortcut and the general form, n_components as a count or a fraction of the variance, whiten, how it learns (means in SQL, batches into numpy, applying in SQL), and the refusals with their fixes."
-related: [docs/specs/library-decomposition.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0058-a-gram-step-builds-xtx-in-numpy.md, docs/guide/selecting-features.md, docs/guide/scaling.md, docs/guide/tuning-a-model.md]
+tags: [pca, decompose, dimensionality-reduction, gram-step, whiten, n-components, duckdb, numpy]
+summary: "User guide to sq.decompose.pca: reducing columns via PCA, choosing n_components, whitening, how it learns streaming X^T X in numpy and applies in SQL, plus refusals and memory notes."
+related: [docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/benchmarks/gram-streaming.md]
+mdindex: [type=83ca68, tags=0ea667, summary=c14777, related=d9b24e, qmd=f25189]
+qmd: {metadata: {type: guide, tags: [pca, decompose, dimensionality-reduction, gram-step, whiten, n-components, duckdb, numpy], archived: true}}
 ---
 
 # Reducing columns

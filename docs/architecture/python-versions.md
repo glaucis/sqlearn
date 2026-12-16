@@ -1,9 +1,10 @@
 ---
 type: architecture
-tags: [python, versions, support-policy, bazel, duckdb, testing]
-summary: "Describes sqlearn's Python version support policy, where the supported-version matrix is defined, and how tests and the abi3 wheel run across versions."
-related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile]
-mdindex: [type=4ca303, tags=5015ef, summary=98e1a6]
+tags: [python, versions, support-policy, bazel, duckdb, testing, abi3]
+summary: "Describes sqlearn's Python version support policy (3.12-3.14), where the version matrix is declared across the repo, and how Bazel runs tests and builds a single abi3 wheel per version."
+related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, engine/bazel/python/package.bzl, MODULE.bazel, validation/_bazel.py, engine/bazel/pytest.bzl]
+mdindex: [type=4ca303, tags=ac62da, summary=a9cbb5, related=c002ab, qmd=993143]
+qmd: {metadata: {type: architecture, tags: [python, versions, support-policy, bazel, duckdb, testing, abi3], archived: false}}
 ---
 # Python versions
 

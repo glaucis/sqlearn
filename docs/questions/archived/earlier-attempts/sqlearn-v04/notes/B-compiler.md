@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [compiler, fit, transform, sqlglot, code-review, duckdb]
-summary: "Code-reading notes on the old sqlearn compiler, core and backend: traces fit and transform, and lists defects such as stale statistics, double-applied steps…"
+tags: [sqlearn, code-review, compiler, sqlglot, fit-transform, duckdb, legacy, defects]
+summary: "Read-only code review of the old sqlearn compiler, core and backend: traces fit and transform SQL generation, learned-state serialization, sqlglot usage, the transformer contract, and a numbered list of defects and keepable ideas."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/B-compiler.md]
-mdindex: [type=edb465, tags=99f29e, summary=955124]
+mdindex: [type=edb465, tags=fb1bbf, related=1439c0, qmd=70304f, summary=e5406b]
+qmd: {metadata: {type: note, tags: [sqlearn, code-review, compiler, sqlglot, fit-transform, duckdb, legacy, defects], archived: true}}
 ---
 # Batch B: OLD compiler, core, backend (actual code)
 

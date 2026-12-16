@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, exploration, correlations, memory, sqlearn]
-summary: Times sq.explore.correlations on 1,000,000 rows of 200 and 500 columns in Parquet files with default row groups, at blocks of 20, 40 and 80 columns, says why 20 was chosen, then measures Spearman on ranks written once, with and without missing values and under a small memory budget.
+tags: [benchmark, duckdb, correlations, spearman, memory, block-size, performance, parquet]
+summary: "Benchmark results for sq.explore.correlations measuring how block size (columns per statement) affects time and peak memory for Pearson and Spearman, justifying _BLOCK_COLUMNS = 20 and the rank-table design."
 related: [docs/benchmarks/index.md, docs/benchmarks/gram-batches.md, docs/benchmarks/gram-streaming.md]
+mdindex: [type=edb465, tags=5fbec1, summary=98fb8d, related=dc67d7, qmd=41eb1c]
+qmd: {metadata: {type: note, tags: [benchmark, duckdb, correlations, spearman, memory, block-size, performance, parquet], archived: false}}
 ---
 # How many columns one statement reads
 

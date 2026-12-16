@@ -1,8 +1,10 @@
 ---
 type: architecture
-tags: [crash, signals, reports, engine, safety]
-summary: "What sqlearn's crash report holds, where it goes, that nothing is sent, the crashes it cannot report, and how just crash-report reads one and tells sqlearn's crash from DuckDB's."
-related: [docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0006-local-and-offline.md, engine/src/crash/handler.hpp, engine/src/crash/handler.cpp, docs/architecture/testing.md, validation/_crash_report.py]
+tags: [crash-reports, signal-handler, debugging, duckdb, symbolication, cpp]
+summary: "Describes sqlearn's native crash handler: what a crash report contains, which crashes it covers or misses, and how to symbolicate and triage reports with `just crash-report` and release map files."
+related: [engine/src/crash/handler.cpp, engine/tests/crash/test_handler.cpp, validation/_crash_report.py]
+mdindex: [type=4ca303, tags=f2b933, summary=e876d9, related=8885bf, qmd=e83400]
+qmd: {metadata: {type: architecture, tags: [crash-reports, signal-handler, debugging, duckdb, symbolication, cpp], archived: false}}
 ---
 # Crash reports
 

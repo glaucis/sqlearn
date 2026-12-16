@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [metrics, confusion-matrix, relation, api, out]
-summary: "Records that the table metrics (confusion_matrix, classification_report, roc_curve, precision_recall_curve) are functions that hand back a lazy DuckDB relation, convertible with out=, not arrays or a string, and that they are not Metrics, so a search refuses them."
-related: [docs/specs/archived/library-more-metrics.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0042-a-metrics-settings-are-a-call.md]
+tags: [metrics, duckdb, relations, confusion-matrix, scikit-learn, api-design]
+summary: "Decides that table-valued metrics (confusion matrix, ROC curve, classification report) return lazy DuckDB relations instead of NumPy arrays or strings, are not Metric objects usable in searches, and have defined rules for label naming."
+related: [docs/specs/archived/library-more-metrics.md]
+mdindex: [type=0fc814, tags=3df917, summary=0925a1, related=41c604, qmd=2907f2]
+qmd: {metadata: {type: adr, tags: [metrics, duckdb, relations, confusion-matrix, scikit-learn, api-design], archived: false}}
 ---
 # 0049: Table metrics are relations
 

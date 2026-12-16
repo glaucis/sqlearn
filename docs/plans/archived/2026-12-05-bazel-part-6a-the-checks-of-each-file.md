@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, checks, clang-tidy, include-what-you-use, lint, format, spelling, typing]
-summary: "Plan of part 6a of the move to Bazel, the first half of the checks as targets: what parts 1 to 5 left, the locked check tools as labels, the by-change tier over //..., the per-directory format, lint and spelling tests, the one-test checks (docstrings, typing, devdata, workflows, libraries), clang-tidy and include-what-you-use a translation unit, and the headers and the layering. It holds the constraints, rulings and files both halves share; part 6b follows it on the same branch."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md]
+type: task
+tags: [bazel, checks, clang-tidy, build-system, ci, linting, include-what-you-use, migration]
+summary: "Implementation plan for part 6a of the Bazel migration: each repo check (format, lint, spelling, docstrings, typing, clang-tidy, IWYU, layering) becomes a Bazel test target, with tasks 1 to 5 and a checkpoint."
+related: [docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-03-bazel.md, docs/architecture/stores.md, docs/architecture/libraries.md, docs/architecture/testing.md, engine/bazel/checks.bzl, engine/bazel/check_main.py, engine/bazel/compile_lines.py, engine/bazel/tidy.bzl, engine/bazel/group.bzl]
+mdindex: [type=0ebb42, tags=9b6eb3, summary=5e53e1, related=1b576b, qmd=f04054]
+qmd: {metadata: {type: task, tags: [bazel, checks, clang-tidy, build-system, ci, linting, include-what-you-use, migration], archived: true}}
 ---
 # The move to Bazel, part 6a: the checks of each file
 

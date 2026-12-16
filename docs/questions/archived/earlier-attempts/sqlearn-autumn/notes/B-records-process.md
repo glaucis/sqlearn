@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, retrospective, records, agents, process, orchestrator]
-summary: "Analysis of the earlier autumn-2026 sqlearn attempt: 316 commits, mostly docs and agent scaffolding, its records system, agents, hooks, history, and what…"
-related: [CLAUDE.md]
-mdindex: [type=edb465, tags=c25335, summary=e6fa7b]
+tags: [sqlearn, records, process, agents, hooks, retrospective, orchestrator, duckdb]
+summary: "Batch B analysis of the autumn 2026 sqlearn attempt: its 316 commits were nearly all process docs and agent scaffolding with no library built, with findings on its records system, agents, hooks, skills, history, and lessons against the current repository."
+related: [docs/architecture/workflow.md, CLAUDE.md, commitlint.config.mjs, docs/questions/agents-and-skills.md]
+mdindex: [type=edb465, tags=6f4048, related=45548c, qmd=3ef1f8, summary=e8f9f5]
+qmd: {metadata: {type: note, tags: [sqlearn, records, process, agents, hooks, retrospective, orchestrator, duckdb], archived: true}}
 ---
 # Batch B: records and process (sqlearn, autumn 2026)
 

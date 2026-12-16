@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [metrics, fbeta, confusion-matrix, classification-report, roc-curve, precision-recall-curve, average-precision]
-summary: "Implementation plan for the second metrics slice (#58): fbeta and average_precision as scores, confusion_matrix, classification_report, roc_curve and precision_recall_curve as relations, each validated against scikit-learn 1.9.1."
+type: task
+tags: [metrics, scikit-learn, duckdb, confusion-matrix, roc-curve, fbeta, average-precision, implementation-plan]
+summary: "Implementation plan adding fbeta and average_precision scores and confusion_matrix, classification_report, roc_curve and precision_recall_curve table functions as DuckDB relations, matching scikit-learn 1.9.1."
 related: [docs/specs/archived/library-more-metrics.md, docs/adr/0042-a-metrics-settings-are-a-call.md]
+mdindex: [type=0ebb42, tags=0a608e, summary=225961, related=5e4995, qmd=d05d1e]
+qmd: {metadata: {type: task, tags: [metrics, scikit-learn, duckdb, confusion-matrix, roc-curve, fbeta, average-precision, implementation-plan], archived: true}}
 ---
 # More metrics Implementation Plan
 

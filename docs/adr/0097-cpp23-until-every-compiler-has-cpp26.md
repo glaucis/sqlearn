@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [cpp, cpp23, cpp26, compilers, msvc, apple-clang, architecture-decision]
-summary: "sqlearn's C++ stays C++23 until all three of its compilers (Apple clang, the locked Clang on Linux, MSVC) offer C++26 as a standard mode; std::mdspan and std::flat_map are allowed now, every compiler having them."
-related: [docs/questions/archived/cpp-26.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0085-clang-is-linuxs-only-compiler.md]
+tags: [cpp23, cpp26, compilers, msvc, clang, toolchain, build]
+summary: "Decision to keep building sqlearn with C++23 until all three compilers (Apple clang, locked Clang on Linux, MSVC) support C++26 as a standard mode, while allowing std::mdspan and std::flat_map now."
+related: [docs/specs/archived/native-engine-phase-1.md, docs/questions/archived/cpp-26.md, engine/bazel/flags.bzl]
+mdindex: [type=0fc814, tags=dacb84, summary=79f494, related=88cd93, qmd=6be508]
+qmd: {metadata: {type: adr, tags: [cpp23, cpp26, compilers, msvc, clang, toolchain, build], archived: false}}
 ---
 # 0097: C++23 until every compiler has C++26
 

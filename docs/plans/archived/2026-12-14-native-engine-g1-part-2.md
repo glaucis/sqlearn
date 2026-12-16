@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, expressions, aggregates, fuzzing, validation, bindings]
-summary: "Part 2 implementation plan for native engine G1: group methods, sq.fn, sq.agg built-ins and user Aggregate, validation runner, fuzzing, and closing cleanup."
-related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/plans/archived/2026-12-14-native-engine-g1-part-1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0075-the-contract-of-a-users-own-step.md]
-mdindex: [type=0ebb42, tags=18ea04, summary=7bdf3a, related=71ca8d]
+tags: [native-engine, g1, implementation-plan, sq-fn, sq-agg, fuzzing, validation, bazel]
+summary: "Implementation plan for Part 2 of the native engine G1 milestone: group method column reading, sq.fn, sq.agg built-ins and user-built Aggregate, the validation runner, fuzzing, and the close with docs, ADR and deleting old Python."
+related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/plans/archived/2026-12-14-native-engine-g1-part-1.md, engine/src/bindings/expressions.cpp, src/sqlearn/_group.py, engine/src/group/group.cpp, src/sqlearn/fn.py, src/sqlearn/agg/aggregates.py, engine/src/agg/agg.cpp, validation/sqlearn/agg/validate_agg.py, engine/fuzz/BUILD.bazel]
+mdindex: [type=0ebb42, tags=866a06, summary=75a57d, qmd=ae9722, related=7fd447]
+qmd: {metadata: {type: task, tags: [native-engine, g1, implementation-plan, sq-fn, sq-agg, fuzzing, validation, bazel], archived: true}}
 ---
 # Native engine, G1, Part 2: the user-facing names and the close
 

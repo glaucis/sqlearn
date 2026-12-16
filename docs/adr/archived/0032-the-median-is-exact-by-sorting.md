@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [median, impute, larger-than-memory, sql, numerics, compositor]
-summary: "Records that sq.median is computed exactly by sorting in a CTE of its own, which spills to disk, because DuckDB's median aggregate does not, and an approximate one would break the scikit-learn match."
-related: [docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/adr/0016-validation-method.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
+tags: [median, duckdb, sorting, out-of-core, approx-quantile, impute, memory]
+summary: "Archived ADR deciding that sqlearn computes the median exactly via a DuckDB sort that spills to disk, amended to add an opt-in approx=True mode and a friendlier out-of-memory error; superseded by ADR 0078."
+related: [docs/adr/0078-how-aggregates-learn.md, docs/benchmarks/median-reach.md]
+mdindex: [type=0fc814, tags=a79230, summary=e3a6b0, related=df7aa9, qmd=51cdc7]
+qmd: {metadata: {type: adr, tags: [median, duckdb, sorting, out-of-core, approx-quantile, impute, memory], archived: true}}
 ---
 # 0032: The median is exact, by sorting
 

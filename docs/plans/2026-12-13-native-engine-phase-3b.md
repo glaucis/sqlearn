@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [native-engine, duckdb, distributions, boost-math, p-values]
-summary: "Implementation plan for Phase 3b of the native engine: the normal, t, chi² and F distributions as 28 sqlearn_* functions on Boost.Math, on macOS, Linux and Windows, task by task."
-related: [docs/specs/native-engine-phase-3b.md, docs/plans/2026-12-03-native-engine-phase-3a.md, engine/src/linalg/BUILD.bazel, engine/extension/src/linalg_functions.cpp, validation/sqlearn/linalg/validate_linalg.py, docs/architecture/validation.md]
+type: task
+tags: [distributions, boost-math, duckdb, scalar-functions, cpp, validation, windows, fuzzing]
+summary: "Implementation plan for Phase 3b of the native engine: 28 DuckDB scalar functions for normal, t, chi-squared and F distributions on Boost.Math in a C++ dist group, with references, validation, benchmark and ADR tasks."
+related: [docs/specs/native-engine-phase-3b.md, docs/plans/2026-12-13-native-engine-phase-3b-part-2.md, docs/architecture/stores.md, docs/architecture/libraries.md, docs/architecture/validation.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/index.md, engine/cmake/pins.cmake, engine/src/dist/policy.hpp, engine/src/dist/dist.hpp]
+mdindex: [type=0ebb42, tags=c94a92, summary=491ee8, related=99f48e, qmd=e916d9]
+qmd: {metadata: {type: task, tags: [distributions, boost-math, duckdb, scalar-functions, cpp, validation, windows, fuzzing], archived: false}}
 ---
 # Native engine Phase 3b: the distribution functions Implementation Plan
 

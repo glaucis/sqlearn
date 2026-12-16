@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [saving, json, serialisation, security, pickle, learning-store, api]
-summary: "Records that sq.save and sq.load write a pipeline's recipe and learned values as one JSON file with tagged values, never pickle, import only classes from allowed packages, key learned values by the store's stable key, and save a trained model only on request, by pickle in its own file with room for other formats."
-related: [docs/specs/archived/library-saving.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [serialization, json, pipeline, security, persistence, pickle, save-load]
+summary: "Archived ADR deciding that sq.save and sq.load persist a pipeline's recipe and learned values as safe, deterministic JSON, with imports gated by allow= and the trained model pickled only on request."
+related: [docs/specs/archived/library-saving.md, docs/adr/0079-saving-a-pipeline.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md]
+mdindex: [type=0fc814, tags=a93f58, summary=bafdea, related=b3044d, qmd=14bad8]
+qmd: {metadata: {type: adr, tags: [serialization, json, pipeline, security, persistence, pickle, save-load], archived: true}}
 ---
 # 0047: A pipeline saves as JSON
 

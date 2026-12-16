@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [learning-store, data-key, change-detection, metadata, hashing, inputs]
-summary: "Research for #115: for each kind of input, which metadata can tell sqlearn exactly and cheaply that data changed, where a hash is still needed, and two stale-answer gaps in today's keys."
-related: [docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0100-g2-the-session-and-inputs.md]
+tags: [change-detection, duckdb, pandas, polars, arrow, hashing, caching, metadata]
+summary: "Research for issue #115 into when sqlearn can detect that an input's data changed from metadata alone instead of hashing everything, per input kind (DuckDB tables, pandas/numpy, Polars, Arrow, remote and local files, streams), with experiments and a proposed rule."
+related: [engine/duckdb-python/src/include/duckdb_python/engine/connection.hpp, engine/src/session/keys.cpp]
+mdindex: [type=1f5087, tags=54b034, summary=60c17c, related=61acea, qmd=23dfd3]
+qmd: {metadata: {type: question, tags: [change-detection, duckdb, pandas, polars, arrow, hashing, caching, metadata], archived: false}}
 ---
 # Knowing when an input's data changed, without hashing all of it
 

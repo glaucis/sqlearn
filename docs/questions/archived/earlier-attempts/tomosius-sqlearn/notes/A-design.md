@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, fit-execution, sqlglot, learned-state, cross-validation, design-review]
-summary: "Read-only review of the earlier Tomosius/sqlearn attempt's design: fit layering, the unfixed imputer-then-scaler ordering bug, learned state, sqlglot use, and…"
+tags: [sqlearn, design-review, duckdb, sqlglot, cross-validation, fit-ordering, learned-state, archived-attempt]
+summary: "Research notes reviewing batch A (architecture, ideas, reports) of the earlier Tomosius/sqlearn attempt: its fit-ordering bug, learned-state design, sqlglot use, scikit-learn API, validation approach, rejected ideas and what is worth keeping."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/A-design.md]
-mdindex: [type=edb465, tags=80188b, summary=bf9101]
+mdindex: [type=edb465, tags=30d20f, related=1d94a1, qmd=ce4d24, summary=aecbd9]
+qmd: {metadata: {type: note, tags: [sqlearn, design-review, duckdb, sqlglot, cross-validation, fit-ordering, learned-state, archived-attempt], archived: true}}
 ---
 # Tomosius/sqlearn, batch A: design and decisions
 

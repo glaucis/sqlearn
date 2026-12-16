@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [migration, port, rewrite, tests, bindings, api, architecture-decision]
-summary: "Records that sqlearn is rewritten in C++ group by group rather than ported under its Python tests: the Python library is frozen and each group's Python and its tests are deleted once the C++ passes the validation and is not slower, and the sq. API may be improved freely before 1.0."
-related: [docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0016-validation-method.md, docs/adr/0003-scikit-learn-style-api.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md]
+tags: [cpp, rewrite, python, bindings, migration, testing, api]
+summary: "Accepted decision to rewrite the whole sqlearn library in C++ group by group, freezing the Python library, defining a per-group gate (C++ tests, validation, benchmarks) and leaving only bindings and dev tools in Python."
+related: [docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0079-saving-a-pipeline.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0016-validation-method.md, docs/architecture/engine-inventory.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0003-scikit-learn-style-api.md, docs/specs/archived/bazel.md, tests/public_api.txt]
+mdindex: [type=0fc814, tags=4a2643, summary=2e4c23, related=6a9e0b, qmd=ec3209]
+qmd: {metadata: {type: adr, tags: [cpp, rewrite, python, bindings, migration, testing, api], archived: false}}
 ---
 # 0070: sqlearn is rewritten in C++
 

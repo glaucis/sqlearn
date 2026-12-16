@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [native-engine, limits, recursion, duckdb, expressions, selectors, architecture-decision]
-summary: "sqlearn sets no size or depth limit of its own on what users build: its trees are walked without recursion. DuckDB's max_expression_depth stays; sqlearn's own expressions stay shallow (balanced trees, later one-call functions over many columns), and a user's expression past DuckDB's limit is a SqlearnError naming the setting."
+tags: [selectors, recursion, duckdb, max-expression-depth, limits, expression-depth, error-handling]
+summary: "Decides sqlearn imposes no limits of its own (selectors walked iteratively), keeps DuckDB's max_expression_depth, builds expressions as balanced trees, and reports user expressions past DuckDB's depth limit as a SqlearnError."
 related: [docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/specs/archived/native-engine-g1-expressions-and-names.md]
+mdindex: [type=0fc814, tags=c922bb, summary=94a100, related=2c540c, qmd=8e81fb]
+qmd: {metadata: {type: adr, tags: [selectors, recursion, duckdb, max-expression-depth, limits, expression-depth, error-handling], archived: false}}
 ---
 # 0098: No limits of sqlearn's own, and shallow expressions
 

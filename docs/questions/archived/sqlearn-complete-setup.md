@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [tooling, ci, just, bazel, duckdb, github-actions]
-summary: "Archived brief and guide for completing sqlearn's tooling setup: a matrix of platforms, compilers and DuckDB versions, modular workflows, pinned tools, and…"
-related: [docs/specs/, docs/plans/, HANDOFF.md, CLAUDE.md, docs/agents/working-with-tomas.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/adr/0008-just-task-runner.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md]
-mdindex: [type=1f5087, tags=c90c27, summary=f51c2a]
+tags: [justfile, tooling, ci, github-actions, matrix, caching, duckdb, bazel]
+summary: "An archived question and guide for completing sqlearn's tooling: the just verbs/targets/axes restructuring, modular GitHub Actions, running `just done` on every push, pinned tools, update PRs, and DuckDB version as an axis, with open decisions for Tomas."
+related: [CLAUDE.md, docs/agents/working-with-tomas.md, HANDOFF.md, justfile, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, engine/cmake/pins.cmake, tests/checks/test_workflows.py]
+mdindex: [type=1f5087, tags=1cda70, related=83d337, qmd=6d4176, summary=1fe216]
+qmd: {metadata: {type: question, tags: [justfile, tooling, ci, github-actions, matrix, caching, duckdb, bazel], archived: true}}
 ---
 # sqlearn: the complete setup
 

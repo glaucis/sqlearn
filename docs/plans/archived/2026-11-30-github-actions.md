@@ -1,8 +1,10 @@
 ---
 type: task
-tags: [github-actions, ci, workflows, build-cache, ccache]
-summary: "Implementation plan for GitHub Actions as small pieces named after justfile commands, with two cache layers and places other than local."
-related: [docs/specs/archived/github-actions.md, docs/specs/archived/justfile.md, docs/architecture/stores.md, docs/plans/2026-11-30-windows.md, tests/checks/test_workflows.py]
+tags: [github-actions, ci, ccache, workflows, justfile, caching, release]
+summary: "Implementation plan for redesigning GitHub Actions: a reusable run.yml, a Python places table, a gh-based remote runner, and two ccache layers (DuckDB and sqlearn), in 11 tasks with open decisions and review focus."
+related: [docs/architecture/stores.md, docs/plans/2026-11-30-windows.md]
+mdindex: [type=0ebb42, tags=f89944, summary=f069ac, related=48c441, qmd=07e4ae]
+qmd: {metadata: {type: task, tags: [github-actions, ci, ccache, workflows, justfile, caching, release], archived: true}}
 ---
 # GitHub Actions Implementation Plan
 

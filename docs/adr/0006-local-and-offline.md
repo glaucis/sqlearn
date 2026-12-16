@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [offline, local, privacy, telemetry, datasets]
-summary: "Decision that sqlearn runs fully locally and offline, with no cloud, telemetry or network access, so user data never leaves the machine."
-mdindex: [type=0fc814, tags=8e8bb5, summary=7a6817]
+tags: [offline, local-first, privacy, no-telemetry, data-locality]
+summary: "Decides that sqlearn runs entirely locally and offline with no cloud, cluster, telemetry or required network access, so data never leaves the user's machine."
+mdindex: [type=0fc814, tags=45dc15, summary=2d2e1c, related=5284a3, qmd=0c94ad]
 related: [docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/architecture/overview.md]
+qmd: {metadata: {type: adr, tags: [offline, local-first, privacy, no-telemetry, data-locality], archived: false}}
 ---
 # 0006: Local and offline
 

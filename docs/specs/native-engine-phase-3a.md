@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [native-engine, duckdb, linear-algebra, lapack, eigh, performance]
-summary: "Phase 3a spec: eigh, cholesky, solve and inv as sqlearn's own DuckDB scalar functions on LAPACK (Accelerate on macOS, OpenBLAS's C LAPACK on Linux), validated against mpmath."
-related: [docs/specs/native-engine.md, docs/specs/archived/native-engine-phase-2.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [linear-algebra, lapack, eigh, cholesky, duckdb, accuracy, performance, pca]
+summary: "Approved spec for Phase 3a of the native engine: four DuckDB SQL functions (sqlearn_eigh, sqlearn_cholesky, sqlearn_solve, sqlearn_inv) on LAPACK, with accuracy validation against mpmath and benchmarks against numpy."
+related: [docs/adr/0089-the-linear-algebra-functions.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order, THIRD_PARTY.md, NOTICE, docs/architecture/libraries.md, docs/architecture/stores.md, GLOSSARY.md, HANDOFF.md]
+mdindex: [type=d4f02e, tags=f64d41, summary=1c8b78, related=ad1977, qmd=1f8aa7]
+qmd: {metadata: {type: spec, tags: [linear-algebra, lapack, eigh, cholesky, duckdb, accuracy, performance, pca], archived: false}}
 ---
 # Native engine, Phase 3a: the linear algebra
 

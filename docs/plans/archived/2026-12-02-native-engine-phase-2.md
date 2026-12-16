@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [gram, duckdb, blas, aggregate, cpp, native-engine]
-summary: "Implementation plan for Phase 2 of the native engine: sqlearn_gram aggregates in C++ computing count, means and centred XtX in one pass using BLAS and Chan's…"
-related: [docs/specs/archived/native-engine-phase-2.md, engine/extension/src/sqlearn_extension.cpp, engine/src/raw/buffer.hpp, docs/architecture/validation.md, validation/_bench.py]
-mdindex: [type=0ebb42, tags=610bf0, summary=d903d4]
+tags: [gram, duckdb, blas, aggregate, c++, validation, benchmark, fuzzing]
+summary: "Implementation plan for Phase 2 of the native engine: building the sqlearn_gram and sqlearn_gram_target DuckDB aggregates in C++ with BLAS, covering moments, extension, OpenBLAS on Linux, fuzzing, memory tests, validation and benchmarking."
+related: [docs/specs/archived/native-engine-phase-2.md, engine/src/raw/blas.hpp, engine/src/gram/moments.hpp, engine/extension/src/gram_function.cpp, engine/extension/src/sqlearn_extension.cpp, validation/sqlearn/gram/validate_gram.py, validation/benchmarks/gram.py, THIRD_PARTY.md, docs/architecture/stores.md, docs/architecture/validation.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md]
+mdindex: [type=0ebb42, tags=d11bfb, related=e71fe4, qmd=346e06, summary=eaf878]
+qmd: {metadata: {type: task, tags: [gram, duckdb, blas, aggregate, c++, validation, benchmark, fuzzing], archived: true}}
 ---
 # Native engine Phase 2: `sqlearn_gram` Implementation Plan
 

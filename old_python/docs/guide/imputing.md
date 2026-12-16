@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [impute, missing-values, indicator, simpleimputer, scikit-learn]
-summary: "How sq.impute fills missing values: the mean, median, mode or a constant, a value per column, the missing-value indicator, and where it differs from scikit-learn's SimpleImputer."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0032-the-median-is-exact-by-sorting.md]
+tags: [impute, missing-values, median, duckdb, preprocessing, scikit-learn, memory]
+summary: "User guide to sq.impute for filling NULL/NaN values with mean, median, mode, constant, or indicator shortcuts, including per-column dicts, indicator columns, exact-median memory limits, and scikit-learn differences."
+related: [docs/benchmarks/median-reach.md, docs/adr/0030-infinity-is-refused.md, docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=65f874, summary=37301e, related=8b8ec2, qmd=4c5c8d]
+qmd: {metadata: {type: guide, tags: [impute, missing-values, median, duckdb, preprocessing, scikit-learn, memory], archived: true}}
 ---
 
 # Imputing: filling missing values

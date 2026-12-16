@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [save, load, json, recipe, learned-state, fingerprint, trained-model, use-model, import, joblib, state-version, checkpoint]
-summary: "How sq.save and sq.load keep sqlearn's part of a pipeline across processes (the recipe and the learned values in one JSON file), how the user saves the trained model with its own library and puts it back with pipe.use_model, what sq.load imports (nothing) and builds (only steps, models and folds), which inputs carry their values to a new process, the warning when the data changed, CHECKPOINT before saving a table, sharing a recipe with learned=False, and state_version for step authors."
-related: [docs/specs/library-saving.md, docs/adr/0047-a-pipeline-saves-as-json.md, docs/adr/0048-the-user-saves-the-model-and-imports-its-packages.md, docs/specs/library-saving-the-model.md, docs/adr/0014-learning-store.md, docs/adr/0021-inputs-and-how-the-store-knows-them.md, docs/guide/inputs-and-the-store.md, docs/guide/writing-a-step.md]
+tags: [save, load, pipeline, serialization, json, model, fingerprint, recipe]
+summary: "User guide to saving and loading a sqlearn pipeline as JSON: how the model is saved separately, what the file holds, data fingerprints and change warnings, sharing recipes, and load-time safety."
+related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+mdindex: [type=83ca68, tags=dabb17, summary=ca64c4, related=515da5, qmd=5dbb85]
+qmd: {metadata: {type: guide, tags: [save, load, pipeline, serialization, json, model, fingerprint, recipe], archived: true}}
 ---
 
 # Saving a pipeline

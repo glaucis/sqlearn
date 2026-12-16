@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [testing, validation, scikit-learn, tolerances, code-review, sqlearn]
-summary: "Review of the test suite in an earlier sqlearn-desktop attempt: how correctness was checked against scikit-learn, loose tolerances, missing references and the…"
+tags: [testing, validation, scikit-learn, tolerances, parity-tests, snapshots, sqlearn, pytest]
+summary: "Audit of the test suite and validation method in the earlier sqlearn-desktop attempt: how correctness was checked against scikit-learn, hand-picked tolerances, missing datasets and property tests, the Impute-then-Scale defect, and what to keep or avoid."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/C-tests.md]
-mdindex: [type=edb465, tags=1c3204, summary=08d816]
+mdindex: [type=edb465, tags=cbdbc5, related=d918d8, qmd=fb4c3f, summary=07b4b2]
+qmd: {metadata: {type: note, tags: [testing, validation, scikit-learn, tolerances, parity-tests, snapshots, sqlearn, pytest], archived: true}}
 ---
 # C: Tests and validation in Tomosius/sqlearn (sqlearn-desktop)
 

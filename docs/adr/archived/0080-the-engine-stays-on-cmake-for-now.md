@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [build-system, cmake, bazel, check-selection, tooling]
-summary: "Decides the sqlearn engine stays on CMake under just with its own test selection, keeping Bazel for later and listing the signs to look again."
-related: [docs/questions/archived/bazel-prototype.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, HANDOFF.md]
-mdindex: [type=0fc814, tags=4be3a0]
+tags: [bazel, cmake, build-system, test-selection, just, superseded]
+summary: "Archived ADR deciding the engine stays on CMake under just with sqlearn's own check selection rather than adopting Bazel, based on a prototype; later superseded by ADR 0090, which moved to Bazel."
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/bazel-weighed-again.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, HANDOFF.md]
+mdindex: [type=0fc814, tags=d6aefb, summary=8580d7, related=1cbf1c, qmd=f04594]
+qmd: {metadata: {type: adr, tags: [bazel, cmake, build-system, test-selection, just, superseded], archived: true}}
 ---
 # 0080: The engine stays on CMake for now
 

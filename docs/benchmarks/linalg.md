@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [benchmarks, performance, linalg, lapack, numpy, sqlearn]
-summary: "Times sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv against numpy's on one thread and threaded, at 10 to 4,096 columns, PCA's learn end to end, and many matrices at once; with the LAPACK variants of bench_linalg. Not yet run."
-related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-3a.md, docs/benchmarks/gram.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+type: guide
+tags: [benchmarks, linalg, lapack, numpy, eigh, performance, duckdb, pca]
+summary: "Describes the benchmark plan comparing sqlearn's LAPACK-based linear algebra functions (eigh, cholesky, solve, inv) against numpy, including methodology, LAPACK driver variants, and the pass bar; results have not been run yet."
+related: [docs/specs/native-engine-phase-3a.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/adr/0053-sqlearn-ships-no-datasets.md, validation/benchmarks/linalg.py, engine/bench/bench_linalg.cpp]
+mdindex: [type=83ca68, tags=60378f, summary=ff022e, related=64cc40, qmd=d56639]
+qmd: {metadata: {type: guide, tags: [benchmarks, linalg, lapack, numpy, eigh, performance, duckdb, pca], archived: false}}
 ---
 # The linear algebra against numpy
 

@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, transformers, specs, review, duckdb, fit-transform-leak]
-summary: "Review notes on batch C of the archived sqlearn-private April 2026 attempt, cataloguing 77 transformer specs and 25 helper specs, their taxonomy and DuckDB…"
+tags: [sqlearn, transformers, specs-review, duckdb, fit-transform-leak, helpers, cross-validation, archived]
+summary: "Review notes on the sqlearn-private (April 2026) transformer and helper specs: a per-transformer table, the taxonomy, which known departures were fixed, spec contradictions, DuckDB behaviours checked, and what is worth keeping."
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/C-transform-specs.md]
-mdindex: [type=edb465, tags=4aa736, summary=72dc72]
+mdindex: [type=edb465, tags=90b79d, related=5a683f, qmd=49c00a, summary=160f9b]
+qmd: {metadata: {type: note, tags: [sqlearn, transformers, specs-review, duckdb, fit-transform-leak, helpers, cross-validation, archived], archived: true}}
 ---
 # Batch C: transformer and helper specs (sqlearn-private, April 2026)
 

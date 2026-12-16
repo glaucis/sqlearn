@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, rehearsal, agents, earlier-attempt, foundation, validation]
-summary: "Audit notes on the autumn sqlearn attempt (batch A): its docs, hook tests and rehearsal plans, compared with the current repo and the four open questions."
-related: [docs/specs/archived/foundation.md, docs/questions/agents-and-skills.md, CLAUDE.md, commitlint.config.mjs]
-mdindex: [type=edb465, tags=51921f, summary=cff8f9]
+tags: [sqlearn, earlier-attempt, rehearsal, validation, agent-rules, foundation-spec, duckdb]
+summary: "Review notes on batch A (docs, tests, rehearsal) of the old autumn sqlearn attempt: a foundation spec plus agent-rule rehearsals with no library code, compared against the current repository, with findings on SQL quoting and ulp-sweep validation."
+related: [docs/questions/agents-and-skills.md, tests/test_environment.py]
+mdindex: [type=edb465, tags=fd0f79, summary=20fe02, related=08f466, qmd=ed9f34]
+qmd: {metadata: {type: note, tags: [sqlearn, earlier-attempt, rehearsal, validation, agent-rules, foundation-spec, duckdb], archived: true}}
 ---
 # sqlearn, autumn: batch A, docs and code
 

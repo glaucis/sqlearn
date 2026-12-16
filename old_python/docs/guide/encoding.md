@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [encode, onehot, ordinal, target-encoding, cross-fitting, categories, scikit-learn]
-summary: "How sq.encode turns categories into numbers: one-hot, ordinal and target encoding, the NULL category, unseen values, and how the target encoder cross-fits in train."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md]
+tags: [encoding, onehot, ordinal, target-encoding, categorical, lookup, sqlearn, duckdb]
+summary: "User guide to sq.encode's one-hot, ordinal and target encoders: behavior on unseen values, NULLs and cross-fitting, plus the list-vs-hash lookup option and its benchmark."
+related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=440eec, summary=c26be5, related=e7ebd6, qmd=d569c8]
+qmd: {metadata: {type: guide, tags: [encoding, onehot, ordinal, target-encoding, categorical, lookup, sqlearn, duckdb], archived: true}}
 ---
 
 # Encoding: categories as numbers

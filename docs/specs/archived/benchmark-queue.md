@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [benchmarks, profiling, queue, samply, process]
-summary: "Spec for a just bench-queue command that runs due benchmarks and samply profiles only on an idle machine, writing text summaries and comparisons for an agent…"
-related: [docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, validation/_bench.py, docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/setup.md]
-mdindex: [type=d4f02e, summary=8ed087]
+tags: [benchmarking, profiling, samply, queue, justfile, performance, macos]
+summary: "Spec for a `just bench-queue` command that runs all due benchmarks and samply profiles only on an idle machine, writes text summaries and comparisons against the previous clean run, and never acts as a gate."
+related: [validation/_bench.py, docs/architecture/testing.md, docs/architecture/setup.md]
+mdindex: [type=d4f02e, tags=8fe3e5, related=6c665c, qmd=3e8490, summary=406d3a]
+qmd: {metadata: {type: spec, tags: [benchmarking, profiling, samply, queue, justfile, performance, macos], archived: true}}
 ---
 # The benchmark and profiling queue
 

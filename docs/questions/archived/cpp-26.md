@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [cpp, cpp26, gcc, compilers, contracts, reflection]
-summary: "Whether sqlearn moves to C++26, and whether GCC can build it on every platform: how the C++23 rule was written, what was tested on 2026-12-01, and what would change the answer."
-related: [docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/questions/archived/tool-pinning.md]
+tags: [cpp26, gcc, toolchain, compilers, apple-clang, msvc, reflection, contracts]
+summary: "Archived question on whether to adopt C++26 and GCC on every platform, recording Mac compiler test results, platform support research, and the answer to stay on C++23 until every compiler supports C++26."
+related: [docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md]
+mdindex: [type=1f5087, tags=bcc8c5, summary=190dc0, related=535006, qmd=ae9f57]
+qmd: {metadata: {type: question, tags: [cpp26, gcc, toolchain, compilers, apple-clang, msvc, reflection, contracts], archived: true}}
 ---
 # C++26, and GCC on every platform
 

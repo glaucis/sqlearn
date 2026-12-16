@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [target-encoding, cross-fitting, folds, row-order, preprocessing]
-summary: "Records that the target encoder's inner folds are dealt by each row's position in the pipeline's fixed row order, hashed with the seed, not by the row's values, so identical rows can fall in different folds."
-related: [docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/specs/archived/library-preprocessing.md]
+tags: [target-encoding, cross-fitting, inner-folds, preprocessing, row-order, sql]
+summary: "Decides that the target encoder's inner cross-fit folds are assigned by hashing each row's position with the seed rather than its values, so identical rows no longer share a fold and target encoding still works."
+related: [docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md]
+mdindex: [type=0fc814, tags=26988a, summary=b4bf68, related=2524d5, qmd=5e9458]
+qmd: {metadata: {type: adr, tags: [target-encoding, cross-fitting, inner-folds, preprocessing, row-order, sql], archived: false}}
 ---
 # 0038: The target encoder's inner folds follow row position
 

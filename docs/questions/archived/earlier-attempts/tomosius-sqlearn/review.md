@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, fit, learned-state, sqlglot, validation]
-summary: "Lessons from Tomosius/sqlearn, the first built sqlearn (March 2026): the fit defect was diagnosed in writing and kept, and v0.4 later broke several things this attempt had working."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/earlier-attempts/ducklearn/review.md, docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md]
+type: note
+tags: [sqlearn, review, earlier-attempts, sql-compiler, scikit-learn, fit-defect, lessons-learned]
+summary: "Review of the first sqlearn attempt (Tomosius/sqlearn, 271 commits), covering the known fit defect, what v0.4 lost, semantics defects, practices worth keeping and pitfalls to avoid."
+related: [docs/questions/archived/earlier-attempts/ducklearn/review.md, docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/A-design.md, docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/B-core.md, docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/C-tests.md, docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/D-docs.md, docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/E-process.md]
+mdindex: [type=edb465, tags=cb06a3, summary=d6358d, related=38865f, qmd=5fdc81]
+qmd: {metadata: {type: note, tags: [sqlearn, review, earlier-attempts, sql-compiler, scikit-learn, fit-defect, lessons-learned], archived: true}}
 ---
 # What does `Tomosius/sqlearn` teach the library core?
 

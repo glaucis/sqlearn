@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, python-tests, wheel, licences, stubs, macos]
-summary: "Plan of part 3 of the move to Bazel: the tools a Python test starts in the tools' identity, one target a test file run by pytest from a copy of what it declares, the 52 surviving test files under Bazel's own Python, the wheel and its checks, the licence check read from Bazel's graph, the release's version, and Python 3.13 and 3.14 in the full tier, on macOS beside the CMake build."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md]
+type: task
+tags: [bazel, python-tests, pytest, wheel, build-system, licences, migration, macos]
+summary: "Implementation plan for part 3 of the move to Bazel: one py_test target per Python test file run from a copy of declared inputs, Bazel-built wheel with checks, licence facts, release version flag, and Python 3.13/3.14 full tier."
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-03-bazel.md, docs/architecture/setup.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md, tests/conftest.py]
+mdindex: [type=0ebb42, tags=74b311, summary=7721c1, related=ef6edb, qmd=6a54bf]
+qmd: {metadata: {type: task, tags: [bazel, python-tests, pytest, wheel, build-system, licences, migration, macos], archived: true}}
 ---
 # The move to Bazel, part 3: the Python tests, the wheel and its checks
 

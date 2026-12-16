@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [metrics, precision, recall, f1, averaging, api]
-summary: "Records that a metric's settings are given by calling it, which returns a configured copy (sq.metrics.f1(average=\"macro\")), and that the classification metrics count per class in one grouped DuckDB query and average those few counts in Python."
-related: [docs/specs/archived/library-metrics.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md]
+tags: [metrics, classification, scikit-learn, configuration, duckdb, scoring]
+summary: "ADR deciding that calling a metric (e.g. sq.metrics.f1(average=\"macro\")) returns a configured copy instead of using scikit-learn scorer strings, with per-class counting done via a grouped DuckDB query."
+related: [docs/specs/archived/library-metrics.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md]
+mdindex: [type=0fc814, tags=a04e9a, summary=a67665, related=3717c3, qmd=e0c2f2]
+qmd: {metadata: {type: adr, tags: [metrics, classification, scikit-learn, configuration, duckdb, scoring], archived: false}}
 ---
 # 0042: A metric's settings are a call
 

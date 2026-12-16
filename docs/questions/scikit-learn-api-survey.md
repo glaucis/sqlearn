@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [scikit-learn, api-design, survey, sqlearn, estimators, pipelines]
-summary: "Open question on which scikit-learn API parts sqlearn should copy, adapt or skip, with evidence from ten earlier attempts on naming, columns and semantics."
+tags: [scikit-learn, api-design, survey, estimator, pipeline, preprocessing, sql]
+summary: "Open question on which scikit-learn API parts sqlearn should copy, adapt or skip, with evidence from earlier attempts on naming, column handling and exact preprocessing semantics."
 related: [docs/specs, docs/questions/archived/earlier-attempts/README.md]
-mdindex: [type=1f5087, tags=868c00, summary=b5e65f]
+mdindex: [type=1f5087, tags=1954fa, summary=071ed9, related=7ad41c, qmd=eb5c85]
+qmd: {metadata: {type: question, tags: [scikit-learn, api-design, survey, estimator, pipeline, preprocessing, sql], archived: false}}
 ---
 # Which parts of scikit-learn's API do we copy, and where do we improve it?
 

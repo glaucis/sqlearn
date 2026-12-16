@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, caches, bazel, vms, duckdb, github-actions, index-plan]
-summary: "Index plan of the build loop and its caches: seven parts in order, each with its plan, its pass mark and its state, the measurements taken along the way, and what waits on Tomas."
-related: [docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/stores.md, HANDOFF.md]
+type: task
+tags: [build-loop, bazel, caching, ci, github-actions, duckdb, vm, hooks]
+summary: "Index plan for the seven-part build-loop effort: one shared cache folder, cacheable tests, Linux arm64 and Windows arm64 VMs, DuckDB under Bazel, `just loop` with hooks, and GitHub by-change runs, with measured results per part."
+related: [docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/plans/archived/2026-12-10-build-loop-part-1-the-cache-folder.md, docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md, docs/plans/archived/2026-12-10-build-loop-part-3-linux-arm64.md, docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md, docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md, docs/plans/archived/2026-12-12-build-loop-part-6-loop-and-hooks.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/architecture/stores.md, docs/architecture/setup.md, CLAUDE.md]
+mdindex: [type=0ebb42, tags=c3319c, summary=5b4159, related=58c1eb, qmd=5fb24f]
+qmd: {metadata: {type: task, tags: [build-loop, bazel, caching, ci, github-actions, duckdb, vm, hooks], archived: true}}
 ---
 
 # The build loop and its caches: the index plan

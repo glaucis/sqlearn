@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, design, fit, cross-validation]
-summary: "Lessons from ducklearn, the first design of sqlearn (March 2026, no code): the layered fit and its defect start here, and so do per-fold statistics in one scan."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/archived/fit-execution-model.md, docs/questions/validation-method.md]
+type: note
+tags: [ducklearn, design-review, sql, fit-transform, earlier-attempts, validation, archive]
+summary: "Review of the earlier ducklearn design attempt: what the library core should take from it (per-fold statistics, schema stability, frozen artefacts) and what to avoid (fit-layer defect, weak validation, licensing plan, contradictions)."
+related: [docs/questions/archived/earlier-attempts/ducklearn/notes/A-design.md]
+mdindex: [type=edb465, tags=9e8a27, summary=0906db, related=b9b3dd, qmd=f5af77]
+qmd: {metadata: {type: note, tags: [ducklearn, design-review, sql, fit-transform, earlier-attempts, validation, archive], archived: true}}
 ---
 # What does ducklearn teach the library core?
 

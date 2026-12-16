@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [api, apply, output, lazy, numpy, arrow, pandas, models]
-summary: "Records that results are lazy by default: apply returns a DuckDB relation, out= turns it into what the user wants to see or save, and feed= sets the form handed to a model, numpy by default."
-related: [docs/adr/0005-runtime-dependencies.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md]
+tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed]
+summary: "Decides that apply returns a lazy DuckDB relation by default, with out= choosing the output form (pandas, polars, numpy, arrow, or files) and feed= choosing the data form (numpy default, arrow table, arrow stream) handed to a model, carried by sq.Model."
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
+mdindex: [type=0fc814, tags=0d71c3, summary=432fcb, related=83ba8a, qmd=e3bcb5]
+qmd: {metadata: {type: adr, tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed], archived: false}}
 ---
 # 0023: Lazy results, `out=` and `feed=`
 

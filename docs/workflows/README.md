@@ -1,8 +1,10 @@
 ---
 type: guide
-tags: [workflows, diagrams, just, bazel, github-actions]
-summary: "Diagrams of every run, on the Mac and on GitHub: what starts it, each step and what follows what, as draw.io files."
-related: [docs/architecture/testing.md, docs/architecture/stores.md]
+tags: [workflows, diagrams, drawio, ci, github-actions, bazel, verification]
+summary: "Index of draw.io diagrams documenting every local and GitHub CI run (setup, hooks, verify tiers, workflows), with a colour legend and a note on keeping them in sync with the justfile and workflows."
+related: [justfile]
+mdindex: [type=83ca68, tags=953b67, summary=a172a3, related=e212eb, qmd=cc26b2]
+qmd: {metadata: {type: guide, tags: [workflows, diagrams, drawio, ci, github-actions, bazel, verification], archived: false}}
 ---
 
 Diagrams of every run, one draw.io file each: open them in the draw.io app

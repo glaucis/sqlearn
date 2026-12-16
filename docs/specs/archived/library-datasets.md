@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [datasets, generators, bundled-data, random-numbers, library-breadth]
-summary: "Spec for the datasets area of sqlearn's library breadth (overview 3.3): three small bundled datasets and four generators written in SQL, every one returned as a DuckDB relation, the generators repeatable from a seed at any size (bit for bit on one machine, within rounding across machines)."
-related: [docs/architecture/overview.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0006-local-and-offline.md, docs/adr/0016-validation-method.md, docs/adr/0034-a-grouped-api.md]
+tags: [datasets, generators, duckdb, sql, reproducibility, bundled-data, api-design]
+summary: "Spec for sq.datasets: SQL-based reproducible data generators (blobs, regression, classification, customers) built in DuckDB from a seed, plus bundled iris, wine and breast cancer datasets, with contract, validation and done-when criteria."
+related: [docs/architecture/overview.md]
+mdindex: [type=d4f02e, tags=91c889, summary=f0baf5, related=3d8346, qmd=89519d]
+qmd: {metadata: {type: spec, tags: [datasets, generators, duckdb, sql, reproducibility, bundled-data, api-design], archived: true}}
 ---
 # Library breadth: datasets
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [columns, selectors, api, polars, schema]
-summary: "Records how steps choose columns: by name or by kind with Polars-style selectors that combine, resolved in Python from the schema and fixed at learn."
-related: [docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0014-learning-store.md, docs/adr/0003-scikit-learn-style-api.md]
+tags: [column-selectors, selectors, schema, polars, pipeline, api-design]
+summary: "Decides that steps accept column names or composable selectors (by kind, combined with |, &, -, ~) resolved against the schema at that pipeline point and fixed at learn time."
+related: [docs/adr/0034-a-grouped-api.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0014-learning-store.md]
+mdindex: [type=0fc814, tags=3d21de, summary=5a3bdd, related=eb0d6c, qmd=7e0f81]
+qmd: {metadata: {type: adr, tags: [column-selectors, selectors, schema, polars, pipeline, api-design], archived: false}}
 ---
 # 0020: Column selectors
 

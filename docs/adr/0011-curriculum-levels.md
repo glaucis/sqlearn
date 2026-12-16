@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [curriculum, learning-site, urls, levels, machine-learning]
-summary: "Decision to organize the learning site into three sequential levels (Beginner, Intermediate, Advanced) at permanent URLs under /learn/."
-mdindex: [type=0fc814, tags=1f1ba9, summary=4e6591, related=3d8346]
+tags: [curriculum, learning-site, urls, beginner, intermediate, advanced, machine-learning]
+summary: "Decides the learning site has three sequential curriculum levels (Beginner, Intermediate, Advanced) at permanent fixed URLs under /learn/, with each level's scope outlined."
+mdindex: [type=0fc814, tags=3ad412, summary=d19c27, related=3d8346, qmd=140565]
 related: [docs/architecture/overview.md]
+qmd: {metadata: {type: adr, tags: [curriculum, learning-site, urls, beginner, intermediate, advanced, machine-learning], archived: false}}
 ---
 # 0011: Three curriculum levels with fixed URLs
 

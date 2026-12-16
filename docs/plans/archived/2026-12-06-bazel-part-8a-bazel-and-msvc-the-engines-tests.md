@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, windows, msvc, github-actions, toolchain]
-summary: "Plan of part 8a of the move to Bazel, the first half of the Windows trial before part 7: Windows as a place of the build, Bazel's pinned release binary on GitHub's Windows runners, a rule-based MSVC toolchain with no flag of its own, MSVC's flags and the third-party libraries, and the groups' tests in dev, debug and release on Windows x64 and arm64, today's first green stage under Bazel. It holds the constraints, rulings and files both halves share; part 8b follows it on the same branch."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
+type: task
+tags: [bazel, windows, msvc, toolchain, ci, github-actions, build, testing]
+summary: "Implementation plan for part 8a of the Bazel migration: making Windows x64 and arm64 places of the build with an MSVC toolchain, flags, and CI so the first Windows stage (the engine's tests) is green under Bazel."
+related: [docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/plans/2026-11-30-windows.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/architecture/setup.md, engine/bazel/platforms.bzl]
+mdindex: [type=0ebb42, tags=99e117, summary=6701c6, related=1b3494, qmd=98d754]
+qmd: {metadata: {type: task, tags: [bazel, windows, msvc, toolchain, ci, github-actions, build, testing], archived: true}}
 ---
 # The move to Bazel, part 8a: Bazel and MSVC, the engine's tests
 

@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [foundation, tooling, sphinx, git-hooks, packaging, repo-layout]
-summary: "Approved, archived spec for the repository skeleton: layout, packaging, quality gates, git hooks, docs toolchain and conventions that later parts build on."
-related: [docs/architecture/overview.md, docs/plans/archived/2026-11-03-foundation.md, docs/adr/README.md, docs/adr/0004-apache-2-licence.md, docs/adr/0011-curriculum-levels.md, docs/adr/0062-apple-silicon-first.md]
-mdindex: [type=d4f02e, tags=9dd696, summary=61eef3]
+tags: [foundation, packaging, uv, just, git-hooks, sphinx, commitlint, tooling]
+summary: "Archived spec for part 3.1: the repository skeleton for sqlearn, covering layout, hatchling/uv packaging, tool configuration, justfile recipes, git hooks, commitlint, the Sphinx docs site and conventions."
+related: [docs/architecture/overview.md, docs/adr/README.md, docs/plans/archived/2026-11-03-foundation.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/writing.md, docs/architecture/python-versions.md, docs/architecture/layout.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0004-apache-2-licence.md, docs/adr/0011-curriculum-levels.md, docs/adr/0001-uv-for-python-packaging.md]
+mdindex: [type=d4f02e, tags=4d5f90, summary=89a513, related=a2a641, qmd=ea566f]
+qmd: {metadata: {type: spec, tags: [foundation, packaging, uv, just, git-hooks, sphinx, commitlint, tooling], archived: true}}
 ---
 # Foundation
 

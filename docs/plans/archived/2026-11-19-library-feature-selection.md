@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [feature-selection, library-breadth, select, plan]
-summary: "Implementation plan for feature selection (sq.select.variance, best, percentile with f_classif, f_regression and chi2), the target step that does not cross-fit (ADR 0055) and settings kept out of the learn key (ADR 0056)."
-related: [docs/specs/archived/library-feature-selection.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md]
+type: task
+tags: [feature-selection, implementation-plan, duckdb, scikit-learn, pipeline, validation]
+summary: "Task-by-task implementation plan for adding sq.select.variance, best and percentile feature selectors, plus the supporting contract changes (cross_fits, output_settings), tests, validation and docs."
+related: [docs/adr/index.md, src/sqlearn/__init__.py]
+mdindex: [type=0ebb42, tags=bddfeb, summary=4bbef8, related=7fdf3b, qmd=98ec96]
+qmd: {metadata: {type: task, tags: [feature-selection, implementation-plan, duckdb, scikit-learn, pipeline, validation], archived: true}}
 ---
 # Feature Selection Implementation Plan
 

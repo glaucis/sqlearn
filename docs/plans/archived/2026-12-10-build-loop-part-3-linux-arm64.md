@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, linux, arm64, vm, apple-container, bazel]
-summary: "Part 3 of the build loop: Linux arm64 on the Mac, in Apple's container (Lima if it stumbles), Ubuntu 24.04 pinned, driven by just linux-vm, so the C++, module, SQL and library tests run on Linux before a push."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md]
+type: task
+tags: [linux, arm64, container, vm, build-loop, bazel, just, caching]
+summary: "Archived implementation plan (part 3 of the build loop) for building and testing Linux arm64 on the Mac in an Apple `container` VM with its own caches, driven by `just <task> linux-vm`, broken into seven tasks."
+related: [docs/architecture/stores.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, tools/linux-vm/Containerfile, tools/linux-vm/image.txt, validation/_linux_vm.py, validation/_command.py, tests/validation/test__linux_vm.py, tests/validation/test__command.py, tests/checks/test_tools_fetch.py]
+mdindex: [type=0ebb42, tags=2d274b, summary=473674, related=feb7b0, qmd=fa379f]
+qmd: {metadata: {type: task, tags: [linux, arm64, container, vm, build-loop, bazel, just, caching], archived: true}}
 ---
 
 # Part 3: Linux arm64 on the Mac, implementation plan

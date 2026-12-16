@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [learn, pipeline, sql, static, dynamic, runs, columns]
-summary: "Records how many runs learning takes: each step goes in the earliest run its own input columns allow, so independent dynamic steps share a run and only chains between steps force a new one."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0014-learning-store.md, docs/adr/0020-column-selectors.md, docs/architecture/overview.md]
+tags: [pipeline, runs, dynamic-steps, compositor, dependency-graph, sql, scheduling]
+summary: "Archived ADR deciding that the number of runs is the length of the longest chain of dependent dynamic steps (plus one if the model needs their columns), not one run per dynamic step, by scheduling each step in the earliest run its inputs allow."
+related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0020-column-selectors.md]
+mdindex: [type=0fc814, tags=2df072, summary=de21dd, related=a53943, qmd=bd763f]
+qmd: {metadata: {type: adr, tags: [pipeline, runs, dynamic-steps, compositor, dependency-graph, sql, scheduling], archived: true}}
 ---
 # 0018: Runs follow the chains between steps
 

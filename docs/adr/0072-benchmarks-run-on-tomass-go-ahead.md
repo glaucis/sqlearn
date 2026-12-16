@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [benchmarks, measurement, process, checks, architecture-decision]
-summary: "Records that benchmarks never run inside a check: an agent asks Tomas first, naming each one with its time and weight, runs them in small batches on his go-ahead, proposes only those whose code changed, and records the load; loaded pages are rerun when their group is rewritten."
-related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/benchmarks/index.md, docs/agents/working-with-tomas.md, docs/architecture/testing.md]
+tags: [benchmarks, process, performance, governance, cpp-rewrite]
+summary: "Decision that benchmarks never run in automated checks and an agent runs one only after Tomas approves each batch, with load recorded and loaded-run pages rerun when their group is rewritten."
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md]
+mdindex: [type=0fc814, tags=255aef, summary=f7ac31, related=c35efc, qmd=a47572]
+qmd: {metadata: {type: adr, tags: [benchmarks, process, performance, governance, cpp-rewrite], archived: false}}
 ---
 # 0072: Benchmarks run on Tomas's go-ahead
 

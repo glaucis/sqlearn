@@ -1,8 +1,10 @@
 ---
 type: architecture
-tags: [caches, build-folders, cleaning, github-actions, stores]
-summary: "Every cache and build folder of sqlearn, on GitHub and on the Mac, with where it is, what creates it, its key, its bound and what removes it."
-related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/build-loop.md, docs/specs/archived/actions-and-caches.md, docs/architecture/setup.md]
+tags: [caches, stores, bazel, github-actions, cleanup, uv, pixi, build-infrastructure]
+summary: "Inventory of every cache and build store (GitHub Actions caches, the Mac, the Linux container, the Windows VM) with its owner, key, bound and the rule that removes it."
+related: [docs/questions/archived/caches-what-works-and-what-fails.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/github-actions.md, docs/specs/archived/build-loop.md, docs/architecture/setup.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, validation/_stores.py]
+mdindex: [type=4ca303, tags=f4b9d5, summary=3e38a8, related=40090c, qmd=e7c748]
+qmd: {metadata: {type: architecture, tags: [caches, stores, bazel, github-actions, cleanup, uv, pixi, build-infrastructure], archived: false}}
 ---
 # The stores
 

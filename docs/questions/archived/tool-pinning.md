@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [tools, pinning, llvm, pixi, supply-chain]
-summary: "How the developer tools are pinned (decision 6 of the complete-setup brief): what five researchers found on 2026-12-01 about pixi, mise, Nix, an own list and LLVM, and what a trial must show."
-related: [docs/questions/archived/sqlearn-complete-setup.md, docs/architecture/setup.md, HANDOFF.md]
+tags: [tooling, pixi, toolchain, llvm, clang, reproducibility, linux, macos]
+summary: "Research and trial report on how to pin and lock the developer toolchain (CMake, LLVM, Mull, etc.), comparing pixi, mise, Nix and others, with macOS and Linux trials that led to pixi and Clang-only on Linux."
+related: [docs/questions/archived/sqlearn-complete-setup.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/plans/archived/2026-12-01-locked-tools.md]
+mdindex: [type=1f5087, tags=0838aa, summary=72c478, related=6777f3, qmd=fc7a0b]
+qmd: {metadata: {type: question, tags: [tooling, pixi, toolchain, llvm, clang, reproducibility, linux, macos], archived: true}}
 ---
 # How the developer tools are pinned
 

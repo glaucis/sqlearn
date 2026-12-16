@@ -1,8 +1,10 @@
 ---
 type: task
-tags: [preprocessing, library-breadth, api, aggregates, impute, scale, encode, transform, bin, features, validation]
-summary: "Implementation plan for the first area of sqlearn's library breadth: the grouped API, sq.agg, column naming, and the first preprocessing steps, in 16 tasks."
-related: [docs/specs/archived/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md, docs/specs/archived/library-core.md]
+tags: [preprocessing, implementation-plan, sqlearn, scikit-learn, aggregates, encoding, scaling, step-groups]
+summary: "Task-by-task implementation plan for sqlearn's library-preprocessing work: grouped public names, sq.agg, a column-naming rule, and the impute, scale, encode, bin, transform and features steps, validated against scikit-learn."
+related: [docs/specs/archived/library-preprocessing.md, docs/specs/archived/library-core.md, src/sqlearn/_group.py, src/sqlearn/_selectors.py]
+mdindex: [type=0ebb42, tags=044217, summary=c5088e, related=66d94f, qmd=03eaab]
+qmd: {metadata: {type: task, tags: [preprocessing, implementation-plan, sqlearn, scikit-learn, aggregates, encoding, scaling, step-groups], archived: true}}
 ---
 # Library Breadth: Preprocessing Implementation Plan
 

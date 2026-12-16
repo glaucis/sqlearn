@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [repository-layout, applications, monorepo, frontend, licensing]
-summary: Open question on whether the exploratory data analysis app and workflow editor live in this repository or in a separate one depending on the published library.
-mdindex: [type=1f5087, tags=ff8d51, summary=42c81d, related=06c475]
+tags: [applications, repository-layout, monorepo, frontend, licensing]
+summary: "Open question on whether the browser-based exploratory data analysis app and workflow editor live in this repository or a separate one, noting paid editions must be separate repos from the first commit."
+mdindex: [type=1f5087, tags=01710a, summary=1463e7, related=06c475, qmd=e6bbf5]
 related: [docs/adr/0004-apache-2-licence.md]
+qmd: {metadata: {type: question, tags: [applications, repository-layout, monorepo, frontend, licensing], archived: false}}
 ---
 # Where do the applications live?
 

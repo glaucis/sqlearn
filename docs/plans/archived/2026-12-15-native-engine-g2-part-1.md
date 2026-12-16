@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, memory-budget, session, duckdb, cpp, implementation-plan]
-summary: "Implementation plan for G2 Part 1: ADR 0100, the C++ memory budget group, set_config/get_config on a C++ session, and the pre-hand-over estimate and check."
-related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/index.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/architecture/layout.md]
-mdindex: [type=0ebb42, tags=c56d85, summary=ea965a, related=18e165]
+tags: [native-engine, memory-budget, session, cpp, implementation-plan, duckdb, config]
+summary: "Part 1 implementation plan for native engine G2: ADR 0100, the C++ memory budget rules, the session with set_config/get_config, the pre-hand-over estimate and check, and the bridge reading the session's expression depth."
+related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/index.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/architecture/layout.md, engine/src/memory/BUILD.bazel, engine/src/memory/memory.hpp, engine/src/memory/memory.cpp, engine/src/memory/physical.cpp, engine/tests/memory/BUILD.bazel]
+mdindex: [type=0ebb42, tags=3ba961, summary=23c5db, related=296fa7, qmd=f93967]
+qmd: {metadata: {type: task, tags: [native-engine, memory-budget, session, cpp, implementation-plan, duckdb, config], archived: true}}
 ---
 # Native engine, G2, Part 1: the session and the budget — implementation plan
 

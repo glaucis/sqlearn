@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, design-review, sqlglot, fit-layers, post-mortem, serialization]
-summary: "Review of the old sqlearn v0.4 design: compiler/layer fit model, learned-state serialization, sqlglot usage, and documented failures and contradictions."
+tags: [sqlearn, post-mortem, design-review, sqlglot, fit-ordering, scikit-learn, validation, archived]
+summary: "Review notes on the old sqlearn v0.4 design, covering fit execution layers, learned state, sqlglot/dialects, scikit-learn API departures, validation weaknesses, and a list of what went wrong and what is worth keeping."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/A-design.md]
-mdindex: [type=edb465, tags=15e2ba, summary=169e54]
+mdindex: [type=edb465, tags=12a85b, summary=2a996d, related=ef6075, qmd=fef1b5]
+qmd: {metadata: {type: note, tags: [sqlearn, post-mortem, design-review, sqlglot, fit-ordering, scikit-learn, validation, archived], archived: true}}
 ---
 # Batch A — design and decisions (old sqlearn v0.4)
 

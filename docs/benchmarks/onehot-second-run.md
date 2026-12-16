@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, onehot, sqlearn]
-summary: "Measures the time and the reads of OneHot's second run in the slice's preparation, with and without OneHot."
+tags: [benchmarks, onehot, performance, duckdb, memory-limit, learn-runs]
+summary: "Benchmark report measuring the cost of OneHot's second learning run (issue #22) versus a pipeline without OneHot, across row counts and DuckDB memory limits; it states costs and makes no recommendation."
 related: [docs/benchmarks/index.md]
+mdindex: [type=edb465, tags=ede1a5, summary=4c9451, related=282a45, qmd=167683]
+qmd: {metadata: {type: note, tags: [benchmarks, onehot, performance, duckdb, memory-limit, learn-runs], archived: false}}
 ---
 # OneHot's second run
 

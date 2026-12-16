@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [phase-4, checks, tiers, bazel, test-selection, planning]
-summary: "What sqlearn builds next and in what order, before, in and after Phase 4: the measured time of the checks, the checks in three tiers, the Bazel check-in, where each idea issue goes, the order of the groups, and the questions for Tomas."
-related: [HANDOFF.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/architecture/testing.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, docs/specs/archived/justfile.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/bazel-weighed-again.md, docs/questions/archived/test-selection.md, docs/specs/archived/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md]
+tags: [bazel, testing, validation, build-system, phase-4, planning, performance, ci]
+summary: "An archived planning question and its answers: how to speed up checks with tiered runs, whether to move the whole build to Bazel (Tomas chose everything now), and the order of Phase 4's groups."
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, docs/architecture/engine-inventory.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/archived/bazel-prototype.md, validation/_command.py]
+mdindex: [type=1f5087, tags=ab132c, summary=aad9be, related=6abfad, qmd=69c7de]
+qmd: {metadata: {type: question, tags: [bazel, testing, validation, build-system, phase-4, planning, performance, ci], archived: true}}
 ---
 # What is built next: before, in and after Phase 4
 

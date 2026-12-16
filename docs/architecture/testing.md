@@ -1,9 +1,10 @@
 ---
 type: architecture
-tags: [testing, pytest, coverage, hooks, tiers, checks, bazel]
-summary: "Explains how tests are written, the two tiers Bazel runs (by change at every commit, the full tier on Tomas's word), what each type of check, test, validate and build runs under Bazel, the depths and options, the full tier's rows, the targets and tags, each proof, the benchmarks' identity, the hook tests, and coverage."
-related: [docs/architecture/layout.md, docs/architecture/validation.md, docs/architecture/setup.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, pyproject.toml, validation/_bazel.py, validation/_bench.py, engine/bazel/full.sh, engine/.clang-format, ".gersemirc"]
-mdindex: [type=4ca303]
+tags: [testing, bazel, ci, sanitizers, coverage, fuzzing, tiers, just]
+summary: "Describes how sqlearn's tests and checks are written, built with Bazel and run in by-change and full tiers across macOS, Linux and Windows, including sanitizers, fuzzing, mutation, coverage, benchmarks and hooks."
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, docs/architecture/layout.md, docs/architecture/setup.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/plans/archived/2026-12-03-bazel.md, docs/architecture/stores.md, docs/architecture/python-versions.md, docs/architecture/validation.md, docs/architecture/libraries.md]
+mdindex: [type=4ca303, tags=06bdaa, summary=cf5bfb, related=065036, qmd=ff07bb]
+qmd: {metadata: {type: architecture, tags: [testing, bazel, ci, sanitizers, coverage, fuzzing, tiers, just], archived: false}}
 ---
 # Testing
 

@@ -1,8 +1,10 @@
 ---
-type: reference
-tags: [bazel, build-system, inventory, cmake, checks, tests, validation]
-summary: "Inventory for the move to Bazel, read on 2026-12-03 at commit 35559d3: the build as it is today, every check, module of validation/ and test file with its proposed fate, the properties that must still hold, what stays outside a build graph, the docs that name commands, and Bazel's own facts with their sources."
-related: [docs/specs/archived/bazel.md, docs/questions/archived/before-phase-4.md, docs/architecture/testing.md]
+type: spec
+tags: [bazel, cmake, build-system, inventory, migration, testing, wheel, toolchain]
+summary: "Archived inventory, read at commit 35559d3, of the CMake/uv/just build, validation modules, tests, invariants and Bazel 9.3.3 research that informed the move to Bazel, with proposed fates for each piece."
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/questions/archived/before-phase-4.md, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/validation.md, docs/architecture/workflow.md, docs/architecture/layout.md, docs/architecture/overview.md, docs/architecture/python-versions.md]
+mdindex: [type=d4f02e, tags=69ad7a, summary=a6d19c, related=30bdf2, qmd=f6008b]
+qmd: {metadata: {type: spec, tags: [bazel, cmake, build-system, inventory, migration, testing, wheel, toolchain], archived: true}}
 ---
 # The move to Bazel: the inventory
 

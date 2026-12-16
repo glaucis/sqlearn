@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [justfile, build-system, refactoring, tooling, just]
-summary: "Step-by-step guide to restructuring a 957-line justfile into verbs, targets, axes and tiers without changing what any recipe runs; archived after the Bazel…"
-related: ["#92", "#106", justfile, just/setup.just, just/check.just, just/test.just, just/build.just]
-mdindex: [type=83ca68, tags=e35134, summary=71d659, related=8f4e14]
+tags: [justfile, just, build-system, refactoring, recipes, ci, tooling]
+summary: "An archived step-by-step guide for restructuring a 957-line justfile into verbs, targets, axes and tiers with imported files and alias-based backward compatibility, including tested behaviour changes and pitfalls."
+related: [just/setup.just, just/check.just, just/test.just, just/build.just, just/release.just]
+mdindex: [type=83ca68, tags=5deab4, qmd=da0f85, summary=ee297f, related=919963]
+qmd: {metadata: {type: guide, tags: [justfile, just, build-system, refactoring, recipes, ci, tooling], archived: true}}
 ---
 # Restructuring the justfile: verbs, targets, axes, tiers
 

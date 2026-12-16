@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, windows, arm64, vm, parallels, msvc, bazel]
-summary: "Part 4 of the build loop: Windows arm64 on the Mac, in Parallels, its checkout and caches on a Dev Drive, driven headless by just windows-vm, resumed for a run and suspended after, held to what GitHub's Windows runs today."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/plans/2026-11-30-windows.md]
+type: task
+tags: [windows, arm64, parallels, build-loop, bazel, ssh, dev-drive, vm]
+summary: "Implementation plan, part 4 of the build loop: run GitHub's Windows test selection in a Parallels Windows 11 arm64 VM from the Mac via `just test windows-vm`, covering VM setup, a probe, snapshot transfer, the run driver, stores and ADR 0092."
+related: [docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/index.md, validation/_windows_vm.py, validation/_command.py, validation/_words.py, validation/_stores.py, tests/validation/test__windows_vm.py]
+mdindex: [type=0ebb42, tags=4f36d2, summary=d3b075, related=c39959, qmd=03536b]
+qmd: {metadata: {type: task, tags: [windows, arm64, parallels, build-loop, bazel, ssh, dev-drive, vm], archived: true}}
 ---
 
 # Part 4: Windows arm64 on the Mac, implementation plan

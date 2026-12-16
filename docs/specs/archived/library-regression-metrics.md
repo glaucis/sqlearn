@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [metrics, regression, deviance, pinball-loss, d2-score, library-breadth]
-summary: "Spec for the regression metrics in sq.metrics: mse, msle, rmsle, median absolute error, max error, MAPE, explained variance, the Poisson, gamma and Tweedie deviances, the pinball loss and the D² scores, computed in SQL and matching scikit-learn 1.9.1, usable in a search."
-related: [docs/specs/archived/library-metrics.md, docs/specs/archived/library-balanced-scores.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/adr/0016-validation-method.md, docs/adr/0054-d2-tweedie-on-a-constant-target.md]
+tags: [metrics, regression, duckdb, scikit-learn, deviance, pinball-loss, d2-score]
+summary: "Approved spec adding fourteen regression metrics (mse, msle, mape, Poisson/gamma/Tweedie deviance, pinball loss, D2 scores) computed in DuckDB SQL to match scikit-learn 1.9.1, including edge-case departures and a window-stage design for D2 baselines."
+related: [docs/architecture/overview.md, docs/specs/archived/library-balanced-scores.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0054-d2-tweedie-on-a-constant-target.md]
+mdindex: [type=d4f02e, tags=521e38, summary=9da8a7, related=e2a286, qmd=30847b]
+qmd: {metadata: {type: spec, tags: [metrics, regression, duckdb, scikit-learn, deviance, pinball-loss, d2-score], archived: true}}
 ---
 # Library breadth: regression metrics
 

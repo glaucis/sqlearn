@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, gram, pca, memory, sqlearn]
-summary: Learns PCA on 12,500,000 rows of 200 columns, 20 GB as doubles, at a 2 GB DuckDB limit, with the peak memory, the time, and the agreement with DuckDB's covar_pop.
+tags: [benchmark, pca, gram-matrix, duckdb, memory, streaming, parquet]
+summary: "Benchmark report showing a PCA learn over 20 GB of Parquet data within a 2 GB DuckDB memory limit, comparing peak memory against the check_fits model, validating the Gram matrix against covar_pop, and analysing the apply-SQL memory excess."
 related: [docs/benchmarks/index.md, docs/benchmarks/gram-batches.md]
+mdindex: [type=edb465, tags=229b6a, summary=3ddfab, related=188bdc, qmd=fb97fc]
+qmd: {metadata: {type: note, tags: [benchmark, pca, gram-matrix, duckdb, memory, streaming, parquet], archived: false}}
 ---
 # PCA on data larger than memory
 

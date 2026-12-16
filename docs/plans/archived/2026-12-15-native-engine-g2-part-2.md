@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, inputs, cache-keys, duckdb, nanobind, implementation-plan]
-summary: "Implementation plan for G2 Part 2 of the native engine: turning every DuckDB-readable input into a keyed Source, covering keys, the string rule, in-memory…"
-related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/questions/change-detection-metadata.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/adr/0100-g2-the-session-and-inputs.md]
-mdindex: [type=0ebb42, tags=bb139d, summary=dc75f9, related=7800b5]
+tags: [native-engine, inputs, keys, duckdb, nanobind, content-hash, implementation-plan]
+summary: "Implementation plan for G2 Part 2 of the native engine: turning every DuckDB-readable input into a Source with data keys (content hash, file stats, file-table storage), the string-classification rule, in-place reads, stream copies, and deleting the old Python."
+related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/questions/change-detection-metadata.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, engine/src/session/keys.cpp, engine/src/session/strings.cpp, engine/src/bindings/inputs.cpp, tests/library/test_inputs.py, engine/bazel/skipped_on_windows.txt]
+mdindex: [type=0ebb42, tags=d35a87, qmd=477747, summary=5aef88, related=1d57a4]
+qmd: {metadata: {type: task, tags: [native-engine, inputs, keys, duckdb, nanobind, content-hash, implementation-plan], archived: true}}
 ---
 # Native engine, G2, Part 2: the inputs and their keys — implementation plan
 

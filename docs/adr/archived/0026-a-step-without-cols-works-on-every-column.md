@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [columns, selectors, steps, planner, custom-steps]
-summary: "Records that a step given no cols= works on every column reaching it, and that the planner then counts it as reading every earlier step."
-related: [docs/adr/0020-column-selectors.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md]
+tags: [pipeline, steps, column-selectors, planner, defaults, cols]
+summary: "Archived ADR deciding that a step with cols=None operates on every column reaching it, forcing the planner to treat it as depending on all earlier steps; superseded by ADR 0074."
+related: [docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0020-column-selectors.md]
+mdindex: [type=0fc814, tags=e6e430, summary=0a21bf, related=fbabac, qmd=6d5958]
+qmd: {metadata: {type: adr, tags: [pipeline, steps, column-selectors, planner, defaults, cols], archived: true}}
 ---
 # 0026: A step without `cols=` works on every column
 

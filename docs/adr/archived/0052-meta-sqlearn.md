@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [datasets, generators, threads, parallelism, duckdb, attach, meta-sqlearn, work-tickets]
-summary: "Records that sqlearn's own tables live in meta_sqlearn, an in-memory database it attaches beside the user's, written only through a cursor, with immutable ticket tables that give the dataset generators row numbers DuckDB can share between threads; a database of that name that is not sqlearn's makes the generators fall back to range with a warning, and parallel=False gives the old SQL."
-related: [docs/specs/archived/datasets-many-threads.md, docs/adr/archived/0045-datasets-are-relations-built-in-sql.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
+tags: [duckdb, datasets, parallelism, in-memory, tickets, meta-sqlearn, performance]
+summary: "Archived ADR deciding that sqlearn's generator ticket tables live in an in-memory DuckDB database 'meta_sqlearn', written via cursors and never replaced, so dataset generators can scan stored row groups on many threads with a range() fallback."
+related: [docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/specs/archived/datasets-many-threads.md, docs/benchmarks/archived/generators-on-many-threads.md]
+mdindex: [type=0fc814, tags=f19418, summary=4a5569, related=d3b765, qmd=c2d706]
+qmd: {metadata: {type: adr, tags: [duckdb, datasets, parallelism, in-memory, tickets, meta-sqlearn, performance], archived: true}}
 ---
 # 0052: sqlearn's own tables live in `meta_sqlearn`
 

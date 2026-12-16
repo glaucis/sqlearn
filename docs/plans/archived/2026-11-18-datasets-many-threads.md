@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [datasets, generators, threads, parallelism, duckdb, attach]
-summary: "Builds #46: the sq.datasets generators read row numbers from work tickets in an attached in-memory database, meta_sqlearn, so they use every thread, with parallel=False giving today's SQL."
-related: [docs/specs/archived/datasets-many-threads.md, docs/adr/archived/0045-datasets-are-relations-built-in-sql.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+type: task
+tags: [datasets, parallelism, duckdb, work-tickets, meta-sqlearn, generators, implementation-plan]
+summary: "Archived implementation plan to make the blobs, regression, classification and customers generators use all DuckDB threads via work tickets stored in an in-memory meta_sqlearn database, with a parallel=False fallback."
+related: [docs/adr/index.md]
+mdindex: [type=0ebb42, tags=1fd500, summary=b5d114, related=7006c2, qmd=942f02]
+qmd: {metadata: {type: task, tags: [datasets, parallelism, duckdb, work-tickets, meta-sqlearn, generators, implementation-plan], archived: true}}
 ---
 # Generators on many threads: implementation plan
 

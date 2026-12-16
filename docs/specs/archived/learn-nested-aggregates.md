@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [aggregates, nested, compositor, median, std, learn, larger-than-memory]
-summary: "Spec for learning an aggregate inside another (#49): every aggregate gets a level, one more than the deepest inside its argument, and each level is today's staged machinery over the learn stage's input cross-joined with the levels below, all in one WITH query; the refusals of ADR 0036 and 0044 go, but for what sq.agg did not build."
-related: [docs/adr/archived/0051-aggregates-learn-in-levels.md, docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0012-static-and-dynamic-steps.md]
+tags: [nested-aggregates, duckdb, learn, sql, quantile, levels, spill, memory]
+summary: "Spec for letting a step's learn return nested aggregates (e.g. median absolute deviation) by computing them in levels of CTEs in one DuckDB WITH query, preserving sort-based medians that can spill."
+related: [docs/benchmarks/median-reach.md]
+mdindex: [type=d4f02e, tags=c4ff49, summary=2c72cb, related=af33d9, qmd=e97e4b]
+qmd: {metadata: {type: spec, tags: [nested-aggregates, duckdb, learn, sql, quantile, levels, spill, memory], archived: true}}
 ---
 # Learning nested aggregates
 

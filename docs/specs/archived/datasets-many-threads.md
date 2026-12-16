@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [datasets, generators, threads, parallelism, duckdb, attach]
-summary: "Spec for running the sq.datasets generators on every core (#46): row numbers come from small work tickets in meta_sqlearn, an in-memory database sqlearn attaches beside the user's, so DuckDB shares the work between threads while the rows, their order and the laziness stay as they are."
-related: [docs/adr/archived/0045-datasets-are-relations-built-in-sql.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md, docs/specs/archived/library-datasets.md]
+tags: [datasets, parallelism, duckdb, generators, threads, performance, meta-sqlearn]
+summary: "Spec for running the blobs, regression, classification and customers dataset generators on all DuckDB threads via an attached in-memory ticket table (meta_sqlearn), with a parallel=False fallback, measurements, tests and docs plan."
+related: [GLOSSARY.md, HANDOFF.md, docs/benchmarks/archived/generators-on-many-threads.md]
+mdindex: [type=d4f02e, tags=c08e9d, summary=9b442d, related=5d89f4, qmd=7980da]
+qmd: {metadata: {type: spec, tags: [datasets, parallelism, duckdb, generators, threads, performance, meta-sqlearn], archived: true}}
 ---
 # Generators on many threads
 

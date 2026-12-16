@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [metrics, fbeta, confusion-matrix, classification-report, roc-curve, precision-recall-curve, average-precision, library-breadth]
-summary: "Spec for the second metrics slice of sqlearn's library breadth (overview 3.3): fbeta and average precision as scores, and the confusion matrix, the classification report and the ROC and precision-recall curves as tables handed back as DuckDB relations, all computed in SQL and checked against scikit-learn 1.9.1."
-related: [docs/specs/archived/library-metrics.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0016-validation-method.md]
+tags: [metrics, classification, fbeta, average-precision, confusion-matrix, roc-curve, scikit-learn-parity, sql]
+summary: "Specification for adding fbeta and average_precision scores plus confusion_matrix, classification_report, roc_curve and precision_recall_curve table functions, computed in SQL and matching scikit-learn 1.9.1."
+related: [docs/architecture/overview.md, docs/specs/archived/library-metrics.md]
+mdindex: [type=d4f02e, tags=7c63ec, summary=414443, related=36c091, qmd=15591d]
+qmd: {metadata: {type: spec, tags: [metrics, classification, fbeta, average-precision, confusion-matrix, roc-curve, scikit-learn-parity, sql], archived: true}}
 ---
 # Library breadth: more metrics
 

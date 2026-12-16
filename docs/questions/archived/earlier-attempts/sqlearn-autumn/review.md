@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, process, agents, validation, foundation]
-summary: "Lessons from the autumn sqlearn (30 September – 4 October 2026), the attempt just before this repository: a foundation spec carried over almost whole, agent rehearsals, and no library code."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/specs/archived/foundation.md, docs/architecture/workflow.md, docs/questions/agents-and-skills.md, docs/questions/validation-method.md]
+type: note
+tags: [retrospective, sqlearn, earlier-attempt, agents, validation, duckdb, lessons-learned]
+summary: "Review of the autumn sqlearn attempt (316 commits, almost all docs and agent scaffolding), listing what it teaches the library core, what this repository kept or dropped, and what to guard against."
+related: [docs/specs/archived/foundation.md]
+mdindex: [type=edb465, tags=49d0b1, summary=b6c811, related=a53408, qmd=a9e735]
+qmd: {metadata: {type: note, tags: [retrospective, sqlearn, earlier-attempt, agents, validation, duckdb, lessons-learned], archived: true}}
 ---
 # What does the autumn `sqlearn` teach the library core?
 

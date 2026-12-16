@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [feature-selection, library-breadth, select, variance-threshold, select-k-best, target]
-summary: "Spec for feature selection in sqlearn (overview 3.3): sq.select.variance, sq.select.best and sq.select.percentile with the f_classif, f_regression and chi2 scores, as scikit-learn 1.9.1's VarianceThreshold, SelectKBest and SelectPercentile, computed in SQL, with a target step that does not cross-fit (ADR 0055)."
-related: [docs/architecture/overview.md, docs/specs/archived/library-preprocessing.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0016-validation-method.md]
+tags: [feature-selection, select, variance, f-classif, chi2, scikit-learn-parity, duckdb, target-step]
+summary: "Approved spec for sqlearn's sq.select feature selectors (variance, best, percentile) with SQL-computed scores (f_classif, f_regression, chi2), matching scikit-learn 1.9.1, plus a contract change letting target-learning steps skip cross-fitting."
+related: [docs/architecture/overview.md, docs/specs/archived/library-regression-metrics.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md]
+mdindex: [type=d4f02e, tags=bb8f47, summary=a9cf54, related=a8ee3e, qmd=16fa7b]
+qmd: {metadata: {type: spec, tags: [feature-selection, select, variance, f-classif, chi2, scikit-learn-parity, duckdb, target-step], archived: true}}
 ---
 # Library breadth: feature selection
 

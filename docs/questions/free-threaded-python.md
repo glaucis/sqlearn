@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [python, threading, free-threaded, gil, nanobind, bindings]
-summary: "Open question on whether sqlearn should support free-threaded Python (3.14t, no GIL): what it would change, what it would cost, and what it depends on."
+tags: [free-threading, gil, python, bindings, nanobind, duckdb, wheels, concurrency]
+summary: "Open question on whether sqlearn should support free-threaded Python (no GIL), weighing little expected benefit against costs in thread-safe bindings and extra wheels, and depending on DuckDB's Python package support."
 related: [docs/specs/archived/native-engine-phase-1.md, docs/specs/native-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md]
+mdindex: [type=1f5087, tags=fe3006, summary=7b8ebf, related=57482d, qmd=294884]
+qmd: {metadata: {type: question, tags: [free-threading, gil, python, bindings, nanobind, duckdb, wheels, concurrency], archived: false}}
 ---
 # Should sqlearn support free-threaded Python?
 

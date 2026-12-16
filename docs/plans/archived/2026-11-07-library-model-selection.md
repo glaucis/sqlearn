@@ -1,8 +1,10 @@
 ---
 type: task
-tags: [model-selection, search, folds, hand-over, feed, stream, optuna, metrics, library-breadth, validation]
-summary: "Implementation plan for the model-selection area of sqlearn's library breadth: grouped search names, fold schemes, prepared folds in tables, streamed prediction, the hand-over forms and streaming, the memory budget, kept preparations, random and Optuna search, and the metrics a search needs, in 15 tasks."
-related: [docs/specs/archived/library-model-selection.md, docs/specs/archived/library-core.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0034-a-grouped-api.md]
+tags: [model-selection, hyperparameter-search, cross-validation, duckdb, streaming, metrics, optuna, implementation-plan]
+summary: "A fifteen-task implementation plan for sqlearn's model-selection library: grouped search names, pluggable fold schemes, model hand-over forms (numpy, pandas, Polars, Arrow, partial_fit streaming), a memory budget, kept preparations, random and Optuna search, and regression and probability metrics."
+related: [docs/specs/archived/library-model-selection.md, docs/specs/archived/library-core.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md, docs/adr/0041-the-hand-over.md, docs/adr/index.md, src/sqlearn/_config.py]
+mdindex: [type=0ebb42, tags=5150c5, summary=16ce8c, related=e6fbf8, qmd=88d2fc]
+qmd: {metadata: {type: task, tags: [model-selection, hyperparameter-search, cross-validation, duckdb, streaming, metrics, optuna, implementation-plan], archived: true}}
 ---
 # Library Breadth: Model Selection Implementation Plan
 

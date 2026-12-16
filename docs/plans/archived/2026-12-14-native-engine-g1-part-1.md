@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, duckdb, expressions, bazel, cpp, implementation-plan]
-summary: "Implementation plan for G1 part 1 of the native engine: DuckDB-linked expression library, errors and warnings, Python bridge, helpers and markers, and the…"
-related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0035-names-of-generated-columns.md]
-mdindex: [type=0ebb42, tags=7a8310, summary=ff7fde, related=bb4c04]
+tags: [native-engine, cpp, duckdb, expressions, selectors, naming, implementation-plan]
+summary: "Implementation plan for Part 1 of the native engine G1 covering the DuckDB-linked expression library, errors/warnings, the C++/Python expression bridge, helpers and markers, the column naming rule, and selectors."
+related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, engine/src/expr/tree.hpp, engine/src/expr/BUILD.bazel, engine/extension/BUILD.bazel, engine/sqllogic/BUILD.bazel, engine/src/bindings/module.cpp, engine/src/core/error.hpp, src/sqlearn/errors.py, tests/public_api.txt]
+mdindex: [type=0ebb42, tags=e1e396, qmd=607504, summary=de9bc6, related=efc3d3]
+qmd: {metadata: {type: task, tags: [native-engine, cpp, duckdb, expressions, selectors, naming, implementation-plan], archived: true}}
 ---
 # Native engine, G1, Part 1: the foundations — implementation plan
 

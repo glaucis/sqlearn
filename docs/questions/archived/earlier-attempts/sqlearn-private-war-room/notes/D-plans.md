@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [war-room, spec-plans, q-io, clickhouse, connections, retrospective]
-summary: "Retrospective review of the war room's batch D plans (Q-IO phase 2, ClickHouse, connections, step composability), covering goals, decisions, execution status…"
+tags: [war-room, plans-review, spec-corpus, q-io, connections, clickhouse, warnings, step-composability]
+summary: "Retrospective analysis of the sqlearn private war room's 24 plan files (Q-IO phase 2, ClickHouse, connections, step composability, warnings), judging what was executed, what drifted and what is worth reusing against the baseline."
 related: []
-mdindex: [type=edb465, tags=5184b9, summary=7b9f09]
+mdindex: [type=edb465, tags=148464, related=4f53cd, qmd=461be2, summary=22b451]
+qmd: {metadata: {type: note, tags: [war-room, plans-review, spec-corpus, q-io, connections, clickhouse, warnings, step-composability], archived: true}}
 ---
 # Batch D: live plans of the war room
 

@@ -1,8 +1,10 @@
 ---
 type: guide
-tags: [agents, collaboration, decisions, explanations, tracking]
-summary: "How an agent works with Tomas on sqlearn: explain choices with concrete examples, keep his terms, ask one plain question, keep status in one tracker, record everything in repo files."
-related: [CLAUDE.md, HANDOFF.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [workflow, collaboration, documentation, adr, handoff, conventions]
+summary: "Guide for AI agents on working with Tomas: explain design questions with concrete examples, keep status in HANDOFF.md and GitHub issues, and record everything in repository files rather than private memory."
+related: [HANDOFF.md, CLAUDE.md, docs/adr/index.md]
+mdindex: [type=83ca68, tags=694119, summary=319b29, related=99c0da, qmd=04df49]
+qmd: {metadata: {type: guide, tags: [workflow, collaboration, documentation, adr, handoff, conventions], archived: false}}
 ---
 # Working with Tomas
 

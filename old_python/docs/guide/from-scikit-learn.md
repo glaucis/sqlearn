@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [scikit-learn, migration, equivalents, pipeline, preprocessing, search, folds]
-summary: "A table of every scikit-learn name sqlearn's preprocessing, model selection, metrics and feature selection implement and its sqlearn counterpart, with the differences that matter."
-related: [docs/specs/library-preprocessing.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md]
+tags: [scikit-learn, migration, api-mapping, preprocessing, metrics, model-selection, pipeline]
+summary: "A migration guide mapping scikit-learn transformers, scorers, splitters and metrics to their sqlearn equivalents, with a list of behavioral differences such as verbs, indicator placement, column naming and sign conventions."
+related: [docs/adr/0003-scikit-learn-style-api.md]
+mdindex: [type=83ca68, tags=7ef514, summary=c07b0e, related=b7101f, qmd=309269]
+qmd: {metadata: {type: guide, tags: [scikit-learn, migration, api-mapping, preprocessing, metrics, model-selection, pipeline], archived: true}}
 ---
 
 # From scikit-learn

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [cpp, clang, linux, compilers, wheel, libstdcxx, architecture-decision]
-summary: "On Linux, x64 and arm64, one compiler does everything, the wheel included: the Clang pixi locks, on libstdc++, linked into the wheel; GCC the compiler goes, and no libc++ is needed."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/questions/archived/tool-pinning.md, docs/specs/archived/native-engine-phase-1.md, docs/plans/archived/2026-12-01-locked-tools.md]
+tags: [clang, gcc, linux, libstdcxx, toolchain, compiler, wheel, sanitizers]
+summary: "Decides that Clang on libstdc++ becomes the only compiler on Linux, replacing GCC 14 and libc++, with the wheel statically holding libstdc++/libgcc and its speed not benchmarked against GCC."
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/archived/tool-pinning.md]
+mdindex: [type=0fc814, tags=df2b2f, summary=856b58, related=ed13ac, qmd=4835d4]
+qmd: {metadata: {type: adr, tags: [clang, gcc, linux, libstdcxx, toolchain, compiler, wheel, sanitizers], archived: false}}
 ---
 # 0085: Clang is Linux's only compiler
 

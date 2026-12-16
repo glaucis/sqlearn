@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, duckdb, analysis-helpers, legacy-review, statistics, code-audit]
-summary: "Audit of the old sqlearn v0.4 helper modules, listing what each computes, where (SQL vs Python), statistical defects, and which ideas to reuse for the…"
-related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/F-helpers.md]
-mdindex: [type=edb465, tags=726b16, summary=0c2e73]
+tags: [sqlearn, helpers, statistics, duckdb, exploration, defects, sklearn-bridge, archived-analysis]
+summary: "Review notes on the old sqlearn v0.4 helper/analysis primitives: what each computes and how, what is worth keeping for a data-exploration app, what the new core must provide, and a numbered defect list."
+related: [docs/architecture/overview.md]
+mdindex: [type=edb465, tags=519d87, related=3d8346, qmd=c265fc, summary=4f44a6]
+qmd: {metadata: {type: note, tags: [sqlearn, helpers, statistics, duckdb, exploration, defects, sklearn-bridge, archived-analysis], archived: true}}
 ---
 # Batch F: helpers, user guide, notebooks, api/quickstart (old sqlearn v0.4)
 

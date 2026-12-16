@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [features, polynomial, spline, polynomialfeatures, splinetransformer, scikit-learn]
-summary: "How sq.features makes new columns from old ones: polynomial terms and B-spline bases, their names, where the bias column goes, and the knot vector."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md, docs/adr/0035-names-of-generated-columns.md]
+tags: [features, polynomial, spline, feature-engineering, scikit-learn, sqlearn]
+summary: "Guide to sq.features' polynomial and spline makers: column naming, options like interaction_only and include_bias, learned knots, extrapolation and missing-value behaviour."
+related: [docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=1d8fa9, summary=e6d891, related=5f4665, qmd=eeaaf3]
+qmd: {metadata: {type: guide, tags: [features, polynomial, spline, feature-engineering, scikit-learn, sqlearn], archived: true}}
 ---
 
 # Making features: polynomials and splines

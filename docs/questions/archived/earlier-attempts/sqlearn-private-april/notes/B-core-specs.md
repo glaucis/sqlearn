@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [compiler, fit-defect, specs-review, duckdb, precision, federated]
-summary: "Review notes on the April planning repo's core module specs: unfixed fit defect, static-to-dynamic substitution, learned state, precision-mode problems on…"
-related: []
-mdindex: [type=edb465, tags=20ff8a, summary=c4dfa9]
+tags: [sqlearn, specs, fit-defect, compiler, precision, concurrency, errors, federated]
+summary: "Review notes on the April planning repo's core per-module specs (compiler, state, precision, concurrency, errors, warnings, federated), comparing them against v0.4 and the project baseline and listing defects, contradictions, and ideas worth keeping."
+related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/B-compiler.md]
+mdindex: [type=edb465, tags=6007fd, related=1439c0, qmd=ebe8c3, summary=174393]
+qmd: {metadata: {type: note, tags: [sqlearn, specs, fit-defect, compiler, precision, concurrency, errors, federated], archived: true}}
 ---
 # Batch B: core specifications (April planning repo)
 

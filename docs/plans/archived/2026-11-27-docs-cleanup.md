@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [docs, cleanup, archiving, links, adr]
-summary: "Implementation plan to archive outdated ADRs, specs, plans and questions into archived/ folders, with a permanent link-resolution check and an archiving rule."
-related: [docs/plans/archived/2026-11-27-old-python.md, docs/plans/archived/2026-11-27-bazel-prototype.md, docs/adr/index.md, docs/architecture/workflow.md, CLAUDE.md, HANDOFF.md, tests/docs/test_links.py]
-mdindex: [type=0ebb42, tags=3ae54a, summary=bc94d3]
+tags: [docs, cleanup, archiving, adr, markdown, link-check]
+summary: "Implementation plan for cleaning up project docs: add a permanent link check, classify every ADR, spec, plan and question, move outdated ones into archived/ folders with git mv, update ADR status lines and index, and document the archiving rule."
+related: [tests/docs/test_links.py, docs/adr/index.md, docs/architecture/workflow.md, docs/specs/README.md, docs/plans/README.md, docs/questions/README.md]
+mdindex: [type=0ebb42, tags=a90134, summary=651121, related=58ad18, qmd=116084]
+qmd: {metadata: {type: task, tags: [docs, cleanup, archiving, adr, markdown, link-check], archived: true}}
 ---
 # The docs cleanup: implementation plan
 

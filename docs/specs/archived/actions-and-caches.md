@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [github-actions, caches, ccache, release-tier, cleaning, speed]
-summary: "Spec for issue #90: every cache and build folder gets an owner and a clean-up rule, on GitHub and on the Mac, and the release tier's usual, warm run is made faster at no cost, with the workflow keeping its shape."
-related: [docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, .github/workflows/site.yml, .github/actions/prepare/action.yml, justfile]
+tags: [github-actions, caching, ci, ccache, cleanup, performance, release-tier, build-stores]
+summary: "Archived spec for speeding up GitHub Actions and local builds without extra cost, and for giving every cache, build folder and artifact a named owner, bound and cleaning rule (stores page, clean-stale recipe, cleaning job, cache key redesign)."
+related: [docs/architecture/stores.md, docs/specs/archived/native-engine-phase-1.md, pyproject.toml, ".github/workflows/site.yml", docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md]
+mdindex: [type=d4f02e, tags=050757, summary=374c96, related=b79129, qmd=3218be]
+qmd: {metadata: {type: spec, tags: [github-actions, caching, ci, ccache, cleanup, performance, release-tier, build-stores], archived: true}}
 ---
 # Actions and caches: speed at no cost, and who cleans what
 

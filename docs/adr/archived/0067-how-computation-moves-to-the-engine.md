@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [migration, port, phases, tests, main-green, architecture-decision]
-summary: "Records that the whole library is ported to C++ piece by piece with main green, the Python API and its tests as the contract, a piece being one group of the inventory, measured honestly, the port before any new library area."
-related: [docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0016-validation-method.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/specs/native-engine.md]
+tags: [cpp, port, migration, native-engine, python-bindings, testing, duckdb]
+summary: "Archived ADR deciding to port the whole sqlearn library to C++ piece by piece with main kept green, using the Python API tests as the contract; superseded by ADR 0070's group-by-group rewrite."
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/specs/native-engine.md, docs/adr/0016-validation-method.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md]
+mdindex: [type=0fc814, tags=db839c, summary=c4f419, related=1b569e, qmd=efd9d9]
+qmd: {metadata: {type: adr, tags: [cpp, port, migration, native-engine, python-bindings, testing, duckdb], archived: true}}
 ---
 # 0067: The library is ported to C++ piece by piece
 

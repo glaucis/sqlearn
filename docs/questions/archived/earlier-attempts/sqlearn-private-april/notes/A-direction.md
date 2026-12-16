@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, planning, retrospective, free-pro-split, rationale, archived]
-summary: "Retrospective notes on the April planning repo sqlearn-private: its direction, version timeline, free/pro split and the eight v2 rationale documents."
+tags: [sqlearn, planning, archive, free-pro, fit-semantics, validation, naming, v2-philosophy]
+summary: "Analysis notes on the archived April 2026 sqlearn-private planning repo: the free/pro split, v2 philosophy rationale documents, fit and SQL representation model, naming review, and validation design, compared against a baseline with items worth keeping."
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/A-direction.md]
-mdindex: [type=edb465, tags=07ede2, summary=88490c]
+mdindex: [type=edb465, tags=553123, summary=b4f9d7, related=3427f0, qmd=ec4a3e]
+qmd: {metadata: {type: note, tags: [sqlearn, planning, archive, free-pro, fit-semantics, validation, naming, v2-philosophy], archived: true}}
 ---
 # A. Direction and decisions
 

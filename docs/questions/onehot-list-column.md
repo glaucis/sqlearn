@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [onehot, runs, performance, remote-data, compositor]
-summary: "Kept idea: OneHot writes one list column so a pipeline learns in one pass instead of two; worth building only when reading the data twice is expensive."
+tags: [onehot, encoding, pipeline, duckdb, list-column, performance, learning-runs]
+summary: "Open question on whether OneHot should emit a single list column so a pipeline learns in one run instead of two; kept as an idea but not built, since the benchmarked saving is small."
 related: [docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/benchmarks/onehot-second-run.md]
+mdindex: [type=1f5087, tags=334323, summary=ded386, related=73ede0, qmd=cfa128]
+qmd: {metadata: {type: question, tags: [onehot, encoding, pipeline, duckdb, list-column, performance, learning-runs], archived: false}}
 ---
 # Should OneHot write one list column, to learn in one pass?
 

@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, code-review, compiler, pipeline, duckdb, sqlglot]
-summary: "Read-only review notes on the Tomosius/sqlearn v0.3.0 core: layered fit planning, transform composition, learned state and semantic departures."
+tags: [sqlearn, sql-compilation, code-review, scikit-learn, sqlglot, duckdb, pipeline, preprocessing]
+summary: "Code-review notes on the archived Tomosius/sqlearn (v0.3.0) core: traces layered fit and CTE-based transform compilation, per-transformer departures from scikit-learn, comparison with v0.4, and a list of 20 defects."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/B-core.md]
-mdindex: [type=edb465, tags=8e9514, summary=db563c]
+mdindex: [type=edb465, tags=fad0ba, summary=703082, related=014eac, qmd=fe40b3]
+qmd: {metadata: {type: note, tags: [sqlearn, sql-compilation, code-review, scikit-learn, sqlglot, duckdb, pipeline, preprocessing], archived: true}}
 ---
 # Batch B: `Tomosius/sqlearn` core code (`sqlearn-desktop`)
 

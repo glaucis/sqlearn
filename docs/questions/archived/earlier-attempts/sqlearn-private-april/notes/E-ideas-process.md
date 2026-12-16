@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [retrospective, planning-repo, process, ideas, reports, lessons-learned]
-summary: "Batch E analysis of the April private planning repo: 593 commits with no library code, mostly process churn, plus the ideas and reports it produced and what…"
-related: []
-mdindex: [type=edb465, tags=a5e907, summary=5ce3aa]
+tags: [sqlearn, private-april, post-mortem, process, ideas, reports, git-history, lessons]
+summary: "Findings-buffer note summarising ideas, reports, commit history and standards from the April 2026 sqlearn-private planning repo (593 commits, no library code), with what the new project should keep, contradict and guard against."
+related: [docs/architecture/workflow.md, docs/questions/application-front-end.md]
+mdindex: [type=edb465, tags=553ea5, related=ebe62f, qmd=505c75, summary=c1e1fb]
+qmd: {metadata: {type: note, tags: [sqlearn, private-april, post-mortem, process, ideas, reports, git-history, lessons], archived: true}}
 ---
 # Batch E: ideas, reports and process (April planning repo)
 

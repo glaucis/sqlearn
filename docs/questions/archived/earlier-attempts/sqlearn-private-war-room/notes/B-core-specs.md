@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, fit-execution, learned-state, multi-dialect, specs-review, archive]
-summary: "War-room notes reviewing the post-redesign core, backend and connection specs: fit still reads layer input, learned state lives on step objects, multi-engine…"
+tags: [war-room, sqlglot, multi-dialect, fit-defect, connections, backend-specs, learned-state, archived-attempt]
+summary: "Analysis of 26 war-room spec files (core, backend, connections) from the archived sqlearn-private attempt, comparing the post-redesign multi-engine design against the April specs and sqlearn_000, with DuckDB 2.0.0 checks and contradictions noted."
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-war-room/notes/B-core-specs.md]
-mdindex: [type=edb465, tags=9aae39, summary=6499d5]
+mdindex: [type=edb465, tags=be8761, related=1c4278, qmd=d985a7, summary=57c9ef]
+qmd: {metadata: {type: note, tags: [war-room, sqlglot, multi-dialect, fit-defect, connections, backend-specs, learned-state, archived-attempt], archived: true}}
 ---
 # Batch B: core, backend and connection specs (war room)
 

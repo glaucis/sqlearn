@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [dependencies, runtime, numpy, linear-algebra, packaging]
-summary: "Records that numpy joins duckdb as a runtime dependency, for the small matrices steps learn from (eigenvectors, solves), which DuckDB cannot compute; amends ADR 0005."
-related: [docs/adr/0005-runtime-dependencies.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/specs/archived/library-decomposition.md]
+tags: [numpy, dependencies, runtime, linear-algebra, licensing, duckdb]
+summary: "Accepted decision to make numpy a required runtime dependency for solving small p×p matrices (PCA, ridge/linear regression), with later amendments narrowing its role as the native engine takes over linear algebra."
+related: [docs/specs/archived/library-decomposition.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0089-the-linear-algebra-functions.md]
+mdindex: [type=0fc814, tags=69bf02, summary=50387a, related=61fb09, qmd=38a8ad]
+qmd: {metadata: {type: adr, tags: [numpy, dependencies, runtime, linear-algebra, licensing, duckdb], archived: false}}
 ---
 # 0057: numpy is a runtime dependency
 

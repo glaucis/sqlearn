@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sql-learn-test, process, orchestrator, rules, tests-first, retrospective]
-summary: "Analysis of the sql_learn_test attempt's process: orchestrator/subagent roles, an 11-step tests-first pipeline, and a keep/drop verdict on each of its rules."
+tags: [sql-learn-test, process, orchestration, tests-first, retrospective, gates, agents, scikit-learn]
+summary: "Read-only analysis of the archived sql_learn_test attempt's process layer (59 commits, 21-24 August): its orchestrator/agent pipeline, rules corpus and gates, what to keep or drop, and how it confirms or contradicts the baseline."
 related: [docs/questions/archived/earlier-attempts/sql_learn_test/notes/B-process.md]
-mdindex: [type=edb465, tags=9ad88d, summary=04abb4]
+mdindex: [type=edb465, tags=47d9d2, summary=67e938, related=43f156, qmd=f6eeab]
+qmd: {metadata: {type: note, tags: [sql-learn-test, process, orchestration, tests-first, retrospective, gates, agents, scikit-learn], archived: true}}
 ---
 # sql_learn_test, batch B: process
 

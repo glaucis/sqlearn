@@ -1,8 +1,9 @@
 ---
 type: adr
-tags: [uv, python, packaging, dependencies, tooling]
-summary: "Decision to use uv for Python dependency management, virtual environments, locking, and command execution in sqlearn."
-mdindex: [type=0fc814, tags=ba591c, summary=a9a027]
+tags: [uv, python, packaging, dependencies, lockfile, tooling]
+summary: "Architecture decision record adopting uv for Python dependency management, virtual environments, locking, and running commands in the sqlearn library."
+mdindex: [type=0fc814, tags=43e889, summary=983d14, qmd=867b90]
+qmd: {metadata: {type: adr, tags: [uv, python, packaging, dependencies, lockfile, tooling], archived: false}}
 ---
 # 0001: uv for Python packaging
 

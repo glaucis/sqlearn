@@ -1,8 +1,9 @@
 ---
-type: guide
-tags: [api-reference, sqlearn, autosummary, python, docs]
-summary: "Auto-generated API reference index for the sqlearn package, listing Pipeline, preprocessing, metrics, search, folds, aggregation, store and error classes."
-mdindex: [type=83ca68, tags=04eb4d, summary=05f488]
+type: spec
+tags: [api-reference, sqlearn, python, autosummary, preprocessing, metrics, docs]
+summary: "API reference index for the sqlearn Python package, auto-generated from docstrings via an autosummary listing of modules, preprocessing steps, metrics, search, folds, aggregates and errors."
+mdindex: [type=d4f02e, tags=50c83c, summary=e8fc18, qmd=ca1e82]
+qmd: {metadata: {type: spec, tags: [api-reference, sqlearn, python, autosummary, preprocessing, metrics, docs], archived: true}}
 ---
 # Reference
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [search, repeatability, rounding, duckdb, threads, ties]
-summary: "Records that a seeded search is repeatable within rounding, not byte for byte: the same settings and best, each score within a measured bound of ULPs, because DuckDB's parallel sums of doubles round by thread order; scores within 16 ULPs of the best tie, the first tried winning."
-related: [docs/specs/archived/library-model-selection.md, docs/adr/0016-validation-method.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md]
+tags: [determinism, floating-point, duckdb, parallelism, model-selection, reproducibility, tie-tolerance]
+summary: "Decides that model selection is repeatable within floating-point rounding rather than byte for byte, because DuckDB's parallel aggregates combine thread results in nondeterministic order, and adds a tie tolerance so best-setting selection is stable."
+related: [docs/specs/archived/library-model-selection.md]
+mdindex: [type=0fc814, tags=847ad7, summary=687168, related=922762, qmd=7d683d]
+qmd: {metadata: {type: adr, tags: [determinism, floating-point, duckdb, parallelism, model-selection, reproducibility, tie-tolerance], archived: false}}
 ---
 # 0043: Repeatable within rounding
 

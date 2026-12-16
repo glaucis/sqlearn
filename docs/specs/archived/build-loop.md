@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [build-loop, caches, bazel, github-actions, vms, duckdb, performance]
-summary: "The build loop and its caches: one cache folder, DuckDB built by Bazel, the day-to-day loop on macOS, Linux arm64 and Windows arm64 with each check run once per content, and GitHub on each push."
-related: [docs/workflows/README.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md]
+tags: [bazel, caching, build-loop, duckdb, ci, github-actions, vm, testing]
+summary: "Approved and archived spec redesigning the local and GitHub caches and the day-to-day build/test loop: a shared sqlearn_cache folder, DuckDB built by Bazel without ccache, Linux and Windows VMs in the loop, and GitHub runs on each push."
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/workflows/16-proposed-day-to-day.drawio, validation/_github_caches.py, engine/bazel/flags.bzl, engine/bazel/windows_runner.bazelrc, engine/bazel/skipped_on_windows.txt, HANDOFF.md]
+mdindex: [type=d4f02e, tags=25e14d, summary=af43d9, related=f71877, qmd=47f2d0]
+qmd: {metadata: {type: spec, tags: [bazel, caching, build-loop, duckdb, ci, github-actions, vm, testing], archived: true}}
 ---
 
 # The build loop and its caches

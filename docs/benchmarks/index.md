@@ -1,9 +1,10 @@
 ---
-type: guide
-tags: [benchmarks, performance, documentation, cpp, python]
-summary: "Index page for sqlearn's benchmark docs comparing speed to the libraries it imitates, listing active pages and archived old-Python benchmarks."
-mdindex: [type=83ca68, tags=c555d8, summary=da1682]
-related: [docs/benchmarks/onehot-second-run.md, docs/benchmarks/archived/category-lookup.md, docs/benchmarks/standard-deviation.md, docs/benchmarks/median-reach.md, docs/benchmarks/archived/generators-on-many-threads.md]
+type: note
+tags: [benchmarks, performance, index, python, cpp, documentation]
+summary: "Index page for sqlearn's benchmark documentation, listing active benchmark pages and archived ones that measured only the old Python implementation, noting reruns when groups are rewritten in C++."
+mdindex: [type=edb465, tags=42be2d, summary=28828d, related=727de1, qmd=e54838]
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+qmd: {metadata: {type: note, tags: [benchmarks, performance, index, python, cpp, documentation], archived: false}}
 ---
 # Benchmarks
 

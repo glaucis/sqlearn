@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [saving, serialisation, json, learned-state, store, pickle, library-breadth]
-summary: "Builds the saving area: sq.save and sq.load over one JSON file holding a pipeline's recipe and learned values with their data's fingerprint, a second store key so loaded values are found in a new process, the changed-data warning, and the trained model opt-in by pickle in a file of its own."
-related: [docs/specs/archived/library-saving.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+type: task
+tags: [saving, serialization, json, pickle, implementation-plan, pipeline, store]
+summary: "Task-by-task implementation plan for sq.save and sq.load: encoding pipelines as JSON, saving learned state with a data fingerprint, and opt-in pickle model files, with tests and docs."
+related: [docs/adr/index.md]
+mdindex: [type=0ebb42, tags=5feaa3, summary=ea8117, related=7006c2, qmd=fe24d6]
+qmd: {metadata: {type: task, tags: [saving, serialization, json, pickle, implementation-plan, pipeline, store], archived: true}}
 ---
 # Library saving: implementation plan
 

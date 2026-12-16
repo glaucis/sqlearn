@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [search, folds, groups, api, naming]
-summary: "Records that the search's names move into two groups, sq.search (callable, with grid, range and later random and optuna) and sq.folds (kfold and later the other schemes), as ADR 0034 did for the steps; sq.Model stays at the top level."
-related: [docs/adr/0034-a-grouped-api.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/specs/archived/library-model-selection.md]
+tags: [search, api-design, namespaces, model-selection, folds, naming]
+summary: "Moves the search's loose top-level names (Search, Grid, KFold, range) into callable groups sq.search and sq.folds, keeping sq.Model at top level and classes importable from sqlearn.model_selection."
+related: [docs/adr/0034-a-grouped-api.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0077-the-search.md]
+mdindex: [type=0fc814, tags=896feb, summary=614635, related=a5a03e, qmd=d6bcaf]
+qmd: {metadata: {type: adr, tags: [search, api-design, namespaces, model-selection, folds, naming], archived: false}}
 ---
 # 0039: The search's names as groups
 

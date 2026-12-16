@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [sqlearn, documentation, guide, toctree, api]
-summary: "Index page for the sqlearn user guide: writing steps, inputs and the store, saving a pipeline, the preprocessing groups (imputing, scaling, encoding, binning…"
-mdindex: [type=83ca68, tags=7b333d]
-related: [docs/guide/writing-a-step.md, docs/guide/inputs-and-the-store.md, docs/guide/saving-a-pipeline.md, docs/guide/from-scikit-learn.md, docs/guide/column-names.md]
+tags: [sqlearn, guide, documentation, toctree, preprocessing, pipelines]
+summary: "Index page of the sqlearn user guide, a Sphinx toctree listing chapters on writing steps, preprocessing, feature engineering, model tuning and evaluation."
+mdindex: [type=83ca68, tags=7aefb0, summary=025414, related=228342, qmd=b9f847]
+related: [old_python/docs/guide/writing-a-step.md, old_python/docs/guide/inputs-and-the-store.md, old_python/docs/guide/saving-a-pipeline.md, old_python/docs/guide/from-scikit-learn.md, old_python/docs/guide/imputing.md, old_python/docs/guide/scaling.md, old_python/docs/guide/encoding.md, old_python/docs/guide/binning.md, old_python/docs/guide/transforming.md, old_python/docs/guide/making-features.md, old_python/docs/guide/selecting-features.md, old_python/docs/guide/tuning-a-model.md]
+qmd: {metadata: {type: guide, tags: [sqlearn, guide, documentation, toctree, preprocessing, pipelines], archived: true}}
 ---
 # Guide
 

@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [war-room, retrospective, rules, process, sqlearn, lessons-learned]
-summary: "Retrospective on the sqlearn private war room (410 commits, no code): which rules, ideas and process devices to keep or drop for the new project."
+tags: [war-room, retrospective, rules, process, sqlearn, lessons-learned, ideas, baseline]
+summary: "Read-only review of the archived sqlearn private war room (410 commits, no code): which rules and ideas to keep or drop, revision churn, process overgrowth, and where it confirms or contradicts the baseline."
 related: []
-mdindex: [type=edb465, tags=0cbb27, summary=1531b4]
+mdindex: [type=edb465, tags=7cc8b3, summary=96aa26, related=4f53cd, qmd=8f462b]
+qmd: {metadata: {type: note, tags: [war-room, retrospective, rules, process, sqlearn, lessons-learned, ideas, baseline], archived: true}}
 ---
 # E. Rules, ideas and process (war room, 26 April - 13 June 2026)
 

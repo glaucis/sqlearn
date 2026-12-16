@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [columns, naming, encoders, onehot, duckdb, api]
-summary: "Records how steps name the columns they create: column_label, clashes numbered rather than refused, NULL as the missing category, case unified only by its own step, suffix= only where one column comes out per input."
+tags: [column-naming, encoders, duckdb, case-insensitivity, feature-engineering, naming-collisions]
+summary: "Accepted decision on how generated columns are named: <column>_<label> with numbered suffixes for case-insensitive clashes, a _NULL column for missing categories, and rules for suffix=, keep=True and feature-maker labels."
 related: [docs/adr/0020-column-selectors.md, docs/adr/0034-a-grouped-api.md, docs/specs/archived/library-preprocessing.md]
+mdindex: [type=0fc814, tags=02b997, summary=d1bb64, related=384cec, qmd=1af91e]
+qmd: {metadata: {type: adr, tags: [column-naming, encoders, duckdb, case-insensitivity, feature-engineering, naming-collisions], archived: false}}
 ---
 # 0035: Names of generated columns
 

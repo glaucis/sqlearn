@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [mean, accuracy, numerics, favg, validation, duckdb]
-summary: "Records that sqlearn's mean uses DuckDB's compensated favg, which matched the exact mean where plain avg drifted 119 ULPs, while the standard deviation stays stddev_pop for now; superseded in part by ADR 0044."
-related: [docs/adr/0016-validation-method.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md]
+tags: [mean, numerical-accuracy, kahan-summation, duckdb, favg, validation, floating-point]
+summary: "Archived ADR deciding that sqlearn computes every mean with DuckDB's compensated-sum favg instead of plain avg, because validation showed avg was 119 ULPs off while favg matched the exact mean."
+related: [docs/adr/0078-how-aggregates-learn.md, docs/adr/0016-validation-method.md, docs/adr/0030-infinity-is-refused.md]
+mdindex: [type=0fc814, tags=39c8b6, summary=3efded, related=ac5a4c, qmd=1b2e5f]
+qmd: {metadata: {type: adr, tags: [mean, numerical-accuracy, kahan-summation, duckdb, favg, validation, floating-point], archived: true}}
 ---
 # 0033: The mean is summed with compensation
 

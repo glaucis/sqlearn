@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [just, task-runner, bazel, build, tooling]
-summary: "ADR accepting just as the single root task runner for formatting, checks, tests and docs, amended by the Phase 1 spec for C++ builds and by ADR 0090 for Bazel…"
-mdindex: [type=0fc814, tags=16426f]
-related: [docs/specs/archived/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/foundation.md]
+tags: [just, task-runner, bazel, build, tooling, justfile, testing]
+summary: "ADR choosing just as the single task-runner entry point for formatting, checks, tests and docs, amended over time as the build moved from CMake to Bazel and the verify tiers were redefined."
+mdindex: [type=0fc814, tags=878440, summary=a28cb2, related=a5fa23, qmd=88b4b6]
+related: [docs/specs/archived/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, docs/specs/archived/foundation.md, docs/plans/archived/2026-12-03-bazel.md]
+qmd: {metadata: {type: adr, tags: [just, task-runner, bazel, build, tooling, justfile, testing], archived: false}}
 ---
 # 0008: just as the task runner
 

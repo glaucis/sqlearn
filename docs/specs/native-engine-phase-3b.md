@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [native-engine, duckdb, distributions, boost-math, p-values, validation]
-summary: "Phase 3b spec: the normal, t, chi² and F distributions as 64 sqlearn_* DuckDB scalar functions (pdf, logpdf, cdf, logcdf, sf, logsf, ppf, isf each, in float64 and float32), on Boost.Math with sqlearn's own code where it misses, every answer within 4 ULPs of the exact value on five places, shown against mpmath."
-related: [docs/specs/native-engine.md, docs/specs/native-engine-phase-3a.md, docs/adr/0089-the-linear-algebra-functions.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/architecture/libraries.md]
+tags: [distributions, boost-math, duckdb, numerical-accuracy, ulp, float32, feature-selection, validation]
+summary: "Spec for Phase 3b of the native engine: 64 SQL distribution functions (normal, t, chi2, F; pdf/logpdf/cdf/logcdf/sf/logsf/ppf/isf in float64 and float32) within 4 ULPs of exact values on five platforms, built on Boost.Math plus custom code."
+related: [docs/specs/native-engine.md, docs/specs/native-engine-phase-3a.md, docs/plans/2026-12-13-native-engine-phase-3b.md, docs/plans/2026-12-13-native-engine-phase-3b-part-2.md, docs/adr/0096-the-distribution-functions.md, docs/benchmarks/distributions.md, docs/architecture/libraries.md, docs/architecture/validation.md, docs/architecture/stores.md, docs/architecture/engine-inventory.md, old_python/src/sqlearn/feature_selection/_scores.py, engine/extension/BUILD.bazel]
+mdindex: [type=d4f02e, tags=95a428, summary=6b37e1, related=d92942, qmd=f257c3]
+qmd: {metadata: {type: spec, tags: [distributions, boost-math, duckdb, numerical-accuracy, ulp, float32, feature-selection, validation], archived: false}}
 ---
 # Native engine, Phase 3b: the distribution functions
 

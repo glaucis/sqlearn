@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, just-loop, hooks, pre-commit, pre-push, records]
-summary: "Part 6 of the build loop: just loop runs the day-to-day stages on macOS, Linux arm64 and Windows arm64, stopping at the first failure, and records each passed content; the pre-commit hook trusts a recorded pass, and a new pre-push hook refuses a push whose tip has not passed on all three."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md]
+type: task
+tags: [build-loop, just-loop, git-hooks, pre-commit, pre-push, bazel, validation, implementation-plan]
+summary: "Implementation plan for part 6 of the build loop: a `just loop` command running staged checks on macOS, Linux and Windows, recording passed content by git tree, and git hooks that trust those records to skip checks or refuse pushes."
+related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/workflows/16-proposed-day-to-day.drawio, validation/_loop.py, validation/_passes.py, validation/_windows_vm.py, validation/_linux_vm.py, validation/_stores.py, validation/_command.py, just/loop.just, justfile, ".githooks/pre-commit"]
+mdindex: [type=0ebb42, tags=5d5e76, summary=06284f, related=4e3202, qmd=09bf73]
+qmd: {metadata: {type: task, tags: [build-loop, just-loop, git-hooks, pre-commit, pre-push, bazel, validation, implementation-plan], archived: true}}
 ---
 
 # Part 6: `just loop`, the record of passes and the hooks, implementation plan

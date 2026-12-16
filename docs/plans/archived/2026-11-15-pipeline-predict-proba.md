@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [pipeline, predict-proba, search, metrics, guide]
-summary: "Implementation plan for Pipeline.predict_proba (#59): the target beside one __sqlearn_proba_<i> column per class in input order, Pipeline.classes_, Search.predict_proba, and the evaluating guide using them."
-related: [docs/specs/archived/pipeline-predict-proba.md, docs/adr/0050-predict-proba-keeps-the-target.md]
+type: task
+tags: [predict-proba, pipeline, search, probabilities, duckdb, implementation-plan, classification]
+summary: "Archived implementation plan for adding Pipeline.predict_proba, Pipeline.classes_ and Search.predict_proba, returning the target beside per-class probability columns, plus guide and handoff updates."
+related: [HANDOFF.md, CLAUDE.md, GLOSSARY.md]
+mdindex: [type=0ebb42, tags=0ff4a9, summary=b630a2, related=ceb7de, qmd=ac04fb]
+qmd: {metadata: {type: task, tags: [predict-proba, pipeline, search, probabilities, duckdb, implementation-plan, classification], archived: true}}
 ---
 # Pipeline.predict_proba Implementation Plan
 

@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [bazel, build-system, test-selection, sandbox, cmake]
-summary: "Bazel weighed again on 2026-12-01: what changed since ADR 0080, what its sandbox does not catch, and a third way, our own sandbox around each check."
-related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/test-selection.md, docs/questions/archived/sqlearn-complete-setup.md]
+tags: [bazel, cmake, build-system, sandbox, hermeticity, test-selection, decision]
+summary: "A question document re-weighing Bazel against staying on CMake, recording the answer (option C: stay, add a sandbox of our own, do not start for now) and the evidence behind it."
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md]
+mdindex: [type=1f5087, tags=7a7820, summary=ee66f7, related=ec385e, qmd=6d709c]
+qmd: {metadata: {type: question, tags: [bazel, cmake, build-system, sandbox, hermeticity, test-selection, decision], archived: true}}
 ---
 # Bazel, weighed again
 

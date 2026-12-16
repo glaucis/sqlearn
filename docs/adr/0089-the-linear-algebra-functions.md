@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [linear-algebra, lapack, eigh, duckdb, scalar-functions, architecture-decision]
-summary: "sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv are DuckDB scalar functions on LAPACK: a matrix is a LIST of rows, eigenvalues ascending, eigenvectors as rows with a sign rule, rcond returned and not acted on, exact symmetry required, and every bad input refused with Why: and Fix:."
-related: [docs/specs/native-engine-phase-3a.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md]
+tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy]
+summary: "Decides the four DuckDB scalar functions sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv: their forms, refusal rules, LAPACK drivers and libraries, and the numpy proposal."
+related: [docs/specs/native-engine-phase-3a.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order]
+mdindex: [type=0fc814, tags=a42054, summary=785f59, related=dd74d7, qmd=b263b4]
+qmd: {metadata: {type: adr, tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy], archived: false}}
 ---
 # 0089: The linear algebra functions
 

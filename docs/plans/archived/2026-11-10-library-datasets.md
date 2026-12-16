@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [datasets, generators, bundled-data, random-numbers, library-breadth]
-summary: "Builds the datasets area: SplitMix64 random numbers in SQL, three bundled datasets and four generators under sq.datasets, each a DuckDB relation, with their validation."
-related: [docs/specs/archived/library-datasets.md, docs/adr/0006-local-and-offline.md, docs/adr/0034-a-grouped-api.md]
+type: task
+tags: [datasets, implementation-plan, duckdb, splitmix64, sql, random-generation, testing]
+summary: "Archived implementation plan for sq.datasets: bundled iris, wine and breast_cancer plus SQL-generated blobs, regression, classification and customers relations, with deterministic SplitMix64 randomness, in five tasks."
+related: [docs/adr/index.md, src/sqlearn/__init__.py, justfile, docs/reference/index.md, validation/__main__.py, CLAUDE.md]
+mdindex: [type=0ebb42, tags=9b12f7, summary=9643ba, related=d3c5db, qmd=b19577]
+qmd: {metadata: {type: task, tags: [datasets, implementation-plan, duckdb, splitmix64, sql, random-generation, testing], archived: true}}
 ---
 # Library datasets: implementation plan
 

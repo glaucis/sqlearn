@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, sklearn, pipeline, column-routing, duckdb, docs-review]
-summary: "Review notes on the user docs of the earlier sqlearn-desktop build: documented API surface, scikit-learn parity, column routing, fit layering and doc drift."
+tags: [sqlearn, prior-art, documentation, compiler, scikit-learn, sqlglot, column-routing, review]
+summary: "Review notes on the user docs and superpowers specs of the earlier sqlearn-desktop attempt, comparing its documented API, fit and compile model, and doc structure against the project baseline."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/D-docs.md]
-mdindex: [type=edb465, tags=e59121, summary=4ba5df]
+mdindex: [type=edb465, tags=4250eb, summary=3094c5, related=f88c2f, qmd=69cfd1]
+qmd: {metadata: {type: note, tags: [sqlearn, prior-art, documentation, compiler, scikit-learn, sqlglot, column-routing, review], archived: true}}
 ---
 # Batch D: user docs of `sqlearn-desktop`
 

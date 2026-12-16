@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [fit, learn, pipeline, sql, static, dynamic]
-summary: "Records how learning runs: every step is static or dynamic, and learn chains static steps into one SQL tree, running once per dynamic step."
-related: [docs/questions/archived/fit-execution-model.md, docs/questions/archived/earlier-attempts/README.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
+tags: [pipeline, learning, static-steps, dynamic-steps, sql, duckdb, archived]
+summary: "Archived ADR deciding that every pipeline step is static or dynamic, and that learning builds one chained SQL tree per run, with an extra run per dynamic step, so learned values reflect earlier steps' output."
+related: [docs/adr/0074-how-a-pipeline-learns.md, docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/earlier-attempts/static-dynamic.md]
+mdindex: [type=0fc814, tags=467160, summary=46a3bd, related=ece722, qmd=04a104]
+qmd: {metadata: {type: adr, tags: [pipeline, learning, static-steps, dynamic-steps, sql, duckdb, archived], archived: true}}
 ---
 # 0012: Static and dynamic steps decide how learning runs
 

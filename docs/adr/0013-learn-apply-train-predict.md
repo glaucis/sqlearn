@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [api, naming, learn, apply, train, predict, scikit-learn]
-summary: "Records sqlearn's own verbs, one per task: learn and apply for steps that prepare data, train and predict for models; a departure from scikit-learn's fit and transform."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/questions/scikit-learn-api-survey.md]
+tags: [api-design, naming, learn-apply, train-predict, scikit-learn, pipeline]
+summary: "Decides sqlearn uses four verbs: learn/apply for data-preparation steps and train/predict for models, instead of scikit-learn's fit/transform, with possible aliases added later."
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/questions/archived/earlier-attempts/README.md]
+mdindex: [type=0fc814, tags=ededad, summary=4c6112, related=aadc7b, qmd=7f8523]
+qmd: {metadata: {type: adr, tags: [api-design, naming, learn-apply, train-predict, scikit-learn, pipeline], archived: false}}
 ---
 # 0013: learn, apply, train and predict
 

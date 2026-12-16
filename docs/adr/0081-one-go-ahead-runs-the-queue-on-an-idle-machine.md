@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [benchmarks, profiling, queue, process, architecture-decision]
-summary: "Amends ADR 0072's small-batches rule for the benchmark and profiling queue only: one go-ahead from Tomas covers the whole queue, which measures only on an idle machine and stops when the load rises."
+tags: [benchmarks, profiling, queue, idle-machine, go-ahead, process]
+summary: "Decides that a single go-ahead from Tomas covers the whole benchmark and profiling queue run on an idle machine, replacing the small-batches rule of ADR 0072 for the queue only."
 related: [docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/specs/archived/benchmark-queue.md]
+mdindex: [type=0fc814, tags=788794, summary=65de0c, related=a72649, qmd=f94ad5]
+qmd: {metadata: {type: adr, tags: [benchmarks, profiling, queue, idle-machine, go-ahead, process], archived: false}}
 ---
 # 0081: One go-ahead runs the queue on an idle machine
 

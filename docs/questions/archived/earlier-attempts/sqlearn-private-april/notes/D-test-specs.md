@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [testing, validation, tolerances, specs, review]
-summary: "Review notes on the April planning repo's test and validation specs: validator method, ULP tolerance cascade, datasets, gates, and gaps such as missing…"
+tags: [validation, testing, tolerances, ulp, scikit-learn, pipeline-parity, fit-defect, sqlearn]
+summary: "Batch D review of the April planning repo's test and validation specs (per-formula arbitrary-precision validators, ULP tolerance cascade, 60 test specs), comparing them with v0.4 and the baseline and noting that pipeline-level sklearn parity was never specified and that the specs lock in the fit…"
 related: []
-mdindex: [type=edb465, tags=521531, summary=ce7442]
+mdindex: [type=edb465, tags=26eb21, related=4f53cd, qmd=c7cff5, summary=9120f8]
+qmd: {metadata: {type: note, tags: [validation, testing, tolerances, ulp, scikit-learn, pipeline-parity, fit-defect, sqlearn], archived: true}}
 ---
 # D: Test and validation specs in the April planning repo
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [api, namespaces, steps, aggregates, scikit-learn, usability]
-summary: "Records that sqlearn's public names live in groups named for what they hold (sq.impute, sq.scale, sq.agg, sq.cols...), each step group callable with shortcuts, instead of scikit-learn's class names and module map."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/specs/archived/library-preprocessing.md]
+tags: [api-design, naming, groups, steps, pipeline, sklearn, aggregates]
+summary: "Decides to organize sqlearn's public API into callable groups (sq.impute, sq.scale, sq.agg, sq.cols, etc.) with a minimal top level, departing from scikit-learn's class-per-step naming."
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/archived/0047-a-pipeline-saves-as-json.md]
+mdindex: [type=0fc814, tags=280f59, summary=29d89c, related=4eea0c, qmd=0982d3]
+qmd: {metadata: {type: adr, tags: [api-design, naming, groups, steps, pipeline, sklearn, aggregates], archived: false}}
 ---
 # 0034: A grouped API
 

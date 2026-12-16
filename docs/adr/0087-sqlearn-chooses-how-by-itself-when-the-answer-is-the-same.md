@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [memory, planner, gram, kernels, architecture-decision]
-summary: "sqlearn chooses by itself how a computation runs (threads, passes, kernel) from the memory, threads and data it sees, when every way gives the same answer within its validation's bounds; it warns when the way it chose costs more than the user would expect."
+tags: [planner, memory-limit, execution-strategy, gram-matrix, gpu, validation, auto-selection]
+summary: "Accepted decision that sqlearn automatically chooses how a computation runs (threads, passes, kernel) when every option yields the same answer within validation bounds, warning when the chosen way is much costlier than the default."
 related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/specs/archived/native-engine-phase-2.md]
+mdindex: [type=0fc814, tags=d67ef9, summary=020123, related=cf2640, qmd=caf0ea]
+qmd: {metadata: {type: adr, tags: [planner, memory-limit, execution-strategy, gram-matrix, gpu, validation, auto-selection], archived: false}}
 ---
 # 0087: sqlearn chooses how by itself, when the answer is the same
 

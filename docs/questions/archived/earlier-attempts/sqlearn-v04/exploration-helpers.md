@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [earlier-attempts, data-exploration, statistics, applications]
-summary: "Lessons from sqlearn v0.4's analysis helpers for the later data-exploration application, and what the library core must provide for it."
-related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/application-front-end.md]
+tags: [sqlearn, exploration, analysis-helpers, duckdb, statistics, data-profiling, core-requirements]
+summary: "Reviews which sqlearn v0.4 analysis helpers are worth keeping for the exploration app, what went wrong in them, and what capabilities the library core must provide."
+related: [docs/questions/archived/earlier-attempts/sqlearn-v04/review.md]
+mdindex: [type=1f5087, tags=4464f5, summary=18f4db, related=4caa44, qmd=36793c]
+qmd: {metadata: {type: question, tags: [sqlearn, exploration, analysis-helpers, duckdb, statistics, data-profiling, core-requirements], archived: true}}
 ---
 # What do sqlearn v0.4's analysis helpers teach the exploration app?
 

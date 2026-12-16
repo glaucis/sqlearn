@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [checks, selection, tests, validation, benchmarks, groups, speed]
-summary: "Spec for selecting by group: every Python test, validation runner and benchmark belongs to a group, and reruns only when a fingerprint of what its group is built from changes, comments and docs excluded, so the checks stop repeating work whose code did not change."
-related: [docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+tags: [testing, selection, fingerprint, groups, c++, validation, benchmarks, archived]
+summary: "Archived, superseded draft spec for selecting which tests, validation runners and benchmarks to rerun by per-group fingerprints of C++ sources and flags (comments stripped), replaced by Bazel's up-to-date tracking."
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/architecture/testing.md, HANDOFF.md]
+mdindex: [type=d4f02e, tags=730235, summary=3e3165, related=9852e2, qmd=e36ab3]
+qmd: {metadata: {type: spec, tags: [testing, selection, fingerprint, groups, c++, validation, benchmarks, archived], archived: true}}
 ---
 # Selecting by group
 

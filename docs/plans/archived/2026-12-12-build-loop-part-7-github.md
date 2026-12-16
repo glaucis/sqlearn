@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [build-loop, github-actions, bazel, caches, weekly]
-summary: "Part 7 of the build loop: bazel.yml runs on every push, by change, on all five places in parallel; the full tier, the wheel and manylinux run weekly as before a release; the Actions cleaner keeps main's entries for good and a branch's 30 days; the prune after a by-change run gives way to a size bound, so a full-tier run after it stays warm."
-related: [docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md]
+type: task
+tags: [github-actions, ci, bazel, workflows, caching, build-loop, windows, cleaner]
+summary: "Implementation plan for part 7 of the build loop: a new push.yml runs bazel.yml on five places per push, the weekly full tier, one cleaning per caller, a size-bound trim of the disk cache, and new cache-cleaner rules."
+related: [docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop.md, validation/_github_caches.py, tests/validation/test__github_caches.py, docs/architecture/stores.md, ".github/workflows/clean.yml", ".github/workflows/bazel.yml", ".github/workflows/release.yml", ".github/workflows/push.yml", ".github/workflows/weekly.yml", ".github/workflows/checks.yml", tests/checks/test_workflows.py]
+mdindex: [type=0ebb42, tags=f286c1, summary=5f3d75, related=2e5339, qmd=6bd84f]
+qmd: {metadata: {type: task, tags: [github-actions, ci, bazel, workflows, caching, build-loop, windows, cleaner], archived: true}}
 ---
 
 # Part 7: GitHub on each push, implementation plan

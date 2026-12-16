@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [validation, precision, references, testing, gate, upstream]
-summary: "Records how sqlearn validates its SQL: against an exact canonical value and every comparable library, locating each drift, enforced as a gate, published as generated pages."
-related: [docs/questions/validation-method.md, docs/architecture/overview.md, docs/adr/0006-local-and-offline.md, docs/adr/archived/0012-static-and-dynamic-steps.md]
+tags: [validation, testing, numerical-precision, reference-libraries, duckdb, ci]
+summary: "Decides that all SQL is validated against high-precision canonical values and compared with every comparable library, enforced in the checks, with measured bounds and generated validation pages."
+related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempts/README.md, docs/adr/0006-local-and-offline.md]
+mdindex: [type=0fc814, tags=f5e09d, summary=e4ec2c, related=65e1cd, qmd=6beaae]
+qmd: {metadata: {type: adr, tags: [validation, testing, numerical-precision, reference-libraries, duckdb, ci], archived: false}}
 ---
 # 0016: Validation against the mathematics and every comparable library
 

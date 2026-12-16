@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [aggregates, nested, compositor, median, std, learn, larger-than-memory]
-summary: "Records that an aggregate inside another is learned in levels: each aggregate's level is one more than the deepest inside its argument, each level is the staged machinery over the learn stage's input cross-joined with the levels below, in one WITH query; it amends ADR 0036 and 0044, whose refusals of nesting go."
-related: [docs/specs/archived/learn-nested-aggregates.md, docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0012-static-and-dynamic-steps.md]
+tags: [aggregates, nested-aggregates, learn-stage, duckdb, sql, median, standard-deviation, spill-to-disk]
+summary: "Archived ADR deciding that nested aggregates in a learn stage are computed in levels (CTEs of one query), using sqlearn's own spilling sort for quantiles, with measured cost and reach."
+related: [docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0044-the-standard-deviation-in-two-staged-passes.md, docs/specs/archived/learn-nested-aggregates.md, docs/adr/0078-how-aggregates-learn.md, docs/benchmarks/median-reach.md]
+mdindex: [type=0fc814, tags=9d273a, summary=e7183e, related=ce29e8, qmd=fc0334]
+qmd: {metadata: {type: adr, tags: [aggregates, nested-aggregates, learn-stage, duckdb, sql, median, standard-deviation, spill-to-disk], archived: true}}
 ---
 # 0051: Aggregates learn in levels
 

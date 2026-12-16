@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, cut-over, github-actions, workflows, release]
-summary: "Plan of part 7b of the move to Bazel, the second quarter of the cut-over: just's commands for GitHub's places start bazel.yml with type names its runner resolves, macOS joins it as a place, site.yml, scan.yml and weekly.yml run on Bazel, the release builds its wheels with Bazel stamped with setuptools-scm's version, and run.yml, verify.yml, wheels.yml, the old cache actions and the today job go together once each replacement has passed on GitHub. It depends on part 7a's commands."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/specs/archived/github-actions.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/stores.md]
+type: task
+tags: [bazel, github-actions, workflows, ci, release, macos, migration]
+summary: "Implementation plan (part 7b) for moving GitHub workflows onto Bazel via just: bazel.yml gains workflow_call and macOS, site/scan/weekly are updated, and the old run/verify/wheels workflows and caches are deleted."
+related: [docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, validation/_remote.py, validation/_places.py, validation/_words.py, validation/_bazel_runs.py, validation/_github_caches.py, validation/_wheel.py, just/runner.just, just/run.just]
+mdindex: [type=0ebb42, tags=4b5d2a, summary=443c54, related=e8b625, qmd=20479a]
+qmd: {metadata: {type: task, tags: [bazel, github-actions, workflows, ci, release, macos, migration], archived: true}}
 ---
 # The move to Bazel, part 7b: the workflows on Bazel
 

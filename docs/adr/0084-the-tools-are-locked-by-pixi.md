@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [tools, pixi, llvm, pinning, supply-chain, architecture-decision]
-summary: "The developer tools, LLVM among them, come from pixi's lockfile with checksums, are taken by path and never by an activated environment, and are proved by a check of our own on every run."
-related: [docs/questions/archived/tool-pinning.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/plans/archived/2026-12-01-locked-tools.md]
+tags: [pixi, tooling, lockfile, reproducibility, bazel, conda-forge, checksums, toolchain]
+summary: "ADR deciding that build and analysis tools (CMake, Ninja, ccache, LLVM, linters) are locked by pixi from conda-forge with checksum verification, while uv, just and Bazel's release binary are pinned separately."
+related: [docs/questions/archived/sqlearn-complete-setup.md, docs/questions/archived/tool-pinning.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, tools/checksums.txt]
+mdindex: [type=0fc814, tags=81fd0d, summary=ffe942, related=d7e91f, qmd=285c36]
+qmd: {metadata: {type: adr, tags: [pixi, tooling, lockfile, reproducibility, bazel, conda-forge, checksums, toolchain], archived: false}}
 ---
 # 0084: The tools are locked by pixi
 

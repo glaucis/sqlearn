@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, hardening, libcxx, safety, sqlearn]
-summary: "Measures what libc++'s hardening modes none, fast and extensive cost on six small operations over 1,000,000 elements, for Tomas to rule on the hardened standard library (ADR 0065); the table is empty until the benchmark is run on his go-ahead."
-related: [docs/benchmarks/index.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/native-engine-phase-1.md]
+tags: [benchmark, libc++, hardening, performance, cpp, safety]
+summary: "Benchmark report measuring the runtime cost of libc++ hardening modes (none, fast, extensive) over six operations, with the ruling to keep fast in release and extensive in tests, and noting libstdc++/MSVC are unmeasured."
+related: [docs/adr/0065-safety-rules-for-the-cpp.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, engine/bench/bench_hardening.cpp, engine/bench/hardening_ops.hpp, engine/bench/hardening_none.cpp, engine/bench/hardening_fast.cpp, engine/bench/hardening_extensive.cpp]
+mdindex: [type=edb465, tags=d5a4bf, summary=8b5683, related=77abfb, qmd=2dd1fb]
+qmd: {metadata: {type: note, tags: [benchmark, libc++, hardening, performance, cpp, safety], archived: false}}
 ---
 # The hardened standard library's cost
 

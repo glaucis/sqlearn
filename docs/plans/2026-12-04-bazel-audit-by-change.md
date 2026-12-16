@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, audit, caching, checks, tiers, github-actions, hooks]
-summary: "Brief for the audit that follows the move to Bazel: agents list everything that can run, probe with single changes what runs again and what does not, locally, at a commit and on GitHub, and report each piece of work that repeats, runs too widely, or is missed."
-related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-03-bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, docs/architecture/stores.md, HANDOFF.md]
+type: task
+tags: [bazel, audit, caching, ci, incremental-builds, verification, github-actions]
+summary: "Agent brief for a post-Bazel-migration audit that probes everything that still runs twice or too widely, locally, in hooks and on GitHub, and reports findings classified by kind (Missed, Repeated, Too wide, Outside, Unasked)."
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/architecture/stores.md, docs/agents/working-with-tomas.md, docs/architecture/testing.md, docs/architecture/workflow.md, docs/agents/triage-labels.md, CLAUDE.md, HANDOFF.md, engine/bazel/flags.bzl]
+mdindex: [type=0ebb42, tags=a6ab66, summary=017560, related=82fc7c, qmd=3da1cb]
+qmd: {metadata: {type: task, tags: [bazel, audit, caching, ci, incremental-builds, verification, github-actions], archived: false}}
 ---
 # After the move to Bazel: the audit of what still runs twice
 

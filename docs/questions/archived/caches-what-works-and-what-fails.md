@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [caches, github-actions, ccache, release-tier, findings, platforms]
-summary: "What issue #90 found about caching on GitHub and on the Mac: what works, what fails and why, on each platform, with the numbers, and the decisions left for Tomas."
-related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0083-linux-and-windows-on-github-alone.md, .github/workflows/bazel.yml, .github/actions/prepare/action.yml]
+tags: [ci, caching, github-actions, ccache, macos, build-performance, wheels]
+summary: "An archived write-up for Tomas of the CI cache investigation in issue #90: what works, what fails, measured run times and storage, and open decisions, with appendices of every run."
+related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md, validation/_github_caches.py, validation/_stores.py]
+mdindex: [type=1f5087, tags=85d88b, summary=f1924c, related=12b541, qmd=fd2e61]
+qmd: {metadata: {type: question, tags: [ci, caching, github-actions, ccache, macos, build-performance, wheels], archived: true}}
 ---
 # The caches: what works, what fails, and why
 

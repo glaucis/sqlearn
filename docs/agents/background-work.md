@@ -1,8 +1,10 @@
 ---
 type: guide
-tags: [agents, subagents, background, processes, cleanup]
-summary: "Rules for background work in a session and its subagents: no polling loops of their own, every background task stopped before reporting, and the controller's check for leftovers after each task and at the end."
+tags: [background-processes, subagents, controller, cleanup, polling, vm, bazel]
+summary: "Rules for subagents and the controller to start background work only when needed and stop it when done, prompted by a polling loop that ran for 17 hours after a subagent finished."
 related: [docs/agents/working-with-tomas.md, docs/agents/traps.md, HANDOFF.md]
+mdindex: [type=83ca68, tags=b180cd, summary=562176, related=a31b65, qmd=a5cbb8]
+qmd: {metadata: {type: guide, tags: [background-processes, subagents, controller, cleanup, polling, vm, bazel], archived: false}}
 ---
 # Background work: start it when needed, stop it when done
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [exploration, eda, api, relations, pandas, results]
-summary: "Records that sq.explore's functions run on the data when called and return DuckDB relations in long form, follow pandas' statistical conventions, and keep each small answer in a temporary table on the connection."
-related: [docs/specs/archived/library-exploration.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [exploration, duckdb, relations, statistics, pandas, api-design]
+summary: "Decides that exploration functions run immediately rather than as pipeline steps, return long-form DuckDB relations materialised into temporary tables, follow pandas statistical definitions, and live under sq.explore."
+related: [docs/adr/0023-lazy-results-out-and-feed.md, docs/specs/archived/library-exploration.md]
+mdindex: [type=0fc814, tags=7b4b02, summary=fc215b, related=ce7f50, qmd=f15e8e]
+qmd: {metadata: {type: adr, tags: [exploration, duckdb, relations, statistics, pandas, api-design], archived: false}}
 ---
 # 0059: Exploration functions run now and return relations
 

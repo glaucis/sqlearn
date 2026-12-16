@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [decomposition, pca, library-breadth, gram-matrix, numpy, plan]
-summary: "Implementation plan for PCA (sq.decompose.pca) as scikit-learn 1.9.1's PCA with svd_solver='covariance_eigh': numpy as a runtime dependency (ADR 0057), a Gram learn in the core that streams centred batches into numpy (ADR 0058), the step, validation, a larger-than-memory benchmark and the docs."
-related: [docs/specs/archived/library-decomposition.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md]
+type: task
+tags: [pca, decomposition, numpy, gram-step, implementation-plan, duckdb, scikit-learn]
+summary: "Task-by-task implementation plan for adding sq.decompose.pca, learning PCA from a Gram matrix built in numpy over streamed DuckDB batches and applying it in SQL, with numpy becoming a runtime dependency."
+related: [docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/index.md, CLAUDE.md, pyproject.toml, tests/test_environment.py]
+mdindex: [type=0ebb42, tags=605123, summary=e4073f, related=fac476, qmd=40e67d]
+qmd: {metadata: {type: task, tags: [pca, decomposition, numpy, gram-step, implementation-plan, duckdb, scikit-learn], archived: true}}
 ---
 # Decomposition (PCA) Implementation Plan
 

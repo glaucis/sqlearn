@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [learned-state, store, search, feature-selection, step-contract]
-summary: "Records that a step may declare settings that change only which output it gives from what it learned (sq.select's k, percentile, threshold): they stay out of the key of what it learns, so a search over them learns each fold once and only applies per setting."
-related: [docs/adr/archived/0014-learning-store.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/specs/archived/library-feature-selection.md]
+tags: [learning-store, feature-selection, store-key, caching, search]
+summary: "Accepted decision that settings changing only a step's output (k, percentile, threshold for feature selectors) are excluded from the learn key so values learned once are reused across settings in a search."
+related: [docs/adr/0076-the-learning-store-and-its-keys.md, docs/specs/archived/library-feature-selection.md]
+mdindex: [type=0fc814, tags=3981cd, summary=9b9335, related=8a3cb9, qmd=1284ef]
+qmd: {metadata: {type: adr, tags: [learning-store, feature-selection, store-key, caching, search], archived: true}}
 ---
 # 0056: Settings that only choose the output stay out of the learn key
 

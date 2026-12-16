@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [native-engine, phase-1, checks, duckdb-build, ci]
-summary: "Spec for the native engine's Phase 1: faster checks, sqlearn's DuckDB build with the C++ skeleton and bindings in one package, the C++ safety tools, workflows started by hand, the site on Pages, and the tool review."
-related: [docs/specs/native-engine.md, docs/architecture/workflow.md, docs/adr/0008-just-task-runner.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md]
+tags: [native-engine, cpp, build, ci, testing, duckdb, tooling, github-pages]
+summary: "Archived Phase 1 spec for the native engine: selective check runs, sqlearn's own DuckDB build with C++ skeleton and bindings in one package, C++ quality tooling, hand-started CI, and the GitHub Pages site."
+related: [docs/specs/native-engine.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/engine-inventory.md, docs/questions/archived/tool-pinning.md, docs/questions/archived/cpp-26.md, docs/architecture/testing.md]
+mdindex: [type=d4f02e, tags=03a299, summary=ff1e36, related=86dc8c, qmd=2ba11d]
+qmd: {metadata: {type: spec, tags: [native-engine, cpp, build, ci, testing, duckdb, tooling, github-pages], archived: true}}
 ---
 # Native engine, Phase 1: the checks, the build, the tools
 

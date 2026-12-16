@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [engine, floating-point, fma, reproducibility, gpu, metal, architecture-decision]
-summary: "Records that sqlearn's C++ is compiled with FMA contraction off, that a kernel fuses a multiply and an add only by calling std::fma (fma in Metal), validated, and that contraction may be turned on for one target or kernel when its benchmark shows a gain and the validation passes."
-related: [docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0062-apple-silicon-first.md, docs/specs/archived/native-engine-phase-1.md]
+tags: [floating-point, fma, compiler-flags, determinism, bazel, gpu, build]
+summary: "Accepted decision to compile sqlearn's C++ with floating-point contraction off so results are bitwise identical across compilers and processors, using explicit std::fma (and Metal fma()) only where deliberately chosen."
+related: [docs/specs/archived/native-engine-phase-1.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0016-validation-method.md, docs/adr/0062-apple-silicon-first.md, engine/bazel/flags.bzl]
+mdindex: [type=0fc814, tags=16baa8, summary=5f2b59, related=e5c9f8, qmd=e8546e]
+qmd: {metadata: {type: adr, tags: [floating-point, fma, compiler-flags, determinism, bazel, gpu, build], archived: false}}
 ---
 # 0071: Fused multiply-add only on purpose
 

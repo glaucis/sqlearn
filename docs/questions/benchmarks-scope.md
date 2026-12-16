@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [benchmarks, performance, comparison, scope]
-summary: "Open question on which libraries, machine and data sizes the benchmarks should compare, including where other libraries stop working."
-mdindex: [type=1f5087, tags=f1646c, summary=712423, related=3d8346]
+tags: [benchmarks, performance, comparison, scope, hardware]
+summary: "Open question on the scope of the benchmarks: which libraries are compared, on what machine, and at which data sizes including where each other library stops."
+mdindex: [type=1f5087, tags=df93f2, summary=596917, related=3d8346, qmd=7a99b6]
 related: [docs/architecture/overview.md]
+qmd: {metadata: {type: question, tags: [benchmarks, performance, comparison, scope, hardware], archived: false}}
 ---
 # What do the benchmarks compare, and on what machine?
 

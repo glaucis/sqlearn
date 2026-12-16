@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, exploration, profile, correlations, memory, sqlearn]
-summary: Runs sq.explore.profile and correlations on 12,500,000 rows of 200 doubles, a 20 GB Parquet file on a 16 GiB machine, under memory budgets of 2 GB and 4 GB, with the time, peak memory and load of each, which probes completed and which were refused with a Fix, and what failed first.
-related: [docs/benchmarks/index.md, docs/benchmarks/gram-streaming.md, docs/benchmarks/explore-correlations.md]
+tags: [benchmark, duckdb, memory, profile, correlations, parquet, out-of-core]
+summary: "Benchmark notes on running sq.explore.profile and correlations on a 20 GB Parquet file larger than RAM, covering timings, peak memory, refusals under small budgets, and the FILTER vs CASE memory finding."
+related: [docs/benchmarks/explore-correlations.md]
+mdindex: [type=edb465, tags=2a094b, summary=07b14b, related=e74294, qmd=6a9e56]
+qmd: {metadata: {type: note, tags: [benchmark, duckdb, memory, profile, correlations, parquet, out-of-core], archived: false}}
 ---
 # Exploring data larger than memory
 

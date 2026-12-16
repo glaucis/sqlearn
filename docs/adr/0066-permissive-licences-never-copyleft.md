@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [licence, permissive, copyleft, third-party, duckdb, architecture-decision]
-summary: "Records that runtime code may carry any permissive OSI-approved licence and never copyleft, widening ADR 0004's list so that DuckDB's bundled libraries fit; amended 2026-11-24 to count Unicode's data licence as permissive and allow numpy's 0BSD and CC0-1.0 for numpy alone."
-related: [docs/adr/0004-apache-2-licence.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/specs/native-engine.md]
+tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice]
+summary: "Decides that runtime dependencies may carry any OSI-approved permissive licence but never copyleft, with amendments allowing Unicode data, numpy's 0BSD/CC0, and libstdc++/libgcc/glibc start files by name."
+related: [docs/specs/native-engine.md, docs/adr/0004-apache-2-licence.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md]
+mdindex: [type=0fc814, tags=c4366e, summary=707166, related=707c47, qmd=dc565f]
+qmd: {metadata: {type: adr, tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice], archived: false}}
 ---
 # 0066: Permissive licences, never copyleft
 

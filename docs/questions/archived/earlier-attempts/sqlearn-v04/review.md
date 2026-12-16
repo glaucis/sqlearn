@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, fit, learned-state, sqlglot, validation]
-summary: "Lessons from the earlier sqlearn v0.4 for the library core: fit read the wrong data, state was stringly typed, sqlglot cost more than it gave, validation was mostly unenforced."
-related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempts/sqlearn_000/review.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md, docs/questions/archived/earlier-attempts/sqlearn-v04/exploration-helpers.md]
+type: note
+tags: [sqlearn, review, lessons-learned, fit-execution, duckdb, sqlglot, validation, scikit-learn]
+summary: "Retrospective review of the earlier sqlearn v0.4 attempt, drawing lessons for the new core on fit execution, learned state, sqlglot use, API conformance, validation, DuckDB behaviours, transformer pitfalls and process."
+related: [docs/questions/archived/earlier-attempts/sqlearn_000/review.md, docs/questions/archived/earlier-attempts/sqlearn-v04/exploration-helpers.md, docs/architecture/workflow.md]
+mdindex: [type=edb465, tags=208aa1, summary=f06406, related=8e0570, qmd=bf8c8c]
+qmd: {metadata: {type: note, tags: [sqlearn, review, lessons-learned, fit-execution, duckdb, sqlglot, validation, scikit-learn], archived: true}}
 ---
 # What does sqlearn v0.4 teach the library core?
 

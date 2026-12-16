@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [setup, tooling, bazel, caching, git-hooks, linux-vm]
-summary: "How to set up a sqlearn clone: install the tools, run just setup, Bazel, the just recipes and flavours, the git hooks, and the editor tools."
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=83ca68, tags=d6db1b]
+tags: [setup, just, bazel, tooling, git-hooks, linux-vm, windows-vm, caches]
+summary: "Developer setup guide covering a new-laptop install, locked tools, cache root, Linux and Windows build machines, Bazel usage, the just recipe grammar, git hooks and editor tools."
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/architecture/stores.md, docs/architecture/testing.md]
+mdindex: [type=83ca68, tags=e5d3d2, summary=923a4b, related=3eddca, qmd=fea569]
+qmd: {metadata: {type: guide, tags: [setup, just, bazel, tooling, git-hooks, linux-vm, windows-vm, caches], archived: false}}
 ---
 # Setting up
 

@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, datasets, generators, threads, parquet, sqlearn]
-summary: "Measures the sq.datasets generators on 1, 2, 4 and 8 threads, with tickets and with parallel=False, plus the cost at 100 rows and an ordered Parquet export, on a machine that was not quiet."
-related: [docs/benchmarks/index.md, docs/benchmarks/median-reach.md]
+tags: [benchmarks, generators, parallelism, duckdb, performance, datasets, threads]
+summary: "Archived benchmark of sqlearn's parallel dataset generators on many DuckDB threads: about 2.7x faster on 8 threads for a 20M-row sum, about 14 ms extra on 100 rows, and no gain plus heavy temp disk use for ordered Parquet export."
+related: [docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/archived/0052-meta-sqlearn.md]
+mdindex: [type=edb465, tags=876572, summary=5279e6, related=21771c, qmd=cf63fb]
+qmd: {metadata: {type: note, tags: [benchmarks, generators, parallelism, duckdb, performance, datasets, threads], archived: true}}
 ---
 # Generators on many threads
 

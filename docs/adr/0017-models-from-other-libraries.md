@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [models, scope, hand-over, numpy, arrow, model-selection]
-summary: "Records that, for now, sqlearn builds everything except the models: it prepares data in DuckDB and hands it to any model library the user installs."
-related: [docs/architecture/overview.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0014-learning-store.md, docs/adr/0005-runtime-dependencies.md]
+tags: [models, scikit-learn, duckdb, preparation, pipeline, dependencies, model-selection]
+summary: "Decision that sqlearn builds preparation, pipelines, model selection, metrics and datasets, while models come from user-installed libraries like scikit-learn or XGBoost; later amended to allow sqlearn's own models."
+related: [docs/adr/0068-sqlearns-own-models.md, docs/adr/archived/0014-learning-store.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0005-runtime-dependencies.md]
+mdindex: [type=0fc814, tags=895723, summary=fe2729, related=41d698, qmd=953c29]
+qmd: {metadata: {type: adr, tags: [models, scikit-learn, duckdb, preparation, pipeline, dependencies, model-selection], archived: false}}
 ---
 # 0017: Models come from other libraries, for now
 

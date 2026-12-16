@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [domain-docs, glossary, adr, agents, conventions]
-summary: "Guide for how engineering skills should read GLOSSARY.md and ADRs before exploring the codebase, use glossary vocabulary, and flag ADR conflicts."
-mdindex: [type=83ca68, tags=71030c, summary=15b639]
-related: [GLOSSARY.md, docs/adr, docs/adr/0007-python-3-12-floor.md]
+tags: [domain-docs, glossary, adr, conventions, agents, documentation]
+summary: "Guidance for engineering skills on reading GLOSSARY.md, GLOSSARY-MAP.md and ADRs before exploring the codebase, using glossary vocabulary, and flagging conflicts with existing ADRs."
+mdindex: [type=83ca68, tags=716b59, summary=5426db, related=253e12, qmd=7f61a0]
+related: [GLOSSARY.md]
+qmd: {metadata: {type: guide, tags: [domain-docs, glossary, adr, conventions, agents, documentation], archived: false}}
 ---
 # Domain Docs
 

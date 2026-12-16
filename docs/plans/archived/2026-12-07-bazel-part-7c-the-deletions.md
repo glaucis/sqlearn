@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, cut-over, cmake, deletions, properties]
-summary: "Plan of part 7c of the move to Bazel, the third quarter of the cut-over: every property of the inventory's §5 given its Bazel test or a line under Properties retired, then the deletions in an order that keeps every commit green: the selection's modules and their tests (fate D), the tests of fate R and the edits of fate E, the CMake build of our code (all but DuckDB's step's project), and the old Windows path and the Mac's old stores. It depends on parts 7a and 7b."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/stores.md]
+type: task
+tags: [bazel, cmake, deletions, migration, testing, build-system, cleanup]
+summary: "Implementation plan for part 7c of the Bazel migration: tasks 14-18 give every inventory property a Bazel home or retire it, then delete the selection's modules, CMake-era tests, the CMake build of our code, and the old Windows path and stores."
+related: [docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/architecture/stores.md, engine/tests/tysan/BUILD.bazel, engine/bazel/skipped_on_linux.txt, engine/bazel/skipped_on_windows.txt, engine/bazel/skipped_on_macos.txt, validation/_layering.py, validation/_coverage.py]
+mdindex: [type=0ebb42, tags=e54cb0, summary=f4b361, related=49d5a9, qmd=4eb100]
+qmd: {metadata: {type: task, tags: [bazel, cmake, deletions, migration, testing, build-system, cleanup], archived: true}}
 ---
 # The move to Bazel, part 7c: the deletions
 

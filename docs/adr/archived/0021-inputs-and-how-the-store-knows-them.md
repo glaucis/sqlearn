@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [inputs, learned-state, cache, fingerprint, pandas, polars, memory]
-summary: "Records that sqlearn accepts any input DuckDB reads, and how the learning store recognises each kind: file and table metadata, the object for immutable tables, a content fingerprint for pandas and numpy."
-related: [docs/adr/archived/0014-learning-store.md, docs/adr/0005-runtime-dependencies.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md]
+tags: [learning-store, caching, inputs, fingerprint, duckdb, pandas, notebooks]
+summary: "Archived ADR deciding which inputs learn/train/search accept (files, DuckDB tables, pandas/Polars/Arrow) and how the learning store cheaply recognises each so changed data is never silently reused."
+related: [docs/adr/archived/0014-learning-store.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0005-runtime-dependencies.md]
+mdindex: [type=0fc814, tags=44a269, summary=36999a, related=dd6ca8, qmd=a53e61]
+qmd: {metadata: {type: adr, tags: [learning-store, caching, inputs, fingerprint, duckdb, pandas, notebooks], archived: true}}
 ---
 # 0021: Inputs, and how the store recognises them
 

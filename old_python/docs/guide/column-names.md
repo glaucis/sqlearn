@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [columns, naming, columns_out_, onehot, clashes, case]
-summary: "How steps name the columns they create: the clash numbering that never refuses, NULL as a category, keeping the input, and reading the final names from columns_out_."
-related: [docs/adr/0035-names-of-generated-columns.md, docs/adr/0020-column-selectors.md, docs/specs/library-preprocessing.md]
+tags: [column-naming, one-hot-encoding, duckdb, pipeline, case-sensitivity, null-handling, feature-engineering]
+summary: "User guide explaining how sqlearn names columns created by steps such as one-hot encoders, including case-insensitive clash numbering, the NULL category, keep/suffix options and feature-maker labels."
+related: [docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=83ca68, tags=7b4a4b, summary=b8e9c1, related=5f4665, qmd=4bdb04]
+qmd: {metadata: {type: guide, tags: [column-naming, one-hot-encoding, duckdb, pipeline, case-sensitivity, null-handling, feature-engineering], archived: true}}
 ---
 
 # Names of created columns

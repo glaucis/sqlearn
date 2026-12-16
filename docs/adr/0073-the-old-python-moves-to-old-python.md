@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [python, cpp-rewrite, repo-layout, old-python, ci]
-summary: "Moves all legacy Python code, tests, validation runners and docs into old_python/ as inactive reference material while the C++ rewrite proceeds from scratch."
-related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0053-sqlearn-ships-no-datasets.md, docs/architecture/layout.md]
-mdindex: [type=0fc814, tags=49e023, summary=0491f5]
+tags: [python, cpp, rewrite, legacy, repo-layout, validation]
+summary: "Moves the frozen legacy Python library, tests, validation runners, devdata and docs into old_python/ as unrun reference-only code, so C++ changes no longer rerun the 47-minute Python validation."
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0053-sqlearn-ships-no-datasets.md]
+mdindex: [type=0fc814, tags=9c5708, summary=69d8d1, related=21e54e, qmd=c5fc78]
+qmd: {metadata: {type: adr, tags: [python, cpp, rewrite, legacy, repo-layout, validation], archived: false}}
 ---
 # 0073: The old Python moves to `old_python/`
 

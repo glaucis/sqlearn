@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [datasets, generators, bundled-data, random-numbers, splitmix64, api]
-summary: "Records that sq.datasets returns DuckDB relations (target a column named target, last), keeps scikit-learn's setting names but for rows= and seed=, generates data in SQL from SplitMix64 keyed by (seed, row, stream) rather than hash() or random(), bundles iris, wine and breast cancer under CC BY 4.0, and fetches nothing."
-related: [docs/specs/archived/library-datasets.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0034-a-grouped-api.md, docs/adr/0043-repeatable-within-rounding.md]
+tags: [datasets, sql, duckdb, random-numbers, splitmix64, reproducibility, archived]
+summary: "Archived ADR deciding that sq.datasets functions return lazy DuckDB relations generated in SQL with SplitMix64 random numbers, with iris, wine and breast cancer bundled as CSV."
+related: [docs/adr/0053-sqlearn-ships-no-datasets.md, docs/specs/archived/library-datasets.md, docs/adr/0034-a-grouped-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0043-repeatable-within-rounding.md]
+mdindex: [type=0fc814, tags=986436, summary=96ec8f, related=fec153, qmd=376de4]
+qmd: {metadata: {type: adr, tags: [datasets, sql, duckdb, random-numbers, splitmix64, reproducibility, archived], archived: true}}
 ---
 # 0045: Datasets are relations built in SQL
 

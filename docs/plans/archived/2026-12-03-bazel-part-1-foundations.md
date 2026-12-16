@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, toolchains, cpp, tests, macos]
-summary: "Plan of part 1 of the move to Bazel: Bazel in the tools' lock, two toolchains that carry our flags alone, the five C++ groups with their tests, must-not-compile cases, canaries and replays under Bazel on macOS, beside the CMake build."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/bazel-prototype.md]
+type: task
+tags: [bazel, build-system, cpp, toolchain, migration, cmake, testing]
+summary: "Archived implementation plan for part 1 of the CMake-to-Bazel move: pinned Bazel, two C++ toolchains with no flags of their own, flags.bzl flavours, the sq_group macro, and parity of the five C++ groups with CTest on macOS."
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/questions/archived/bazel-prototype.md, docs/architecture/stores.md, docs/architecture/libraries.md, docs/architecture/setup.md, engine/cmake/pins.cmake]
+mdindex: [type=0ebb42, tags=806b1e, summary=89797a, related=40e055, qmd=ec2dbf]
+qmd: {metadata: {type: task, tags: [bazel, build-system, cpp, toolchain, migration, cmake, testing], archived: true}}
 ---
 # The move to Bazel, part 1: foundations
 

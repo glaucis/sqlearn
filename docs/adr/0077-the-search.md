@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [search, hyperparameters, defaults, warnings, cross-validation, api]
-summary: "Consolidates the rules for sq.search: one search function with pluggable ask/tell methods, default settings, and the DefaultsUsedWarning about what to search."
-related: [docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/archived/0031-the-defaults-warning-is-about-what-to-search.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0034-a-grouped-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md]
-mdindex: [type=0fc814, tags=cf7e90, summary=c92958, related=baf3a3]
+tags: [search, hyperparameter-tuning, cross-validation, defaults, warnings, api-design, pluggable-methods]
+summary: "Consolidates earlier decisions into one rule for sq.search: a single search function with pluggable ask/tell methods, a Metric object, defaults for folds and search space, and a DefaultsUsedWarning when params is omitted."
+related: [docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/archived/0031-the-defaults-warning-is-about-what-to-search.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0034-a-grouped-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0042-a-metrics-settings-are-a-call.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+mdindex: [type=0fc814, tags=6a2ef2, summary=ab1896, related=685679, qmd=a0df59]
+qmd: {metadata: {type: adr, tags: [search, hyperparameter-tuning, cross-validation, defaults, warnings, api-design, pluggable-methods], archived: false}}
 ---
 # 0077: The search: one function, pluggable methods, defaults and the defaults warning
 

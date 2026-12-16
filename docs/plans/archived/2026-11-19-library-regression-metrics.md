@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [metrics, regression, deviance, pinball-loss, d2-score, plan]
-summary: "Implementation plan for the regression metrics in sq.metrics: plain one-aggregate scores, range refusals, the Tweedie and pinball families with settings, the D² scores through a window stage for predict metrics, validation runners, and the guide."
-related: [docs/specs/archived/library-regression-metrics.md, docs/adr/0054-d2-tweedie-on-a-constant-target.md, docs/adr/0042-a-metrics-settings-are-a-call.md]
+type: task
+tags: [metrics, regression, scikit-learn, duckdb, tweedie, pinball, validation]
+summary: "Implementation plan adding regression metrics (mse, msle, deviances, pinball, D2 scores) to sq.metrics, matching scikit-learn 1.9.1 and computed in one DuckDB query, split into nine tasks."
+related: [docs/reference/index.md, CLAUDE.md, HANDOFF.md]
+mdindex: [type=0ebb42, tags=dcf954, summary=3aa418, related=13b2d5, qmd=6fa165]
+qmd: {metadata: {type: task, tags: [metrics, regression, scikit-learn, duckdb, tweedie, pinball, validation], archived: true}}
 ---
 # Regression metrics Implementation Plan
 

@@ -1,8 +1,10 @@
 ---
 type: architecture
-tags: [libraries, dependencies, review, third-party, tools, licences]
-summary: "One verdict, kept or replaced and why, for each library, submodule, locked tool and Python package sqlearn pulls in, checked against the files that name them."
-related: [THIRD_PARTY.md, tools/pixi.toml, pyproject.toml, .gitmodules, validation/_libraries.py, docs/adr/0066-permissive-licences-never-copyleft.md, docs/specs/archived/native-engine-phase-1.md]
+tags: [dependencies, libraries, licences, maintenance, bazel, openblas, duckdb, third-party]
+summary: "Review of every library sqlearn pulls in, with a kept-or-replaced verdict per library from its use, maintenance, advisories and licence, plus why OpenBLAS is a submodule built by its own CMake."
+related: [THIRD_PARTY.md, validation/_libraries.py, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, engine/bazel/blas/step.bzl, engine/bazel/blas/step.sh, engine/src/dist/erf.cpp, engine/bazel/toolchain/mull.bzl, docs/specs/archived/bazel.md, tools/pixi.toml]
+mdindex: [type=4ca303, tags=558258, summary=5b8de0, related=20515d, qmd=34393c]
+qmd: {metadata: {type: architecture, tags: [dependencies, libraries, licences, maintenance, bazel, openblas, duckdb, third-party], archived: false}}
 ---
 # Libraries
 

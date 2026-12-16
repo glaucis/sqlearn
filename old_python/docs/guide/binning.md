@@ -5,9 +5,10 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [bin, kbinsdiscretizer, binarizer, quantile, uniform, edges, scikit-learn]
-summary: "How sq.bin puts numbers into bins by uniform or quantile edges, matching scikit-learn's KBinsDiscretizer 1.9, what happens when edges merge, and how binarize splits at a threshold."
-related: [docs/specs/library-preprocessing.md, docs/adr/0034-a-grouped-api.md]
+tags: [binning, discretization, preprocessing, quantile, scikit-learn, sqlearn]
+summary: "User guide for sqlearn's sq.bin shortcuts (uniform, quantile, binarize), explaining edge computation, scikit-learn equivalence, merged quantile edges, NULL handling and the keep option."
+mdindex: [type=83ca68, tags=86626a, summary=5eb475, qmd=80d1f7]
+qmd: {metadata: {type: guide, tags: [binning, discretization, preprocessing, quantile, scikit-learn, sqlearn], archived: true}}
 ---
 
 # Binning: numbers into groups

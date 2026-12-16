@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [validation, tests, benchmarks, results, layout, publishing]
-summary: "Records that every validation, test and benchmark result is stored as committed JSON with fixed names, in folders that mirror the package, so pages can publish all of it later."
-related: [docs/adr/0016-validation-method.md, docs/architecture/layout.md, docs/architecture/testing.md, docs/specs/archived/library-core.md]
+tags: [validation, testing, benchmarks, results, json, folder-layout, bazel]
+summary: "Decides that validation, test and benchmark results are committed as JSON data (no timestamps) in folders mirroring the package layout, with a check that fails when a module lacks tests or a validation runner."
+related: [docs/adr/0016-validation-method.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md]
+mdindex: [type=0fc814, tags=0a3ba8, summary=bbf152, related=7ebd59, qmd=69492b]
+qmd: {metadata: {type: adr, tags: [validation, testing, benchmarks, results, json, folder-layout, bazel], archived: false}}
 ---
 # 0025: Results stored as data, in folders that mirror the package
 

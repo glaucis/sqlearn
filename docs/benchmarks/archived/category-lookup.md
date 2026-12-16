@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, encoders, ordinal, target, sqlearn]
-summary: "Times the ways a step can look a category up in one DuckDB expression, at 100, 1,000 and 10,000 categories on 1,000,000 rows, and the ordinal and target encoders with lookup=\"list\" and lookup=\"hash\" from Parquet up to 100,000 categories."
+tags: [benchmark, duckdb, category-lookup, encoders, performance, perfect-hash, list-position]
+summary: "Archived benchmark comparing DuckDB forms for looking up a value among learned categories (list_position, MAP, CASE, ENUM cast, JSON, MD5 perfect hash) and the ordinal/target encoders with lookup=\"list\" vs \"hash\", across category counts."
 related: [docs/benchmarks/index.md, docs/benchmarks/onehot-second-run.md]
+mdindex: [type=edb465, tags=12a40d, summary=e01317, related=508cce, qmd=0b1038]
+qmd: {metadata: {type: note, tags: [benchmark, duckdb, category-lookup, encoders, performance, perfect-hash, list-position], archived: true}}
 ---
 # Looking a category up
 

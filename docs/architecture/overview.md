@@ -1,9 +1,10 @@
 ---
 type: architecture
-tags: [architecture, overview, duckdb, cpp, roadmap, sklearn-api]
+tags: [overview, roadmap, duckdb, sql, cpp, scikit-learn-api, native-engine, applications]
 summary: "Project-wide map of sqlearn: purpose, constraints and the planned parts (foundation, library core, breadth, docs, learning site, EDA, native engine) with…"
-related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
-mdindex: [type=4ca303, tags=821921, summary=b5952b]
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/architecture/workflow.md, docs/adr/0016-validation-method.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/questions/applications-home.md]
+mdindex: [type=4ca303, tags=b2a048, related=7b4050, qmd=143a81]
+qmd: {metadata: {type: architecture, tags: [overview, roadmap, duckdb, sql, cpp, scikit-learn-api, native-engine, applications], archived: false}}
 ---
 # Overview
 

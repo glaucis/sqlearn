@@ -1,8 +1,9 @@
 ---
 type: guide
-tags: [beginner, python, machine-learning, learning-path, introduction]
-summary: "Landing page for the beginner learning level, assuming Python knowledge but no machine learning, ending with building and evaluating a first model."
-mdindex: [type=83ca68, tags=957b8a, summary=2decca]
+tags: [beginner, learning, machine-learning, python, tutorial]
+summary: "Index page for the beginner learning level, which assumes Python knowledge but no machine learning and teaches what a model is, how to feed it data, and how to judge whether it works."
+mdindex: [type=83ca68, tags=e70fef, summary=33e7c9, qmd=6309e8]
+qmd: {metadata: {type: guide, tags: [beginner, learning, machine-learning, python, tutorial], archived: true}}
 ---
 # Beginner
 

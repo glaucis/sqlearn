@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [tools, pixi, llvm, pinning, implementation-plan]
-summary: "Implementation plan for the locked tools (ADR 0084): the lock and its fetch, the proof, the tools by path, Clang alone on Linux and its wheel, the selection, the runners, Xcode, and the docs."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/archived/tool-pinning.md, docs/architecture/setup.md, docs/architecture/stores.md]
+type: task
+tags: [tooling, pixi, clang, reproducible-builds, ci, macos, linux]
+summary: "Archived implementation plan to lock all developer tools with pixi, make Clang Linux's only compiler, and prove the installed tools on every run (issue #92), with per-task status and deviations."
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/questions/archived/tool-pinning.md, docs/architecture/stores.md, docs/architecture/setup.md, tools/pixi.toml, tools/fetch.sh, tools/checksums.txt, tools/links.txt, tools/expected.toml, validation/_tools.py]
+mdindex: [type=0ebb42, tags=828d21, summary=d07a55, related=3e406a, qmd=fc3449]
+qmd: {metadata: {type: task, tags: [tooling, pixi, clang, reproducible-builds, ci, macos, linux], archived: true}}
 ---
 # Locked tools: implementation plan
 

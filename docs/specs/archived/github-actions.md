@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [github-actions, ci, workflows, justfile, modular-design]
-summary: "Spec redesigning GitHub Actions into small job pieces named after justfile commands, with build caching and DuckDB compiled apart."
-related: [docs/specs/archived/justfile.md, docs/questions/archived/sqlearn-complete-setup.md, docs/questions/archived/caches-what-works-and-what-fails.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
-mdindex: [type=d4f02e, tags=390f89]
+tags: [github-actions, ci, workflows, caching, ccache, build, justfile, wheels]
+summary: "Archived spec redesigning GitHub Actions into small composable pieces (steps, jobs, assemblies) named after justfile commands, with push-time checks, a two-layer ccache strategy for DuckDB and sqlearn, and a Linux wheel cache plan."
+related: [docs/architecture/stores.md, docs/architecture/setup.md, tests/checks/test_workflows.py, engine/duckdb-python/cmake/duckdb_loader.cmake, engine/extension/src/sqlearn_extension.cpp]
+mdindex: [type=d4f02e, tags=2729fa, summary=ec84d7, related=bd47ed, qmd=5a9fdb]
+qmd: {metadata: {type: spec, tags: [github-actions, ci, workflows, caching, ccache, build, justfile, wheels], archived: true}}
 ---
 # GitHub Actions: small pieces, named as the commands they run
 

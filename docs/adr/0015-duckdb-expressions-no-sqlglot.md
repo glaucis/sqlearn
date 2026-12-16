@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [sql, representation, duckdb, sqlglot, expressions, multi-engine]
-summary: "Records that steps build their SQL from DuckDB's own expression objects, assembled by sqlearn into one query; no sqlglot, DuckDB only until other engines are requested."
-related: [docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/questions/multi-engine-support.md]
+tags: [duckdb, sql, expressions, sqlglot, compositor, architecture]
+summary: "Decision to build each step's SQL from DuckDB's own expression objects, assemble queries with sqlearn's own compositor, and not use sqlglot, targeting DuckDB only."
+related: [docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/questions/archived/earlier-attempts/README.md, docs/adr/0005-runtime-dependencies.md, docs/questions/multi-engine-support.md]
+mdindex: [type=0fc814, tags=48a8bb, summary=f71ede, related=0bf997, qmd=447df8]
+qmd: {metadata: {type: adr, tags: [duckdb, sql, expressions, sqlglot, compositor, architecture], archived: false}}
 ---
 # 0015: DuckDB's expression objects, no sqlglot
 

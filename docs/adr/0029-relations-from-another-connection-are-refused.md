@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [inputs, relations, connection, duckdb, store]
-summary: "Records that a DuckDB relation is read through a temporary view on sqlearn's connection, and that a relation belonging to another connection is refused rather than re-run there."
-related: [docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md]
+tags: [duckdb, connection, relation, validation, inputs]
+summary: "Decides that DuckDB relations from a different connection than sqlearn's are refused, while same-connection relations are registered as temporary uniquely named views, preventing silent learning from the wrong data."
+related: [docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md]
+mdindex: [type=0fc814, tags=5cb4c0, summary=e7965f, related=b4e081, qmd=b6e1c0]
+qmd: {metadata: {type: adr, tags: [duckdb, connection, relation, validation, inputs], archived: false}}
 ---
 # 0029: Relations from another connection are refused
 

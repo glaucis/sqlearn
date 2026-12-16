@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [build-system, bazel, cmake, checks, tiers, test-selection]
-summary: "Records Tomas's ruling of 2026-12-03 that sqlearn's build and checks move to Bazel before Phase 3b and Phase 4, and that the checks run in two tiers: by change at every commit, and in full only on his word."
-related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/questions/archived/before-phase-4.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
+tags: [bazel, build-system, testing, ci, cmake, verification, tooling]
+summary: "Accepted decision to move the build and all checks from CMake and custom tooling to Bazel, splitting checks into a by-change tier at every commit and a full tier run only on request, to cut a 17-minute verify loop."
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/specs/archived/bazel.md, docs/architecture/testing.md, docs/adr/0093-duckdb-is-built-by-bazel.md, docs/questions/archived/before-phase-4.md]
+mdindex: [type=0fc814, tags=f07937, summary=52f98f, related=7e28a6, qmd=919981]
+qmd: {metadata: {type: adr, tags: [bazel, build-system, testing, ci, cmake, verification, tooling], archived: false}}
 ---
 # 0090: The build and the checks move to Bazel
 

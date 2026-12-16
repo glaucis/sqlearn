@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [step-contract, target, cross-fitting, feature-selection, scikit-learn]
-summary: "Records that a step learning from the target need not cross-fit: 'learns from the target' and 'cross-fits' become two declarations, sq.encode.target keeps both, and the feature selectors of sq.select learn from the target once, as scikit-learn's SelectKBest.fit does."
-related: [docs/specs/archived/library-feature-selection.md, docs/specs/archived/library-preprocessing.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md]
+tags: [cross-fitting, feature-selection, target-encoding, pipeline, leakage, uses-target]
+summary: "Decides that learning from the target and cross-fitting are separate step declarations, so feature selectors learn from the target once without cross-fitting while sq.encode.target keeps both."
+related: [docs/specs/archived/library-feature-selection.md]
+mdindex: [type=0fc814, tags=41555e, summary=95e522, related=41c143, qmd=372aa0]
+qmd: {metadata: {type: adr, tags: [cross-fitting, feature-selection, target-encoding, pipeline, leakage, uses-target], archived: false}}
 ---
 # 0055: A target step need not cross-fit
 

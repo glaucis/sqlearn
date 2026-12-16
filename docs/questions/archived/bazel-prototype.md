@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [bazel, build-system, cmake, prototype, engine]
-summary: "A Bazel prototype of sqlearn's engine checked item by item against today's home-made selection of checks, with the evidence, and whether to move from CMake."
-related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/archived/test-selection.md, docs/architecture/testing.md]
+tags: [bazel, cmake, build-system, test-selection, prototype, caching, duckdb, wheel]
+summary: "Archived investigation of whether sqlearn's engine could move from CMake to Bazel, comparing a Bazel prototype against the home-made test selection item by item; concludes to stay on CMake for now."
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/plans/archived/2026-11-27-bazel-prototype.md, docs/architecture/testing.md, docs/questions/README.md, validation/_bench.py]
+mdindex: [type=1f5087, tags=bed1ee, summary=3b8d1b, related=af01d6, qmd=bfb26e]
+qmd: {metadata: {type: question, tags: [bazel, cmake, build-system, test-selection, prototype, caching, duckdb, wheel], archived: true}}
 ---
 # Can sqlearn's engine move from CMake to Bazel now?
 

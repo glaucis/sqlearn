@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [platforms, linux, container, build-loop, security, architecture-decision]
-summary: "Linux arm64 is also built and tested on the Mac, in a machine of Apple's container (Ubuntu 24.04 by digest, 8 GB, 6 cores, one loop at a time), with the checkout shared and Linux's folders and caches on disks of its own; GitHub's runner stays the place that proves it."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop-part-3-linux-arm64.md, docs/architecture/stores.md]
+tags: [linux, arm64, build, container, sandbox, security, macos, ci]
+summary: "Decision to also build and test Linux arm64 on the Mac inside an Apple `container` machine as a fast pre-push loop, with the machine's configuration and security trade-offs."
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, tools/linux-vm/image.txt]
+mdindex: [type=0fc814, tags=4560eb, summary=a55fc7, related=600435, qmd=f7a1bb]
+qmd: {metadata: {type: adr, tags: [linux, arm64, build, container, sandbox, security, macos, ci], archived: false}}
 ---
 # 0091: Linux arm64 is built on the Mac too
 

@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [cpp, duckdb, nanobind, bindings, engine, architecture-decision]
-summary: "Records that sqlearn becomes a C++ library embedding DuckDB with Python as thin nanobind bindings, its C++ API internal, its functions named sqlearn_ and living in engine/, and apply SQL free to call them where a benchmark shows it faster; amends ADR 0002."
-related: [docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/specs/native-engine.md, docs/questions/multi-engine-support.md]
+tags: [cpp, duckdb, python-bindings, nanobind, native-engine, architecture, rewrite]
+summary: "Decides that sqlearn becomes a C++ library embedding DuckDB, with Python reduced to thin nanobind bindings, a single seam for user-written Python steps, and later C-layer bindings for other languages."
+related: [docs/specs/native-engine.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/questions/multi-engine-support.md]
+mdindex: [type=0fc814, tags=d99bea, summary=785302, related=beed97, qmd=658d68]
+qmd: {metadata: {type: adr, tags: [cpp, duckdb, python-bindings, nanobind, native-engine, architecture, rewrite], archived: false}}
 ---
 # 0060: sqlearn is a C++ library, and Python its bindings
 

@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [earlier-attempts, library-core, validation, scikit-learn-api, duckdb]
-summary: "Lessons from sql_learn_test (21–24 August 2026): scikit-learn's API copied exactly with a live scikit-learn as the oracle, DuckDB's parallel sums found non-reproducible, and no estimator built."
+tags: [sql-learn, scikit-learn, duckdb, post-mortem, testing, agents, parity]
+summary: "Review of the archived sql_learn_test attempt (no estimator built), extracting what it teaches the library core: sklearn API contract, live oracle testing, DuckDB behaviours, and process gates to keep or avoid."
 related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md, docs/architecture/workflow.md]
+mdindex: [type=1f5087, tags=01575f, summary=504dbe, related=e59906, qmd=d5a2fb]
+qmd: {metadata: {type: question, tags: [sql-learn, scikit-learn, duckdb, post-mortem, testing, agents, parity], archived: true}}
 ---
 # What does `sql_learn_test` teach the library core?
 

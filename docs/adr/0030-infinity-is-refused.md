@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [impute, scale, infinity, errors, numerics]
-summary: "Records that Impute and Scale refuse a column holding infinity with a StepError naming it, as scikit-learn does, instead of giving NaN output silently."
+tags: [infinity, validation, scale, impute, error-handling, data-quality]
+summary: "Decision that Impute and Scale refuse columns containing infinity, raising a StepError naming the step and column instead of silently producing NaN, matching scikit-learn behavior."
 related: [docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/0016-validation-method.md]
+mdindex: [type=0fc814, tags=bc25af, summary=f8d3ac, related=6792ec, qmd=1e723a]
+qmd: {metadata: {type: adr, tags: [infinity, validation, scale, impute, error-handling, data-quality], archived: false}}
 ---
 # 0030: Infinity is refused
 

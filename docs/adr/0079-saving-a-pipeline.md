@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [saving, json, serialization, security, pipeline, model]
-summary: "Consolidates the rules for saving and loading a pipeline: JSON file with only sqlearn's part, tagged values, no pickle, and sq.load importing nothing and…"
-related: [docs/adr/archived/0047-a-pipeline-saves-as-json.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0076-the-learning-store-and-its-keys.md]
-mdindex: [type=0fc814, tags=158b89, summary=fb5e22, related=63cedb]
+tags: [saving, serialization, json, security, pipeline, model, load]
+summary: "Consolidated decision on how sq.save and sq.load persist a pipeline: sqlearn's part only as deterministic JSON with tagged values, no pickle, no imports on load, and the trained model saved separately by the user."
+related: [docs/adr/archived/0047-a-pipeline-saves-as-json.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/specs/archived/library-saving.md, docs/specs/archived/library-saving-the-model.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md]
+mdindex: [type=0fc814, tags=4c897c, qmd=f14026, summary=576624, related=96a936]
+qmd: {metadata: {type: adr, tags: [saving, serialization, json, security, pipeline, model, load], archived: false}}
 ---
 # 0079: Saving a pipeline: JSON, sqlearn's part only, nothing imported
 

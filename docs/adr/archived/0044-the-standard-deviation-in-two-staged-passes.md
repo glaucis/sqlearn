@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [std, accuracy, numerics, favg, compositor, larger-than-memory, validation]
-summary: "Records that sq.agg.std is a staged aggregate computed in two compensated passes (favg mean, then sqrt(favg((x - mean)^2))), exactly 0 when every value is the same, about 2.9 times the one-pass cost with no loss of reach under 64 MB, validated within 2 ULPs; it may hold other staged aggregates but not another standard deviation, nor sit inside a quantile or mode."
-related: [docs/adr/archived/0033-the-mean-is-summed-with-compensation.md, docs/adr/archived/0036-staged-aggregates-anywhere-in-a-learned-value.md, docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/0043-repeatable-within-rounding.md, docs/benchmarks/standard-deviation.md]
+tags: [standard-deviation, aggregates, numerical-accuracy, two-pass, duckdb, staged-aggregates, variance]
+summary: "Archived ADR deciding that sq.agg.std is computed in two staged passes (compensated mean, then root of mean squared deviation) instead of DuckDB's one-pass stddev_pop, cutting error from 12-700 ULPs to about 1 ULP at roughly 2.9x cost."
+related: [docs/adr/0078-how-aggregates-learn.md, docs/adr/0043-repeatable-within-rounding.md, docs/benchmarks/standard-deviation.md, docs/adr/0030-infinity-is-refused.md]
+mdindex: [type=0fc814, tags=46459b, summary=b0858a, related=b408c3, qmd=f8cb87]
+qmd: {metadata: {type: adr, tags: [standard-deviation, aggregates, numerical-accuracy, two-pass, duckdb, staged-aggregates, variance], archived: true}}
 ---
 # 0044: The standard deviation in two staged passes
 

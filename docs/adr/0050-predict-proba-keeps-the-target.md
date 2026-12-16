@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [pipeline, predict-proba, api, metrics, scikit-learn]
-summary: "Records that Pipeline.predict_proba hands back the target beside one __sqlearn_proba_<i> column per class when the data holds it, unlike scikit-learn's predict_proba and sqlearn's own predict, so the probability metrics and curves read its result directly."
-related: [docs/specs/archived/pipeline-predict-proba.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0049-table-metrics-are-relations.md, docs/adr/0023-lazy-results-out-and-feed.md]
+tags: [predict-proba, pipeline, metrics, scikit-learn, target-column, classes]
+summary: "Decides that Pipeline.predict_proba returns the target column first, followed by per-class probability columns, departing from scikit-learn so metrics and curves can read a single relation."
+related: [docs/specs/archived/pipeline-predict-proba.md]
+mdindex: [type=0fc814, tags=e849d9, summary=bec192, related=cd701c, qmd=a06a5b]
+qmd: {metadata: {type: adr, tags: [predict-proba, pipeline, metrics, scikit-learn, target-column, classes], archived: false}}
 ---
 # 0050: predict_proba keeps the target
 

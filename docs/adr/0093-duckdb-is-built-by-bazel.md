@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [build-system, bazel, duckdb, unity, caches, ccache, msvc, build-loop, architecture-decision]
-summary: "DuckDB, its extensions, duckdb-python and nanobind are built by Bazel's own rules, in DuckDB's unity groups with DuckDB's own flags, instead of one CMake step that Bazel started; ccache and its two stores go, and a check compares the BUILD lists with DuckDB's CMake files at each version bump."
-related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md, docs/plans/archived/2026-12-10-build-loop.md, docs/architecture/stores.md]
+tags: [bazel, duckdb, build, cmake, ccache, unity-build, windows, caching]
+summary: "Decides that Bazel compiles DuckDB itself (unity groups per folder, DuckDB's own flags, glob-found sources, a version-bump check) instead of driving DuckDB's CMake as one action, and removes ccache."
+related: [docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-5-duckdb-in-bazel.md, engine/bazel/third_party/duckdb_targets.bzl, engine/bazel/duckdb/BUILD.bazel, engine/bazel/duckdb/unity.bzl, engine/bazel/flags.bzl, engine/cmake/pins.cmake, validation/_duckdb_lists.py]
+mdindex: [type=0fc814, tags=8b4af5, summary=2988cb, related=e65613, qmd=e4c6b0]
+qmd: {metadata: {type: adr, tags: [bazel, duckdb, build, cmake, ccache, unity-build, windows, caching], archived: false}}
 ---
 # 0093: DuckDB is built by Bazel
 

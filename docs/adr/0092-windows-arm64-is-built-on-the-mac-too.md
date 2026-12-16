@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [platforms, windows, parallels, build-loop, security, architecture-decision]
-summary: "Windows arm64 is also built and tested on the Mac, in the Parallels VM Windows 11 driven over SSH, its clone and caches on a Dev Drive, the code carried by a push into one ref, one machine at a time; GitHub's runner stays the place that proves it."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md, docs/architecture/stores.md, docs/architecture/setup.md]
+tags: [windows, arm64, parallels, build-loop, ssh, caching, ci]
+summary: "Decision to also build and test Windows arm64 on the Mac in a Parallels VM driven over SSH, with rulings on code transfer, disks, locking, cleaning and the gaps kept versus GitHub CI."
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, validation/_windows_vm.py, validation/_stores.py, engine/bazel/windows_runner.bazelrc, engine/bazel/skipped_on_windows.txt, tools/fetch.sh]
+mdindex: [type=0fc814, tags=6e253b, summary=c8d8f2, related=13b22f, qmd=8037aa]
+qmd: {metadata: {type: adr, tags: [windows, arm64, parallels, build-loop, ssh, caching, ci], archived: false}}
 ---
 # 0092: Windows arm64 is built on the Mac too
 

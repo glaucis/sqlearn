@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, planning, validation, specs]
-summary: "Lessons from the April planning repo (glaucis/sqlearn-private, 9–24 April 2026): the most detailed specs and validation method of any attempt, no code, and the fit defect written down as the rule."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/archived/earlier-attempts/sqlearn_000/review.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md]
+type: note
+tags: [review, sqlearn, planning-repo, specs, validation, cross-validation, fit-defect, duckdb]
+summary: "Review of the April sqlearn-private planning repo (docs only, no code): what it specified for the library core, its fit-ordering defect, validation framework, DuckDB checks, contradictions, and what is worth keeping or avoiding."
+related: [docs/questions/archived/earlier-attempts/sqlearn-v04/review.md, docs/questions/archived/earlier-attempts/sqlearn_000/review.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/A-direction.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/B-core-specs.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/C-transform-specs.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/D-test-specs.md, docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/E-ideas-process.md]
+mdindex: [type=edb465, tags=b3257b, summary=ed7f11, related=bdb0a9, qmd=0ac909]
+qmd: {metadata: {type: note, tags: [review, sqlearn, planning-repo, specs, validation, cross-validation, fit-defect, duckdb], archived: true}}
 ---
 # What does the April planning repo teach the library core?
 

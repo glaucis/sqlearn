@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [native-engine, phase-4, g1, expressions, selectors, aggregates, errors, naming]
-summary: "Phase 4's first group, G1: sqlearn's errors and warnings, expression helpers, the naming rule of created columns, the selectors (sq.cols), the group methods' column reading, sq.fn and sq.agg, rewritten in C++ on DuckDB's own expression trees (ParsedExpression), the public API kept as the old Python had it, the bridge to Python as SQL text through duckdb.SQLExpression."
-related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0097-cpp23-until-every-compiler-has-cpp26.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
+tags: [native-engine, cpp, expressions, duckdb, naming, selectors, aggregates, errors]
+summary: "Archived spec for Phase 4 group G1 of the native engine: rewriting errors, expressions, the column-naming rule, selectors, sq.fn and sq.agg in C++ on DuckDB expression trees while keeping the public Python API."
+related: [docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, tests/public_api.txt, engine/duckdb-python/duckdb/_expression.py, engine/src/names/make_lower_table.py, GLOSSARY.md, HANDOFF.md]
+mdindex: [type=d4f02e, tags=c8d9fd, summary=ce7e07, related=9c5a2f, qmd=93ac59]
+qmd: {metadata: {type: spec, tags: [native-engine, cpp, expressions, duckdb, naming, selectors, aggregates, errors], archived: true}}
 ---
 # Native engine, Phase 4, G1: expressions and names
 

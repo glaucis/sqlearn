@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [datasets, licensing, iris, wine, breast-cancer, attribution]
-summary: "Provenance, licensing (CC BY 4.0) and citations for the iris, wine and breast_cancer CSV datasets bundled with sqlearn, copied from scikit-learn 1.9.1."
+tags: [datasets, iris, wine, breast-cancer, licensing, uci, csv, attribution]
+summary: "Describes the three bundled CSV datasets (iris, wine, breast_cancer) copied from scikit-learn, with their UCI sources, CC BY 4.0 licensing, and required citations."
 related: ["https://archive.ics.uci.edu/dataset/53/iris", "https://archive.ics.uci.edu/dataset/109/wine", "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic", "https://creativecommons.org/licenses/by/4.0/"]
-mdindex: [type=edb465, tags=c4577c, summary=35ff66, related=31343b]
+mdindex: [type=edb465, tags=0e41e8, summary=e35ac5, related=31343b, qmd=2c3829]
+qmd: {metadata: {type: note, tags: [datasets, iris, wine, breast-cancer, licensing, uci, csv, attribution], archived: true}}
 ---
 # The bundled datasets
 

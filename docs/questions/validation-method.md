@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [validation, numerical-precision, testing, reference-implementations, iterative-algorithms]
-summary: "Mostly answered by ADR 0016; still open: the rule for models fitted by iteration, and the layout of the validation page."
-mdindex: [type=1f5087, tags=519d32]
-related: [docs/architecture/overview.md]
+tags: [validation, numerical-precision, testing, reference-implementation, iterative-algorithms, ulp]
+summary: "Open question on how validation works: ADR 0016 fixes the exact-reference method, while the rule for iterative algorithms and the presentation of error tables remain open, backed by evidence from earlier attempts."
+mdindex: [type=1f5087, tags=c58669, summary=d7abb9, related=cb607e, qmd=ef110a]
+related: [docs/adr/0016-validation-method.md, docs/questions/archived/earlier-attempts/README.md]
+qmd: {metadata: {type: question, tags: [validation, numerical-precision, testing, reference-implementation, iterative-algorithms, ulp], archived: false}}
 ---
 # How exactly does validation work?
 

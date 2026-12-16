@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [bazel, build-system, cut-over, docs, adr, measurements, pass-mark]
-summary: "Plan of part 7d of the move to Bazel, the last quarter of the cut-over: the architecture pages, the ADRs, the specs, CLAUDE.md and README rewritten for the commands as built; the two timings of the pass mark measured on the branch's last code, the tooling's size counted again, the disk cache's clean-up seen to run; then the pass mark line by line, the whole-branch review, just verify local, the plans archived and the move's row ticked on the branch, the merge, and main's old cache layers deleted. It depends on parts 7a to 7c."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0008-just-task-runner.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/foundation.md, docs/architecture/testing.md, docs/architecture/setup.md, HANDOFF.md]
+type: task
+tags: [bazel, docs, migration, cut-over, pass-mark, adr, measurements, merge]
+summary: "Implementation plan for part 7d of the move to Bazel: updating docs, ADRs, specs and CLAUDE.md for the cut-over, measuring the pass mark's timings, reviewing, archiving plans and merging the branch."
+related: [docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/validation.md, docs/architecture/layout.md, docs/architecture/overview.md, docs/architecture/python-versions.md, docs/architecture/crash-reports.md, docs/architecture/workflow.md]
+mdindex: [type=0ebb42, tags=a0ea66, summary=77b1e1, related=dbf2c7, qmd=bf84f3]
+qmd: {metadata: {type: task, tags: [bazel, docs, migration, cut-over, pass-mark, adr, measurements, merge], archived: true}}
 ---
 # The move to Bazel, part 7d: the docs and the pass mark
 

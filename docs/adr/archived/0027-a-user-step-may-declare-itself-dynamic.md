@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [custom-steps, static, dynamic, classification, api]
-summary: "Records that a user's step may declare dynamic = True as well as static = True, that the declaration is trusted, and that declaring both is refused."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md]
+tags: [steps, dynamic, static, custom-steps, declaration, planner]
+summary: "Archived ADR (superseded) letting a user's step class declare itself dynamic or static via class attributes, trusted by the planner, with conflicting declarations raising StepError."
+related: [docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md]
+mdindex: [type=0fc814, tags=08ca23, summary=5e1dd5, related=f9ed8e, qmd=0b686e]
+qmd: {metadata: {type: adr, tags: [steps, dynamic, static, custom-steps, declaration, planner], archived: true}}
 ---
 # 0027: A user's step may declare itself dynamic
 

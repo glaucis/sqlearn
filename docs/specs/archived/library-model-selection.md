@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [model-selection, search, folds, hand-over, feed, batches, optuna, metrics, library-breadth]
-summary: "Spec for the model-selection area of sqlearn's library breadth (overview 3.3): handing prepared data to models from other libraries without running out of memory, keeping prepared folds for repeated searches, more search methods and kinds of folds, a few metrics, and a grouped home for the search's names."
-related: [docs/architecture/overview.md, docs/specs/archived/library-core.md, docs/specs/archived/library-preprocessing.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0034-a-grouped-api.md, docs/adr/archived/0014-learning-store.md]
+tags: [model-selection, hyperparameter-search, cross-validation, streaming, duckdb, optuna, memory-management]
+summary: "Approved spec for sqlearn's model selection area: feeding DuckDB-prepared data to external models in several forms (including streamed partial_fit), keeping prepared folds across sessions, pluggable search methods, SQL fold schemes, and metrics."
+related: [docs/architecture/overview.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/archived/0022-one-search-with-pluggable-methods.md, docs/adr/0034-a-grouped-api.md, docs/adr/0041-the-hand-over.md, docs/adr/0043-repeatable-within-rounding.md]
+mdindex: [type=d4f02e, tags=ebd860, summary=86ad77, related=d628a9, qmd=b8c350]
+qmd: {metadata: {type: spec, tags: [model-selection, hyperparameter-search, cross-validation, streaming, duckdb, optuna, memory-management], archived: true}}
 ---
 # Library breadth: model selection
 

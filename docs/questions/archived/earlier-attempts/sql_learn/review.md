@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, process, fit, duckdb, agents]
-summary: "Lessons from the two sql_learn restarts (26–30 August 2026): agent tooling and a task tracker built, no library; chained DuckDB relations found to blow up, and an invariant beats a second copy as an oracle."
+type: note
+tags: [sql-learn, retrospective, duckdb, agents, lessons-learned, archived]
+summary: "Review of two earlier sql_learn restarts, with no library code in either, covering their agent pipelines, authorship hook, and oracle lessons, plus DuckDB 2.0.0 benchmarks for chained relations versus WITH stages."
 related: [docs/questions/archived/earlier-attempts/README.md, docs/questions/archived/fit-execution-model.md, docs/architecture/workflow.md]
+mdindex: [type=edb465, tags=809b6e, summary=64a586, related=dee76b, qmd=ef3004]
+qmd: {metadata: {type: note, tags: [sql-learn, retrospective, duckdb, agents, lessons-learned, archived], archived: true}}
 ---
 # What do the `sql_learn` restarts teach the library core?
 

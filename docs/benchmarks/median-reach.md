@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, median, larger-than-memory, sort, sqlearn]
-summary: "Measures the most rows the exact median (computed by sorting) learns under 32, 64 and 128 MB memory limits on one thread, with the time at each."
-related: [docs/benchmarks/index.md, docs/benchmarks/standard-deviation.md, docs/benchmarks/onehot-second-run.md]
+tags: [benchmark, median, duckdb, memory-limit, out-of-core, performance, sorting]
+summary: "Benchmark results showing how many rows the exact median (and median absolute deviation) can learn under DuckDB memory limits of 32, 64 and 128 MB before running out of memory, with the method and environment used."
+related: [docs/adr/archived/0032-the-median-is-exact-by-sorting.md, docs/adr/archived/0051-aggregates-learn-in-levels.md]
+mdindex: [type=edb465, tags=6de969, summary=6173b4, related=25395b, qmd=92788d]
+qmd: {metadata: {type: note, tags: [benchmark, median, duckdb, memory-limit, out-of-core, performance, sorting], archived: false}}
 ---
 # How far the exact median reaches
 

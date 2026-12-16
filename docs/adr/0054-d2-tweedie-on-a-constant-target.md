@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [metrics, regression, d2-score, scikit-learn, departure]
-summary: "Records that sq.metrics.d2_tweedie scores a constant target 1 when predicted exactly and 0 otherwise, where scikit-learn 1.9.1's d2_tweedie_score raises ZeroDivisionError; a target is constant when its minimum equals its maximum."
-related: [docs/specs/archived/library-regression-metrics.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [d2-tweedie, metrics, scikit-learn, constant-target, edge-case, deviance]
+summary: "Decision that sq.metrics.d2_tweedie scores a constant target as 1 when predictions equal the target and 0 otherwise, instead of raising like scikit-learn, with constancy detected via min equals max."
+related: [docs/adr/0003-scikit-learn-style-api.md]
+mdindex: [type=0fc814, tags=07704b, summary=a7119d, related=b7101f, qmd=09a6ff]
+qmd: {metadata: {type: adr, tags: [d2-tweedie, metrics, scikit-learn, constant-target, edge-case, deviance], archived: false}}
 ---
 # 0054: D² Tweedie on a constant target
 

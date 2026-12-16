@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [metrics, regression, pinball-loss, tweedie, d2-score, fbeta, average-precision, balanced-accuracy, mcc, brier, confusion-matrix, classification-report, roc-curve, precision-recall-curve, evaluation]
-summary: "Scoring a trained model beyond accuracy: choosing a regression score (deviances, pinball loss, D² scores), and for classifiers fbeta, average_precision, balanced accuracy, MCC and Brier for imbalanced classes, the confusion matrix and classification report as relations, and the ROC and precision-recall curves as relations you plot with your own library."
-related: [docs/specs/library-regression-metrics.md, docs/adr/0054-d2-tweedie-on-a-constant-target.md, docs/specs/library-more-metrics.md, docs/specs/library-balanced-scores.md, docs/adr/0049-table-metrics-are-relations.md, docs/guide/tuning-a-model.md, docs/guide/from-scikit-learn.md]
+tags: [metrics, evaluation, classification, regression, sql, scoring, curves]
+summary: "Guide to evaluating sqlearn models in SQL: classification scores (fbeta, average_precision, mcc, brier), confusion matrix, classification report, ROC and PR curves, regression scores, and quantile search."
+related: [docs/adr/0054-d2-tweedie-on-a-constant-target.md]
+mdindex: [type=83ca68, tags=b61300, summary=0b329d, related=f6f146, qmd=324ccd]
+qmd: {metadata: {type: guide, tags: [metrics, evaluation, classification, regression, sql, scoring, curves], archived: true}}
 ---
 
 # Evaluating a model

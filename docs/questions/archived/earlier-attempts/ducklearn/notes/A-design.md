@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [ducklearn, design-review, sql-compiler, sqlglot, preprocessing, archived-attempt]
-summary: "Original design-only proposal for ducklearn, a DuckDB/sqlglot-based scikit-learn-style preprocessing library, with its compiler, API, and cross-validation…"
+tags: [ducklearn, design-review, archived-attempt, sql-compiler, cross-validation, sqlglot, duckdb, lessons]
+summary: "Review notes on the archived ducklearn design-only attempt (14 docs, 132 decisions, no code): what it designed, its decisions, and what is new, contradicting, confirming or worth keeping relative to the baseline."
 related: [docs/questions/archived/earlier-attempts/ducklearn/notes/A-design.md]
-mdindex: [type=edb465, tags=e3409a]
+mdindex: [type=edb465, tags=37b39a, summary=298453, related=b9b3dd, qmd=830765]
+qmd: {metadata: {type: note, tags: [ducklearn, design-review, archived-attempt, sql-compiler, cross-validation, sqlglot, duckdb, lessons], archived: true}}
 ---
 # ducklearn: the original design (batch A)
 

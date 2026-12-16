@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [search, folds, sql, cross-validation]
-summary: "Records that a fold scheme is an interface of SQL over the rows (splits, a stable key, numbered, training and held predicates), that value-dealt folds keep identical rows together, and that ADR 0038's row-position folds stay inside the target encoder."
-related: [docs/adr/0039-the-search-names-as-groups.md, docs/adr/0038-the-target-encoders-inner-folds-follow-row-position.md, docs/specs/archived/library-model-selection.md]
+tags: [model-selection, cross-validation, fold-schemes, sql, kfold, search]
+summary: "Decides that cross-validation fold schemes are objects implementing a Folds protocol (splits, key, numbered, training, held) expressed as SQL over rows, with KFold as the reference implementation and the learning store's fold key changing shape."
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md]
+mdindex: [type=0fc814, tags=c59025, summary=019b55, related=29c3d5, qmd=b2c4a1]
+qmd: {metadata: {type: adr, tags: [model-selection, cross-validation, fold-schemes, sql, kfold, search], archived: false}}
 ---
 # 0040: Fold schemes as SQL over rows
 

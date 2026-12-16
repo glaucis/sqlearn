@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [compute-libraries, accelerate, openblas, metal, float64, gpu, architecture-decision]
-summary: "Records that float64 runs on the CPU (Accelerate on macOS, OpenBLAS elsewhere), that MLX is left out, that GPU kernels are written in Metal and compiled ahead of time, and that -ffast-math is never used."
-related: [docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0062-apple-silicon-first.md, docs/specs/native-engine.md, docs/questions/archived/engine-compute-libraries.md]
+tags: [compute, blas, accelerate, openblas, metal, gpu, mojo, float64]
+summary: "Decides that float64 compute runs on CPU via Accelerate (macOS) or OpenBLAS (elsewhere), rejects MLX, writes GPU kernels in Metal, and plans to benchmark Mojo as a possible replacement."
+related: [docs/specs/native-engine.md, docs/questions/archived/engine-compute-libraries.md, docs/adr/0089-the-linear-algebra-functions.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0062-apple-silicon-first.md]
+mdindex: [type=0fc814, tags=8e6bb6, summary=05dc7d, related=264c44, qmd=1c1650]
+qmd: {metadata: {type: adr, tags: [compute, blas, accelerate, openblas, metal, gpu, mojo, float64], archived: false}}
 ---
 # 0063: The engine's compute libraries: Accelerate, OpenBLAS and Metal
 

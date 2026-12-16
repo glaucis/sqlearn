@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [models, engine, duckdb, hand-over, scikit-learn, architecture-decision]
-summary: "Records that sqlearn's own models become a goal, trained inside DuckDB with no hand-over, in a set order with one spec each, while outside models stay supported."
-related: [docs/adr/0017-models-from-other-libraries.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/specs/native-engine.md]
+tags: [models, duckdb, in-database-training, linear-regression, logistic-regression, kmeans, gradient-boosting, scikit-learn]
+summary: "Decides that sqlearn will build its own models trained inside DuckDB on larger-than-memory data, in a fixed order from linear regression to histogram gradient boosting, while keeping outside-model hand-over supported."
+related: [docs/specs/native-engine.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0016-validation-method.md]
+mdindex: [type=0fc814, tags=cc6b5c, summary=97759f, related=b79d65, qmd=e2bf0b]
+qmd: {metadata: {type: adr, tags: [models, duckdb, in-database-training, linear-regression, logistic-regression, kmeans, gradient-boosting, scikit-learn], archived: false}}
 ---
 # 0068: sqlearn's own models, in the engine
 

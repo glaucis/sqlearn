@@ -1,8 +1,10 @@
 ---
 type: note
-tags: [benchmarks, performance, gram, duckdb, numpy, sqlearn]
-summary: "Times sqlearn_gram against DuckDB's own SQL for the same count, means and XᵀX (and the old numpy method, for context) at 1 to 500 columns of 1,000,000 rows, and once over Parquet four times DuckDB's memory_limit; first run 2026-12-03, under load: faster than the SQL from 2 columns, level at 1, the SQL out of memory over Parquet."
-related: [docs/benchmarks/index.md, docs/specs/archived/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+tags: [benchmark, sqlearn-gram, duckdb, performance, numpy, gram-matrix, memory]
+summary: "Benchmark results comparing the sqlearn_gram C++ aggregate against DuckDB's own SQL and numpy for computing count, means and XᵀX at widths 1 to 500 columns, plus a larger-than-memory Parquet run, with method, environment and numerical anomalies."
+related: [docs/specs/archived/native-engine-phase-2.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/benchmarks/gram-batches.md, docs/benchmarks/duckdb-builds.md, docs/benchmarks/hardened-library.md, validation/sqlearn/gram/validate_gram.py, validation/_load.py]
+mdindex: [type=edb465, tags=5f1965, summary=7a7fde, related=2f9cca, qmd=b6f921]
+qmd: {metadata: {type: note, tags: [benchmark, sqlearn-gram, duckdb, performance, numpy, gram-matrix, memory], archived: false}}
 ---
 # sqlearn_gram against DuckDB's SQL
 

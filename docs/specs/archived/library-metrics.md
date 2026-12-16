@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [metrics, precision, recall, f1, averaging, classification, library-breadth]
-summary: "Spec for the metrics area of sqlearn's library breadth (overview 3.3): precision, recall and F1 beside accuracy, with scikit-learn's averaging modes, positive label and zero-division handling, every count computed in DuckDB."
-related: [docs/architecture/overview.md, docs/specs/archived/library-core.md, docs/specs/archived/library-model-selection.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0016-validation-method.md, docs/adr/0034-a-grouped-api.md]
+tags: [metrics, precision, recall, f1, classification, duckdb, sql, scikit-learn]
+summary: "Approved spec adding precision, recall and F1 metrics to sqlearn, matching scikit-learn 1.9.1 averaging, defaults and refusals, computed entirely as grouped SQL counts in DuckDB."
+related: [docs/architecture/overview.md, validation/_cases.py, GLOSSARY.md]
+mdindex: [type=d4f02e, tags=69e3a4, summary=626eb1, related=07fdce, qmd=a97e49]
+qmd: {metadata: {type: spec, tags: [metrics, precision, recall, f1, classification, duckdb, sql, scikit-learn], archived: true}}
 ---
 # Library breadth: metrics
 

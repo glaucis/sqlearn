@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [search, model-selection, hyperparameters, folds, optuna, defaults, api]
-summary: "Records the search over settings: one sq.Search whose method (grid by default, random, Optuna and others) plugs in through ask and tell, with sqlearn's own params form and defaults that let it run with nothing specified."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0014-learning-store.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md]
+tags: [search, hyperparameter-tuning, api-design, cross-validation, optuna, defaults]
+summary: "Archived ADR deciding on a single sq.Search class with pluggable ask-and-tell methods (grid, random, Optuna), unified param forms, sensible defaults, and warnings about which defaults were used."
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0077-the-search.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0017-models-from-other-libraries.md]
+mdindex: [type=0fc814, tags=fe1479, summary=e74235, related=130d37, qmd=9ba585]
+qmd: {metadata: {type: adr, tags: [search, hyperparameter-tuning, api-design, cross-validation, optuna, defaults], archived: true}}
 ---
 # 0022: One search, with pluggable methods
 

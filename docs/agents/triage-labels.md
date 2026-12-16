@@ -1,8 +1,9 @@
 ---
 type: guide
 tags: [triage, labels, issue-tracker, agents, workflow]
-summary: "Maps the five canonical triage roles used by the skills to the actual label strings in this repo's issue tracker."
-mdindex: [type=83ca68, tags=522a39, summary=b41b36]
+summary: "Maps the five canonical triage roles used by the skills (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix) to the actual label strings used in this repo's issue tracker."
+mdindex: [type=83ca68, tags=522a39, summary=4a4d84, qmd=c7f590]
+qmd: {metadata: {type: guide, tags: [triage, labels, issue-tracker, agents, workflow], archived: false}}
 ---
 # Triage Labels
 

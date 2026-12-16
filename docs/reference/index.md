@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [api-reference, sqlearn, docstrings, python]
-summary: "The API reference of the sqlearn package as the C++ rewrite brings it back, generated from its docstrings: sq.set_config and sq.get_config, sq.errors, sq.cols, sq.fn and sq.agg so far."
-related: [docs/reference/config.md, docs/reference/errors.md, docs/reference/cols.md, docs/reference/fn.md, docs/reference/agg.md, tests/public_api.txt]
+type: guide
+tags: [reference, api, docs, sqlearn, cpp-rewrite]
+summary: "Index page of the sqlearn API reference, generated from docstrings, listing the public API groups that currently exist during the C++ rewrite."
+related: [tests/public_api.txt]
+mdindex: [type=83ca68, tags=91c929, summary=fcdbdc, related=b6758c, qmd=4e4d8c]
+qmd: {metadata: {type: guide, tags: [reference, api, docs, sqlearn, cpp-rewrite], archived: false}}
 ---
 # Reference
 

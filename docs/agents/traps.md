@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [traps, ci, caching, build, bazel, agents]
-summary: "Historical log of build, cache, CI and subagent traps and dead ends from before the Bazel cut-over, moved out of HANDOFF.md."
-related: [HANDOFF.md, docs/architecture/stores.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, engine/mull.yml]
-mdindex: [type=edb465, tags=42ab07, summary=18a7a7]
+tags: [traps, dead-ends, build, ci, caches, bazel, duckdb, git]
+summary: "A running log of dead ends, gotchas and lessons from earlier sessions: the release tier and its caches, C++ and tooling traps, DuckDB behaviour, git/worktree and subagent pitfalls, and the move to Bazel."
+related: [docs/specs/archived/bazel.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/engine-compute-libraries.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, tests/engine/test_bound_types.py, engine/bazel/actions.bzl, HANDOFF.md]
+mdindex: [type=edb465, tags=5140c4, summary=5d33bd, related=53f14b, qmd=1874bf]
+qmd: {metadata: {type: note, tags: [traps, dead-ends, build, ci, caches, bazel, duckdb, git], archived: false}}
 ---
 # Traps and dead ends
 

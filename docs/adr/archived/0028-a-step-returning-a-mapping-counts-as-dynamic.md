@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [custom-steps, static, dynamic, classification, runs]
-summary: "Records that an undeclared user step whose apply returns a mapping of new columns is classed dynamic even when its names are fixed, at the cost of one extra run."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md]
+tags: [custom-steps, dynamic-steps, static-steps, classification, mapping, apply]
+summary: "Archived ADR deciding that an undeclared user step whose apply returns a mapping is treated as dynamic, because telling fixed names from learned names via placeholders is unreliable; superseded by ADR 0075."
+related: [docs/adr/0075-the-contract-of-a-users-own-step.md]
+mdindex: [type=0fc814, tags=5af325, summary=b43e25, related=d7f68a, qmd=f351c9]
+qmd: {metadata: {type: adr, tags: [custom-steps, dynamic-steps, static-steps, classification, mapping, apply], archived: true}}
 ---
 # 0028: A step returning a mapping counts as dynamic
 

@@ -1,9 +1,10 @@
 ---
 type: spec
-tags: [windows, msvc, ci, ccache, crash-handler, wheels]
-summary: "Spec for building, testing and packaging sqlearn on Windows x64 and arm64 with MSVC on GitHub runners, covering caching, crash handler, flavours and debugging."
-related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/archived/native-engine-phase-1.md]
-mdindex: [type=d4f02e, tags=03b737, summary=343e4a]
+tags: [windows, msvc, ci, build-cache, ccache, crash-handler, wheels, github-actions]
+summary: "Spec for building, testing and packaging sqlearn on Windows (x64 and arm64) with MSVC on GitHub runners, covering CI jobs, ccache caching, the Windows crash handler, MSVC flavours, wheels and debugging support, delivered in stages."
+related: [docs/plans/2026-11-30-windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/native-engine-phase-1.md, docs/architecture/stores.md, engine/tests/msvc/leak_check.cpp]
+mdindex: [type=d4f02e, tags=8d6034, summary=a58d09, related=747080, qmd=fb2ce9]
+qmd: {metadata: {type: spec, tags: [windows, msvc, ci, build-cache, ccache, crash-handler, wheels, github-actions], archived: false}}
 ---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
 

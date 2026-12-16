@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [models, feed, pandas, polars, arrow, stream, memory]
-summary: "Records the forms a model is handed data in (numpy by default, pandas, Polars, Arrow, and a stream through partial_fit), that text columns reach pandas, Polars and Arrow as categories with NULL kept missing, and that a fold too large for memory is refused, never swapped."
-related: [docs/adr/0017-models-from-other-libraries.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/specs/archived/library-model-selection.md]
+tags: [feed, hand-over, pandas, polars, arrow, streaming, memory, categorical]
+summary: "Decides how sq.Model hands prepared rows to external models via feed= (numpy, pandas, polars, arrow, stream), including categorical text handling, stable category lists, streaming through partial_fit, and a memory budget that refuses folds that would swap."
+related: [docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0073-the-old-python-moves-to-old-python.md]
+mdindex: [type=0fc814, tags=e70278, summary=d2f057, related=e51e56, qmd=08edd3]
+qmd: {metadata: {type: adr, tags: [feed, hand-over, pandas, polars, arrow, streaming, memory, categorical], archived: false}}
 ---
 # 0041: The hand-over
 

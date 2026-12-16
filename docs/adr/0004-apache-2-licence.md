@@ -1,9 +1,10 @@
 ---
 type: adr
-tags: [licence, apache-2, dependencies, cla, trademark]
-summary: "Decides that sqlearn is licensed Apache-2.0 with permissive-only runtime dependencies, paid offerings as separate packages, a CLA, and trademark protection."
-mdindex: [type=0fc814, tags=6f37bc, summary=70978b]
-related: [docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
+tags: [licence, apache-2, dependencies, cla, trademark, open-source]
+summary: "Decision to license sqlearn under Apache-2.0, require permissively licensed runtime dependencies, protect the name by trademark, and require a CLA for outside contributors."
+mdindex: [type=0fc814, tags=d3780e, summary=d9ea37, related=974641, qmd=aa6050]
+related: [docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md, LICENSE, NOTICE]
+qmd: {metadata: {type: adr, tags: [licence, apache-2, dependencies, cla, trademark, open-source], archived: false}}
 ---
 # 0004: Apache-2.0 licence
 

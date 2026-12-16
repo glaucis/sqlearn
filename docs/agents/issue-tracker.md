@@ -1,9 +1,10 @@
 ---
 type: guide
-tags: [github, issue-tracker, gh-cli, milestones, workflow, triage]
-summary: "Guide to how this repo uses GitHub issues, the project board, milestones, and gh CLI commands for issues, dependencies, PRs, and wayfinding."
+tags: [github, issue-tracker, gh-cli, milestones, triage, wayfinder, project-board]
+summary: "Guide to how this repo uses GitHub issues, the gh CLI, the project board, milestones, blocking dependencies and wayfinder map/ticket operations for tracking work."
 related: [docs/architecture/overview.md]
-mdindex: [type=83ca68, tags=138693, summary=e63540, related=3d8346]
+mdindex: [type=83ca68, tags=33c45d, summary=1231d8, related=3d8346, qmd=2c76c7]
+qmd: {metadata: {type: guide, tags: [github, issue-tracker, gh-cli, milestones, triage, wayfinder, project-board], archived: false}}
 ---
 # Issue tracker: GitHub
 

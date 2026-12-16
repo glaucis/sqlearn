@@ -1,9 +1,10 @@
 ---
-type: question
-tags: [windows, msvc, ci, ccache, duckdb, arm64]
-summary: "Running log of what works and fails when building sqlearn on Windows (x64 and arm64) with MSVC, plus open decisions awaiting Tomas."
-related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/archived/native-engine-phase-1.md]
-mdindex: [type=1f5087, tags=e9c3c0, summary=c03034]
+type: note
+tags: [windows, msvc, ci, arm64, duckdb, bazel, crash-handler, ccache]
+summary: "Running log of Windows (x64 and arm64) porting for sqlearn: what built and failed on MSVC across CI runs, fixes made, and open decisions for Tomas, through stages 1-3 and the Bazel rebuild."
+related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/archived/native-engine-phase-1.md, docs/plans/archived/2026-12-03-bazel.md, validation/_crash_report.py, validation/_wheel.py, tests/conftest.py]
+mdindex: [type=edb465, tags=13b720, summary=f4e5b8, related=48561d, qmd=4258da]
+qmd: {metadata: {type: note, tags: [windows, msvc, ci, arm64, duckdb, bazel, crash-handler, ccache], archived: false}}
 ---
 # Windows: what works, what fails, and why
 

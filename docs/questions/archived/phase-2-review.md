@@ -1,8 +1,10 @@
 ---
 type: question
-tags: [native-engine, phase-2, gram, review, rulings]
-summary: "Everything Phase 2's build decided or found that Tomas has not yet ruled on: the agent's rulings to confirm or overrule, known limits and costs, deferred minor findings, and the runs waiting on his word."
+tags: [phase-2, review, gram, duckdb, openblas, memory, benchmark, decisions]
+summary: "Archived review list from Phase 2 (sqlearn_gram branch): rulings made by the agent, known limits, deferred findings and ideas, with Tomas's recorded answers confirming the rulings and approving the merge."
 related: [docs/specs/archived/native-engine-phase-2.md, docs/plans/archived/2026-12-02-native-engine-phase-2.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md]
+mdindex: [type=1f5087, tags=4fa06e, summary=3f2128, related=0582dd, qmd=a675b7]
+qmd: {metadata: {type: question, tags: [phase-2, review, gram, duckdb, openblas, memory, benchmark, decisions], archived: true}}
 ---
 # Phase 2: what to review
 

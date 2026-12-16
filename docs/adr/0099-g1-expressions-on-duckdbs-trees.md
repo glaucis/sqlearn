@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [native-engine, phase-4, g1, expressions, errors, naming, bindings, architecture-decision]
-summary: "G1's decisions as built: sqlearn's expressions are DuckDB's own parsed expression trees in C++; the bridge to DuckDB's pure-Python expressions rebuilds a tree node by node one way and parses its SQL text the other; a user's mistake and a bug are two C++ error kinds mapped to SqlearnError and InternalError; the naming rule lowercases as Python 3.12's str.lower(); the expression library links DuckDB and has its own test program."
-related: [docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md, docs/adr/0035-names-of-generated-columns.md]
+tags: [duckdb, expressions, cpp-engine, bindings, errors, naming, phase-4, python-bridge]
+summary: "Accepts G1 of the native engine: sqlearn expressions are built as DuckDB's own parsed expression trees in C++, bridged to Python by rebuilding nodes and parsing SQL text, with C++ error kinds, a Python-compatible lowercasing rule, and a list of departures from the old Python."
+related: [docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, engine/duckdb-python/duckdb/_expression.py, engine/src/bindings/expressions.cpp]
+mdindex: [type=0fc814, tags=47e5c3, summary=06b7ad, related=546f06, qmd=b19dce]
+qmd: {metadata: {type: adr, tags: [duckdb, expressions, cpp-engine, bindings, errors, naming, phase-4, python-bridge], archived: false}}
 ---
 # 0099: G1, expressions on DuckDB's own trees
 

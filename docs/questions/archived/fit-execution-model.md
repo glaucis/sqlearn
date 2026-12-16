@@ -1,9 +1,10 @@
 ---
 type: question
-tags: [execution-model, learning, fit, cross-validation, duckdb, static-dynamic-steps]
-summary: "Answered: how learning runs (ADR 0012), the verbs (ADR 0013) and where learned state lives (ADR 0014); kept for its evidence until the earlier-attempt reviews…"
-mdindex: [type=1f5087, tags=3427df]
+tags: [learning, fit, pipeline, duckdb, cross-validation, scikit-learn, sql]
+summary: "An answered question on how learning (fit) runs, pointing to ADRs 0012-0014 and keeping evidence from ten earlier attempts about step ordering, learned state, WITH-clause stages and cross-validation."
+mdindex: [type=1f5087, tags=26de28, summary=caf458, related=21f6ac, qmd=318fad]
 related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/archived/0014-learning-store.md, docs/questions/archived/earlier-attempts/README.md]
+qmd: {metadata: {type: question, tags: [learning, fit, pipeline, duckdb, cross-validation, scikit-learn, sql], archived: true}}
 ---
 # How does learning run? (answered)
 

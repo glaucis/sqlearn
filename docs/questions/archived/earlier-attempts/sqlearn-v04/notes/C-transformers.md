@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [sqlearn, transformers, sklearn-comparison, sql, archived-review]
-summary: "Review of the old sqlearn v0.4 transformers, comparing each SQL-based transformer to sklearn and listing departures, bugs and reusable ideas."
+tags: [sqlearn, transformers, sql, duckdb, sklearn, code-review, legacy, preprocessing]
+summary: "Audit of the old sqlearn v0.4 transformers: a per-transformer table of fit/transform SQL, departures from sklearn semantics, bugs, reusable SQL snippets, authoring patterns and non-expression-model steps."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/C-transformers.md]
-mdindex: [type=edb465, tags=79f886, summary=1736c1]
+mdindex: [type=edb465, tags=4f89a4, summary=f8128e, related=7b5852, qmd=424a7d]
+qmd: {metadata: {type: note, tags: [sqlearn, transformers, sql, duckdb, sklearn, code-review, legacy, preprocessing], archived: true}}
 ---
 # Batch C: OLD transformers (sqlearn v0.4, `src/sqlearn/transforms/`)
 

@@ -1,8 +1,10 @@
 ---
-type: plan
-tags: [folds, holdout, model-selection, guide]
-summary: "Implementation plan for Holdout.rows (#60): the held-out or training rows of a holdout split, as KFold.rows gives a fold's, and the evaluating guide holding out a plain fifth of the rows."
-related: [old_python/docs/guide/evaluating-a-model.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md]
+type: task
+tags: [holdout, kfold, model-selection, duckdb, testing, implementation-plan]
+summary: "Implementation plan for adding Holdout.rows to sqlearn, returning held-out or training rows like KFold.rows, with tests, guide update and handoff note."
+related: [HANDOFF.md]
+mdindex: [type=0ebb42, tags=60c9a7, summary=aa4950, related=74e882, qmd=e16da5]
+qmd: {metadata: {type: task, tags: [holdout, kfold, model-selection, duckdb, testing, implementation-plan], archived: true}}
 ---
 # Holdout.rows Implementation Plan
 

@@ -5,9 +5,11 @@ kernelspec:
   display_name: Python 3
   language: python
 type: guide
-tags: [steps, custom-steps, learn, apply, apply_row, rowwise, uses_target, cross-fitting, gram, static, dynamic, errors]
-summary: "How to write your own sqlearn step: the learn/apply contract, what a step declares, placeholders, static or dynamic, and the messages a failing step gets."
-related: [docs/specs/library-core.md, docs/adr/0012-static-and-dynamic-steps.md, docs/adr/0019-custom-steps-and-failure-feedback.md]
+tags: [sqlearn, step, learn-apply, duckdb, pipeline, custom-step, placeholders, cross-fitting]
+summary: "Guide to writing a custom sqlearn step: the learn/apply contract, static versus dynamic steps, naming of new columns, rowwise and target-learning steps, Gram steps, placeholders, and failure diagnosis."
+related: [docs/benchmarks/median-reach.md, docs/adr/0055-a-target-step-need-not-cross-fit.md]
+mdindex: [type=83ca68, tags=38165e, summary=7b8ef7, related=7f0897, qmd=f6d020]
+qmd: {metadata: {type: guide, tags: [sqlearn, step, learn-apply, duckdb, pipeline, custom-step, placeholders, cross-fitting], archived: true}}
 ---
 
 # Writing a step

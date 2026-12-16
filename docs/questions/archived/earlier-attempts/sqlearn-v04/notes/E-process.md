@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [process, retrospective, agents, planning, testing, commit-protocol]
-summary: "Retrospective on the old sqlearn v0.4 plan-driven agent workflow: what worked, process-over-product waste, standards worth keeping, and pitfalls to avoid."
-related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/E-process.md]
-mdindex: [type=edb465, tags=0f58a5, summary=c34fa3]
+tags: [process, retrospective, agents, planning, standards, testing, commit-protocol, workflow]
+summary: "Retrospective notes on how the sqlearn v0.4 effort ran: spec-to-plan-to-agent workflow, plan bloat and unticked checkboxes, redundant agents and skills, standards worth keeping, and pitfalls to avoid."
+related: [docs/specs/README.md]
+mdindex: [type=edb465, tags=f44807, summary=1692c2, related=d424ae, qmd=056362]
+qmd: {metadata: {type: note, tags: [process, retrospective, agents, planning, standards, testing, commit-protocol, workflow], archived: true}}
 ---
 # E-process notes
 OLD = "/Users/tomas/Desktop/Desktop - Tomas’s MacBook

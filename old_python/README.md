@@ -1,9 +1,10 @@
 ---
 type: note
-tags: [legacy, python, migration, cpp-rewrite, archive]
-summary: README for the frozen old Python sqlearn library kept as reference while sqlearn is rebuilt in C++; nothing is run and pieces are deleted as replacements land.
+tags: [legacy, python, migration, cpp, archive, sqlearn]
+summary: "Explains that old_python/ holds the frozen Python sqlearn library and its tests, validation, data, examples and docs, kept only as reference while the project is rebuilt in C++."
 related: [old_python/src/sqlearn, old_python/tests, old_python/validation, old_python/devdata, old_python/docs, docs/adr/0073-the-old-python-moves-to-old-python.md]
-mdindex: [type=edb465, tags=a3325d, summary=5d5378]
+mdindex: [type=edb465, tags=510120, summary=7255be, related=c774d3, qmd=725b3c]
+qmd: {metadata: {type: note, tags: [legacy, python, migration, cpp, archive, sqlearn], archived: true}}
 ---
 # The old Python
 

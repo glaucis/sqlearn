@@ -1,8 +1,10 @@
 ---
 type: spec
-tags: [saving, serialisation, json, learned-state, store, pipeline-file, library-breadth]
-summary: "Spec for the saving area of sqlearn's library breadth (overview 3.3): one JSON file holds a pipeline's recipe and, once learned, its learned values with the fingerprint of the data they came from, so a pipeline learned today is trained or applied tomorrow in a new process without learning again; the trained model is saved only on request, by pickle in a file of its own opened only when trusted, and loading imports only modules the user allows."
-related: [docs/architecture/overview.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+tags: [serialization, save-load, pipeline, json, learned-state, security, fingerprint]
+summary: "Spec for sq.save and sq.load: a JSON file format holding a pipeline's recipe and learned values with data fingerprints, safe-import rules via allow=, and opt-in pickle saving of the trained model."
+related: [docs/architecture/overview.md, docs/specs/archived/library-saving-the-model.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md]
+mdindex: [type=d4f02e, tags=0adc3c, summary=40fcb4, related=a02964, qmd=3e8a83]
+qmd: {metadata: {type: spec, tags: [serialization, save-load, pipeline, json, learned-state, security, fingerprint], archived: true}}
 ---
 # Library breadth: saving
 

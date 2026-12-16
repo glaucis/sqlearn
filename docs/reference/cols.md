@@ -1,8 +1,10 @@
 ---
-type: note
-tags: [api-reference, selectors, columns, sqlearn, python]
-summary: "The API reference of sq.cols: choosing columns by name or by kind, and combining choices, generated from the docstrings."
+type: spec
+tags: [sqlearn, cols, selectors, api-reference, autodoc, sphinx]
+summary: "API reference page for sq.cols, a callable singleton instance of the private _ColsGroup class used to select columns, documented via Sphinx autodoc directives."
 related: [docs/reference/index.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
+mdindex: [type=d4f02e, tags=fd773d, summary=644c86, related=97a786, qmd=16bdb5]
+qmd: {metadata: {type: spec, tags: [sqlearn, cols, selectors, api-reference, autodoc, sphinx], archived: false}}
 ---
 # sq.cols
 

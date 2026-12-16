@@ -1,8 +1,10 @@
 ---
 type: architecture
-tags: [native-engine, migration, inventory, dependencies, port-order]
-summary: "The port's map: every module of the old Python's src/sqlearn (now in old_python/) with the phase that ports it to C++, what stays in the bindings, what it imports, and the profiling numbers that order Phase 4's groups."
-related: [docs/specs/native-engine.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/engine-profile.md]
+tags: [cpp-port, native-engine, inventory, phase-4, profiling, module-map, bindings]
+summary: "Map of the C++ rewrite of sqlearn: every old Python module with its porting phase, replacement C++, remaining bindings, imports and profiling evidence, plus the ordered groups G1-G12 of Phase 4."
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md]
+mdindex: [type=4ca303, tags=eab2d9, summary=cec415, related=37f784, qmd=223a51]
+qmd: {metadata: {type: architecture, tags: [cpp-port, native-engine, inventory, phase-4, profiling, module-map, bindings], archived: false}}
 ---
 # The native engine's inventory
 

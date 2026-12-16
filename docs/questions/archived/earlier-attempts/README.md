@@ -1,8 +1,10 @@
 ---
-type: question
-tags: [earlier-attempts, library-core, tracking, plan]
-summary: "Plan and progress for absorbing every earlier sqlearn attempt: the numbered steps, each attempt's status, how to resume in a new session, and what is known so far."
-related: [docs/architecture/overview.md, docs/questions/archived/fit-execution-model.md, docs/questions/multi-engine-support.md, docs/questions/scikit-learn-api-survey.md, docs/questions/validation-method.md]
+type: note
+tags: [prior-attempts, lessons-learned, sqlearn, duckdb, fit-semantics, validation, research-log]
+summary: "Progress log and plan for reviewing earlier sqlearn attempts, with a procedure for absorbing each one and a synthesis of lessons on fit semantics, learned state, SQL representation, validation, API and process."
+related: [docs/architecture/overview.md]
+mdindex: [type=edb465, tags=7648a2, summary=de8904, related=3d8346, qmd=87156a]
+qmd: {metadata: {type: note, tags: [prior-attempts, lessons-learned, sqlearn, duckdb, fit-semantics, validation, research-log], archived: true}}
 ---
 # Earlier attempts
 

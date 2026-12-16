@@ -1,8 +1,10 @@
 ---
 type: architecture
-tags: [validation, testing, scikit-learn, accuracy, ulps, checks]
-summary: "Explains sqlearn's validation: every result compared with an exact canonical value and with the reference libraries, the results and what they mean, the runners, their data, how to run them, how each reruns only when what it uses changed, and what is planned."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, validation/__main__.py, validation/BUILD.bazel, validation/_cases.py]
+tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners]
+summary: "Describes sqlearn's validation system: how each numeric result is compared against exact values and reference libraries in ULPs, the result categories, datasets, the gram/linalg/dist/agg runners, and how to run them under just and Bazel."
+related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel]
+mdindex: [type=4ca303, tags=7e8a15, summary=a92151, related=f8485d, qmd=7372a6]
+qmd: {metadata: {type: architecture, tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners], archived: false}}
 ---
 # Validation
 

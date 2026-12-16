@@ -1,9 +1,10 @@
 ---
 type: task
-tags: [native-engine, benchmarking, profiling, duckdb, inventory, phase-0]
-summary: "Implementation plan for Phase 0b of the native engine: a DuckDB profiling script, its published benchmark page, and the inventory that gives every module its…"
-related: [docs/specs/native-engine.md, docs/plans/archived/2026-11-21-native-engine-phase-0a-decisions.md, docs/benchmarks/gram-batches.md, docs/benchmarks/engine-profile.md, docs/architecture/engine-inventory.md, docs/architecture/index.md, docs/architecture/overview.md, docs/benchmarks/index.md]
-mdindex: [type=0ebb42, tags=b6ac77]
+tags: [native-engine, profiling, benchmarks, inventory, duckdb, phase-0, cpp-port]
+summary: "Implementation plan for Phase 0b of the native engine: build a profiling benchmark script, publish its results page, write the module inventory assigning each module a port phase, and close Phase 0."
+related: [docs/specs/native-engine.md, docs/benchmarks/engine-profile.md, docs/benchmarks/index.md, docs/benchmarks/gram-batches.md, docs/architecture/engine-inventory.md, docs/architecture/index.md, docs/architecture/overview.md, CLAUDE.md]
+mdindex: [type=0ebb42, tags=e9ab2e, summary=4ccd13, related=54a2e2, qmd=ec57f8]
+qmd: {metadata: {type: task, tags: [native-engine, profiling, benchmarks, inventory, duckdb, phase-0, cpp-port], archived: true}}
 ---
 # Native engine, Phase 0b: the inventory — Implementation Plan
 

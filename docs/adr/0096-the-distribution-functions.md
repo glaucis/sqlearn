@@ -1,8 +1,10 @@
 ---
 type: adr
-tags: [distributions, p-values, boost-math, duckdb, scalar-functions, validation, architecture-decision]
-summary: "The normal, t, chi² and F distributions are 64 DuckDB scalar functions, sqlearn_<d>_<kind> with scipy's names, eight kinds, DOUBLE and FLOAT overloads; NaN refused unless sqlearn_nan = 'propagate'; every answer within 4 ULPs of mpmath's on five places, two corners ruled by Tomas; the upper tail never 1 − cdf; sqlearn's own code, with Boost.Math standalone for starting guesses and the float32 kernels; the first sqlearn_* functions on Windows."
-related: [docs/specs/native-engine-phase-3b.md, docs/adr/0089-the-linear-algebra-functions.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0016-validation-method.md]
+tags: [distributions, duckdb, norm, chi2, float32, boost-math, precision, sql-functions]
+summary: "Accepted decision to add 64 sqlearn_<dist>_<kind> distribution functions (norm, t, chi2, F) to the native engine with a strict 4-ULP accuracy bar, own double-double code where Boost misses the bar, and two ruled accuracy corners."
+related: [docs/specs/native-engine-phase-3b.md, docs/benchmarks/distributions.md]
+mdindex: [type=0fc814, tags=b174fc, summary=d84261, related=2d83f0, qmd=0645d7]
+qmd: {metadata: {type: adr, tags: [distributions, duckdb, norm, chi2, float32, boost-math, precision, sql-functions], archived: false}}
 ---
 # 0096: The distribution functions
 
