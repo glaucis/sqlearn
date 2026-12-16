@@ -140,6 +140,8 @@ struct Walk {
     };
     /// The value of each node that is a constant.
     std::unordered_map<const duckdb::ParsedExpression *, std::optional<duckdb::Value>> values;
+    /// The depth of each node's subtree: 1 for a leaf.
+    std::unordered_map<const duckdb::ParsedExpression *, std::size_t> depths;
     /// The Python expression of each node a parent asks for.
     std::unordered_map<const duckdb::ParsedExpression *, Converted> objects;
     /// Whether this walk converts nodes to Python: a node asked for and not
@@ -360,6 +362,17 @@ std::optional<nb::object> constant_expression(const duckdb::Value &value,
 ///     Python value prints as another tree.
 std::optional<nb::object> as_constant(const duckdb::ParsedExpression &node,
                                       const nb::module_ &duckdb_module) {
+    // duckdb-python prints a constant by recursion through C (its generators),
+    // whose limit Windows reaches first, about 750 levels: a constant nested
+    // deeper than this crosses node by node on every place, the same text
+    // everywhere, and no printing is tried and failed at each level.
+    constexpr std::size_t deepest_constant = 256;
+    if (const auto *walk = active_walk()) {
+        if (const auto found = walk->depths.find(&node);
+            found != walk->depths.end() && found->second > deepest_constant) {
+            return std::nullopt;
+        }
+    }
     const auto value = constant_value(node);
     if (!value) {
         return std::nullopt;
@@ -1043,6 +1056,11 @@ void fill_values(const duckdb::ParsedExpression &root, Walk &walk) {
         [&walk](const duckdb::ParsedExpression &node) {
             if (!walk.values.contains(&node)) {
                 walk.values.emplace(&node, value_of(node));
+                std::size_t depth = 1;
+                for (const auto *child : children_of(node)) {
+                    depth = std::max(depth, walk.depths[child] + 1);
+                }
+                walk.depths.insert_or_assign(&node, depth);
             }
         });
 }
