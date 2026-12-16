@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [sqlearn, duckdb, machine-learning, sql, documentation-index]
-summary: "Index page introducing sqlearn, a scikit-learn-style ML library running as SQL on DuckDB, being rebuilt in C++, linking validation, benchmarks, and architecture"
+type: note
+tags: [sqlearn, duckdb, sql, machine-learning, cpp]
+summary: "Landing page for sqlearn, a scikit-learn-style ML library running as SQL on DuckDB, being rebuilt from scratch in C++."
 related: [docs/reference/index.md, docs/validation/index.md, docs/benchmarks/index.md, docs/architecture/index.md]
-mdindex: [type=4ca303, tags=860a1a, summary=5dc687]
+mdindex: [type=edb465, tags=594192, summary=100eaa]
 ---
 # sqlearn
 

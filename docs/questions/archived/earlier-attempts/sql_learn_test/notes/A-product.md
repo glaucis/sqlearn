@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sql-learn, scikit-learn, duckdb, agent-workflow, research, restart]
-summary: "Product and research review of the sql_learn_test restart: a scikit-learn-parity DuckDB library attempt that produced process research rather than estimators."
+tags: [sql-learn, scikit-learn, process-research, agents, duckdb, parity]
+summary: "Review notes on the sql_learn_test restart: a scikit-learn parity product decision, 17 agent-workflow syntheses, no estimators built after four days."
 related: [docs/questions/archived/earlier-attempts/sql_learn_test/notes/A-product.md]
-mdindex: [type=edb465, tags=32c6c9, summary=cc7c3e]
+mdindex: [type=edb465, tags=04942a, summary=909dd4]
 ---
 # sql_learn_test, batch A: product and research
 

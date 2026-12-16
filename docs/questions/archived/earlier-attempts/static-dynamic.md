@@ -1,9 +1,9 @@
 ---
-type: question
-tags: [static-dynamic, layers, fit-execution, query-count, classification, sqlearn]
-summary: "Evidence review of how earlier attempts (ducklearn, Tomosius/sqlearn, v0.4, April, war room) defined and used static vs dynamic steps and layer boundaries in fi"
+type: note
+tags: [static-dynamic, fit, sql-layers, classification, earlier-attempts, query-count]
+summary: "Evidence review of how earlier sqlearn attempts defined static/dynamic steps, drew fit layer boundaries, classified steps, promised query counts, and where…"
 related: [docs/questions/archived/earlier-attempts/static-dynamic.md]
-mdindex: [type=1f5087, tags=abbb88, summary=0ca4d4]
+mdindex: [type=edb465, tags=91d76f, summary=21926f]
 ---
 # Static and dynamic steps in the earlier attempts
 

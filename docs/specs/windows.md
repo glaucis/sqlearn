@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [windows, msvc, ci, packaging, crash-handler, bazel]
-summary: "Spec for building, testing and packaging sqlearn on Windows with MSVC on GitHub runners, staged, with cache, crash handler and debugging plans."
+tags: [windows, msvc, ci, ccache, crash-handler, wheels]
+summary: "Spec for building, testing and packaging sqlearn on Windows x64 and arm64 with MSVC on GitHub runners, covering caching, crash handler, flavours and debugging."
 related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/archived/native-engine-phase-1.md]
-mdindex: [type=d4f02e, tags=b0b6f2, summary=43404a]
+mdindex: [type=d4f02e, tags=03b737, summary=343e4a]
 ---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
 

@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [testing, validation, tolerances, specification, sqlearn]
-summary: "Batch D of an archived April 2026 planning review: specs for sqlearn's test and validation methods, tolerances, datasets and gates, read but not run."
+tags: [testing, validation, tolerances, specs, review]
+summary: "Review notes on the April planning repo's test and validation specs: validator method, ULP tolerance cascade, datasets, gates, and gaps such as missing…"
 related: []
-mdindex: [type=edb465, tags=49371b, summary=6f008c]
+mdindex: [type=edb465, tags=521531, summary=ce7442]
 ---
 # D: Test and validation specs in the April planning repo
 

@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [process, retrospective, agents, planning, sqlearn, workflow]
-summary: "Retrospective on the sqlearn v0.4 workflow: oversized gitignored plans, unticked checkboxes, agent and skill duplication, and standards worth keeping."
+tags: [process, retrospective, agents, planning, testing, commit-protocol]
+summary: "Retrospective on the old sqlearn v0.4 plan-driven agent workflow: what worked, process-over-product waste, standards worth keeping, and pitfalls to avoid."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/E-process.md]
-mdindex: [type=edb465, tags=83b71b, summary=0a1978]
+mdindex: [type=edb465, tags=0f58a5, summary=c34fa3]
 ---
 # E-process notes
 OLD = "/Users/tomas/Desktop/Desktop - Tomas’s MacBook

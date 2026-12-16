@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [native-engine, cpp, duckdb, python-bindings, architecture]
-summary: "Spec for porting sqlearn to a C++ library embedding DuckDB with Python as thin nanobind bindings, plus Phase 0 and its decisions."
+tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon]
+summary: "Spec recording the decisions to rewrite sqlearn as a C++ library embedding DuckDB with thin Python bindings, bundling its own DuckDB build, and defining Phase…"
 related: [docs/architecture/overview.md, docs/questions/multi-engine-support.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0007-python-3-12-floor.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md]
-mdindex: [type=d4f02e, tags=3d6606, summary=fdd49d]
+mdindex: [type=d4f02e, tags=1bb9c6, summary=a9984c]
 ---
 # Native engine: the decisions, and Phase 0
 

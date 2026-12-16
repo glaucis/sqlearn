@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, process, agent-records, bug-tracker, retrospective]
-summary: "Retrospective of the sqlearn autumn 2026 batch: records and process, showing a bug-tracker for agent briefs and a closed loop of rules and rehearsals."
+tags: [sqlearn, retrospective, records, agents, process, orchestrator]
+summary: "Analysis of the earlier autumn-2026 sqlearn attempt: 316 commits, mostly docs and agent scaffolding, its records system, agents, hooks, history, and what…"
 related: [CLAUDE.md]
-mdindex: [type=edb465, tags=65148a, summary=2144e3]
+mdindex: [type=edb465, tags=c25335, summary=e6fa7b]
 ---
 # Batch B: records and process (sqlearn, autumn 2026)
 

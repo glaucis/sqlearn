@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [testing, validation, scikit-learn, sqlearn, archived]
-summary: "Audit of Tomosius/sqlearn test suite: scikit-learn parity coverage, hand-picked tolerances, snapshot tests, and the impute-then-scale defect hidden in tests."
+tags: [testing, validation, scikit-learn, tolerances, code-review, sqlearn]
+summary: "Review of the test suite in an earlier sqlearn-desktop attempt: how correctness was checked against scikit-learn, loose tolerances, missing references and the…"
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/C-tests.md]
-mdindex: [type=edb465, tags=12c8c5, summary=4b6d72]
+mdindex: [type=edb465, tags=1c3204, summary=08d816]
 ---
 # C: Tests and validation in Tomosius/sqlearn (sqlearn-desktop)
 

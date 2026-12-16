@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [planning, process, ideas, reports, retrospective]
-summary: "Batch E review of April 2026 sqlearn-private ideas, reports and process, judging relevance to the new project and what to avoid."
+tags: [retrospective, planning-repo, process, ideas, reports, lessons-learned]
+summary: "Batch E analysis of the April private planning repo: 593 commits with no library code, mostly process churn, plus the ideas and reports it produced and what…"
 related: []
-mdindex: [type=edb465, tags=162eda, summary=094536]
+mdindex: [type=edb465, tags=a5e907, summary=5ce3aa]
 ---
 # Batch E: ideas, reports and process (April planning repo)
 

@@ -1,8 +1,8 @@
 ---
 type: adr
-tags: [local, offline, privacy, architecture, data-residency]
-summary: "ADR 0006 decides sqlearn runs fully local and offline with no cloud, telemetry, or network access, keeping data on the user's machine."
-mdindex: [type=0fc814, tags=ed69f3, summary=864277, related=94e2ff]
+tags: [offline, local, privacy, telemetry, datasets]
+summary: "Decision that sqlearn runs fully locally and offline, with no cloud, telemetry or network access, so user data never leaves the machine."
+mdindex: [type=0fc814, tags=8e8bb5, summary=7a6817]
 related: [docs/adr/0053-sqlearn-ships-no-datasets.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/architecture/overview.md]
 ---
 # 0006: Local and offline

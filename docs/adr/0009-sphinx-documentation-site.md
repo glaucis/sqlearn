@@ -1,9 +1,9 @@
 ---
 type: adr
-tags: [sphinx, documentation, github-pages, docs-site, learning]
-summary: "Decides on one Sphinx-built documentation site (API reference, guide, examples, learning path) served from GitHub Pages."
+tags: [sphinx, documentation, github-pages, docs-site, myst]
+summary: "Decision to build one Sphinx documentation and learning site from docs/ with pydata-sphinx-theme, autosummary, sphinx-gallery and MyST, served on GitHub Pages."
 related: [docs/adr/0062-apple-silicon-first.md]
-mdindex: [type=0fc814, tags=c5052f, summary=0b4b95]
+mdindex: [type=0fc814, tags=1a7e91, summary=581eb2]
 ---
 # 0009: One Sphinx site for documentation and learning
 

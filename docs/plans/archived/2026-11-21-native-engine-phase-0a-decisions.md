@@ -1,9 +1,9 @@
 ---
-type: note
-tags: [native-engine, duckdb, cpp, adr, phase-0, documentation]
-summary: "Implementation plan recording the native engine's nine decisions as ADRs 0060-0068, with amendments and CLAUDE.md rule changes."
+type: task
+tags: [native-engine, adr, documentation, duckdb, phase-0]
+summary: "Implementation plan (Phase 0a) recording the native engine's nine decisions as ADRs 0060-0068, with amendments to older ADRs and CLAUDE.md rules."
 related: [docs/specs/native-engine.md, docs/plans/archived/2026-11-21-native-engine-phase-0b-inventory.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/index.md, docs/questions/multi-engine-support.md, CLAUDE.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md]
-mdindex: [type=edb465, tags=a240b1, summary=4c8c68]
+mdindex: [type=0ebb42, tags=26c26f, summary=5092e9]
 ---
 # Native engine, Phase 0a: the decisions — Implementation Plan
 

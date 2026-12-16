@@ -1,8 +1,8 @@
 ---
-type: note
-tags: [api-reference, autosummary, sqlearn, docstrings, python]
-summary: Autosummary index listing the generated API reference entries for the sqlearn Python package.
-mdindex: [type=edb465, tags=4a23a4, summary=898579]
+type: guide
+tags: [api-reference, sqlearn, autosummary, python, docs]
+summary: "Auto-generated API reference index for the sqlearn package, listing Pipeline, preprocessing, metrics, search, folds, aggregation, store and error classes."
+mdindex: [type=83ca68, tags=04eb4d, summary=05f488]
 ---
 # Reference
 

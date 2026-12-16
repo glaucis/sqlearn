@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [performance, profiling, duckdb, benchmarks, cpp-port]
-summary: "Measures where sqlearn's Python and DuckDB heavy paths spend time, to order the planned C++ port, under heavy machine load."
+tags: [benchmarks, profiling, duckdb, performance, cpp-port]
+summary: "Profiling results of where sqlearn's Python+DuckDB heavy paths (pca, spearman, scale, median, variance, profile) spend time at 1M rows, to order the C++ port."
 related: [docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/specs/native-engine.md, docs/benchmarks/gram-batches.md]
-mdindex: [type=edb465, tags=2cd212, summary=a90465]
+mdindex: [type=edb465, tags=6fb6e1, summary=188bd2]
 ---
 # Where sqlearn's heavy paths spend their time
 

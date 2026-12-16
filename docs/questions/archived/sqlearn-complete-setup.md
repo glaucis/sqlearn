@@ -1,9 +1,9 @@
 ---
 type: question
-tags: [sqlearn, tooling, setup, justfile, ci, duckdb]
-summary: "Design conversation and guide for completing sqlearn's tooling (just, CI matrix, pins, caches) before the rewrite, with open decisions for Tomas."
+tags: [tooling, ci, just, bazel, duckdb, github-actions]
+summary: "Archived brief and guide for completing sqlearn's tooling setup: a matrix of platforms, compilers and DuckDB versions, modular workflows, pinned tools, and…"
 related: [docs/specs/, docs/plans/, HANDOFF.md, CLAUDE.md, docs/agents/working-with-tomas.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/adr/0008-just-task-runner.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md]
-mdindex: [type=1f5087, tags=eab25c, summary=5cc836]
+mdindex: [type=1f5087, tags=c90c27, summary=f51c2a]
 ---
 # sqlearn: the complete setup
 

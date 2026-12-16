@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sql-learn, harness, restart, earlier-attempts, duckdb]
-summary: "Batch A analysis of two earlier sql_learn attempts (Aug 2026), mostly about agent harness and process rather than the library."
+tags: [sql-learn, earlier-attempts, retrospective, duckdb, agent-harness, process-lessons]
+summary: "Retrospective review of two archived sql_learn attempts (OLD1, OLD2) that built agent harness and process tooling instead of the library, with lessons and…"
 related: [docs/questions/archived/earlier-attempts/sql_learn/notes/A-both.md]
-mdindex: [type=edb465, tags=5c0c7d, summary=f79d04]
+mdindex: [type=edb465, tags=eb70d6, summary=0f9ca6]
 ---
 # sql_learn: batch A, both histories
 

@@ -1,8 +1,8 @@
 ---
 type: guide
-tags: [questions, docs, process, archiving]
-summary: "Explains how open questions are tracked and archived once answered, with the answer moved to the relevant doc."
-mdindex: [type=83ca68, tags=83f26f, summary=8c717a, related=3e7260]
+tags: [questions, workflow, documentation, archiving]
+summary: "README for the open questions folder: answered questions move into the relevant doc and the question is archived, marked as answered by that ADR or doc."
+mdindex: [type=83ca68, tags=813b76, summary=31eee4]
 related: [docs/questions/archived/]
 ---
 Open questions. Answered, the answer moves into the right doc and the question

@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [validation, testing, sqlearn, parity, tolerances, verification-ledger]
-summary: "Audit of how the old sqlearn v0.4 validated numerical parity: tests, tolerances, references, CI gates, and the verification ledger, with gaps noted."
+tags: [validation, testing, parity, sqlearn, tolerances, ci]
+summary: "Review of how the old sqlearn v0.4 validated numerical parity against sklearn/pandas, covering tests, tolerances, CI gates, the verification ledger, and gaps."
 related: []
-mdindex: [type=edb465, tags=944d53, summary=20f9fe]
+mdindex: [type=edb465, tags=cf8229, summary=3e17fd]
 ---
 # D: Validation in the old sqlearn (v0.4)
 

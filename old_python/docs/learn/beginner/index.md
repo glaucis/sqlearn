@@ -1,8 +1,8 @@
 ---
 type: guide
-tags: [beginner, machine-learning, python, onboarding]
-summary: "Beginner-level learning index for readers with Python but no machine learning background, covering models, first training, and evaluation."
-mdindex: [type=83ca68, tags=fb5147, summary=256e48]
+tags: [beginner, python, machine-learning, learning-path, introduction]
+summary: "Landing page for the beginner learning level, assuming Python knowledge but no machine learning, ending with building and evaluating a first model."
+mdindex: [type=83ca68, tags=957b8a, summary=2decca]
 ---
 # Beginner
 

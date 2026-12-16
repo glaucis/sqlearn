@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [benchmarks, profiling, queue, samply, load, implementation-plan]
-summary: "Implementation plan for a benchmark and profiling queue that runs due items only on an idle machine, with samply summaries and comparisons."
+tags: [benchmark, profiling, queue, samply, implementation-plan, idle-load]
+summary: "Implementation plan for a benchmark and profiling queue that runs due benchmarks and samply profiles on one go-ahead, only while the machine is idle."
 related: [docs/specs/archived/benchmark-queue.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/index.md, docs/architecture/testing.md, docs/architecture/setup.md]
-mdindex: [tags=9aaf32, summary=b5d1c9]
+mdindex: [tags=39626c, summary=8a0a5e]
 ---
 # The benchmark and profiling queue: implementation plan
 

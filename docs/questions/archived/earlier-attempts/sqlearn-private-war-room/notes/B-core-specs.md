@@ -1,9 +1,9 @@
 ---
-type: spec
-tags: [sqlearn, fit, learned-state, dialects, connections, war-room]
-summary: "Batch B review of core, backend and connection specs for sqlearn's post-redesign fit execution, learned state, SQL dialects and connections."
+type: note
+tags: [sqlearn, fit-execution, learned-state, multi-dialect, specs-review, archive]
+summary: "War-room notes reviewing the post-redesign core, backend and connection specs: fit still reads layer input, learned state lives on step objects, multi-engine…"
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-war-room/notes/B-core-specs.md]
-mdindex: [type=d4f02e, tags=2cade4, summary=2aef5c]
+mdindex: [type=edb465, tags=9aae39, summary=6499d5]
 ---
 # Batch B: core, backend and connection specs (war room)
 

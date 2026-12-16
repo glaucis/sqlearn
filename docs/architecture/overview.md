@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [overview, project-map, sqlearn, duckdb, roadmap]
-summary: "The project map for sqlearn: its purpose, constraints, and the parts (foundation, core, breadth, docs, learning site, exploration) and their order."
+tags: [architecture, overview, duckdb, cpp, roadmap, sklearn-api]
+summary: "Project-wide map of sqlearn: purpose, constraints and the planned parts (foundation, library core, breadth, docs, learning site, EDA, native engine) with…"
 related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
-mdindex: [type=4ca303, tags=9bbb0f, summary=f3d121]
+mdindex: [type=4ca303, tags=821921, summary=b5952b]
 ---
 # Overview
 

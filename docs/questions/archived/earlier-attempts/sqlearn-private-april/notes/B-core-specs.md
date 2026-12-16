@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [sqlearn, fit-execution, compiler, batch-b, specification]
-summary: "Batch B core specifications for the April 2026 sqlearn planning repo, covering fit execution, learned state, query counts and known defects."
+type: note
+tags: [compiler, fit-defect, specs-review, duckdb, precision, federated]
+summary: "Review notes on the April planning repo's core module specs: unfixed fit defect, static-to-dynamic substitution, learned state, precision-mode problems on…"
 related: []
-mdindex: [type=4ca303, tags=9be295, summary=2a954d]
+mdindex: [type=edb465, tags=20ff8a, summary=c4dfa9]
 ---
 # Batch B: core specifications (April planning repo)
 

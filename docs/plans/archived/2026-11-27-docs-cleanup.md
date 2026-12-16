@@ -1,9 +1,9 @@
 ---
-type: note
-tags: [docs, cleanup, archive, adr, markdown]
-summary: "Implementation plan to archive outdated plans, specs, ADRs and questions into archived/ folders and add a link-checking test."
+type: task
+tags: [docs, cleanup, archiving, links, adr]
+summary: "Implementation plan to archive outdated ADRs, specs, plans and questions into archived/ folders, with a permanent link-resolution check and an archiving rule."
 related: [docs/plans/archived/2026-11-27-old-python.md, docs/plans/archived/2026-11-27-bazel-prototype.md, docs/adr/index.md, docs/architecture/workflow.md, CLAUDE.md, HANDOFF.md, tests/docs/test_links.py]
-mdindex: [type=edb465, tags=8140e5, summary=93a83c]
+mdindex: [type=0ebb42, tags=3ae54a, summary=bc94d3]
 ---
 # The docs cleanup: implementation plan
 

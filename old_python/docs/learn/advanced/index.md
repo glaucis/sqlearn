@@ -1,8 +1,8 @@
 ---
 type: guide
-tags: [learning, advanced, curriculum, python, machine-learning]
-summary: "Index for the Advanced learning level, covering algorithm internals, SQL, custom estimators, and scale and validation."
-mdindex: [type=83ca68, tags=e16337, summary=4c649a]
+tags: [advanced, learning, estimators, sql, performance, validation]
+summary: "Landing page for the advanced learning level, covering algorithm internals, SQL, custom estimators, scale, performance and validation."
+mdindex: [type=83ca68, tags=398340, summary=b9da5a]
 ---
 # Advanced
 

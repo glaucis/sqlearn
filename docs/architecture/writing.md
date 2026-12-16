@@ -4,11 +4,11 @@ kernelspec:
   name: python3
   display_name: Python 3
   language: python
-type: guide
-tags: [documentation, markdown, restructuredtext, style, line-length]
-summary: "Explains how documentation and Markdown are written in the repo: RST for docstrings, MyST for pages, British prose, 80-column wrapping, math and notebooks."
+type: architecture
+tags: [documentation, markdown, myst, style, formatting, math]
+summary: "Conventions for writing the repo's docs: Markdown/MyST vs reStructuredText, British prose, 80-column wrapping, MathJax math, and MyST-NB text notebooks."
 related: [docs/specs/archived/foundation.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0006-local-and-offline.md, pyproject.toml]
-mdindex: [type=83ca68, tags=a0ccca, summary=35d3ac]
+mdindex: [type=4ca303, tags=9317a9, summary=badd53]
 ---
 
 # Writing the documentation

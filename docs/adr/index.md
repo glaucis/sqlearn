@@ -1,8 +1,8 @@
 ---
-type: architecture
-tags: [adr, decisions, index, sqlearn, catalogue]
-summary: "Index of sqlearn architecture decision records, grouped by topic such as tooling, DuckDB execution, the native C++ engine, the API, and numerics."
-mdindex: [type=4ca303, tags=5eb697, summary=d97c88, related=3d970d]
+type: note
+tags: [adr, index, decision-records, sqlearn, duckdb]
+summary: "Index of sqlearn's architecture decision records, grouped by topic, with an archive of superseded records and notes on which ADR supersedes or amends which."
+mdindex: [type=edb465, tags=0363d0, summary=0d20f2]
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0067-how-computation-moves-to-the-engine.md, docs/adr/0073-the-old-python-moves-to-old-python.md]
 ---
 

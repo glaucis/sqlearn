@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [questions, archive, documentation, index]
-summary: "Index explaining that archived questions are answered and point to the ADR or document holding each answer, distinct from open questions."
+tags: [questions, archive, documentation]
+summary: "README for the archive folder of answered questions, which point to the ADRs or documents holding their answers and are kept for research."
 related: [docs/questions/]
-mdindex: [type=edb465, tags=763a68, summary=fa609e, related=f54f79]
+mdindex: [type=edb465, tags=b675d7, summary=06a725, related=f54f79]
 ---
 Archived questions: answered, each naming the ADR or document that holds its
 answer, and kept for their research. They are not current: the open

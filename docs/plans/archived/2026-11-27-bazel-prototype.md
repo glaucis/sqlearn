@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [bazel, build-system, cmake, prototype, engine]
-summary: "Implementation plan for a throwaway Bazel prototype of the sqlearn engine to evaluate moving from CMake, reported in docs/questions/bazel-prototype.md."
+tags: [bazel, cmake, build-system, prototype, duckdb, toolchain]
+summary: "Implementation plan for a throwaway Bazel prototype of the engine, building core/raw/crash and tests, to report whether moving from CMake is viable."
 related: [docs/questions/archived/test-selection.md, docs/plans/archived/2026-11-27-old-python.md, engine/cmake/pins.cmake]
-mdindex: [type=0ebb42, tags=817fc2, summary=dbc1f2]
+mdindex: [type=0ebb42, tags=b1ad11, summary=28d4d4]
 ---
 # A Bazel prototype of the engine: implementation plan
 

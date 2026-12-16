@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, transformers, review, duckdb, sklearn-comparison]
-summary: "Batch C review of the sqlearn v0.4 transformers, comparing their SQL generation against sklearn and noting departures and bugs."
+tags: [sqlearn, transformers, sklearn-comparison, sql, archived-review]
+summary: "Review of the old sqlearn v0.4 transformers, comparing each SQL-based transformer to sklearn and listing departures, bugs and reusable ideas."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/C-transformers.md]
-mdindex: [type=edb465, tags=b891d9, summary=d4f4ff]
+mdindex: [type=edb465, tags=79f886, summary=1736c1]
 ---
 # Batch C: OLD transformers (sqlearn v0.4, `src/sqlearn/transforms/`)
 

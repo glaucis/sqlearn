@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, helpers, review, statistics, duckdb, legacy]
-summary: "Review of old sqlearn v0.4 helper functions: what each computes, where (SQL vs Python), statistical correctness, and dependencies, to inform the new app."
+tags: [sqlearn, duckdb, analysis-helpers, legacy-review, statistics, code-audit]
+summary: "Audit of the old sqlearn v0.4 helper modules, listing what each computes, where (SQL vs Python), statistical defects, and which ideas to reuse for the…"
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/F-helpers.md]
-mdindex: [type=edb465, tags=bb2b25, summary=2daa73]
+mdindex: [type=edb465, tags=726b16, summary=0c2e73]
 ---
 # Batch F: helpers, user guide, notebooks, api/quickstart (old sqlearn v0.4)
 

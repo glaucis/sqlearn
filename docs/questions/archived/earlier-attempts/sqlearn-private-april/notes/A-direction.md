@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, planning, direction, versions, rationale, free-pro-split]
-summary: "Batch A summary of the archived April 2026 sqlearn planning repo: direction shifts, version plans, v2 rationale documents and the free/pro line."
+tags: [sqlearn, planning, retrospective, free-pro-split, rationale, archived]
+summary: "Retrospective notes on the April planning repo sqlearn-private: its direction, version timeline, free/pro split and the eight v2 rationale documents."
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/A-direction.md]
-mdindex: [type=edb465, tags=ed15ee, summary=0f7a49]
+mdindex: [type=edb465, tags=07ede2, summary=88490c]
 ---
 # A. Direction and decisions
 

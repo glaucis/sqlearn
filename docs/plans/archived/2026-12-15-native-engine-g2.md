@@ -1,3 +1,10 @@
+---
+type: task
+tags: [native-engine, session, inputs, cpp, duckdb, nanobind]
+summary: "Index plan for G2 of the native engine: rebuilding config, memory and input handling in C++ with thin nanobind bindings, split into two parts and eleven tasks."
+related: [docs/plans/archived/2026-12-15-native-engine-g2-part-1.md, docs/plans/archived/2026-12-15-native-engine-g2-part-2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, GLOSSARY.md, docs/architecture/stores.md, docs/agents/background-work.md, engine/bazel/flags.bzl, engine/bazel/skipped_on_windows.txt]
+mdindex: [type=0ebb42, tags=16f097, summary=639f72, related=3fc4c8]
+---
 # Native engine, Phase 4, G2: the session and inputs — index plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

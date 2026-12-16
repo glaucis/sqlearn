@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [war-room, rules, process, design-review, sqlearn]
-summary: "Review of batch E of the sqlearn war room: which rules, ideas and process pieces to keep or drop for the new project, plus revision history."
+tags: [war-room, retrospective, rules, process, sqlearn, lessons-learned]
+summary: "Retrospective on the sqlearn private war room (410 commits, no code): which rules, ideas and process devices to keep or drop for the new project."
 related: []
-mdindex: [type=edb465, tags=12e9ce, summary=d10919]
+mdindex: [type=edb465, tags=0cbb27, summary=1531b4]
 ---
 # E. Rules, ideas and process (war room, 26 April - 13 June 2026)
 

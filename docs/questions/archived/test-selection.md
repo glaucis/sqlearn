@@ -1,9 +1,9 @@
 ---
 type: question
-tags: [test-selection, ci, build-graph, validation, sqlearn]
-summary: "Open research question on how sqlearn should choose which tests and validation run for a change, comparing large projects' selection methods."
+tags: [testing, test-selection, bazel, ci, build-graph]
+summary: "Archived research on how large projects choose which tests to run per change, compared with sqlearn's group-based selection, with proposals and a literature…"
 related: [docs/specs/archived/selection-by-group.md, docs/architecture/testing.md, docs/architecture/overview.md, HANDOFF.md, docs/adr/0043-repeatable-within-rounding.md]
-mdindex: [type=1f5087, tags=1bbbb9, summary=c9c19b]
+mdindex: [type=1f5087, tags=04e2cd, summary=ec4957]
 ---
 # How should sqlearn choose which tests and validation run for a change?
 

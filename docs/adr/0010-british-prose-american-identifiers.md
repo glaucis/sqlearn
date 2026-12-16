@@ -1,8 +1,8 @@
 ---
 type: adr
-tags: [spelling, british-english, american-identifiers, conventions, style]
-summary: "ADR setting British English for prose and American spelling for code identifiers, checked by the typos tool at locale en."
-mdindex: [type=0fc814, tags=a333e3, summary=b4bf2f]
+tags: [spelling, conventions, style, british-english, identifiers]
+summary: Decision to write prose in British English while keeping code identifiers in American spelling to match scientific-Python conventions.
+mdindex: [type=0fc814, tags=df4dad, summary=bdc446]
 ---
 # 0010: British prose, American identifiers
 

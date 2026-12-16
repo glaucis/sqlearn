@@ -1,9 +1,9 @@
 ---
 type: question
-tags: [windows, msvc, ci, cross-platform, decisions]
-summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, across the stage 1 and stage 2 CI runs."
+tags: [windows, msvc, ci, ccache, duckdb, arm64]
+summary: "Running log of what works and fails when building sqlearn on Windows (x64 and arm64) with MSVC, plus open decisions awaiting Tomas."
 related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/archived/native-engine-phase-1.md]
-mdindex: [type=1f5087, tags=57a05d, summary=d89d0f]
+mdindex: [type=1f5087, tags=e9c3c0, summary=c03034]
 ---
 # Windows: what works, what fails, and why
 

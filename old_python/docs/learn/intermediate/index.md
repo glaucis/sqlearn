@@ -1,8 +1,8 @@
 ---
 type: guide
-tags: [learning, python, intermediate, curriculum]
-summary: "Index page for the intermediate Python learning level covering pipelines, feature engineering, model selection, metrics, and large data."
-mdindex: [type=83ca68, tags=7ca1e2, summary=6ca467, related=81e969]
+tags: [intermediate, pipelines, feature-engineering, model-selection, metrics, python]
+summary: "Landing page for the Intermediate learning level, covering pipelines, feature engineering, model selection, metrics, and out-of-memory data."
+mdindex: [type=83ca68, tags=4920b3, summary=bd0b55, related=81e969]
 related: [old_python/docs/learn/beginner/index.md]
 ---
 # Intermediate

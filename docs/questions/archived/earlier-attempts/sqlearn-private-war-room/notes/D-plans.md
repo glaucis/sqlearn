@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, war-room, planning, spec-corpus, retrospective]
-summary: "Retrospective of Batch D: the live plans of the sqlearn war room, covering Q-IO phase 2, ClickHouse, connections, and step composability as spec-editing arcs."
+tags: [war-room, spec-plans, q-io, clickhouse, connections, retrospective]
+summary: "Retrospective review of the war room's batch D plans (Q-IO phase 2, ClickHouse, connections, step composability), covering goals, decisions, execution status…"
 related: []
-mdindex: [type=edb465, tags=0fc93e, summary=9d23ce]
+mdindex: [type=edb465, tags=5184b9, summary=7b9f09]
 ---
 # Batch D: live plans of the war room
 

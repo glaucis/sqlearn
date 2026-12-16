@@ -1,9 +1,9 @@
 ---
 type: spec
 tags: [benchmarks, profiling, queue, samply, process]
-summary: Spec for a just bench-queue command that runs due benchmarks and samply profiles on an idle machine and writes summaries and comparisons.
+summary: "Spec for a just bench-queue command that runs due benchmarks and samply profiles only on an idle machine, writing text summaries and comparisons for an agent…"
 related: [docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, validation/_bench.py, docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/setup.md]
-mdindex: [type=d4f02e, summary=6411b4]
+mdindex: [type=d4f02e, summary=8ed087]
 ---
 # The benchmark and profiling queue
 

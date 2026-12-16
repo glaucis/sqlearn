@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [traps, dead-ends, ci-caches, github-actions, uv, macos]
-summary: "Archive of past failed attempts and pitfalls (CI caches, uv cache, stale builds, mutation flake, docs, subagents), moved from HANDOFF.md on 2026-11-30."
+tags: [traps, ci, caching, build, bazel, agents]
+summary: "Historical log of build, cache, CI and subagent traps and dead ends from before the Bazel cut-over, moved out of HANDOFF.md."
 related: [HANDOFF.md, docs/architecture/stores.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, engine/mull.yml]
-mdindex: [type=edb465, tags=b03d8e, summary=257465]
+mdindex: [type=edb465, tags=42ab07, summary=18a7a7]
 ---
 # Traps and dead ends
 

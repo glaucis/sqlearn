@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [process, sql-learn, tests-first, agents, orchestration, rules]
-summary: "Post-mortem of the sql_learn_test restart's process: orchestrator queue, subagent pipeline, rules corpus, and which ideas to keep or drop."
+tags: [sql-learn-test, process, orchestrator, rules, tests-first, retrospective]
+summary: "Analysis of the sql_learn_test attempt's process: orchestrator/subagent roles, an 11-step tests-first pipeline, and a keep/drop verdict on each of its rules."
 related: [docs/questions/archived/earlier-attempts/sql_learn_test/notes/B-process.md]
-mdindex: [type=edb465, tags=e7ae24, summary=9cb177]
+mdindex: [type=edb465, tags=9ad88d, summary=04abb4]
 ---
 # sql_learn_test, batch B: process
 

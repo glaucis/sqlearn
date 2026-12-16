@@ -1,9 +1,9 @@
 ---
 type: guide
-tags: [setup, tooling, bazel, hooks, onboarding]
+tags: [setup, tooling, bazel, caching, git-hooks, linux-vm]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, Bazel, the just recipes and flavours, the git hooks, and the editor tools."
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=83ca68, tags=33016d]
+mdindex: [type=83ca68, tags=d6db1b]
 ---
 # Setting up
 

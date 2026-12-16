@@ -1,9 +1,9 @@
 ---
 type: guide
-tags: [justfile, just, build-commands, refactoring, task-runner]
-summary: "Step-by-step guide to restructuring a 957-line justfile into verbs, targets, axes and tiers that take arguments, without changing what recipes run."
-related: [justfile]
-mdindex: [type=83ca68, tags=f7d4e2, summary=f93827, related=e212eb]
+tags: [justfile, build-system, refactoring, tooling, just]
+summary: "Step-by-step guide to restructuring a 957-line justfile into verbs, targets, axes and tiers without changing what any recipe runs; archived after the Bazel…"
+related: ["#92", "#106", justfile, just/setup.just, just/check.just, just/test.just, just/build.just]
+mdindex: [type=83ca68, tags=e35134, summary=71d659, related=8f4e14]
 ---
 # Restructuring the justfile: verbs, targets, axes, tiers
 

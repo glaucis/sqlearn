@@ -1,9 +1,9 @@
 ---
-type: question
-tags: [compute-libraries, apple-silicon, metal, float64, gpu, engine]
-summary: "Research question on which compute libraries sqlearn's C++ engine should use, answered by ADR 0063 and kept as the supporting research."
+type: note
+tags: [compute-libraries, metal, accelerate, gpu, float64, apple-silicon]
+summary: "Archived research on which compute libraries sqlearn's C++ engine should use, weighing Accelerate, Metal, MLX, MPS and cross-platform GPU frameworks given…"
 related: [docs/adr/0043-repeatable-within-rounding.md, docs/adr/0016-validation-method.md]
-mdindex: [type=1f5087, tags=44651b, summary=8999d3]
+mdindex: [type=edb465, tags=463792, summary=d715d8]
 ---
 # Which compute libraries does sqlearn's engine use?
 

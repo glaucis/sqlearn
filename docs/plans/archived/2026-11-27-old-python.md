@@ -1,9 +1,9 @@
 ---
-type: spec
-tags: [python-migration, cpp-rewrite, repo-layout, old-python, sqlearn]
-summary: "Implementation plan to move the frozen Python sqlearn library into old_python/ and keep only the C++ engine, bindings and tooling active."
+type: task
+tags: [refactor, python, cpp, migration, tooling, docs]
+summary: "Implementation plan to move the frozen Python library, its tests, validation, examples and docs into old_python/ while keeping a minimal sqlearn package for…"
 related: [docs/questions/archived/test-selection.md, engine/src/bindings/module.cpp, tests/public_api.txt, tests/engine/test_package.py, HANDOFF.md, CLAUDE.md]
-mdindex: [type=d4f02e, tags=a39fc4, summary=28888d, related=6e2e5f]
+mdindex: [type=0ebb42, tags=589656, summary=85a312]
 ---
 # The old Python moves to `old_python/`: implementation plan
 

@@ -1,8 +1,9 @@
 ---
 type: question
-tags: [applications, repository-layout, browser-frontend, licensing, open-source]
-summary: "Asks whether the browser applications (EDA app and workflow editor) live inside this repo or in their own repository, deferred until the first application start"
-mdindex: [type=1f5087, tags=36cb06, summary=690b50]
+tags: [repository-layout, applications, monorepo, frontend, licensing]
+summary: Open question on whether the exploratory data analysis app and workflow editor live in this repository or in a separate one depending on the published library.
+mdindex: [type=1f5087, tags=ff8d51, summary=42c81d, related=06c475]
+related: [docs/adr/0004-apache-2-licence.md]
 ---
 # Where do the applications live?
 

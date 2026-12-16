@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [foundation, repository-skeleton, tooling, sphinx, git-hooks, versioning]
-summary: "Specifies the sqlearn repository skeleton: layout, packaging, quality gates, git hooks, docs toolchain, conventions, and done-criteria."
+tags: [foundation, tooling, sphinx, git-hooks, packaging, repo-layout]
+summary: "Approved, archived spec for the repository skeleton: layout, packaging, quality gates, git hooks, docs toolchain and conventions that later parts build on."
 related: [docs/architecture/overview.md, docs/plans/archived/2026-11-03-foundation.md, docs/adr/README.md, docs/adr/0004-apache-2-licence.md, docs/adr/0011-curriculum-levels.md, docs/adr/0062-apple-silicon-first.md]
-mdindex: [type=d4f02e, tags=614dc5, summary=72871f]
+mdindex: [type=d4f02e, tags=9dd696, summary=61eef3]
 ---
 # Foundation
 

@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [foundation, repository-skeleton, uv, python-packaging, git-hooks, sphinx]
-summary: "Implementation plan for sqlearn's repository skeleton: installable package, just-based quality gates, git hooks, and a skeleton Sphinx site."
+tags: [foundation, implementation-plan, packaging, justfile, git-hooks, tooling]
+summary: "Archived implementation plan for sqlearn's repository skeleton: installable package, just recipes, quality gates, git hooks and an offline Sphinx site, broken…"
 related: [docs/specs/archived/foundation.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0010-british-prose-american-identifiers.md, CLAUDE.md]
-mdindex: [type=0ebb42, tags=99ef2d, summary=6bdeac]
+mdindex: [type=0ebb42, tags=969d3e, summary=8948a9]
 ---
 # Foundation Implementation Plan
 

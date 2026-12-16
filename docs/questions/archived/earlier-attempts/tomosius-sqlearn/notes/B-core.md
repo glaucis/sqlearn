@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, code-review, fit-pipeline, duckdb, batch-b]
-summary: "Read-only review of Tomosius/sqlearn core code (v0.3.0), tracing fit planning, layered execution, and transform composition."
+tags: [sqlearn, code-review, compiler, pipeline, duckdb, sqlglot]
+summary: "Read-only review notes on the Tomosius/sqlearn v0.3.0 core: layered fit planning, transform composition, learned state and semantic departures."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/B-core.md]
-mdindex: [type=edb465, tags=941c14, summary=bd8fe4]
+mdindex: [type=edb465, tags=8e9514, summary=db563c]
 ---
 # Batch B: `Tomosius/sqlearn` core code (`sqlearn-desktop`)
 

@@ -1,8 +1,8 @@
 ---
 type: adr
-tags: [python, packaging, uv, tooling, dependencies]
-summary: "ADR 0001 records the decision to use uv for Python dependencies, virtual environments, locking, and running commands in sqlearn."
-mdindex: [type=0fc814, tags=dea084, summary=b9dba2]
+tags: [uv, python, packaging, dependencies, tooling]
+summary: "Decision to use uv for Python dependency management, virtual environments, locking, and command execution in sqlearn."
+mdindex: [type=0fc814, tags=ba591c, summary=a9a027]
 ---
 # 0001: uv for Python packaging
 

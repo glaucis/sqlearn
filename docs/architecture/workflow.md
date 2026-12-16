@@ -1,8 +1,8 @@
 ---
 type: architecture
-tags: [workflow, process, docs-layout, checks, release, agents]
-summary: "Describes how work flows from spec to merge, where each document kind lives, the check tiers per change, archiving rules, and the agents and skills used."
-mdindex: [type=4ca303, tags=940949, summary=4014ce, related=b142bb]
+tags: [workflow, specs, plans, superpowers, documentation, git]
+summary: "Describes how a part of sqlearn goes from spec to plan to branch to merge, where each kind of document lives, and which agents and skills do the work."
+mdindex: [type=4ca303, tags=f748ff, summary=f2ae93]
 related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/github-actions.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md]
 ---
 # How work runs

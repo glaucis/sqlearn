@@ -1,3 +1,10 @@
+---
+type: task
+tags: [native-engine, duckdb, expressions, bazel, cpp, implementation-plan]
+summary: "Implementation plan for G1 part 1 of the native engine: DuckDB-linked expression library, errors and warnings, Python bridge, helpers and markers, and the…"
+related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0035-names-of-generated-columns.md]
+mdindex: [type=0ebb42, tags=7a8310, summary=ff7fde, related=bb4c04]
+---
 # Native engine, G1, Part 1: the foundations — implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

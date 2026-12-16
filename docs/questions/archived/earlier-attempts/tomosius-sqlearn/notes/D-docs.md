@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, documentation, sklearn-compat, column-routing, pipeline, design]
-summary: "Review of the sqlearn-desktop user docs: API as documented, sklearn departures, column routing, and documentation drift lessons."
+tags: [sqlearn, sklearn, pipeline, column-routing, duckdb, docs-review]
+summary: "Review notes on the user docs of the earlier sqlearn-desktop build: documented API surface, scikit-learn parity, column routing, fit layering and doc drift."
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/D-docs.md]
-mdindex: [type=edb465, tags=cac0ac, summary=88cace]
+mdindex: [type=edb465, tags=e59121, summary=4ba5df]
 ---
 # Batch D: user docs of `sqlearn-desktop`
 

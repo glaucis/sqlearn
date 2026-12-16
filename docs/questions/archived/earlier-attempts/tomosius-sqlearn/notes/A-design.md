@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [sqlglot, fit-ordering, cross-validation, learned-state, design-decisions]
-summary: "Batch A design notes for sqlearn: decisions, the fit-ordering bug left in the design, CV two-phase discovery, learned state, and sqlglot SQL representation."
+type: note
+tags: [sqlearn, fit-execution, sqlglot, learned-state, cross-validation, design-review]
+summary: "Read-only review of the earlier Tomosius/sqlearn attempt's design: fit layering, the unfixed imputer-then-scaler ordering bug, learned state, sqlglot use, and…"
 related: [docs/questions/archived/earlier-attempts/tomosius-sqlearn/notes/A-design.md]
-mdindex: [type=4ca303, tags=57943b, summary=5c6876]
+mdindex: [type=edb465, tags=80188b, summary=bf9101]
 ---
 # Tomosius/sqlearn, batch A: design and decisions
 

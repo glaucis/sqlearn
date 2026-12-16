@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, rehearsal, agent-rules, foundation-spec, validation]
-summary: "Batch A review of the old sqlearn repo: its foundation spec, the rehearsal cases testing CLAUDE.md agent rules, and what carried over to the current repository."
+tags: [sqlearn, rehearsal, agents, earlier-attempt, foundation, validation]
+summary: "Audit notes on the autumn sqlearn attempt (batch A): its docs, hook tests and rehearsal plans, compared with the current repo and the four open questions."
 related: [docs/specs/archived/foundation.md, docs/questions/agents-and-skills.md, CLAUDE.md, commitlint.config.mjs]
-mdindex: [type=edb465, tags=59f4b1, summary=514f0c]
+mdindex: [type=edb465, tags=51921f, summary=cff8f9]
 ---
 # sqlearn, autumn: batch A, docs and code
 

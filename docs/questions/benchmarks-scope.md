@@ -1,8 +1,8 @@
 ---
 type: question
-tags: [benchmarks, scope, performance, methodology]
-summary: "Open question on which libraries, machine, and data sizes the project's benchmarks should compare."
-mdindex: [type=1f5087, tags=b8b6e8, summary=2423f7, related=3d8346]
+tags: [benchmarks, performance, comparison, scope]
+summary: "Open question on which libraries, machine and data sizes the benchmarks should compare, including where other libraries stop working."
+mdindex: [type=1f5087, tags=f1646c, summary=712423, related=3d8346]
 related: [docs/architecture/overview.md]
 ---
 # What do the benchmarks compare, and on what machine?

@@ -1,3 +1,10 @@
+---
+type: task
+tags: [native-engine, memory-budget, session, duckdb, cpp, implementation-plan]
+summary: "Implementation plan for G2 Part 1: ADR 0100, the C++ memory budget group, set_config/get_config on a C++ session, and the pre-hand-over estimate and check."
+related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/index.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/architecture/layout.md]
+mdindex: [type=0ebb42, tags=c56d85, summary=ea965a, related=18e165]
+---
 # Native engine, G2, Part 1: the session and the budget — implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

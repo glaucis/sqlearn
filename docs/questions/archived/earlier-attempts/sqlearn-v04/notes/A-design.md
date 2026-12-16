@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [sqlearn, sql-compiler, fit-layers, sqlglot, design-decisions, old-version]
-summary: "Design and decisions review of the old sqlearn v0.4 SQL compiler: fit layering, learned state, sqlglot usage and documented failures."
+type: note
+tags: [sqlearn, design-review, sqlglot, fit-layers, post-mortem, serialization]
+summary: "Review of the old sqlearn v0.4 design: compiler/layer fit model, learned-state serialization, sqlglot usage, and documented failures and contradictions."
 related: [docs/questions/archived/earlier-attempts/sqlearn-v04/notes/A-design.md]
-mdindex: [type=4ca303, tags=77aa7e, summary=21080e]
+mdindex: [type=edb465, tags=15e2ba, summary=169e54]
 ---
 # Batch A — design and decisions (old sqlearn v0.4)
 

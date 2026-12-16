@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [sqlearn, step-specs, aggregates, war-room, batch-c]
-summary: "Batch C review of 32 sqlearn-private war-room step specs (v0.1.0 walking skeleton): aggregates as a new spec family, per-engine dispatch, filters, and known dep"
+tags: [sqlearn, step-specs, aggregates, duckdb, war-room, spec-review]
+summary: "Review notes on 32 v0.1.0 step specs (aggregates, scalers, imputers, encoders, transforms, filters) from the sqlearn-private war room, with DuckDB 2.0.0…"
 related: [docs/questions/archived/earlier-attempts/sqlearn-private-april/notes/C-transform-specs.md]
-mdindex: [type=edb465, tags=c19946, summary=1d38b8]
+mdindex: [type=edb465, tags=8539b9, summary=45a53d]
 ---
 # Batch C: step specs (sqlearn-private war room, April to June 2026)
 

@@ -1,9 +1,9 @@
 ---
 type: question
-tags: [agents, skills, workflow, project-setup, documentation]
-summary: "Open question listing candidate project agents and skills to create, with the rule for deciding which to make and what each serves."
+tags: [agents, skills, workflow, duckdb, documentation, api-review]
+summary: "Open question listing candidate project agents and skills (algorithms, estimator contract, docs, lessons, reviewers, release) to be decided by research and…"
 related: [docs/architecture/workflow.md]
-mdindex: [type=1f5087, tags=ae73bf, summary=65bab1, related=4e87fb]
+mdindex: [type=1f5087, tags=184015, summary=1aeb05, related=4e87fb]
 ---
 # Which project agents and skills do we create?
 

@@ -1,3 +1,10 @@
+---
+type: task
+tags: [native-engine, expressions, aggregates, fuzzing, validation, bindings]
+summary: "Part 2 implementation plan for native engine G1: group methods, sq.fn, sq.agg built-ins and user Aggregate, validation runner, fuzzing, and closing cleanup."
+related: [docs/plans/archived/2026-12-14-native-engine-g1.md, docs/plans/archived/2026-12-14-native-engine-g1-part-1.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0075-the-contract-of-a-users-own-step.md]
+mdindex: [type=0ebb42, tags=18ea04, summary=7bdf3a, related=71ca8d]
+---
 # Native engine, G1, Part 2: the user-facing names and the close
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
