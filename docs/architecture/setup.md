@@ -438,7 +438,13 @@ reached over SSH. Its set-up, as done on 2026-12-11:
 After task 1's installs `C:` had 170.8 GB free and `D:` 125.8 GB; after the
 first runs, 163.4 GB and 122 GB. The VM is left suspended
 (`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
-`sshd` answers without anyone signing in.
+`sshd` answers without anyone signing in. Windows sometimes resumes with its
+network stuck (2026-12-16: the lock screen's clock frozen at the suspend, no
+address from Parallels' DHCP, ssh refused; a replug of the adapter did not
+help, and the adapter's power management is "Unsupported", so not the
+cause): a run that woke it resets it once (`prlctl reset "Windows 11"`) when
+ssh does not answer within 60 s, and waits up to 180 s more; a reset brought
+ssh back in about 50 s. A VM that was running before the run is never reset.
 
 How it runs (measured 2026-12-11; the index plan, "Measured", part 4):
 `just test windows-vm engine python sql` passes (155 passed, 425 skipped as
