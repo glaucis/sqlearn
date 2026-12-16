@@ -1,0 +1,382 @@
+"""A DuckDB table or view never gives a stale data key (#115, spec §4.6).
+
+Each test reads before and after a change with `assert_key`: the key must be
+the key a fresh full read gives (never stale), and must differ from the key
+before exactly when the content differs. Today each read hashes the content,
+so each `read` is one full read; the later parts of #115 replace the hash by
+cheaper questions, and these tests hold them to the same answers.
+"""
+
+import threading
+
+import _duckdb
+import duckdb
+import pandas as pd
+import pytest
+
+import sqlearn as sq
+from sqlearn import _native
+from tests.library._changes import assert_key
+
+# load binds no private name into sqlearn._native: ask the module.
+engine = _native.load(_duckdb.__file__)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_session():
+    """Each test starts and leaves the session at its defaults."""
+    engine._reset_session()
+    yield
+    engine._reset_session()
+
+
+@pytest.fixture(params=["session", "user"])
+def con(request):
+    """The session's own connection, then a user's, passed by `set_config`."""
+    if request.param == "session":
+        return engine._connection()
+    user = duckdb.connect()
+    sq.set_config(connection=user)
+    return user
+
+
+def _key_of_rows(*values):
+    """Return the key of a frame holding these integers: what a table of
+    INTEGER `x` holding them is keyed as (equal content, equal key)."""
+    return _native.read(pd.DataFrame({"x": list(values)}, dtype="int32")).key
+
+
+@pytest.mark.parametrize("one_transaction", [True, False])
+def test_a_rename_chain_never_gives_a_stale_key(con, one_transaction):
+    """Tomas's case: `a`, `b`, `c`; learn from `a`; `a` renamed `d`, then `c`
+    renamed `a`. The name `a` now holds other content, `d` the old.
+    Break: key `a` by its name and row count alone."""
+    con.execute("CREATE TABLE a AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    con.execute("CREATE TABLE b AS SELECT * FROM (VALUES (5), (6)) v(x)")
+    con.execute("CREATE TABLE c AS SELECT * FROM (VALUES (3), (4)) v(x)")
+    first = assert_key("a", changed=False, before=None)
+    steps = ["ALTER TABLE a RENAME TO d", "ALTER TABLE c RENAME TO a"]
+    if one_transaction:
+        con.execute("BEGIN")
+        for step in steps:
+            con.execute(step)
+        con.execute("COMMIT")
+    else:
+        for step in steps:
+            con.execute(step)
+    renamed = assert_key("a", changed=True, before=first)
+    assert renamed == _key_of_rows(3, 4)
+    assert_key("d", changed=False, before=first)
+    # The old `c`'s content made `a`'s exact values: the same content, so
+    # the key of the first read again, which is right.
+    con.execute("UPDATE a SET x = x - 2")
+    assert_key("a", changed=False, before=first)
+
+
+def test_a_table_dropped_and_made_again_with_its_row_count_gets_a_new_key(con):
+    """A table dropped and made again with as many rows is other content.
+    Break: key a table by its name and row count."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    first = assert_key("t", changed=False, before=None)
+    con.execute("DROP TABLE t")
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (7), (8)) v(x)")
+    assert_key("t", changed=True, before=first)
+
+
+def test_a_value_changed_and_changed_back_gets_its_first_key_again(con):
+    """A, B, A: the key follows the content, not the count of writes.
+    Break: key a table by a count of its writes."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    first = assert_key("t", changed=False, before=None)
+    con.execute("UPDATE t SET x = 9 WHERE x = 2")
+    middle = assert_key("t", changed=True, before=first)
+    con.execute("UPDATE t SET x = 2 WHERE x = 9")
+    assert_key("t", changed=False, before=first)
+    assert middle != first
+
+
+def test_a_rolled_back_write_keeps_the_key(con):
+    """A write rolled back leaves the content, so the key.
+    Break: key a table by a count that a rolled back write also moves."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    first = assert_key("t", changed=False, before=None)
+    con.execute("BEGIN")
+    con.execute("INSERT INTO t VALUES (3)")
+    con.execute("ROLLBACK")
+    assert_key("t", changed=False, before=first)
+
+
+def test_a_read_inside_an_open_transaction_keys_what_it_sees():
+    """Through a connection whose snapshot is older than another's commit, a
+    read keys the data the connection sees (the trial's T6: sums 1, then 101
+    once it ends), never the committed data it cannot see.
+    Break: key a table by what the latest commit holds."""
+    a = duckdb.connect()
+    b = a.cursor()
+    a.execute("CREATE TABLE t AS SELECT 1 AS x")
+    sq.set_config(connection=a)
+    first = assert_key("t", changed=False, before=None)
+    a.execute("BEGIN")
+    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
+    b.execute("INSERT INTO t VALUES (100)")
+    inside = assert_key("t", changed=False, before=first)
+    assert inside == _key_of_rows(1)
+    a.execute("INSERT INTO t VALUES (7)")  # A's own uncommitted write
+    own = assert_key("t", changed=True, before=first)
+    assert own == _key_of_rows(1, 7)
+    a.execute("ROLLBACK")
+    assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
+
+
+def test_a_read_through_an_older_snapshot_then_after_it_ends():
+    """The key of a read through an older snapshot is not the key of the same
+    table once the snapshot ends: the sums are 1, then 101.
+    Break: keep a key taken inside the transaction under the new count."""
+    a = duckdb.connect()
+    b = a.cursor()
+    a.execute("CREATE TABLE t AS SELECT 1 AS x")
+    sq.set_config(connection=a)
+    a.execute("BEGIN")
+    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(1,)]
+    b.execute("INSERT INTO t VALUES (100)")
+    old = assert_key("t", changed=False, before=None)
+    assert old == _key_of_rows(1)
+    a.execute("COMMIT")
+    assert a.sql("SELECT sum(x) FROM t").fetchall() == [(101,)]
+    new = assert_key("t", changed=True, before=old)
+    assert new == _key_of_rows(1, 100)
+
+
+def _write_cursor(con, db_file):
+    con.cursor().execute("INSERT INTO t VALUES (100)")
+
+
+def _write_appender(con, db_file):
+    con.append("t", pd.DataFrame({"x": [100]}, dtype="int32"))
+
+
+def _write_second_connection(con, db_file):
+    other = duckdb.connect(db_file)
+    other.execute("INSERT INTO t VALUES (100)")
+    other.close()
+
+
+def _write_thread(con, db_file):
+    def work():
+        con.cursor().execute("INSERT INTO t VALUES (100)")
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join()
+
+
+@pytest.mark.parametrize(
+    "write",
+    [_write_cursor, _write_appender, _write_second_connection, _write_thread],
+    ids=["cursor", "appender", "second_connection", "thread"],
+)
+def test_a_write_from_another_connection_a_cursor_an_appender_or_a_thread_gets_a_new_key(  # noqa: E501
+    write, tmp_path
+):
+    """However another party writes, the key follows the content.
+    Break: key a table by writes made through the session's own connection."""
+    db_file = str(tmp_path / "w.duckdb")
+    con = duckdb.connect(db_file)
+    con.execute("CREATE TABLE t AS SELECT 1 AS x")
+    sq.set_config(connection=con)
+    first = assert_key("t", changed=False, before=None)
+    write(con, db_file)
+    assert assert_key("t", changed=True, before=first) == _key_of_rows(1, 100)
+    con.close()
+
+
+def test_use_another_schema_keys_the_table_it_resolves_to(con):
+    """`t` is the table of the schema `USE` names, so its key moves with it.
+    Break: resolve `t` once and keep the table it named."""
+    con.execute("CREATE SCHEMA s1; CREATE SCHEMA s2")
+    con.execute("CREATE TABLE s1.t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    con.execute("CREATE TABLE s2.t AS SELECT * FROM (VALUES (3), (4)) v(x)")
+    con.execute("USE s1")
+    first = assert_key("t", changed=False, before=None)
+    assert first == assert_key("s1.t", changed=False, before=first)
+    con.execute("USE s2")
+    second = assert_key("t", changed=True, before=first)
+    assert second == assert_key("s2.t", changed=False, before=second)
+
+
+def test_a_file_detached_and_another_attached_under_its_name_gets_a_new_key(
+    con, tmp_path
+):
+    """The name `x` stays while the file under it changes.
+    Break: key `x.t` by the name and the row count."""
+    for name, value in (("one", 1), ("two", 2)):
+        other = duckdb.connect(str(tmp_path / f"{name}.duckdb"))
+        other.execute(f"CREATE TABLE t AS SELECT {value} AS x")
+        other.close()
+    con.execute(f"ATTACH '{tmp_path / 'one.duckdb'}' AS x")
+    first = assert_key("x.t", changed=False, before=None)
+    con.execute("DETACH x")
+    con.execute(f"ATTACH '{tmp_path / 'two.duckdb'}' AS x")
+    assert assert_key("x.t", changed=True, before=first) == _key_of_rows(2)
+
+
+def test_the_same_file_attached_twice_has_one_key(tmp_path):
+    """DuckDB refuses a file attached twice under two names in one
+    connection; two connections to it share its content, so one key.
+    Break: let a connection's identity into the key."""
+    path = str(tmp_path / "shared.duckdb")
+    first_con = duckdb.connect(path)
+    first_con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    with pytest.raises(duckdb.Error, match="already attached"):
+        first_con.execute(f"ATTACH '{path}' AS again")
+    second_con = duckdb.connect(path)
+    sq.set_config(connection=first_con)
+    one = assert_key("t", changed=False, before=None)
+    sq.set_config(connection=second_con)
+    assert_key("t", changed=False, before=one)
+    first_con.close()
+    second_con.close()
+
+
+def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
+    """A file attached read-only gives the key its content gives anywhere.
+    Break: key a read-only file by its path and size."""
+    path = str(tmp_path / "ro.duckdb")
+    writer = duckdb.connect(path)
+    writer.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    writer.close()
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    con.execute(f"ATTACH '{path}' AS ro (READ_ONLY)")
+    key = assert_key("ro.t", changed=False, before=None)
+    assert key == _key_of_rows(1, 2)
+    con.close()
+
+
+def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
+    """A temporary table shadows the real one of its name, and its key is its
+    own while it exists; the real table's again once it is gone.
+    Break: resolve `t` to the real table whatever shadows it."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    real = assert_key("t", changed=False, before=None)
+    con.execute("CREATE TEMP TABLE t AS SELECT * FROM (VALUES (8), (9)) v(x)")
+    shadow = assert_key("t", changed=True, before=real)
+    assert shadow == _key_of_rows(8, 9)
+    con.execute("DROP TABLE temp.main.t")
+    assert_key("t", changed=False, before=real)
+
+
+def test_a_view_redefined_gets_a_new_key(con):
+    """A view given another query is other content.
+    Break: key a view by its name and its columns' names."""
+    con.execute("CREATE VIEW v AS SELECT 1 AS x")
+    first = assert_key("v", changed=False, before=None)
+    con.execute("CREATE OR REPLACE VIEW v AS SELECT 2 AS x")
+    assert_key("v", changed=True, before=first)
+
+
+def test_a_view_over_a_view_gets_a_new_key_when_the_inner_view_changes(con):
+    """A change two views down is a change of the outer view.
+    Break: look only at the outer view's own definition."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    con.execute("CREATE VIEW inner_v AS SELECT x FROM t")
+    con.execute("CREATE VIEW outer_v AS SELECT x FROM inner_v")
+    first = assert_key("outer_v", changed=False, before=None)
+    con.execute("CREATE OR REPLACE VIEW inner_v AS SELECT x + 10 AS x FROM t")
+    second = assert_key("outer_v", changed=True, before=first)
+    con.execute("INSERT INTO t VALUES (3)")
+    assert_key("outer_v", changed=True, before=second)
+
+
+def test_a_view_reading_a_file_a_frame_a_table_function_or_random(con, tmp_path):
+    """A view's content is what its query gives now, whatever it reads.
+    Break: trust a view whose tables did not change."""
+    path = tmp_path / "d.csv"
+    path.write_text("x\n1\n2\n")
+    con.execute(f"CREATE VIEW over_file AS FROM read_csv('{path}')")
+    file_key = assert_key("over_file", changed=False, before=None)
+    path.write_text("x\n1\n5\n")
+    assert_key("over_file", changed=True, before=file_key)
+
+    frame = pd.DataFrame({"x": [1, 2]})
+    con.register("fr", frame)
+    con.execute("CREATE TEMP VIEW over_frame AS FROM fr")
+    frame_key = assert_key("over_frame", changed=False, before=None)
+    con.register("fr", pd.DataFrame({"x": [1, 3]}))
+    assert_key("over_frame", changed=True, before=frame_key)
+
+    con.execute("CREATE VIEW over_fn AS SELECT * FROM range(3) t(x)")
+    fn_key = assert_key("over_fn", changed=False, before=None)
+    con.execute("CREATE OR REPLACE VIEW over_fn AS SELECT * FROM range(4) t(x)")
+    assert_key("over_fn", changed=True, before=fn_key)
+
+
+def test_a_view_over_random_gives_a_new_key_at_each_read(con, reads):
+    """`random()` is another value at each read: two reads, two keys, and one
+    full read each (the oracle cannot equal a random answer).
+    Break: trust a view whose tables did not change."""
+    con.execute("CREATE VIEW r AS SELECT random() AS x FROM range(3)")
+    first = _native.read("r").key
+    second = _native.read("r").key
+    assert first != second
+    assert reads() == 2
+
+
+def test_a_setting_changed_under_a_view_gets_a_new_key(con):
+    """A setting the view's query reads is part of its content: `TimeZone`
+    moves a timestamp cast, `search_path` moves the table a name names.
+    Break: trust a view whose tables did not change."""
+    con.execute("SET TimeZone = 'UTC'")
+    con.execute(
+        "CREATE VIEW vz AS "
+        "SELECT '2024-06-01 12:00:00+00'::TIMESTAMPTZ::TIMESTAMP AS ts"
+    )
+    first = assert_key("vz", changed=False, before=None)
+    con.execute("SET TimeZone = 'Asia/Tokyo'")
+    assert_key("vz", changed=True, before=first)
+
+    con.execute("CREATE SCHEMA s1; CREATE SCHEMA s2")
+    con.execute("CREATE TABLE s1.u AS SELECT 1 AS x")
+    con.execute("CREATE TABLE s2.u AS SELECT 2 AS x")
+    con.execute("SET search_path = 's1'")
+    con.execute("CREATE VIEW main.vs AS SELECT x FROM u")
+    on_s1 = assert_key("main.vs", changed=False, before=None)
+    con.execute("SET search_path = 's2'")
+    assert_key("main.vs", changed=True, before=on_s1)
+
+
+def test_a_variable_changed_under_a_view_gets_a_new_key(con):
+    """A variable leaves no trace in a bound plan (the trial's T8), so only
+    the content tells: 2024, then 2020.
+    Break: trust a view whose tables did not change."""
+    con.execute(
+        "CREATE TABLE t AS SELECT * FROM (VALUES (2019), (2021), (2025)) v(year)"
+    )
+    con.execute(
+        "CREATE VIEW v AS SELECT year FROM t WHERE year >= getvariable('from_year')"
+    )
+    con.execute("SET VARIABLE from_year = 2024")
+    first = assert_key("v", changed=False, before=None)
+    con.execute("SET VARIABLE from_year = 2020")
+    assert_key("v", changed=True, before=first)
+
+
+def test_a_table_and_a_view_over_it_share_a_key(con):
+    """The same content is the same key, a table or a view.
+    Break: let the kind of the object into the key."""
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+    con.execute("CREATE VIEW v AS FROM t")
+    table_key = assert_key("t", changed=False, before=None)
+    assert_key("v", changed=False, before=table_key)
+    con.execute("INSERT INTO t VALUES (3)")
+    moved = assert_key("t", changed=True, before=table_key)
+    assert_key("v", changed=False, before=moved)
+
+
+def test_an_empty_table_and_one_row_have_different_keys(con):
+    """No rows and one row are other content.
+    Break: key a table by its columns alone when it holds no rows."""
+    con.execute("CREATE TABLE t (x INTEGER)")
+    empty = assert_key("t", changed=False, before=None)
+    con.execute("INSERT INTO t VALUES (1)")
+    assert_key("t", changed=True, before=empty)

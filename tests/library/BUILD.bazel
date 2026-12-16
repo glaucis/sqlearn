@@ -44,6 +44,15 @@ sq_pytest_files(
                 ),
             }},
         },
+        # The change tests: the key follows every write to a table or view.
+        "test_change_tables.py": {
+            "imports_sqlearn": True,
+            # The fixtures and the helper, beside the tests that use them.
+            "data": [
+                "conftest.py",
+                "_changes.py",
+            ],
+        },
         # Arrow's and Polars' inputs cross the engine's binding; incompatible
         # on Windows, where pyarrow has no arm64 wheel (SQ_WINDOWS_NOT_BUILT).
         "test_inputs_arrow.py": {"imports_sqlearn": True},
