@@ -1,0 +1,448 @@
+---
+type: spec
+tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine]
+summary: "Design spec for issue #115: sqlearn asks the cheapest question first to know whether an input's data changed (a count of writes for DuckDB tables, the file system's or the server's facts for files) and hashes only when in doubt, never giving a stale answer."
+related: [docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, engine/src/session/keys.cpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md]
+qmd: {metadata: {type: spec, tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine], archived: false}}
+mdindex: [qmd=09d235]
+---
+# Knowing that data changed: the cheapest question first
+
+Status: approved by Tomas (2026-12-16: "Approve"); designed with him on
+2026-12-16, case by case. Issue
+[#115](https://github.com/glaucis/sqlearn/issues/115). The research it rests on:
+[change-detection-metadata.md](../questions/change-detection-metadata.md).
+Amends G2's data key
+([ADR 0100](../adr/0100-g2-the-session-and-inputs.md), spec
+[§4.3](archived/native-engine-g2-session-and-inputs.md)).
+
+## 1. Why
+
+sqlearn keeps what each step learned in the learning store (ADR 0076), so a
+notebook cell run again, or a search's folds and trials, never learn the same
+thing twice. For that it must answer one question on every `learn`, `train`
+or search call: *is this the same data as last time?* A wrong "yes" is a
+stale answer, the one failure that matters.
+
+G2 answers it with a **content hash** for everything but local files: always
+right, but one full read of the data on every call, even when nothing
+changed. For a table of 100 GB that is minutes a call (an estimate; never
+measured), and for a remote file a download a call.
+
+Tomas's words:
+
+- 2026-12-15, on the issue: "Before we implement any hash. We could try to
+  find any other different meta data we can retrieve and see if data has
+  changed."
+- 2026-12-16: "create spec where we could see data changes without using
+  hashing"; his own split of the inputs: data "persistent as a table inside of
+  duckdb", or external, where it is "a file" or lives in memory "like pandas
+  or polars"; and for each, "can we ... store some timestamp or any other
+  information like meta data and that way see if it has changed? No need to
+  hash all of it."
+- His worry: "if user dataset is like 100GB ... it will be slow?"
+- On testing: "we will need to test all these cases fro a1 to e1 in all
+  possible scenarios and most extreme edge cases. most bizarre and unique".
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- **The one rule: ask the cheapest question first, hash only when in doubt.**
+  For each kind of input, a sign that costs no read of the data decides where
+  one exists; the content hash decides whenever the sign is missing, moved or
+  ambiguous.
+- A DuckDB table nobody wrote to, a file nobody touched and a remote file the
+  server says is the same are recognised **without reading them**.
+- Every case below (A1 to E1) has its rule, its tests and its bizarre
+  scenarios, on the five places.
+- One ADR saying how sqlearn knows that data changed, per kind, and why each
+  sign is exact.
+
+**Non-goals**
+
+- No new public API: `sq.` is unchanged.
+- The learning store itself is G5's. This work changes how G2's key is found,
+  not what the store does with it.
+- Frames in memory (pandas, numpy, Polars, Arrow, dicts and lists), streams
+  and Polars LazyFrames keep today's hash (§4.4, §4.5).
+- The five later parts of §7 are named here and built later, each measured
+  first.
+- No benchmark is run by this work without Tomas's go-ahead (ADR 0072).
+- A write that lands between the moment the key is taken and the learning
+  pass is as today, not this spec's.
+
+**Anti-goals** (a failure even if it runs)
+
+- **A stale answer**: data that changed, read as unchanged, by any path, on
+  any place. Learning again when nothing changed is allowed (a cost, counted
+  by the tests), never the reverse.
+- A sign that can come back to an earlier value used as a key: an address in
+  memory, a block id, a size that resets.
+- Keeping the user's data alive, or copying it, to recognise it (ADR 0076).
+- A request to anything but the address the user passed (ADR 0006).
+- Private internals of DuckDB, pandas or Polars used where a public way
+  exists.
+
+## 3. Approaches
+
+Three ways were weighed for the whole of it.
+
+| | What | Trade-off |
+|---|---|---|
+| **A. A sign first, the hash when in doubt** (chosen, Tomas, 2026-12-16) | Per kind, a cheap sign that only moves forward or is tied to the content; the hash kept as the check and the fallback | No read in the common case; never stale. The first `learn` of a table still hashes once, so that a later doubt can be checked against it |
+| B. A sign alone, no hash | When the sign moved, learn again without checking | No hash anywhere, but a write to another table of the database makes sqlearn learn again for nothing; Tomas chose A for this: "agreed. first." |
+| C. The hash for everything, made faster | Today's rule, with a quicker hash | Still one read a call; solves none of the 100 GB worry |
+
+For frames in memory no sign exists (§4.4), so the choice there was the hash
+or learning again on every call; Tomas chose the hash for each of C1 to C5.
+
+## 4. Decisions
+
+### 4.1 The data key stays; a remembered sign finds it
+
+The data key G2 gives (ADR 0100) keeps its meaning and, for everything that
+is hashed, its form: `("content", scheme, rows, hash, schema)`. Equal content
+is still one key, whatever its kind, and every key stays stable for saving
+(G11).
+
+What is new is a **memory of signs** in the session, process-wide and under
+its lock: for a source, the sign it had when its key was last computed, and
+that key. On a read:
+
+1. The sign is read, **before** the data.
+2. The sign equals the remembered one: the remembered key is given. Nothing
+   is read.
+3. Otherwise (no memory, the sign moved, or doubt): the key is computed by
+   today's hash, and the sign and key are remembered, unless the doubt
+   forbids it (§4.2).
+
+Reading the sign first makes the one race safe: a write between the sign and
+the data puts new data under an old sign, which costs one needless hash
+later, never a stale answer.
+
+The memory holds signs and keys, never data, and no reference to the user's
+objects. After a restart it is empty, so the first read of each source
+hashes, as today.
+
+### 4.2 Group A: data inside DuckDB
+
+**The sign: a count of writing commits, per attached database** (the "write
+count"). DuckDB keeps no version or last-changed time for a table, and
+nothing in SQL closes the gap (the research, §1). But every write, of every
+kind and from every connection, must be committed, and every commit passes
+one function of DuckDB that calls a public extension hook. sqlearn registers
+there and adds one to the database's count for each commit that wrote to it.
+The count only goes up, so no earlier value can come back.
+
+| # | Case | Rule |
+|---|---|---|
+| A1 | A table of an in-memory database | The write count of its database |
+| A2 | A table of a database file | The same, plus the file's facts (§4.3) for the time the file was not attached |
+| A3 | A temporary table | The write count of its connection's temporary database |
+| A4 | A view | The write counts of every database its tables are in, plus the connection's settings |
+
+For all four (Tomas, in his words: "if counter ... has not changed... we
+know what to do"; "if it changed... we check hash... if hash is same again we
+have values ... if hash changed - recalculate all"):
+
+- Count the same: the remembered key. Nothing read.
+- Count moved: the table is hashed. The same hash: its learned values are
+  reused. Another hash: everything that read it is learned again. Either way
+  the new count is remembered, so the next call reads nothing.
+
+The count is per database, so a write to `customers` sends `sales` to the
+hash once; that is the price of approach A, and a count per table is a later
+part (§7).
+
+**Doubt.** In each of these the sign is not trusted, the key is hashed, and
+**nothing is remembered**:
+
+- The read happens inside a transaction the user left open on the
+  connection. Its own unsaved writes are visible to it and not counted; and
+  its snapshot may be older than the count, so remembering the hash under the
+  count would give a stale answer once the transaction ends.
+- The database is not DuckDB's own storage opened by this process: a SQLite,
+  PostgreSQL or MySQL database attached through an extension, a lake or a
+  remote catalogue. Another program can write there without DuckDB's commit.
+  (The agent's addition, not discussed with Tomas.)
+- The database is a file attached read-only or over the network: DuckDB
+  may hold no lock on it there, so another program could write it. (The
+  agent's call, from the review; the trial may lift it where it shows a
+  lock is held.)
+- sqlearn cannot say which database a commit wrote to.
+
+**What a name means.** The memory is filed by the table DuckDB resolves the
+name to (database, schema, table), resolved on every read, so `USE` or a
+temporary table appearing over a real one of the same name (A3) reaches
+another entry. The database's identity must be a value never used again in
+the process (not a pointer, not a name): detaching one file and attaching
+another under the same name is another database.
+
+**A2, the time the file was closed.** The count starts from zero when a file
+is attached. For a file attached again in one process, the memory also holds
+the facts of the file and of its `.wal` file (§4.3) and the checkpoint number
+in the file's header; all the same means nobody wrote to it meanwhile.
+Anything else is a hash. While the file is attached DuckDB's lock keeps other
+programs from writing it (to be shown by the trial, §5).
+
+**A4, a view.** DuckDB records no list of a view's tables, so sqlearn has
+DuckDB bind the view **again on every read** and collects what the plan
+reads, through views inside views. The sign is the list of sources the
+binding resolved, each with its own sign, and the write count of every
+database a view on the way is defined in (a view redefined is a write
+there). So a name that now means another table, or a view replaced in
+another database, is seen. The view is trusted by signs only when **every**
+source is a table of A1 to A3 (or a file of §4.3) and nothing in it can
+answer differently without a write: a function that moves by itself
+(`random()`, `now()`, a sequence), a user's own function (a Python function
+is taken as able to change, whatever it declares), a variable
+(`getvariable`, which DuckDB folds into a constant at bind), a macro, a
+table function, or anything else folded at bind. The test is a list of what
+is allowed, not of what is refused: a plan node or function sqlearn does not
+know is doubt. Its memory is filed by the view's query text and **the
+connection's settings** (all of them: a chosen list would drift from
+DuckDB's), since a setting changes an answer without a write (the time
+zone, the search path). Anything sqlearn cannot name: the hash, as today.
+(The binding on every read and the allowed list are the agent's calls, from
+the review, under Tomas's "in any doubt, hash".)
+
+**sqlearn's own writes** (a stream's copy, anything a later group stages) go
+to its private database, so they never move the count of a user's database.
+
+### 4.3 Group B: files
+
+**B1, a local file or glob.** Already keyed without a hash (real path, size,
+modification time). Tomas: "we can keep also more meta data like file size in
+bytes and etc... why not?" The key of each matched file becomes every fact
+the file system keeps that stays the same while the data does:
+
+| Fact | What it catches |
+|---|---|
+| Real path | Another file |
+| Size in bytes | Most rewrites |
+| Modification time, in nanoseconds | A rewrite of the same size |
+| Change time, which the system sets and no tool can set back | A modification time put back (`cp -p`, `rsync -t`, `touch -d`) |
+| Creation time, where the system has one | A file deleted and made anew |
+| Identity number (inode, or Windows' file index) and device | A file swapped for another by rename |
+| For Parquet: the footer's row count and each column's statistics | A further cheap fact; no data is read |
+
+The last-read time stays out: it moves when anyone reads the file, sqlearn
+included. The list of matches is part of a glob's key, as today.
+
+**The "too fresh" rule** (git's racy rule). A file whose modification or change
+time lies within a margin of the moment sqlearn looked could be written again in
+the same clock tick with every fact unchanged. Such a file's key holds a hash of
+its bytes beside its facts, and keeps that form for as long as its facts stay
+the same; a file not fresh when first read has the facts alone. On a later read
+of a file learned fresh, with the facts the same, the bytes are hashed once more
+with the file no longer fresh; from then on the memory gives the key for those
+facts with no read. After a restart, or for a saved pipeline, the memory is
+empty, so a key holding a bytes' hash is found again by hashing the bytes once.
+The margin is never narrower than the file system's time step and is 10 seconds
+where that is unknown (DuckDB's own margin for its file cache). The facts are
+read before the file and again after it; if they differ, the file changed during
+the read and nothing is remembered.
+
+**B2, a remote file.** Today hashed: downloaded on every call. Instead one
+small request to the address the user passed returns the size, the
+Last-Modified time and the version tag (ETag), through DuckDB's file system
+(`GetVersionTag`), which the user's installed `httpfs` fills.
+
+| The server | Rule |
+|---|---|
+| An object store at its provider's own address (`s3://`, `gs://`, `r2://`, `az://`), whose tag changes with the content | The tag, size and time are the key. The same: nothing downloaded. Another: learn again |
+| An ordinary web server (`http://`, `https://`), or an object-store address pointed at another server (a custom endpoint), with a tag or a Last-Modified time | The same facts, trusted only when Last-Modified is more than 10 seconds older than the response's own `Date`: such servers often build the tag from the time in seconds and the size. A fresher file is hashed |
+| Neither a tag nor a time | Hashed, as today |
+
+The request must reach the server on every read: an answer from a cache
+(DuckDB's `enable_http_metadata_cache`, or any other) would give an old tag
+for new content. If the trial finds no way to ask past every cache, B2
+stays hashed. (The custom endpoint's row and this rule are the agent's
+calls, from the review.)
+
+Not every server gives a tag (Tomas asked); one that gives nothing only
+loses the speed-up. A remote glob's listing gives each file's facts, and the
+list is part of the key.
+
+**B3, an Arrow dataset over files.** The dataset's own list of files, each
+by B1 or B2, plus its description: the schema, the partitioning and any
+filter it carries. A dataset over tables in memory is a frame (§4.4). Not
+tried in the research: the trial shows whether the list and the description
+can be read reliably; if not, B3 stays hashed.
+
+### 4.4 Group C: frames in Python's memory
+
+| # | Case | Rule |
+|---|---|---|
+| C1 | A pandas DataFrame or Series | The hash, as today |
+| C2 | A numpy array | The hash, as today |
+| C3 | A Polars DataFrame | The hash, as today |
+| C4 | An Arrow Table or RecordBatch | The hash, as today |
+| C5 | A dict or list of columns | The hash, as today |
+
+Tomas, for each: "hash". Nothing short of reading the values shows a change
+(the research, §3 to §5): `df.loc[0, "a"] = 9` writes the same memory and
+leaves the object, its address and its shape as they were, and nothing keeps
+a mark; an address is reused by a new frame (9 of 20 Polars columns replaced
+landed on the learned address); Polars and Arrow share numpy's and pandas'
+memory without a copy, and an Arrow buffer can be written through Python's
+buffer protocol. So ADR 0076's "Polars, Arrow: the object itself (they are
+immutable)" is false, as ADR 0100 already ruled.
+
+The other choice, learning again on every call, was put to Tomas and not
+taken. A frame is never larger than memory, so its hash is one read of
+memory; the faster hash of raw buffers is a later part (§7).
+
+### 4.5 Groups D and E
+
+- **D1, a stream:** as built. It can be read once, is copied once, and is
+  hashed during the copy at no extra read; no sign exists to compare.
+- **D2, a Polars LazyFrame:** as built for now (copied and hashed each
+  read). A plan over files alone could be known by its text and its files,
+  but that reads a Polars format Polars may change, a plan may hold frames
+  and the user's own functions, and the user with files can pass the path
+  (B1). A later part (§7).
+- **E1, a DuckDB relation:** as a view (A4): every source by its own rule
+  (a table by its write count, a view by its sources, a file by its facts, a
+  frame by its hash), filed by the relation's query text and the
+  connection's settings. Trusted without a hash only when every source can
+  be named and is unchanged; otherwise the query runs and its result is
+  hashed.
+
+### 4.6 The tests
+
+Written **before** any sign replaces the hash, so they first prove today's
+hash; a sign replaces the hash for its kind only when it passes them (the
+issue's testing plan, 2026-12-15).
+
+**The one rule every test checks:** whatever sqlearn reuses must equal what it
+would learn from scratch in a fresh session. Until G5's store exists, in the
+key's own terms: a key given from the memory equals the key a fresh session
+computes by the full hash, and for a file keyed by its facts (local or remote),
+bytes that differ never give an equal key. When G5 lands the same suite runs
+through `learn`. Each test also counts the reads (through a test seam the
+session gives), so it shows where a sign saved the work and where sqlearn
+learned again for nothing.
+
+**The matrix** is the issue's: every input kind (A1 to E1 and their
+variants), every path into sqlearn, every kind of change, every size of
+change, timing and threads, and generated sequences (Hypothesis in Python,
+RapidCheck in C++), failing ones shrunk and kept as fixed cases.
+
+**The bizarre cases,** each by name, gathered case by case on 2026-12-16:
+
+- Tomas's: three tables `a`, `b`, `c`; learn from `a`; rename `a` to `d`,
+  then `c` to `a`; in one transaction and in two. Also `learn("d")`, and the
+  old `c` holding `a`'s exact values.
+- A table dropped and another created under its name with the same row
+  count.
+- A value changed and changed back (A, B, A).
+- A write rolled back; a write in a transaction still open at the call; a
+  read through a connection whose snapshot is older than another
+  connection's commit, then again after its transaction ends.
+- A write from a second connection, from a cursor, from an appender, from
+  the C++ API, and from another thread during a learn.
+- `USE` to another schema or database; a file detached and another attached
+  under its name; the same file attached twice; a file attached read-only.
+- A temporary table appearing and disappearing over a real one of its name.
+- A view redefined; a view over a view; a view reading a file, a frame, a
+  table function, `random()`; a setting changed under a view (the time
+  zone, the search path).
+- A table of a SQLite database attached through its extension, written by
+  another process.
+- A file rewritten at the same size within the clock's step; touched
+  without change; its modification time set back; replaced by rename;
+  deleted and made anew; a glob gaining and losing a file; a file on a
+  shared folder (the Linux machine's virtiofs).
+- A remote file behind a local HTTP server in the test (never the network):
+  a strong tag, a weak tag, a tag built from time and size, none, a
+  Last-Modified inside and outside the margin.
+
+**Where they run:** the five places, with the sanitizers and in the full
+tier; the long generated runs and the larger-than-memory data in the weekly
+tier. The metadata itself differs by place (time steps, inodes against file
+indexes, Windows' change time), so no place stands for another.
+
+## 5. The parts, in order
+
+1. **The trial**: a throwaway C++ program and scripts, kept out of the checks,
+   that show or refute each unproven point: the commit hook sees every write
+   (duckdb-python's default connection, cursors, appenders, the C API, temporary
+   tables, `ATTACH`ed files); a database identity never reused; DuckDB's lock on
+   an attached file, read-write, read-only and over the network; a view's and a
+   relation's sources from the bound plan, and what binding folds away
+   (variables, macros, a user's functions); `httpfs`'s version tag, and a
+   request that passes every cache; a dataset's file list and description;
+   Windows' change time. Its findings are written into this spec and the ADR.
+   **If the hook fails, group A stays hashed and the design goes back to
+   Tomas.**
+2. **The tests** of §4.6, proving today's hash.
+3. **Group A**: the write count, the memory of signs, tables, temporary
+   tables, views.
+4. **Group B**: the file's facts and the "too fresh" rule, remote files,
+   datasets.
+5. **E1**: relations.
+6. **The ADR and the documents** (§6).
+
+The plan is an index with one plan a part.
+
+## 6. What changes elsewhere
+
+- A new ADR (0101): how sqlearn knows that data changed, the rule of §2, each
+  kind's sign and why it is exact. It amends ADR 0100's data key and corrects
+  ADR 0076's table (Polars and Arrow by the object; a DuckDB table by name
+  and row count).
+- `GLOSSARY.md`: **data key** amended; **write count** and **memory of
+  signs** added.
+- `docs/questions/change-detection-metadata.md` archived, its answer here
+  and in the ADR.
+- The storage read kept for the changed-in-place warning (#50) stays as it
+  is.
+- `HANDOFF.md` and issue #115.
+
+## 7. Later parts, each measured before it is built
+
+Each needs Tomas's go-ahead for its measurement (ADR 0072) and its own short
+spec.
+
+- The hash taken during the learning pass, so the first `learn` of a table
+  has no extra read.
+- Only the columns the pipeline reads hashed, so a change in an unused
+  column learns nothing again.
+- A write count per table (DuckDB's private internals: its own trial).
+- The hash of raw memory in C++ for numpy, pandas, Polars and Arrow.
+- A Polars LazyFrame over files known by its files.
+
+## 8. Left to the builder
+
+- Where the memory of signs lives and how it is bounded (it holds one entry
+  a source; a bound and a cleaner if it can grow without limit, ADR 0082's
+  spirit).
+- How the hook is installed on connections that exist and on those opened
+  later, and how the database's identity is made.
+- The margin per file system, within §4.3's rule.
+- Which hash the bytes of a "too fresh" file get.
+- The test seam that counts reads.
+- How the facts-only key of a file is carried into a saved pipeline (G11
+  decides its form; a restored file reading as changed is allowed).
+
+## 9. Open questions
+
+None of Tomas's. Not measured, and offered to him without an answer yet: the
+hash's cost beside a plain pass over the same table (about 1 GB, under a
+minute).
+
+## 10. Done when
+
+- The trial's findings are written down, and each of A1 to B3 and E1 either
+  follows its rule above or, where the trial refuted it, stays hashed with
+  the reason recorded.
+- A table nobody wrote to, a local file nobody touched and a remote file
+  with an unchanged trusted tag are keyed with no read of their data, shown
+  by the counting tests.
+- Every test of §4.6 passes on the five places; no test shows a stale
+  answer.
+- The ADR and §6's documents are written; `just verify local` and
+  `just loop` pass, and GitHub on the five places after the push, on Tomas's
+  word.
