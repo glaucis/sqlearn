@@ -102,10 +102,19 @@ def test_a_polars_frame_is_read_in_place():
 
 
 def test_a_polars_lazy_frame_is_read():
-    """A LazyFrame is run by Polars when it is read; equal results, equal
-    keys."""
+    """A LazyFrame is run by Polars once, into sqlearn's copy; equal results,
+    equal keys."""
     lazy = pl.LazyFrame(_COLUMNS).filter(pl.col("a") > 0)
-    source = _read_in_place(lazy, _ROWS, _SCHEMA)
+    before = _catalogue()
+    source = _native.read(lazy)
+    assert source.relation.fetchall() == _ROWS
+    assert [(name, str(dtype)) for name, dtype in source.schema] == _SCHEMA
+    assert _catalogue() == before
+    copies = engine._connection().sql(
+        "SELECT count(*) FROM duckdb_tables() WHERE database_name = '__sqlearn_feed'"
+    )
+    assert copies.fetchall() == [(1,)]
+    assert _native.read(lazy).key == source.key
     assert _native.read(pl.DataFrame(_COLUMNS)).key == source.key
 
 

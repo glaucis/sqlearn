@@ -19,15 +19,9 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
-#include "duckdb_python/arrow/single_use.hpp"
-#include "duckdb_python/dataframe.hpp"
-#include "duckdb_python/engine/connection.hpp"
-#include "duckdb_python/import_cache/modules/pyarrow_module.hpp"
-#include "duckdb_python/import_cache/python_import_cache.hpp"
-#include "duckdb_python/import_cache/python_import_cache_item.hpp"
+#include "duckdb/transaction/transaction_context.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/pyconnection/seam.hpp"
-#include "duckdb_python/pyutil.hpp"
 
 #include <Python.h>
 #include <nanobind/nanobind.h>
@@ -94,7 +88,8 @@ PendingDrops &pending_drops() {
 bool drop_copy(duckdb::DatabaseInstance &database, const std::string &table) noexcept {
     try {
         duckdb::Connection con(database);
-        return !con.Query("DROP TABLE IF EXISTS " + table)->HasError();
+        // Without IF EXISTS: a copy this connection cannot see is not gone.
+        return !con.Query("DROP TABLE " + table)->HasError();
     } catch (...) {
         return false;
     }
@@ -168,25 +163,44 @@ private:
 
 namespace {
 
-/// Say whether `data` can be read only once, by duckdb-python's own
-/// classification (`ClassifyArrowObject` and the scan's single-use check): an
-/// Arrow stream capsule, a pyarrow `RecordBatchReader` and a pyarrow
-/// `Scanner`; and a Polars `LazyFrame`, which runs its plan on every read, so
-/// two reads may see different data and only a copy keeps its key and its
-/// rows the same. A pyarrow `MessageReader` is read by DuckDB through
-/// `from_arrow` alone, so registering it was refused already.
+/// Say whether `data` is an instance of a class of a module already loaded,
+/// looked up through `sys.modules` alone: nothing is imported, so a module the
+/// user never loaded classifies nothing.
+/// @param data The user's object.
+/// @param module The module's name.
+/// @param name The class's name in it.
+/// @return Whether `data` is an instance of it.
+bool is_instance_of_loaded(const nb::handle &data, const char *module, const char *name) {
+    const nb::dict modules = nb::borrow<nb::dict>(nb::module_::import_("sys").attr("modules"));
+    if (!modules.contains(module)) {
+        return false;
+    }
+    const nb::object type = nb::getattr(modules[module], name, nb::none());
+    if (type.is_none()) {
+        return false;
+    }
+    const int found = PyObject_IsInstance(data.ptr(), type.ptr());
+    if (found < 0) {
+        throw nb::python_error();
+    }
+    return found == 1;
+}
+
+/// Say whether `data` can be read only once, by what duckdb-python's
+/// classification names (`ClassifyArrowObject` and the scan's single-use
+/// check): an Arrow stream capsule, a pyarrow `RecordBatchReader` and a
+/// pyarrow `Scanner`; and a Polars `LazyFrame`, which runs its plan on every
+/// read, so two reads may see different data and only a copy keeps its key
+/// and its rows the same. A pyarrow `MessageReader` is read by DuckDB through
+/// `from_arrow` alone, so registering it was refused already. Asked through
+/// Python alone, as duckdb-python's statics do not all link under MSVC.
 /// @param data The user's object, registered.
 /// @return Whether it is copied.
 bool is_stream(const nb::handle &data) {
-    if (nb::isinstance<nb::capsule>(data) || duckdb::IsSingleUseArrowReader(data) ||
-        duckdb::PolarsDataFrame::IsLazyFrame(data)) {
-        return true;
-    }
-    if (!duckdb::ModuleIsLoaded<duckdb::PyarrowDatasetCacheItem>()) {
-        return false;
-    }
-    auto &cache = *duckdb::DuckDBPyConnection::ImportCache();
-    return duckdb::PyUtil::IsInstance(data, cache.pyarrow.dataset.Scanner());
+    return nb::isinstance<nb::capsule>(data) ||
+           is_instance_of_loaded(data, "pyarrow", "RecordBatchReader") ||
+           is_instance_of_loaded(data, "pyarrow.dataset", "Scanner") ||
+           is_instance_of_loaded(data, "polars", "LazyFrame");
 }
 
 /// Copy a registered stream into a new table of sqlearn's private database,
@@ -202,10 +216,16 @@ std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::stri
     const auto table = duckdb::SQLIdentifier::ToString(feed_database) + ".main." +
                        duckdb::SQLIdentifier::ToString(std::format("stream_{}", ++copies_made));
     auto &context = *con.context;
-    // Held from the check to the copy, so no result of the user's can open in
-    // between and be ended by it, as duckdb-python's own writes are.
-    const duckdb::engine::ConnectionClaim claim(context);
-    duckdb::engine::VerifyNoOpenResult(context);
+    // A copy made inside the user's transaction is seen by it alone, so the
+    // drop, on a connection of its own, could never reach it.
+    if (!context.transaction.IsAutoCommit()) {
+        throw core::UserError(
+            std::format("sqlearn cannot copy the {} passed inside an open transaction.", kind),
+            "A stream is read once, into a copy sqlearn drops later; a copy made inside the "
+            "transaction is seen by it alone, so it could not be dropped.",
+            "Commit or roll back the transaction first, or pass the data as a table (a "
+            "pyarrow Table, say), which is read in place.");
+    }
     duckdb::ErrorData error;
     {
         // The copy reads every row: no Python object is touched meanwhile.

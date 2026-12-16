@@ -243,8 +243,10 @@ def test_a_stream_works_on_a_read_only_database(tmp_path):
         source = _native.read(_capsule())
         assert source.relation.fetchall() == [(1, "x"), (2, "y")]
         assert _users_tables(con) == before
+        assert len(_copies()) == 1
         del source
         gc.collect()
+        assert _copies() == []
 
 
 def test_a_dropped_stream_drops_its_copy():
@@ -258,3 +260,33 @@ def test_a_dropped_stream_drops_its_copy():
     del second
     gc.collect()
     assert _copies() == []
+
+
+def test_a_stream_inside_an_open_transaction_is_refused():
+    """A copy made inside the user's transaction is seen by it alone and
+    could never be dropped, so a stream is refused there, with a Fix: line."""
+    con = duckdb.connect()
+    con.begin()
+    sq.set_config(connection=con)
+    with pytest.raises(SqlearnError, match=r"(?s)open transaction.*Fix: Commit"):
+        _native.read(_capsule())
+    con.rollback()
+    assert _native.read(_capsule()).relation.fetchall() == [(1, "x"), (2, "y")]
+
+
+def test_a_copy_whose_drop_fails_is_dropped_at_the_next_read():
+    """A drop that fails, here against another cursor's change to the copy
+    not yet committed, is queued and done at the next read."""
+    source = _native.read(_capsule())
+    [(table,)] = _copies()
+    other = engine._connection().cursor()
+    other.begin()
+    other.execute(f"COMMENT ON TABLE {_FEED}.main.{table} IS 'held'")
+    del source
+    gc.collect()
+    assert _copies() == [(table,)]
+    other.rollback()
+    kept = _native.read(_capsule())
+    assert table not in {name for (name,) in _copies()}
+    assert len(_copies()) == 1
+    del kept
