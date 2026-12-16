@@ -1,0 +1,98 @@
+---
+type: task
+tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session]
+summary: "Index plan for issue #115: the six parts that make sqlearn ask the cheapest question first to know whether data changed (the trial, the tests, DuckDB tables, files, relations, the ADR), with their order, constraints and review focus."
+related: [docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection-part-1-trial.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
+---
+# Knowing that data changed: index plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use
+> superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use
+> checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** sqlearn recognises unchanged data without reading it wherever a
+cheap exact sign exists, and hashes only when in doubt, never giving a stale
+answer (issue [#115](https://github.com/glaucis/sqlearn/issues/115)).
+
+**Architecture:** The data key G2 gives keeps its meaning. A memory of signs
+in the C++ session (`engine/src/session`) maps a source's sign (a database's
+write count, a file's facts, a server's tag) to the key last computed for it;
+an equal sign gives the remembered key with no read, anything else falls back
+to today's hash. The write count comes from a DuckDB commit hook
+(`ClientContextState::TransactionCommit`) installed on every connection of
+the database.
+
+**Tech Stack:** C++23, DuckDB 2.0's and duckdb-python's C++, nanobind,
+Catch2, RapidCheck, pytest, Hypothesis, Bazel under `just`.
+
+**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md)
+
+## Global Constraints
+
+- **Never a stale answer.** In any doubt the hash decides, and nothing is
+  remembered where the spec's §4.2 forbids it.
+- A sign that can return to an earlier value is never a key: no address, no
+  block id, no size that resets.
+- The sign is read before the data.
+- No public API change: `tests/public_api.txt` stays as it is.
+- No benchmark runs without Tomas's go-ahead (ADR 0072).
+- Nothing is downloaded or installed without Tomas's go-ahead; no request
+  goes anywhere but an address a test's own local server gives.
+- The user's data is never copied or kept alive to recognise it.
+- The bindings convert and decide nothing (ADR 0070); on Windows they call
+  only DuckDB core, header-inline members, `ConnectionLockGuard`,
+  `DuckDBPySeam::RegisterSource` and Python-level calls (`HANDOFF.md`, traps).
+- Trees are walked with an explicit stack, never by recursion (ADR 0098): a
+  view's plan included.
+- Every subagent's brief carries `docs/agents/background-work.md`'s rules and
+  names `codegraph_explore` and qmd (`docs/agents/finding-things.md`); no
+  `git stash`.
+- The checks of `CLAUDE.md` at each commit; `just loop` before a push; pushes
+  on Tomas's word.
+
+## Review Focus
+
+Each line's test belongs to the part named; the spec's §4.6 lists it by name.
+
+1. A read inside a transaction the user left open, or through a snapshot
+   older than another connection's commit: hashed, nothing remembered, and
+   the next read after the transaction ends is right (part 3).
+2. A table of a database that is not DuckDB's own storage (SQLite through
+   its extension), written by another process: hashed every read (part 3).
+3. A setting or a variable changed under a view or a relation, no write:
+   seen (parts 3 and 5).
+4. A file rewritten at the same size within the clock's step, or with its
+   modification time set back: seen (part 4).
+5. A server's answer from a cache, or a tag built from time and size: never
+   trusted as exact (part 4).
+
+## The parts
+
+| Part | What | Plan | State |
+|---|---|---|---|
+| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | to do |
+| 2 | The tests of the spec's §4.6, proving today's hash | written after part 1 | |
+| 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | written after part 1 | |
+| 4 | Group B: the file's facts and the "too fresh" rule, remote files, datasets | written after part 1 | |
+| 5 | E1: relations | written after part 1 | |
+| 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | written after part 1 | |
+
+Parts 2 to 6 get their plans once part 1's findings are in the spec: the
+trial decides which cases follow their rule and which stay hashed, and the
+names and signatures of the hook, so a plan written before it would guess.
+**If the trial refutes the commit hook, group A stays hashed and the design
+goes back to Tomas before part 3 is planned.**
+
+Where the work will land (to be fixed by each part's plan):
+
+- `engine/src/session/`: the write count and its hook, the memory of signs,
+  the file's facts, beside `keys.cpp` and `reading.cpp`.
+- `engine/src/bindings/inputs.cpp`: what touches Python (a dataset's file
+  list, a relation's query text).
+- `engine/tests/session/`: the C++ tests; `tests/library/`: the Python
+  tests through `sq.`'s reading seam.
+
+## Open questions
+
+None.

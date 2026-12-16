@@ -18,6 +18,31 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
+**#115, knowing that data changed without a hash: spec approved, plan
+written, nothing built** (Tomas, 2026-12-16: "Approve", after going through
+every case one at a time). The rule: the cheapest question first, the hash
+only when in doubt, never a stale answer. DuckDB tables by a count of writing
+commits (a commit hook), files by the file system's or the server's facts;
+frames in memory, streams and LazyFrames keep the hash (his "hash" for each).
+Spec `docs/specs/change-detection.md`, index plan
+`docs/plans/2026-12-16-change-detection.md`, part 1
+`docs/plans/2026-12-16-change-detection-part-1-trial.md`.
+
+- **Next: part 1, the trial**, a throwaway on a branch never merged that
+  shows or refutes each unproven point; parts 2 to 6 are planned from its
+  findings. If the commit hook fails, group A stays hashed and the design
+  goes back to him.
+- **Waits on him:** how the plan is carried out (subagents, or this
+  session); his word before `INSTALL httpfs` (a download, part 1's Task 6);
+  the small measurement of the hash's cost, offered and not answered (about
+  1 GB, under a minute).
+- The agent's calls in the spec, his to overrule: a view bound again on
+  every read and trusted only by a list of what is allowed; a database file
+  attached read-only or over the network, and a table of another kind of
+  database (SQLite, PostgreSQL), always hashed; a server asked past every
+  cache; a custom S3 endpoint given the 10-second rule; a "too fresh" file
+  keeping its bytes' hash in its key.
+
 **Phase 4's first group, G1 (#82), expressions and names: built, merged into
 `main` and pushed (2026-12-15, his "Merge all to main").**
 Tomas, 2026-12-14: "Yes do phase 4", "Keep api. We can change it any time.",
@@ -394,9 +419,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115 in a fresh session** (his words, 2026-12-15): a spec and plan for
-   metadata first, the hash only when in doubt, from the research and the
-   testing plan on the issue.
+0. **#115, part 1, the trial** (the spec and plan are written, 2026-12-16;
+   "In progress" above).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
