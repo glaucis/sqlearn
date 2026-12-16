@@ -3,11 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-15 · Branch: `main`, G1 merged and pushed (`9f1c5676` to
-`1fef8829`), the weekly run's fixes and the cache bounds after it, pushed;
-`g1-expressions` deleted · Checks: `just loop` passed on all three on each
-pushed tip; on GitHub at `05ff335f` `push.yml` and the weekly full tier green
-on all five places (weekly run 49565781267)
+Updated: 2026-12-16 · Branch: `main`, G2 merged locally from `g2-session`
+(his "Merge all to main"), not pushed · Checks: `just loop` passed on all three
+at the branch's tip; GitHub last green at `05ff335f` (G1)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -15,17 +13,6 @@ called done; `just loop` before a push; `just verify local deep` only on
 Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
-
-**Phase 4's G2 (#82), the session and inputs: spec approved, plans written,
-nothing built** (2026-12-15). Tomas: "yes start g2"; "user can pass all as
-it can pass to duckdb !", "we need support all that duckdb supports in and
-out"; extensions installed only by the user ("keep it"); a change of data
-seen by hashing ("hash... simple?"); "I approve" (the spec). Spec
-`docs/specs/native-engine-g2-session-and-inputs.md`; plans
-`docs/plans/2026-12-15-native-engine-g2.md` (the index, its three calls his
-to overrule) and its parts 1 and 2, eleven tasks on a branch `g2-session`.
-Filed with it: #114 (DuckDB's own signed extensions in our build). Next: his
-choice of how the plan runs, then Part 1.
 
 **Phase 4's first group, G1 (#82), expressions and names: built, merged into
 `main` and pushed (2026-12-15, his "Merge all to main").**
@@ -128,6 +115,40 @@ run; both stay unarchived until it runs), ADR 0089.
   starts `push.yml`, so the ref runs `bazel.yml` twice at once.
 
 ## Waiting on the user
+
+- **The push of `main` with G2** (2026-12-16): merged on his word, the push
+  (GitHub's five places, `push.yml`) waits on his word.
+- **G2's departures and rulings, his to overrule**: ADR 0100's "Departures
+  from the old Python" (the message form, DuckDB's size parser and its
+  differences, `connection=` a `TypeError`, keys by content whatever the
+  kind or connection, LazyFrames copied, a stream refused in an open
+  transaction, `__sqlearn_feed` visible instance-wide, one Windows skip list
+  for both places) and the build's rulings: the Xcode 27.3 build accepted
+  beside 27.2 (`dc1e0e2e`, the runner stays on 27.2 until GitHub's image has
+  27.3: then move its line and drop 27B52); the locked LLVM's macOS module map
+  taking the SDK's `usr/include` as textual (`4cbacfd0`); a table of a
+  database file read whole for its key (the block ids are reused, so storage
+  is no key) until #115; the hash covering float zeros' sign, nested values
+  and the 128-bit and interval types by their text, and text by its bytes
+  (`encode`), since DuckDB's `hash()` collides there (scheme 2); a JOIN
+  without `ORDER BY` re-learning each read (his "do what is best for now",
+  #116); a second targeted fix wave after the final review (stale answers
+  and a crash left by the first). (since 2026-12-16)
+- **For G3's spec, from G2's build**: a nested constant whose text does not
+  read back (a `TINYINT` leaf) is tried as a constant at every level, cubic
+  in its depth (250 deep 7.4 s), older than G2 and bounded by the bridge's
+  256-level cap on constants; `session.cpp`'s `set_config(connection=…)`
+  casts a type name unchecked (an `InternalError` for a lone surrogate, not a
+  crash); G4's `memory_check` runs its queries holding the GIL (release it,
+  as `hash_object` does); stream copies never ran on Windows (no pyarrow on
+  Windows arm64, one skip list for both places). The bridge's `to_python` is
+  no longer recursive (G2's fix wave), so the note below on its recursion is
+  out of date. (since 2026-12-16)
+- **Ideas filed 2026-12-15, for his review later**: #114 (DuckDB's own
+  signed extensions installed in our build), #115 (metadata before hashing;
+  the research in `docs/questions/change-detection-metadata.md`, the testing
+  plan and the platform notes on the issue), #116 (sqlearn independent of row
+  order, an order-free key). (since 2026-12-15)
 
 - **`just clean windows-vm` refuses on a compaction that is not running**
   (2026-12-15, three times): "prl_disk_tool still compacts …harddisk.hdd"
@@ -363,6 +384,15 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
+0. **The Windows VM recovers by itself** (his "Yes fix it here after g2",
+   2026-12-16): after a resume Windows sometimes comes back with its network
+   stuck (no address, exit 125); `prlctl reset "Windows 11"` brings SSH back
+   in about 50 s, no sign-in needed. The run should reset and retry by
+   itself, and the adapter's power saving be turned off in Windows.
+0. **#115 in a fresh session** (his words, 2026-12-15): a spec and plan for
+   metadata first, the hash only when in doubt, from the research and the
+   testing plan on the issue.
+
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
@@ -415,6 +445,19 @@ Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. Do not reopen what he has ruled.
 
+- **The Windows VM resumed with its network stuck** (2026-12-16): at the
+  lock screen with no address, SSH refused (exit 125); a replug of its
+  adapter did not help, `prlctl reset "Windows 11"` did, SSH in 50 s. No
+  sign-in exists or is needed. Fixing it in the run is "Next up" 0.
+- **MSVC does not link duckdb-python's out-of-line functions**
+  (`DuckDBPyConnection::Connect` unresolved, 2026-12-15; cause unproven):
+  the bindings call only DuckDB core, header-inline members,
+  `ConnectionLockGuard`, `DuckDBPySeam::RegisterSource` and Python-level
+  calls through nanobind.
+- **DuckDB's `hash()` is no content key on its own** (2026-12-16): it is
+  equal for `0.0` and `-0.0`, symmetric in an interval's parts and a
+  128-bit value's halves, equal for an empty and a NULL list, and follows a
+  NOCASE collation; G2's key adds the text (`encode`) where it collides.
 - **A subagent's background loop outlives it** (2026-12-15): Task 6's
   implementer left an `until grep …; do sleep 10; done` on a log line that
   never came, running 17½ hours after its report; ending a subagent ends none
@@ -492,6 +535,21 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **G2, the session and inputs, built and merged into `main`** (2026-12-15 to
+  2026-12-16, on `g2-session`; ADR 0100; #82): Part 1 the memory group, sizes
+  by DuckDB's parser, `sq.set_config` and `sq.get_config` on a C++ session, the
+  estimate and check before a hand-over, the bridge's depth from the session;
+  Part 2 the data keys, the string rule, in-memory inputs read in place through
+  duckdb-python's registry, streams and LazyFrames copied once into
+  `__sqlearn_feed`, relations and the refusals, the origin and the
+  saved-source warning, the old Python deleted; spec and plans archived.
+  Subagent-driven, every task reviewed, the branch reviewed whole, two fix
+  waves re-reviewed; `just loop` passed on all three. Found on the way: MSVC
+  does not link duckdb-python's out-of-line statics (`Connect`), so the
+  bindings call only DuckDB core, header-inline members, `ConnectionLockGuard`,
+  `DuckDBPySeam::RegisterSource` and Python-level calls; the research for #115
+  (two stale gaps closed: reused block ids, DuckDB's hash collisions).
 
 - **Background work ends with its task** (2026-12-15, `ebd1b0fe`, Tomas: "i
   start it when i need to use car"): `docs/agents/background-work.md` and a
