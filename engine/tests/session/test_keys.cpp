@@ -32,6 +32,8 @@ using sq::core::UserError;
 using sq::session::content_key;
 using sq::session::file_key;
 using sq::session::file_table;
+using sq::session::key_named;
+using sq::session::Named;
 using sq::session::notice_edit;
 using sq::session::storage;
 
@@ -256,4 +258,58 @@ TEST_CASE("a checkpoint writing inserted rows is not warned about", "[keys]") {
     CHECK_FALSE(shop.read().second.has_value()); // more rows: a new key, said by it
     shop.con.Query("CHECKPOINT");
     CHECK_FALSE(shop.read().second.has_value());
+}
+
+TEST_CASE("a reused block list with other data is a new key", "[keys]") {
+    // DuckDB hands out the smallest free block id, so after enough updates and
+    // checkpoints a table's block list repeats with other values in it (the
+    // research of #115, e1). The key must not repeat with it.
+    Folder folder;
+    duckdb::DuckDB db((folder.path / "reuse.duckdb").string());
+    duckdb::Connection con(db);
+    con.Query("CREATE TABLE t AS SELECT range AS a FROM range(300000)");
+    con.Query("CHECKPOINT");
+    constexpr int most_steps = 8;
+    constexpr int first_row = 5;
+    std::vector<std::pair<std::vector<std::int64_t>, std::uint64_t>> seen;
+    bool repeated = false;
+    for (int step = 0; step < most_steps && !repeated; ++step) {
+        con.Query("UPDATE t SET a = -" + std::to_string(step + 1) +
+                  " WHERE a = " + std::to_string(step + first_row));
+        con.Query("CHECKPOINT");
+        const auto table = file_table(con, "t").value_or(sq::session::FileTable{});
+        const auto blocks = storage(con, table.sql_name).blocks;
+        const auto named = key_named(con, Named::table, "t", false, false);
+        REQUIRE(named.content.has_value());
+        const auto now = named.content.value_or(sq::session::ContentKey{-1, 0, {}}).hash;
+        for (const auto &[earlier, hash] : seen) {
+            if (earlier == blocks) {
+                repeated = true;
+                CHECK(hash != now);
+            }
+        }
+        seen.emplace_back(blocks, now);
+    }
+    CHECK(repeated);
+}
+
+TEST_CASE("0.0 and -0.0 are different content", "[keys]") {
+    Fixture f;
+    const auto key = [&](const std::string &sql) { return content_key(f.con, sql).hash; };
+    CHECK(key("SELECT 0.0::DOUBLE AS x") != key("SELECT -0.0::DOUBLE AS x"));
+    CHECK(key("SELECT 0.0::FLOAT AS x") != key("SELECT -0.0::FLOAT AS x"));
+    CHECK(key("SELECT 0.0::DOUBLE AS x") == key("SELECT 0.0::DOUBLE AS x"));
+    CHECK(key("SELECT 1::INTEGER AS i, 0.0::DOUBLE AS x") !=
+          key("SELECT 1::INTEGER AS i, -0.0::DOUBLE AS x"));
+    // A zero in a list or a struct: the sign is folded in by the same rule.
+    CHECK(key("SELECT [1.0, 0.0::DOUBLE] AS x") != key("SELECT [1.0, -0.0::DOUBLE] AS x"));
+    CHECK(key("SELECT {'a': 0.0::DOUBLE} AS x") != key("SELECT {'a': -0.0::DOUBLE} AS x"));
+}
+
+TEST_CASE("every NaN is one value to the key", "[keys]") {
+    // DuckDB treats all NaNs as one value (so a NaN with another payload is no
+    // stale answer: nothing computed in DuckDB tells them apart).
+    Fixture f;
+    CHECK(content_key(f.con, "SELECT 'nan'::DOUBLE AS x").hash ==
+          content_key(f.con, "SELECT -'nan'::DOUBLE AS x").hash);
 }

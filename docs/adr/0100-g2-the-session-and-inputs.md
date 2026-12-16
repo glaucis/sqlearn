@@ -54,10 +54,13 @@ api. We can change it any time.", 2026-12-14).
 - **The data key** (Tomas: "so yes, i believe answer is hash... simple?"; to
   "everything is read in place, everything in memory is hashed, only a stream
   is copied": "yes"): every input is hashed, the row count and DuckDB's hash of
-  each row with its row number, with the column names and types, except a
-  local file or glob (each file's real path, size and modification time) and a
-  table of a database file (the file, the table, row count, columns and storage
-  blocks, #50). Remote files are hashed too. Every key is now stable, so the
+  each row with its row number (and the sign of each float zero, which
+  DuckDB's hash does not see; every NaN stays one value), with the column
+  names and types, except a local file or glob (each file's real path, size
+  and modification time). A table of a database file is hashed too: its block
+  ids are reused by DuckDB after enough updates and checkpoints, so its storage
+  is no key (#115); the storage is read only for the changed-in-place warning
+  (#50). Remote files are hashed too. Every key is now stable, so the
   old connection token is unneeded. This amends ADR 0076, whose Polars and
   Arrow objects were trusted as immutable (they are not: `insert_column`,
   `replace_column`) and whose DuckDB table key, a name and a row count, missed

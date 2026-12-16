@@ -94,12 +94,37 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
     for (std::size_t i = 0; i < names.size(); ++i) {
         key.schema.emplace_back(names.at(i).GetIdentifierName(), types.at(i).ToString());
     }
-    const auto hashed =
-        run(con,
-            "SELECT count(*), coalesce(bit_xor(hash(t, rn)), 0) FROM (SELECT *, row_number() "
-            "OVER () AS rn FROM (" +
-                source + ")) AS t",
-            "the data");
+    // The columns are renamed by position, so a source with two columns of one
+    // name still has names to refer to. DuckDB's `hash` gives 0.0 and -0.0 one
+    // value, so the sign of each float zero joins the row's hash; a nested
+    // column holding floats joins as its text (which writes the sign). Every
+    // NaN stays one value, as in DuckDB's own comparisons.
+    std::string aliases;
+    std::string extras;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const auto column = "c" + std::to_string(i);
+        if (i != 0) {
+            aliases += ", ";
+        }
+        aliases += column;
+        const auto &type = types.at(i);
+        if (type.id() == duckdb::LogicalTypeId::FLOAT ||
+            type.id() == duckdb::LogicalTypeId::DOUBLE) {
+            extras += std::format(", (t.{0} = 0 AND signbit(t.{0}))", column);
+        } else if (type.IsNested()) {
+            const auto text = type.ToString();
+            if (text.find("FLOAT") != std::string::npos ||
+                text.find("DOUBLE") != std::string::npos) {
+                extras += std::format(", CAST(t.{} AS VARCHAR)", column);
+            }
+        }
+    }
+    const auto hashed = run(con,
+                            std::format("SELECT count(*), coalesce(bit_xor(hash(t, rn{})), 0) FROM "
+                                        "(SELECT *, row_number() OVER () AS rn FROM ({}) AS s({})) "
+                                        "AS t",
+                                        extras, source, aliases),
+                            "the data");
     // One row, as an aggregate without a group by gives.
     const auto chunk = hashed->Fetch();
     key.rows = chunk->GetValue(0, 0).GetValue<std::int64_t>();

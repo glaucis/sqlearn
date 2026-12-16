@@ -462,10 +462,10 @@ def test_a_qualified_or_temporary_table_name_is_resolved(tmp_path):
     con = duckdb.connect(str(path))
     con.execute("CREATE SCHEMA s; CREATE TABLE s.t AS SELECT 1 AS a")
     sq.set_config(connection=con)
-    assert _native.read("s.t").key[:3] == ("table", str(path.resolve()), "s.t")
+    assert _native.read("s.t").key[0] == "content"
     assert _native.read("db.s.t").key == _native.read("s.t").key
     con.execute("CREATE TABLE u AS SELECT 1 AS a; CREATE VIEW v AS FROM u")
-    assert _native.read("db.u").key[2] == "main.u"
+    assert _native.read("db.u").key == _native.read("u").key
     assert _native.read("v").key[0] == "content"  # a view: its content
     con.execute("CREATE TEMP TABLE u AS SELECT 2 AS a")
     shadowed = _native.read("u")
@@ -484,9 +484,9 @@ def _shop(tmp_path):
     return con
 
 
-def test_a_table_in_a_database_file_is_keyed_by_file_name_and_rows(tmp_path):
-    """A table of a database file is keyed by the file, its name, row count,
-    columns and storage, the same in any process."""
+def test_a_table_in_a_database_file_is_keyed_by_its_content(tmp_path):
+    """A table of a database file is keyed by its content, as every table,
+    the same in any process."""
     path = tmp_path / "db.duckdb"
     con = duckdb.connect(str(path))
     con.execute("CREATE TABLE t AS SELECT 1 AS a")
@@ -494,10 +494,25 @@ def test_a_table_in_a_database_file_is_keyed_by_file_name_and_rows(tmp_path):
     source = _native.read("t")
     assert source.relation.fetchall() == [(1,)]
     key = source.key
-    assert key[:5] == ("table", str(path.resolve()), "main.t", 1, (("a", "INTEGER"),))
+    assert key[:2] == ("content", 1)
+    assert key[3] == (("a", "INTEGER"),)
     assert source.stable_key() == key
     con.execute("INSERT INTO t VALUES (2)")
     assert _native.read("t").key != key
+    con.close()
+
+
+def test_a_frame_whose_zero_turns_negative_gets_a_new_key():
+    """DuckDB's hash gives 0.0 and -0.0 one value: the key adds the sign."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    keys = []
+    for x, y in (("0.0", "0.0"), ("-0.0", "0.0"), ("-0.0", "-0.0")):
+        con.execute(
+            f"CREATE OR REPLACE TABLE z AS SELECT {x}::DOUBLE AS x, [{y}::DOUBLE] AS y"
+        )
+        keys.append(_native.read("z").key)
+    assert len(set(keys)) == 3
     con.close()
 
 
@@ -513,7 +528,7 @@ def test_a_table_updated_in_place_gets_a_new_key(tmp_path):
         second = _native.read("customers", learning=True)
     assert caught[0].filename == __file__
     assert second.key != first.key
-    assert second.key[3] == first.key[3] == 5000  # the row count is equal
+    assert second.key[1] == first.key[1] == 5000  # the row count is equal
     con.close()
 
 
@@ -530,7 +545,8 @@ def test_an_unchanged_table_keeps_its_key(tmp_path):
 
 
 def test_a_new_table_written_at_its_first_checkpoint_is_not_warned_about(tmp_path):
-    """A table not yet written gets its blocks at the checkpoint: a new key only."""
+    """A table not yet written gets its blocks at the checkpoint: the same
+    content, so the same key, and no warning."""
     con = duckdb.connect(str(tmp_path / "shop.duckdb"))
     con.execute("CREATE TABLE customers AS SELECT range::DOUBLE AS x FROM range(5000)")
     sq.set_config(connection=con)
@@ -539,7 +555,7 @@ def test_a_new_table_written_at_its_first_checkpoint_is_not_warned_about(tmp_pat
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         second = _native.read("customers", learning=True)
-    assert second.key != first.key
+    assert second.key == first.key
     con.close()
 
 
@@ -558,7 +574,7 @@ def test_an_edit_before_a_checkpoint_gets_a_new_key(tmp_path):
     con.execute("CHECKPOINT")  # writes the edit seen above: said once only
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert _native.read("customers", learning=True).key != edited
+        assert _native.read("customers", learning=True).key == edited  # same content
     con.close()
 
 

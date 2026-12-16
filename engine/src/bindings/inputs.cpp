@@ -411,32 +411,10 @@ nb::object content_tuple(const session::ContentKey &content) {
                           schema_tuple(content.schema));
 }
 
-/// Turn a list of integers into a tuple.
-/// @param values The integers.
-/// @return The tuple.
-nb::tuple int_tuple(const std::vector<std::int64_t> &values) {
-    nb::list out;
-    for (const auto value : values) {
-        out.append(value);
-    }
-    return nb::tuple(out);
-}
-
 /// The key of what a string names.
 /// @param named What `key_named` read.
-/// @return `("file", ((path, size, mtime_ns), ...))`, `("table", file,
-///         "schema.table", rows, schema, (blocks, edited row groups,
-///         unwritten segments))`, or the content's key.
+/// @return `("file", ((path, size, mtime_ns), ...))`, or the content's key.
 nb::object text_key(const session::NamedData &named) {
-    if (named.table) {
-        const auto &table = *named.table;
-        return nb::make_tuple("table", nb::str(table.file.c_str(), table.file.size()),
-                              nb::str(table.qualified.c_str(), table.qualified.size()), named.rows,
-                              schema_tuple(named.schema),
-                              nb::make_tuple(int_tuple(named.storage.blocks),
-                                             int_tuple(named.storage.edited_groups),
-                                             named.storage.unwritten));
-    }
     if (named.content) {
         return content_tuple(*named.content);
     }
