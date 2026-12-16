@@ -749,3 +749,94 @@ def test_a_file_url_is_read_as_a_local_file(tmp_path):
     source = _native.read(url)
     assert source.relation.fetchall() == [(1,)]
     assert source.key == ("file", ((str(path.resolve()), 4, 1_000_000_000),))
+
+
+def test_an_input_names_where_it_comes_from(tmp_path, monkeypatch):
+    """A file, a glob or a table of a database file names its origin."""
+    _write(tmp_path / "d1.csv", "a\n1\n", 1_000_000_000)
+    _write(tmp_path / "d2.csv", "a\n2\n", 1_000_000_000)
+    monkeypatch.chdir(tmp_path)
+    real = os.path.realpath(tmp_path)
+    assert _native.read("d1.csv").origin == ("file", real, "d1.csv")
+    assert _native.read(str(tmp_path / "d*.csv")).origin == ("file", real, "d*.csv")
+    assert _native.read(tmp_path / "d1.csv").origin == ("file", real, "d1.csv")
+    con = duckdb.connect(str(tmp_path / "db.duckdb"))
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    sq.set_config(connection=con)
+    assert _native.read("t").origin == (
+        "table",
+        os.path.realpath(tmp_path / "db.duckdb"),
+        "main.t",
+    )
+    assert _native.read(pd.DataFrame({"a": [1]})).origin is None
+    assert _native.read(con.sql("SELECT 1 AS a")).origin is None
+    con.close()
+
+
+def test_a_table_in_memory_has_no_origin():
+    """A table of the in-memory database lives in no file."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    sq.set_config(connection=con)
+    assert _native.read("t").origin is None
+    con.close()
+
+
+def test_a_file_that_changed_since_saved_says_how(tmp_path, monkeypatch):
+    """The warning names the file as the user would, and what differs."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 2, 2),)),
+            "p.json",
+            ("file", ((real, 1, 1),)),
+        )
+    assert str(caught[0].message) == (
+        "c.csv changed since the values in p.json were learned (its size or "
+        "modification time differs), so sqlearn learned them again. Fix: save "
+        "the pipeline again to keep the new values."
+    )
+    assert caught[0].filename == __file__
+
+
+def test_a_glob_that_matches_other_files_says_which(tmp_path):
+    """Files that now match or no longer match are named."""
+    origin = ("file", str(tmp_path), "d*.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            (
+                "file",
+                ((str(tmp_path / "d1.csv"), 1, 1), (str(tmp_path / "d3.csv"), 1, 1)),
+            ),
+            "p.json",
+            (
+                "file",
+                ((str(tmp_path / "d1.csv"), 1, 1), (str(tmp_path / "d2.csv"), 1, 1)),
+            ),
+        )
+    text = str(caught[0].message)
+    assert "(it now matches d3.csv; it no longer matches d2.csv)" in text
+    assert text.startswith(str(tmp_path / "d*.csv"))  # outside the working folder
+
+
+def test_a_table_that_changed_since_saved_says_how(tmp_path):
+    """A table of a database file is named with its file; rows, then columns,
+    then values are what differ."""
+    origin = ("table", str(tmp_path / "shop.duckdb"), "main.t")
+    saved = ("content", 3, 7, (("a", "BIGINT"),))
+    for now, why in (
+        (("content", 4, 7, (("a", "BIGINT"),)), "its row count differs"),
+        (("content", 3, 7, (("b", "BIGINT"),)), "its columns differ"),
+        (("content", 3, 8, (("a", "BIGINT"),)), "its values differ"),
+    ):
+        with pytest.warns(SqlearnWarning) as caught:
+            _native.warn_changed_since_saved(origin, now, "p.json", saved)
+        assert str(caught[0].message).startswith(
+            f"the table main.t in shop.duckdb changed since the values in "
+            f"p.json were learned ({why}), "
+        )

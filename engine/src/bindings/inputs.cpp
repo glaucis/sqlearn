@@ -32,10 +32,12 @@
 #include <nanobind/stl/string.h>     // IWYU pragma: keep
 #include <nanobind/stl/unique_ptr.h> // IWYU pragma: keep
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -436,6 +438,182 @@ nb::object schema_of(const nb::object &relation) {
         builtins.attr("zip")(relation.attr("columns"), relation.attr("types")));
 }
 
+/// Where a string's input comes from, as the old `Source.origin`.
+/// @param named What `key_named` read.
+/// @param text The string or path the user passed.
+/// @return `("file", real folder, pattern)` for a local file or glob,
+///         `("table", real database file, "schema.table")` for a table of a
+///         database file, else None.
+nb::object origin_of(const session::NamedData &named, const std::string &text) {
+    if (named.table) {
+        const auto &file = named.table->file;
+        const auto &qualified = named.table->qualified;
+        return nb::make_tuple("table", nb::str(file.c_str(), file.size()),
+                              nb::str(qualified.c_str(), qualified.size()));
+    }
+    if (named.files.empty()) {
+        return nb::none();
+    }
+    const nb::module_ path = nb::module_::import_("os").attr("path");
+    nb::object folder;
+    nb::object pattern;
+    if (text.starts_with("file:")) {
+        // A URL names no folder: the one match does.
+        const nb::str match(named.files.front().path.c_str(), named.files.front().path.size());
+        folder = path.attr("dirname")(match);
+        pattern = path.attr("basename")(match);
+    } else {
+        const nb::str given(text.c_str(), text.size());
+        const nb::object parent = path.attr("dirname")(given);
+        folder = path.attr("realpath")(nb::len(parent) > 0 ? parent : nb::object(nb::str(".")));
+        pattern = path.attr("basename")(given);
+    }
+    return nb::make_tuple("file", folder, pattern);
+}
+
+/// Read a key's or an origin's fields.
+/// @param value A tuple.
+/// @param count How many fields it must hold at least.
+/// @return Its fields.
+/// @throws nb::type_error When it holds fewer.
+std::vector<nb::object> fields(const nb::handle &value, std::size_t count) {
+    std::vector<nb::object> parts;
+    for (const nb::handle part : nb::cast<nb::sequence>(value)) {
+        parts.push_back(nb::borrow(part));
+    }
+    if (parts.size() < count) {
+        throw nb::type_error("a key or an origin of this input has fewer fields than expected");
+    }
+    return parts;
+}
+
+/// Say a source as the user would name it, for a message.
+/// @param origin A source's origin.
+/// @return The table and its file, the path relative to the working folder,
+///         or the path when that leaves it.
+std::string named_origin(const nb::handle &origin) {
+    const nb::module_ path = nb::module_::import_("os").attr("path");
+    const auto parts = fields(origin, 3);
+    if (nb::cast<std::string>(parts.at(0)) == "table") {
+        return std::format("the table {} in {}", nb::cast<std::string>(parts.at(2)),
+                           nb::cast<std::string>(path.attr("basename")(parts.at(1))));
+    }
+    const nb::object full = path.attr("join")(parts.at(1), parts.at(2));
+    try {
+        const nb::object relative = path.attr("relpath")(full);
+        return nb::cast<std::string>(nb::cast<bool>(relative.attr("startswith")("..")) ? full
+                                                                                       : relative);
+    } catch (nb::python_error &e) {
+        // Another drive (Windows): there is no relative path.
+        if (!e.matches(PyExc_ValueError)) {
+            throw;
+        }
+        return nb::cast<std::string>(full);
+    }
+}
+
+/// A file key's matches: real path to (size, modification time).
+using Stats = std::map<std::string, std::pair<std::int64_t, std::int64_t>>;
+
+/// Read a file key's matches.
+/// @param key `("file", ((path, size, mtime_ns), ...))`.
+/// @return The matches.
+Stats file_stats(const nb::handle &key) {
+    Stats files;
+    for (const nb::handle entry : nb::cast<nb::sequence>(fields(key, 2).at(1))) {
+        const auto stat = fields(entry, 3);
+        files[nb::cast<std::string>(stat.at(0))] = {nb::cast<std::int64_t>(stat.at(1)),
+                                                    nb::cast<std::int64_t>(stat.at(2))};
+    }
+    return files;
+}
+
+/// Say which files are in `from` and not in `to`, as "it <verb> a, b".
+/// @param verb What they do.
+/// @param from The matches that hold them.
+/// @param to The matches that do not.
+/// @return The clause, or nothing when there is none.
+std::optional<std::string> matches_clause(std::string_view verb, const Stats &from,
+                                          const Stats &to) {
+    const nb::module_ path = nb::module_::import_("os").attr("path");
+    std::string names;
+    for (const auto &entry : from) {
+        if (!to.contains(entry.first)) {
+            const nb::str file(entry.first.c_str(), entry.first.size());
+            names +=
+                (names.empty() ? "" : ", ") + nb::cast<std::string>(path.attr("basename")(file));
+        }
+    }
+    if (names.empty()) {
+        return std::nullopt;
+    }
+    return std::format("it {} {}", verb, names);
+}
+
+/// Say what differs between two file keys of the same source.
+/// @param saved The key the saved file holds.
+/// @param now The key now.
+/// @return The reasons, as the old `_why_changed`.
+std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
+    const auto before = file_stats(saved);
+    const auto after = file_stats(now);
+    std::vector<std::string> said;
+    for (auto clause : {matches_clause("now matches", after, before),
+                        matches_clause("no longer matches", before, after)}) {
+        if (clause) {
+            said.push_back(std::move(*clause));
+        }
+    }
+    const bool differs = std::ranges::any_of(before, [&after](const auto &entry) {
+        const auto found = after.find(entry.first);
+        return found != after.end() && found->second != entry.second;
+    });
+    if (differs) {
+        said.emplace_back("its size or modification time differs");
+    }
+    std::string text;
+    for (const auto &one : said) {
+        text += (text.empty() ? "" : "; ") + one;
+    }
+    return text;
+}
+
+/// Say what differs between two stable keys of the same source.
+/// @param saved The key the saved file holds.
+/// @param now The key now.
+/// @return The reasons, as the old `_why_changed`.
+std::string why_changed(const nb::handle &saved, const nb::handle &now) {
+    if (nb::cast<std::string>(fields(saved, 1).at(0)) == "file") {
+        return why_files_changed(saved, now);
+    }
+    // A content key: ("content", rows, hash, schema).
+    const auto before = fields(saved, 4);
+    const auto after = fields(now, 4);
+    if (!before.at(1).equal(after.at(1))) {
+        return "its row count differs";
+    }
+    if (!before.at(3).equal(after.at(3))) {
+        return "its columns differ";
+    }
+    return "its values differ";
+}
+
+/// Warn that a source changed since the values of a saved file were learned.
+/// @param origin The source's `origin`.
+/// @param now Its stable key now.
+/// @param file The saved file, as `load` was given it.
+/// @param saved The stable key the file holds.
+void warn_changed_since_saved(const nb::handle &origin, const nb::handle &now,
+                              const std::string &file, const nb::handle &saved) {
+    guarded([&] {
+        warn(core::WarningKind::general,
+             std::format("{} changed since the values in {} were learned ({}), so sqlearn "
+                         "learned them again. Fix: save the pipeline again to keep the new "
+                         "values.",
+                         named_origin(origin), file, why_changed(saved, now)));
+    });
+}
+
 /// Read a string or a path: what it names, read where it is.
 /// @param con The session's connection.
 /// @param text The string.
@@ -460,8 +638,8 @@ std::unique_ptr<Source> read_text(const std::shared_ptr<duckdb::DuckDBPyConnecti
     if (named.warning) {
         warn(core::WarningKind::general, *named.warning);
     }
-    return std::make_unique<Source>(std::move(relation), key, std::move(schema), key, nb::object(),
-                                    nullptr, nullptr);
+    return std::make_unique<Source>(std::move(relation), key, std::move(schema), key,
+                                    origin_of(named, text.text), nullptr, nullptr);
 }
 
 /// Hash a registered object, or a stream's copy made first. Called with the
@@ -477,11 +655,10 @@ session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::S
                                 std::unique_ptr<StreamCopy> &copy) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
     auto &connection = con.con.GetConnection();
-    if (!stream.empty()) {
-        copy = copy_stream(connection, handle.Name(), stream);
-    }
+    auto made = stream.empty() ? nullptr : copy_stream(connection, handle.Name(), stream);
     const auto from =
-        "SELECT * FROM " + (copy ? copy->table() : duckdb::SQLIdentifier::ToString(handle.Name()));
+        "SELECT * FROM " + (made ? made->table() : duckdb::SQLIdentifier::ToString(handle.Name()));
+    copy = std::move(made);
     // The hash reads every row: no Python object is touched meanwhile.
     const nb::gil_scoped_release release;
     try {
@@ -564,6 +741,12 @@ void add_inputs(nb::module_ &m) {
           "Read an input as DuckDB's Python reads it, in place, with its key;\n"
           "a string or a path as the table or file it names; a stream, which\n"
           "can be read only once, copied once.");
+    m.def("warn_changed_since_saved", &warn_changed_since_saved, nb::arg("origin"), nb::arg("now"),
+          nb::arg("file"), nb::arg("saved"),
+          nb::sig("def warn_changed_since_saved(origin: tuple[str, str, str], now: "
+                  "tuple[object, ...], file: str, saved: tuple[object, ...]) -> None"),
+          "Warn that a source changed since the values in a saved file were learned,\n"
+          "naming it as the user would and what differs.");
     m.def(
         "_live_sources", [] { return live_sources.load(); },
         "Return how many sources are alive, for the test that none leaks.");
