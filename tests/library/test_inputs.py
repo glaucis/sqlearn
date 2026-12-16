@@ -299,7 +299,9 @@ def test_a_copy_whose_drop_fails_is_dropped_at_the_next_read():
 
 
 def _write(path, text, mtime_ns=None):
-    path.write_text(text)
+    """Write `text`'s bytes as given (no newline turned into Windows' CRLF, so
+    a file's size is the same on every place), and set its time."""
+    path.write_bytes(text.encode())
     if mtime_ns is not None:
         os.utime(path, ns=(mtime_ns, mtime_ns))
 
