@@ -3,6 +3,8 @@ type: task
 tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan]
 summary: "Part 1 plan for issue #115: a throwaway trial on a branch never merged that shows or refutes each unproven point of the change-detection spec (the commit hook, database identity, the file lock, a view's sources, httpfs's tag, datasets, file facts per platform) and writes the findings down."
 related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/bindings/inputs.cpp, engine/tests/session/BUILD.bazel]
+qmd: {metadata: {type: task, tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan], archived: false}}
+mdindex: [qmd=c74840]
 ---
 # Knowing that data changed, part 1: the trial
 

@@ -3,6 +3,8 @@ type: task
 tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session]
 summary: "Index plan for issue #115: the six parts that make sqlearn ask the cheapest question first to know whether data changed (the trial, the tests, DuckDB tables, files, relations, the ADR), with their order, constraints and review focus."
 related: [docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection-part-1-trial.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
+qmd: {metadata: {type: task, tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session], archived: false}}
+mdindex: [qmd=00db17]
 ---
 # Knowing that data changed: index plan
 
