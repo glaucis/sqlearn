@@ -428,7 +428,7 @@ nb::tuple schema_tuple(const session::Schema &schema) {
 /// The scheme of the content key: raised whenever sqlearn hashes the content
 /// another way (or DuckDB's hash changes under it), so a key of the old
 /// scheme reads as sqlearn's change, not the data's.
-constexpr int content_scheme = 1;
+constexpr int content_scheme = 2;
 
 /// Turn a content key into the key: every part is the content, so the key
 /// is the same in any process.

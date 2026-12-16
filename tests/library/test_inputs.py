@@ -63,7 +63,7 @@ def _read_in_place(data, rows, schema):
     assert source.relation.fetchall() == rows
     assert [(name, str(dtype)) for name, dtype in source.schema] == schema
     assert _catalogue() == before
-    assert source.key[:2] == ("content", 1)  # the content key's scheme
+    assert source.key[:2] == ("content", 2)  # the content key's scheme
     assert source.key[2] == len(rows)
     assert source.key[4] == tuple(schema)
     assert source.stable_key() == source.key
@@ -221,7 +221,7 @@ def test_an_arrow_stream_capsule_reads_the_same_rows_twice():
     source = _native.read(_capsule())
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
-    assert source.key[:3] == ("content", 1, 2)
+    assert source.key[:3] == ("content", 2, 2)
     assert source.key[4] == (("a", "INTEGER"), ("b", "VARCHAR"))
     assert _native.read(_capsule()).key == source.key
 
@@ -496,7 +496,7 @@ def test_a_table_in_a_database_file_is_keyed_by_its_content(tmp_path):
     source = _native.read("t")
     assert source.relation.fetchall() == [(1,)]
     key = source.key
-    assert key[:3] == ("content", 1, 1)
+    assert key[:3] == ("content", 2, 1)
     assert key[4] == (("a", "INTEGER"),)
     assert source.stable_key() == key
     con.execute("INSERT INTO t VALUES (2)")
@@ -543,6 +543,53 @@ def test_a_value_whose_hash_duckdb_folds_gets_a_new_key(kind, before, after):
     first = _native.read("iv").key
     con.execute(f"UPDATE iv SET i = {after}::{kind}")
     assert _native.read("iv").key != first
+    con.close()
+
+
+@pytest.mark.parametrize(
+    ("columns", "before", "after"),
+    [
+        ("x INTEGER[]", "[]", "NULL"),
+        ("i INTEGER, x INTEGER[]", "1, []", "1, NULL"),
+        ("x INTEGER[][]", "[[]]", "[NULL]"),
+        ("x MAP(INTEGER, INTEGER)", "MAP {}", "NULL"),
+        ("x STRUCT(a INTEGER)", "{'a': NULL}", "NULL"),
+    ],
+)
+def test_an_empty_or_null_nested_value_gets_a_new_key(columns, before, after):
+    """DuckDB's hash gives an empty and a NULL list or map, and a struct of
+    NULLs and a NULL struct, one value: the key reads a nested column's
+    text, so a row changed from one to the other is new content."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    con.execute(f"CREATE TABLE n ({columns})")
+    con.execute(f"INSERT INTO n VALUES ({before})")
+    first = _native.read("n").key
+    con.execute("DELETE FROM n")
+    con.execute(f"INSERT INTO n VALUES ({after})")
+    assert _native.read("n").key != first
+    con.close()
+
+
+@pytest.mark.parametrize(
+    "collate", ["SET default_collation = 'nocase'", "COLLATE NOCASE"]
+)
+def test_text_changed_only_in_letter_case_gets_a_new_key(collate):
+    """DuckDB's hash of a VARCHAR follows its collation; the key reads the
+    text's bytes, under the connection's default or the column's own."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    if collate.startswith("SET"):
+        con.execute(collate)
+        con.execute("CREATE TABLE w (s VARCHAR, l VARCHAR[])")
+    else:
+        con.execute(f"CREATE TABLE w (s VARCHAR {collate}, l VARCHAR[])")
+    con.execute("INSERT INTO w VALUES ('A', ['B'])")
+    first = _native.read("w").key
+    con.execute("UPDATE w SET s = 'a'")
+    second = _native.read("w").key
+    con.execute("UPDATE w SET l = ['b']")
+    assert len({first, second, _native.read("w").key}) == 3
     con.close()
 
 
@@ -659,7 +706,7 @@ def test_a_join_is_keyed_by_its_rows_in_the_order_it_gives_them():
     con.execute("CREATE TABLE r AS SELECT range AS g, range * 10 AS w FROM range(7)")
     join = "SELECT l.id, l.g, r.w FROM l JOIN r USING (g)"
     unordered = [_native.read(con.sql(join)).key for _ in range(2)]
-    assert all(key[:3] == ("content", 1, 200000) for key in unordered)
+    assert all(key[:3] == ("content", 2, 200000) for key in unordered)
     ordered = {_native.read(con.sql(join + " ORDER BY l.id")).key for _ in range(3)}
     assert len(ordered) == 1
 

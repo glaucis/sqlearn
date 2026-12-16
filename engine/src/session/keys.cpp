@@ -87,71 +87,40 @@ std::int64_t nanoseconds(std::filesystem::file_time_type time) {
 enum class Hashing : std::uint8_t {
     plain, ///< Nothing: DuckDB's hash tells its values apart.
     sign,  ///< A float: the sign of a zero, which DuckDB's hash drops.
-    text,  ///< Its text: DuckDB's hash folds some of its values together.
+    bytes, ///< A VARCHAR: its bytes, which a collation's hash folds.
+    text,  ///< Its text's bytes: DuckDB's hash folds some of its values.
 };
 
-/// The children of a nested type, for `hashing_of`.
-/// @param type The type; one that is not nested has none.
-/// @return Its children's types, or nothing for a nested layout this walk
-/// does not know, whose text is then read instead.
-std::optional<std::vector<const duckdb::LogicalType *>>
-children_of(const duckdb::LogicalType &type) {
-    const auto id = type.id();
-    const auto stored = type.InternalType();
-    std::vector<const duckdb::LogicalType *> children;
-    if (stored == duckdb::PhysicalType::STRUCT) {
-        if (id != duckdb::LogicalTypeId::STRUCT && id != duckdb::LogicalTypeId::UNION) {
-            return std::nullopt;
-        }
-        for (const auto &child : duckdb::StructType::GetChildTypes(type)) {
-            children.push_back(&child.second);
-        }
-    } else if (stored == duckdb::PhysicalType::LIST) {
-        if (id != duckdb::LogicalTypeId::LIST && id != duckdb::LogicalTypeId::MAP) {
-            return std::nullopt;
-        }
-        children.push_back(&duckdb::ListType::GetChildType(type));
-    } else if (stored == duckdb::PhysicalType::ARRAY) {
-        children.push_back(&duckdb::ArrayType::GetChildType(type));
-    }
-    return children;
-}
-
-/// Say what a column of this type adds to its row's hash. DuckDB hashes an
-/// INTERVAL as the XOR of its three parts' hashes and a 128-bit value
-/// (HUGEINT, UHUGEINT, UUID, a DECIMAL past 18 digits) as the XOR of its
-/// halves': a permutation of the parts, or two equal halves, gives one hash
-/// (duckdb/src/common/types/hash.cpp). Strings, lists, arrays and structs
-/// combine their parts in order, so they need nothing of their own. The type
-/// is walked by its storage, so a type of the user's own over one of these
-/// is seen; with an explicit stack, as every tree (ADR 0098).
+/// Say what a column of this type adds to its row's hash, where DuckDB's
+/// hash (duckdb/src/common/types/hash.cpp, vector_hash.cpp) gives two
+/// different values one hash:
+/// - an INTERVAL is the XOR of its three parts' hashes, and a 128-bit value
+///   (HUGEINT, UHUGEINT, UUID, a DECIMAL past 18 digits) the XOR of its
+///   halves': a permutation of the parts, or two equal halves, collide;
+/// - a nested value: an empty and a NULL list (or map) hash alike, past the
+///   first column both add nothing, and a struct of NULLs hashes as a NULL
+///   struct; so every LIST, MAP, STRUCT, UNION and ARRAY adds its text, which
+///   also writes the sign of a zero and every value inside as above;
+/// - a VARCHAR hashes by its collation (under NOCASE 'A' as 'a'): it adds its
+///   bytes, as every text here is added, by `encode`.
+/// A float adds the sign of a zero, which its hash drops; every NaN stays one
+/// value. Read by storage too, so a type of the user's own over one of these
+/// is seen.
 /// @param type The column's type.
 /// @return What the column adds.
 Hashing hashing_of(const duckdb::LogicalType &type) {
-    bool floats = false;
-    std::vector<const duckdb::LogicalType *> stack{&type};
-    while (!stack.empty()) {
-        const auto *current = stack.back();
-        stack.pop_back();
-        const auto stored = current->InternalType();
-        if (stored == duckdb::PhysicalType::FLOAT || stored == duckdb::PhysicalType::DOUBLE) {
-            floats = true;
-        } else if (stored == duckdb::PhysicalType::INT128 ||
-                   stored == duckdb::PhysicalType::UINT128 ||
-                   stored == duckdb::PhysicalType::INTERVAL) {
-            return Hashing::text;
-        } else {
-            const auto children = children_of(*current);
-            if (!children) {
-                return Hashing::text;
-            }
-            stack.insert(stack.end(), children->begin(), children->end());
-        }
+    const auto stored = type.InternalType();
+    if (type.IsNested() || stored == duckdb::PhysicalType::INT128 ||
+        stored == duckdb::PhysicalType::UINT128 || stored == duckdb::PhysicalType::INTERVAL) {
+        return Hashing::text;
     }
-    if (!floats) {
-        return Hashing::plain;
+    if (type.id() == duckdb::LogicalTypeId::VARCHAR) {
+        return Hashing::bytes;
     }
-    return type.IsNested() ? Hashing::text : Hashing::sign;
+    if (stored == duckdb::PhysicalType::FLOAT || stored == duckdb::PhysicalType::DOUBLE) {
+        return Hashing::sign;
+    }
+    return Hashing::plain;
 }
 
 } // namespace
@@ -166,11 +135,9 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
         key.schema.emplace_back(names.at(i).GetIdentifierName(), types.at(i).ToString());
     }
     // The columns are renamed by position, so a source with two columns of one
-    // name still has names to refer to. DuckDB's `hash` folds some different
-    // values into one (see `hashing_of`): a float column adds the sign of its
-    // zero to the row's hash, and a column holding a value whose hash is
-    // symmetric, or a nested column holding floats, adds its text. Every NaN
-    // stays one value, as in DuckDB's own comparisons.
+    // name still has names to refer to. Where DuckDB's `hash` gives different
+    // values one hash (see `hashing_of`), a column adds the sign of its zeros,
+    // its bytes or its text's bytes to the row's hash.
     std::string aliases;
     std::string extras;
     for (std::size_t i = 0; i < names.size(); ++i) {
@@ -183,8 +150,11 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
         case Hashing::sign:
             extras += std::format(", (t.{0} = 0 AND signbit(t.{0}))", column);
             break;
+        case Hashing::bytes:
+            extras += std::format(", encode(t.{})", column);
+            break;
         case Hashing::text:
-            extras += std::format(", CAST(t.{} AS VARCHAR)", column);
+            extras += std::format(", encode(CAST(t.{} AS VARCHAR))", column);
             break;
         case Hashing::plain:
             break;

@@ -55,10 +55,13 @@ api. We can change it any time.", 2026-12-14).
   "everything is read in place, everything in memory is hashed, only a stream
   is copied": "yes"): every input is hashed, the row count and DuckDB's hash of
   each row with its row number (and the sign of each float zero, which
-  DuckDB's hash does not see; every NaN stays one value; and the text of each
-  INTERVAL, HUGEINT, UHUGEINT, UUID and DECIMAL past 18 digits, alone or
-  nested, whose hash DuckDB makes symmetric in their parts, so swapped parts
-  would collide), with the column
+  DuckDB's hash does not see; every NaN stays one value; the bytes of each
+  VARCHAR, whose hash follows its collation, so under NOCASE 'A' would be 'a';
+  and the text's bytes of each INTERVAL, HUGEINT, UHUGEINT, UUID and DECIMAL
+  past 18 digits, whose hash DuckDB makes symmetric in their parts, and of
+  each LIST, MAP, STRUCT, UNION and ARRAY, whose hash gives an empty and a
+  NULL list or map, or a struct of NULLs and a NULL struct, one value), with
+  the column
   names and types, and the number of the hashing's scheme, raised whenever
   sqlearn hashes another way or DuckDB's hash changes under it, so an old key
   reads as sqlearn's change, not the data's: `("content", scheme, rows, hash,

@@ -54,7 +54,7 @@ def _read_in_place(data, rows, schema):
     assert [(name, str(dtype)) for name, dtype in source.schema] == schema
     assert _catalogue() == before
     assert source.key[0] == "content"
-    assert source.key[1] == 1  # the content key's scheme
+    assert source.key[1] == 2  # the content key's scheme
     assert source.key[2] == len(rows)
     assert source.key[4] == tuple(schema)
     assert source.stable_key() == source.key

@@ -350,3 +350,42 @@ TEST_CASE("values DuckDB's hash folds together are different content", "[keys]")
     CHECK(key("INTERVAL '3 months 2 days'") == key("INTERVAL '3 months 2 days'"));
     CHECK(key(swapped_a + "::HUGEINT") == key(swapped_a + "::HUGEINT"));
 }
+
+TEST_CASE("an empty or NULL nested value is different content", "[keys]") {
+    // DuckDB hashes an empty list, a NULL list, an empty map and a NULL map
+    // alike, and a struct of NULLs as a NULL struct; past the first column
+    // an empty or NULL list adds nothing at all. The key reads every nested
+    // column's text.
+    Fixture f;
+    const auto key = [&](const std::string &select) {
+        return content_key(f.con, "SELECT " + select).hash;
+    };
+    const auto differ = [&](const std::string &a, const std::string &b) {
+        INFO(a << " against " << b);
+        CHECK(key(a) != key(b));
+    };
+    differ("[]::INTEGER[] AS x", "NULL::INTEGER[] AS x");
+    differ("1 AS i, []::INTEGER[] AS x", "1 AS i, NULL::INTEGER[] AS x");
+    differ("[[]]::INTEGER[][] AS x", "[NULL]::INTEGER[][] AS x");
+    differ("MAP {}::MAP(INTEGER, INTEGER) AS x", "NULL::MAP(INTEGER, INTEGER) AS x");
+    differ("{'a': NULL::INTEGER} AS x", "NULL::STRUCT(a INTEGER) AS x");
+}
+
+TEST_CASE("text changed only in letter case is different content under any collation", "[keys]") {
+    // DuckDB's hash of a VARCHAR follows its collation: under NOCASE 'A' and
+    // 'a' hash alike. The key reads the text's bytes.
+    Fixture f;
+    const auto key = [&](const std::string &select) {
+        return content_key(f.con, "SELECT " + select).hash;
+    };
+    f.con.Query("SET default_collation = 'nocase'");
+    CHECK(key("'A' AS s") != key("'a' AS s"));
+    CHECK(key("['A'] AS s") != key("['a'] AS s"));
+    CHECK(key("{'f': 'A'} AS s") != key("{'f': 'a'} AS s"));
+    f.con.Query("SET default_collation = 'binary'");
+    f.con.Query("CREATE TABLE named (s VARCHAR COLLATE NOCASE)");
+    f.con.Query("INSERT INTO named VALUES ('A')");
+    const auto before = key("* FROM named");
+    f.con.Query("UPDATE named SET s = 'a'");
+    CHECK(key("* FROM named") != before);
+}
