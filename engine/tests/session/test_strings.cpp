@@ -40,6 +40,7 @@ using sq::session::content_key;
 using sq::session::file_key;
 using sq::session::file_table;
 using sq::session::from_sql;
+using sq::session::key_named;
 using sq::session::Named;
 
 /// An in-memory DuckDB and its connection.
@@ -88,6 +89,14 @@ std::int64_t rows_of(duckdb::Connection &con, const std::string &text) {
     INFO(text << ": " << result->GetError());
     REQUIRE(!result->HasError());
     return result->Fetch()->GetValue(0, 0).GetValue<std::int64_t>();
+}
+
+/// Return the content key of what was read, or a key of -1 rows when none
+/// was set, which every check on it then fails.
+/// @param named What `key_named` read.
+/// @return Its content key.
+sq::session::ContentKey content_of(const sq::session::NamedData &named) {
+    return named.content.value_or(sq::session::ContentKey{-1, 0, {}});
 }
 
 } // namespace
@@ -277,4 +286,44 @@ TEST_CASE("any text is classified or refused, never a crash", "[strings]") {
             RC_ASSERT(text.empty() || !from_sql(f.con, *kind, text).empty());
         }
     });
+}
+
+TEST_CASE("a remote file is keyed by its content", "[strings]") {
+    // No network: a local path driven through the remote branch, which
+    // reads it as DuckDB reads any URL, FROM '<text>'.
+    Fixture f;
+    const Folder folder;
+    const auto file = (folder.path / "remote.csv").string();
+    std::ofstream(file) << "x\n1\n2\n";
+    const auto named = key_named(f.con, Named::remote_file, file, false, false);
+    REQUIRE(named.content.has_value());
+    CHECK(named.files.empty());
+    CHECK_FALSE(named.table.has_value());
+    const auto first = content_of(named);
+    CHECK(first.rows == 2);
+    CHECK(first.schema.size() == 1);
+    CHECK(content_of(key_named(f.con, Named::remote_file, file, false, false)).hash == first.hash);
+    std::ofstream(file) << "x\n1\n3\n";
+    const auto second = content_of(key_named(f.con, Named::remote_file, file, false, false));
+    CHECK(second.rows == 2);
+    CHECK(second.hash != first.hash);
+}
+
+TEST_CASE("a local file is keyed by its stat, a table by its content", "[strings]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = (folder.path / "local.csv").string();
+    std::ofstream(file) << "x\n1\n";
+    const auto local = key_named(f.con, Named::file, file, true, false);
+    CHECK(local.files.size() == 1);
+    CHECK_FALSE(local.content.has_value());
+    must(f.con, "CREATE TABLE t AS SELECT 1 AS x");
+    const auto table = key_named(f.con, Named::table, "t", false, false);
+    CHECK(content_of(table).rows == 1);
+    CHECK_FALSE(table.table.has_value()); // an in-memory database has no file
+    CHECK_THROWS_WITH(key_named(f.con, Named::file, "nowhere", false, false),
+                      Catch::Matchers::ContainsSubstring(
+                          "'nowhere' is not a file or a table on the connection."));
+    CHECK_THROWS_WITH(key_named(f.con, Named::file, "nowhere", true, false),
+                      Catch::Matchers::ContainsSubstring("No file matches"));
 }

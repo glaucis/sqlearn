@@ -212,4 +212,43 @@ enum class Named : std::uint8_t {
 /// @throws core::UserError When DuckDB refuses the lookup.
 [[nodiscard]] std::string from_sql(duckdb::Connection &con, Named kind, std::string_view text);
 
+/// What a string names, read and keyed (spec 4.3). Exactly one key is set:
+/// `table` for a base table of a database file, `content` for any other
+/// table or view and for a remote file, else `files` for a local file or
+/// glob.
+struct NamedData {
+    /// A query reading it.
+    std::string from;
+    /// A local file's or glob's matches.
+    std::vector<FileStat> files;
+    /// A base table of a database file.
+    std::optional<FileTable> table;
+    /// Its row count, for a table of a database file.
+    std::int64_t rows = 0;
+    /// Its columns, for a table of a database file.
+    Schema schema;
+    /// Its storage, for a table of a database file.
+    Storage storage{{}, {}, 0};
+    /// The content's key, for anything else hashed.
+    std::optional<ContentKey> content;
+    /// The changed-in-place warning, when one is due.
+    std::optional<std::string> warning;
+};
+
+/// Read and key what a string names: a table of a database file by its
+/// file, name, rows, columns and storage (and `notice_edit`'s warning when
+/// `learning`); a local file or glob by each match's real path, size and
+/// modification time; any other table or view, and a remote file, by the
+/// content hash.
+/// @param con The connection `classify` ran on.
+/// @param kind What `classify` answered.
+/// @param text The string.
+/// @param is_path Whether it came as a path, for the message when nothing
+///        matches.
+/// @param learning Whether the read is for learning.
+/// @return What it names, keyed.
+/// @throws core::UserError When it names nothing, or DuckDB cannot read it.
+[[nodiscard]] NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text,
+                                  bool is_path, bool learning);
+
 } // namespace sq::session

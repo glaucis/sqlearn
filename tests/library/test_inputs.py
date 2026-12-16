@@ -11,6 +11,7 @@ test_inputs_arrow.py, which Windows skips: pyarrow has no Windows arm64 wheel.
 
 import gc
 import os
+import sys
 import warnings
 import weakref
 from pathlib import Path
@@ -62,7 +63,7 @@ def _read_in_place(data, rows, schema):
     assert source.relation.fetchall() == rows
     assert [(name, str(dtype)) for name, dtype in source.schema] == schema
     assert _catalogue() == before
-    assert source.key[0] == "frame"
+    assert source.key[0] == "content"
     assert source.key[1] == len(rows)
     assert source.key[3] == tuple(schema)
     assert source.stable_key() == source.key
@@ -103,7 +104,7 @@ def test_an_edited_frame_gets_a_new_key():
     first = _native.read(df)
     assert first.key == _native.read(df.copy()).key
     df.loc[0, "age"] = 999
-    assert first.key[0] == "frame"
+    assert first.key[0] == "content"
     assert _native.read(df).key != first.key
 
 
@@ -220,7 +221,7 @@ def test_an_arrow_stream_capsule_reads_the_same_rows_twice():
     source = _native.read(_capsule())
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
     assert source.relation.fetchall() == [(1, "x"), (2, "y")]
-    assert source.key[:2] == ("frame", 2)
+    assert source.key[:2] == ("content", 2)
     assert source.key[3] == (("a", "INTEGER"), ("b", "VARCHAR"))
     assert _native.read(_capsule()).key == source.key
 
@@ -385,7 +386,7 @@ def test_a_table_name_is_keyed_by_its_content():
     con.execute("CREATE TABLE t AS SELECT 1 AS a")
     first = _native.read("t")
     assert first.relation.fetchall() == [(1,)]
-    assert first.key[0] == "frame"
+    assert first.key[0] == "content"
     assert _native.read("T").key == first.key
     con.execute("INSERT INTO t VALUES (2)")
     second = _native.read("t")
@@ -435,7 +436,7 @@ def test_a_view_over_a_file_is_keyed_by_its_content(tmp_path):
     con = engine._connection()
     con.execute(f"CREATE VIEW over_file AS FROM '{path}'")
     first = _native.read("over_file")
-    assert first.key[0] == "frame"
+    assert first.key[0] == "content"
     _write(path, "a\n7\n")
     assert _native.read("over_file").key != first.key
 
@@ -465,10 +466,10 @@ def test_a_qualified_or_temporary_table_name_is_resolved(tmp_path):
     assert _native.read("db.s.t").key == _native.read("s.t").key
     con.execute("CREATE TABLE u AS SELECT 1 AS a; CREATE VIEW v AS FROM u")
     assert _native.read("db.u").key[2] == "main.u"
-    assert _native.read("v").key[0] == "frame"  # a view: its content
+    assert _native.read("v").key[0] == "content"  # a view: its content
     con.execute("CREATE TEMP TABLE u AS SELECT 2 AS a")
     shadowed = _native.read("u")
-    assert shadowed.key[0] == "frame"
+    assert shadowed.key[0] == "content"
     assert shadowed.relation.fetchall() == [(2,)]
     con.close()
 
@@ -685,3 +686,50 @@ def test_a_connection_busy_with_the_users_result_is_refused_with_a_fix(kind, tmp
         _native.read(data)
     assert len(con.fetchall()) == 5000
     con.close()
+
+
+def test_a_connection_used_inside_its_own_query_is_refused_with_duckdbs_reason():
+    """A read from inside the connection's own query is refused, carrying
+    DuckDB's reason, not called an unfinished result."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    caught = []
+
+    def inner(x: int) -> int:
+        try:
+            _native.read("t")
+        except SqlearnError as error:
+            caught.append(str(error))
+        return x
+
+    con.create_function("inner", inner)
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    con.sql("SELECT inner(a) FROM t").fetchall()
+    assert caught  # once a call DuckDB makes
+    for message in caught:
+        assert "in use" in message
+        assert "unfinished result" not in message
+        assert "inside a query" in message
+        assert "Fix: " in message
+    con.close()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows paths are text: no undecodable bytes"
+)
+def test_a_path_with_undecodable_bytes_is_refused(tmp_path):
+    """A path whose bytes no text decodes holds a lone surrogate, which
+    DuckDB cannot hold: a SqlearnError with a Fix: line."""
+    path = Path(os.fsdecode(bytes(tmp_path) + b"/d\xff.csv"))
+    with pytest.raises(SqlearnError, match=r"(?s)not valid text.*Fix: "):
+        _native.read(path)
+
+
+def test_a_file_url_is_read_as_a_local_file(tmp_path):
+    """A file:// string is a local file: keyed by its stat, read by DuckDB."""
+    path = tmp_path / "d.csv"
+    _write(path, "a\n1\n", 1_000_000_000)
+    url = path.resolve().as_uri()
+    source = _native.read(url)
+    assert source.relation.fetchall() == [(1,)]
+    assert source.key == ("file", ((str(path.resolve()), 4, 1_000_000_000),))

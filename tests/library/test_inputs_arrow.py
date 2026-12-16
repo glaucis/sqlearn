@@ -53,7 +53,7 @@ def _read_in_place(data, rows, schema):
     assert source.relation.fetchall() == rows
     assert [(name, str(dtype)) for name, dtype in source.schema] == schema
     assert _catalogue() == before
-    assert source.key[0] == "frame"
+    assert source.key[0] == "content"
     assert source.key[1] == len(rows)
     assert source.key[3] == tuple(schema)
     assert source.stable_key() == source.key
