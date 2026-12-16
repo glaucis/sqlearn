@@ -22,7 +22,7 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 ## In progress
 
 **#115, knowing that data changed without a hash: spec approved, part 1 (the
-trial) done, one question waiting on him** (Tomas, 2026-12-16: "Approve",
+trial) done, its three questions answered** (Tomas, 2026-12-16: "Approve",
 after going through every case one at a time). The rule: the cheapest question
 first, the hash only when in doubt, never a stale answer. DuckDB tables by a
 count of writing commits (a commit hook), local files by the file system's
@@ -43,15 +43,16 @@ streams and LazyFrames keep the hash (his "hash" for each). Spec
   `TransactionCommit` runs) and was corrected. Refuted: DuckDB's lock
   between two machines (a shared folder), A4 as written (`getvariable`
   folds into a constant), B3 (a dataset's filter is private).
-- **Waits on him: the trial's question 3**,
-  `docs/questions/change-detection-trial.md` (a dataset's filter, the agent
-  recommends keeping datasets hashed). Answered 2026-12-16: question 1, "if
+- **The trial's questions, all answered 2026-12-16**
+  (`docs/questions/archived/change-detection-trial.md`, in the spec since):
+  question 1, "if
   i hold connection, no one els can connect to same duckdb database. it is
   one only" (DuckDB's lock trusted, the other machine over a shared folder
   filed as an idea, #117); question 2, "Add the variables" (a view's and a
-  relation's memory holds the connection's variables beside its settings).
-- **Next: part 1's last step**, the plans of parts 2 to 6 (part 2, the
-  tests proving today's hash, does not wait on the questions).
+  relation's memory holds the connection's variables beside its settings);
+  question 3, "Keep them hashed" (Arrow datasets keep G2's hash).
+- **Next: part 1's last step**, the plans of parts 2 to 6, from the
+  findings and his three answers.
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
   relations; 6 the ADR 0101 and the documents), and six later ones, each
@@ -457,7 +458,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, the trial's question 3, then the plans of parts 2 to 6**
+0. **#115, the plans of parts 2 to 6** (part 1's last step)
    ("In progress" above; part 2's plan need not wait).
 
 The order recommended. Each task: tests seen failing first, deliberate
@@ -635,11 +636,11 @@ and what is only planned. Do not reopen what he has ruled.
   unproven point of the spec shown or refuted on the Mac, the Linux machine
   (ext4 and virtiofs) and the Windows VM (ReFS and NTFS); the findings in
   `docs/questions/change-detection-metadata.md`, "The trial", the spec amended,
-  three questions in `docs/questions/change-detection-trial.md`. Reviewed by a
-  fresh reviewer against the raw outputs (no Critical; its six Important and
-  five Minor findings fixed, three by running the case). The Linux machine's
-  service was started by hand and stopped after; the Windows VM woken, reset
-  once for nothing (the zsh trap below), and suspended again.
+  three questions in `docs/questions/archived/change-detection-trial.md`.
+  Reviewed by a fresh reviewer against the raw outputs (no Critical; its six
+  Important and five Minor findings fixed, three by running the case). The Linux
+  machine's service was started by hand and stopped after; the Windows VM woken,
+  reset once for nothing (the zsh trap below), and suspended again.
 
 - **The slow GitHub places, measured** (2026-12-16, his "do this task
   here"): macOS's 15 to 21 minutes were mostly runfiles trees made for

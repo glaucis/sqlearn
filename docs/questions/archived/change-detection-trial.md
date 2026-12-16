@@ -8,13 +8,14 @@ mdindex: [qmd=cd5d68]
 ---
 # What the trial left for Tomas to decide
 
-Open since 2026-12-16. Part 1 of
+Answered on 2026-12-16, all three: the answers are in the
+[spec](../../specs/change-detection.md) (§4.2 and §4.3); archived. Part 1 of
 [#115](https://github.com/glaucis/sqlearn/issues/115) showed or refuted each
-unproven point of the [spec](../specs/change-detection.md); the findings are in
-[the research](change-detection-metadata.md), "The trial". The commit hook works
-on every path a user can reach, so group A's design stands. Three points need
-his word before parts 3 to 5 are planned. Each has the agent's recommendation
-first.
+unproven point of the [spec](../../specs/change-detection.md); the findings are
+in [the research](../change-detection-metadata.md), "The trial". The commit hook
+works on every path a user can reach, so group A's design stands. Three points
+need his word before parts 3 to 5 are planned. Each has the agent's
+recommendation first.
 
 ## 1. A database file in a folder another machine shares
 
@@ -97,3 +98,7 @@ private attribute would break silently with a pyarrow release; a user with
 files can pass the folder or a glob, which is B1. The other choice is to read
 `_scan_options` and refuse anything unexpected, with a test pinning pyarrow's
 behaviour.
+
+**Answered (Tomas, 2026-12-16):** "Keep them hashed". An Arrow dataset keeps
+G2's content hash; a user with files passes the folder or a glob (B1).
+Written into the spec's §4.3 (B3).

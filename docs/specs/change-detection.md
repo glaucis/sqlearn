@@ -256,7 +256,7 @@ folds `getvariable` into a plain constant at bind, which a list of what is
 allowed cannot refuse, and `SET VARIABLE` moves no count and is no setting,
 so a view holding a variable would be trusted after it changed. **Tomas,
 2026-12-16: "Add the variables"**
-([change-detection-trial.md](../questions/change-detection-trial.md),
+([change-detection-trial.md](../questions/archived/change-detection-trial.md),
 question 2): the connection's variables join the settings in the view's
 memory (above), and A4 follows its rule.
 
@@ -317,16 +317,15 @@ documentation promises for each store is recorded in the
 [research](../questions/change-detection-metadata.md), "Remote stores: what
 the documentation promises".
 
-**B3, an Arrow dataset over files.** The dataset's own list of files, each by
-B1, plus its description: the schema, the partitioning and any filter it
-carries. A dataset with any remote file is hashed, as B2; a dataset over tables
-in memory is a frame (§4.4). **Refuted by the trial (T11): B3 stays hashed**
-unless Tomas rules otherwise
-([change-detection-trial.md](../questions/change-detection-trial.md),
-question 3). The file list, schema and partitioning are public, but a
-filtered dataset lists the same files and keeps its filter in the private
-`_scan_options`, which DuckDB honours. Before the trial: whether
-the list and the description can be read reliably; if not, B3 stays hashed.
+**B3, an Arrow dataset: hashed, as today.** Tomas, 2026-12-16: "Keep them
+hashed"
+([the trial's questions](../questions/archived/change-detection-trial.md),
+question 3). The design was the dataset's own list of files, each by B1, plus
+its schema, partitioning and filter. The trial refuted it (T11): the file list,
+schema and partitioning are public, but a filtered dataset lists the same files
+and keeps its filter in pyarrow's private `_scan_options`, which DuckDB honours,
+so sqlearn cannot tell a filtered dataset from the whole one through public
+attributes. A user with files passes the folder or a glob, which is B1.
 
 ### 4.4 Group C: frames in Python's memory
 
@@ -436,7 +435,8 @@ indexes, Windows' change time), so no place stands for another.
 2. **The tests** of §4.6, proving today's hash.
 3. **Group A**: the write count, the memory of signs, tables, temporary
    tables, views.
-4. **Group B**: the file's facts and the "too fresh" rule, datasets.
+4. **Group B**: the file's facts and the "too fresh" rule (datasets stay
+   hashed, Tomas, 2026-12-16).
 5. **E1**: relations.
 6. **The ADR and the documents** (§6).
 
@@ -488,9 +488,8 @@ spec.
 
 ## 9. Open questions
 
-One from the trial, Tomas's to decide:
-[change-detection-trial.md](../questions/change-detection-trial.md), question
-3 (a dataset's filter; questions 1 and 2 answered).
+None from the trial: Tomas answered all three on 2026-12-16
+([the trial's questions](../questions/archived/change-detection-trial.md)).
 
 Not measured, and offered to him without an answer yet: the
 hash's cost beside a plain pass over the same table (about 1 GB, under a

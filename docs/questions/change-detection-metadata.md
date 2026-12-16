@@ -713,7 +713,7 @@ outside what DuckDB itself supports; that a table larger than DuckDB's memory
 would then read some blocks again from disk is reasoning, not shown. That the
 file's facts would catch the change at the next attach was not run (they would
 differ by size and times, as T13 shows for any rewrite). The question for Tomas:
-[change-detection-trial.md](change-detection-trial.md), question 1.
+[the trial's questions](archived/change-detection-trial.md), question 1.
 
 ### T6. A transaction left open: the stale answer shown, and how to see it (macOS)
 
@@ -794,7 +794,7 @@ plan a variable is only a constant, which any list must allow; and
 `SET VARIABLE` moves no count (T1) and is no setting. As written, a view
 holding a variable, its value then changed, would be trusted: a stale
 answer. So A4 cannot follow its rule as written. The question for Tomas:
-[change-detection-trial.md](change-detection-trial.md), question 2. A macro
+[the trial's questions](archived/change-detection-trial.md), question 2. A macro
 cannot change without a write to its database, which the binder records
 (T7, the macro in `m`). Added after the review: `current_schema()`,
 `current_database()` and `version()` stay functions in the bound plan
@@ -845,7 +845,7 @@ private `_scan_options`; DuckDB honours it (4 of 8 rows). So sqlearn cannot
 tell, through public attributes, whether a dataset carries a filter, and the
 spec forbids private internals where it matters. B3 therefore stays hashed
 unless Tomas rules otherwise:
-[change-detection-trial.md](change-detection-trial.md), question 3.
+[the trial's questions](archived/change-detection-trial.md), question 3.
 
 ### T12. Parquet's row count and statistics from the footer alone: shown (macOS)
 

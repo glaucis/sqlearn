@@ -73,10 +73,10 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 
 | Part | What | Plan | State |
 |---|---|---|---|
-| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 but Task 8's Step 5 (these plans), waiting on the questions below |
+| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 but Task 8's Step 5 (these plans) |
 | 2 | The tests of the spec's §4.6, proving today's hash | written after part 1 | |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | written after part 1 | |
-| 4 | Group B: the file's facts and the "too fresh" rule, datasets (remote files stay hashed) | written after part 1 | |
+| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | written after part 1 | |
 | 5 | E1: relations | written after part 1 | |
 | 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | written after part 1 | |
 
@@ -90,14 +90,12 @@ Where the work will land (to be fixed by each part's plan):
 
 - `engine/src/session/`: the write count and its hook, the memory of signs,
   the file's facts, beside `keys.cpp` and `reading.cpp`.
-- `engine/src/bindings/inputs.cpp`: what touches Python (a dataset's file
-  list, a relation's query text).
+- `engine/src/bindings/inputs.cpp`: what touches Python (a relation's query
+  text).
 - `engine/tests/session/`: the C++ tests; `tests/library/`: the Python
   tests through `sq.`'s reading seam.
 
 ## Open questions
 
-- [change-detection-trial.md](../questions/change-detection-trial.md),
-  question 3 (a dataset's filter), still open; questions 1 and 2 answered
-  2026-12-16. It decides part 4's datasets; part 2, the tests proving today's
-  hash, does not wait on it.
+None. The trial's three questions were answered on 2026-12-16
+([archived](../questions/archived/change-detection-trial.md)).
