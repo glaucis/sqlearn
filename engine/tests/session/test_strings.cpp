@@ -101,6 +101,14 @@ TEST_CASE("a table wins over a file of the same name", "[strings]") {
     CHECK(classify(f.con, file, false) == Named::table);
     CHECK(rows_of(f.con, file) == 1);
     CHECK(classify(f.con, file, true) == Named::file);
+    // A path read as a file reads the file, though DuckDB's FROM '...' would
+    // take the table first.
+    const auto read = f.con.Query("SELECT count(*) FROM " + from_sql(f.con, Named::file, file));
+    REQUIRE(!read->HasError());
+    CHECK(read->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() == 3);
+    must(f.con, "CREATE TABLE \"data.csv\" AS SELECT 1 AS x");
+    CHECK(from_sql(f.con, Named::file, "data.csv") == "'./data.csv'");
+    CHECK(from_sql(f.con, Named::file, "other.csv") == "'other.csv'");
     must(f.con, "DROP TABLE \"" + file + "\"");
     CHECK(classify(f.con, file, false) == Named::file);
     CHECK(rows_of(f.con, file) == 3);
@@ -152,9 +160,11 @@ TEST_CASE("a name with a quote or a space reaches DuckDB unchanged", "[strings]"
     CHECK_FALSE(table.has_value()); // an in-memory database has no file
     CHECK(content_key(f.con, "SELECT * FROM " + from_sql(f.con, Named::table, "it's.a b")).rows ==
           1);
-    CHECK(from_sql(Named::table, "it's.a b") == "\"it's\".\"a b\"");
-    CHECK(from_sql(Named::table, "plain") == "plain");
-    CHECK(from_sql(Named::table, "select") == "\"select\"");
+    must(f.con, "CREATE TABLE plain AS SELECT 1 AS x");
+    must(f.con, "CREATE TABLE \"select\" AS SELECT 1 AS x");
+    CHECK(from_sql(f.con, Named::table, "it's.a b") == "\"it's\".\"a b\"");
+    CHECK(from_sql(f.con, Named::table, "plain") == "plain");
+    CHECK(from_sql(f.con, Named::table, "select") == "\"select\"");
 }
 
 TEST_CASE("a path is a file even when a table has its name", "[strings]") {
@@ -177,6 +187,41 @@ TEST_CASE("a URL is a remote file", "[strings]") {
     CHECK(classify(f.con, "gs+x://b", false) == Named::remote_file);
     CHECK(classify(f.con, "C:/dir/y.csv", false) == Named::file);
     CHECK(from_sql(Named::remote_file, "s3://b/k.csv") == "'s3://b/k.csv'");
+}
+
+TEST_CASE("a Windows drive is a local file, not a scheme", "[strings]") {
+    Fixture f;
+    CHECK(classify(f.con, "C:\\data\\x.csv", false) == Named::file);
+    CHECK(classify(f.con, "C:/x", false) == Named::file);
+    // A one-letter scheme is a drive far more likely than a URL.
+    CHECK(classify(f.con, "C://x", false) == Named::file);
+    CHECK(classify(f.con, "d://x/y.parquet", true) == Named::file);
+    CHECK(classify(f.con, "ab://x", false) == Named::remote_file);
+}
+
+TEST_CASE("a table's name goes through the connection's from_sql", "[strings]") {
+    // The two-argument form cannot tell main.t from a table named "main.t":
+    // asking it for a table is sqlearn's bug.
+    CHECK_THROWS_AS(from_sql(Named::table, "t"), sq::core::PreconditionError);
+    CHECK(from_sql(Named::file, "t") == "'t'");
+}
+
+TEST_CASE("a name is matched without case in ASCII alone, as DuckDB's catalogue", "[strings]") {
+    Fixture f;
+    must(f.con, "CREATE TABLE \"\u00c9t\u00e9\" AS SELECT 1 AS x");
+    CHECK(classify(f.con, "\u00c9t\u00e9", false) == Named::table);
+    CHECK(rows_of(f.con, "\u00c9t\u00e9") == 1);
+    // DuckDB's binder folds the case of ASCII letters alone, so the lookup
+    // does too: SQL's lower() folds É to é, and would take a name the binder
+    // then refuses.
+    CHECK(classify(f.con, "\u00c9T\u00e9", false) == Named::table);
+    CHECK(rows_of(f.con, "\u00c9T\u00e9") == 1);
+    CHECK(classify(f.con, "\u00e9t\u00e9", false) == Named::file);
+    CHECK(classify(f.con, "\u00c9T\u00c9", false) == Named::file);
+    must(f.con, "ATTACH ':memory:' AS \"\u00c9\"");
+    must(f.con, "CREATE TABLE \"\u00c9\".main.u AS SELECT 1 AS x");
+    CHECK(classify(f.con, "\u00c9.U", false) == Named::table);
+    CHECK(classify(f.con, "\u00e9.u", false) == Named::file);
 }
 
 TEST_CASE("a file DuckDB reads by its content", "[strings]") {

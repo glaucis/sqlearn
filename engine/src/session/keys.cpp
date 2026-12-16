@@ -40,6 +40,7 @@ using detail::candidates_of;
 using detail::identifier;
 using detail::literal;
 using detail::run;
+using detail::same_name;
 using detail::shadowed;
 using detail::split_name;
 
@@ -152,9 +153,9 @@ Lookup look_in(duckdb::Connection &con, const Candidate &where, FileTable &table
     const auto &[d, s, t] = where;
     std::string sql = "SELECT d.path, t.database_name, t.schema_name, t.table_name FROM ";
     sql += "duckdb_tables() AS t JOIN duckdb_databases() AS d ON t.database_name = ";
-    sql += "d.database_name WHERE lower(t.database_name) = lower(" + literal(d) + ") AND ";
-    sql += "lower(t.schema_name) = lower(" + literal(s) + ") AND lower(t.table_name) = lower(";
-    sql += literal(t) + ") AND NOT t.temporary";
+    sql += "d.database_name WHERE " + same_name("t.database_name", d) + " AND ";
+    sql += same_name("t.schema_name", s) + " AND " + same_name("t.table_name", t);
+    sql += " AND NOT t.temporary";
     const auto found = run(con, sql, "the tables");
     const auto chunk = found->Fetch();
     if (!chunk || chunk->size() == 0) {

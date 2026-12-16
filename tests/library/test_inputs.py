@@ -1,6 +1,8 @@
-"""Reading an in-memory input: what DuckDB's Python reads, read in place
-through duckdb-python's own replacement scan and keyed by its content
-(`sqlearn._native.read`, spec §4.2 and §4.3).
+"""Reading an input (`sqlearn._native.read`, spec §4.2 and §4.3): what
+DuckDB's Python reads, read in place through duckdb-python's own replacement
+scan and keyed by its content; a string or a path as the table or file it
+names, keyed by the file, by a database file's table, or by the content; and
+the refusals (a relation of another database, a busy connection).
 
 The kinds that need pyarrow (Arrow and Polars objects, and a pandas Series,
 which pandas 3 exports as an Arrow stream) are in
@@ -8,7 +10,10 @@ test_inputs_arrow.py, which Windows skips: pyarrow has no Windows arm64 wheel.
 """
 
 import gc
+import os
+import warnings
 import weakref
+from pathlib import Path
 
 import _duckdb
 import duckdb
@@ -18,7 +23,7 @@ import pytest
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import SqlearnError
+from sqlearn.errors import SqlearnError, SqlearnWarning
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -290,3 +295,393 @@ def test_a_copy_whose_drop_fails_is_dropped_at_the_next_read():
     assert table not in {name for (name,) in _copies()}
     assert len(_copies()) == 1
     del kept
+
+
+def _write(path, text, mtime_ns=None):
+    path.write_text(text)
+    if mtime_ns is not None:
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+
+
+def test_a_file_key_changes_when_the_file_changes(tmp_path):
+    """A file is keyed by its real path, size and modification time: a path
+    and its text agree, and a rewrite changes the key."""
+    path = tmp_path / "d.csv"
+    _write(path, "a\n1\n", 1_000_000_000)
+    first = _native.read(path)
+    assert first.relation.fetchall() == [(1,)]
+    assert [name for name, _ in first.schema] == ["a"]
+    assert first.key[0] == "file"
+    assert _native.read(str(path)).key == first.key
+    _write(path, "a\n1\n2\n", 2_000_000_000)
+    second = _native.read(str(path))
+    assert second.key != first.key
+    assert second.relation.fetchall() == [(1,), (2,)]
+
+
+def test_a_file_stable_key_is_its_absolute_path_size_and_mtime(tmp_path, monkeypatch):
+    """A file's stable key is its real path, size and modification time,
+    whatever folder it was named from."""
+    path = tmp_path / "d.csv"
+    _write(path, "a\n1\n", 1_000_000_000)
+    monkeypatch.chdir(tmp_path)
+    stable = _native.read("d.csv").stable_key()
+    assert stable == ("file", ((str(path.resolve()), 4, 1_000_000_000),))
+    _write(path, "a\n1\n", 2_000_000_000)
+    assert _native.read(path).stable_key() != stable
+
+
+def test_a_glob_reads_all_matches_in_order(tmp_path):
+    """A glob reads every match, each file in its key."""
+    _write(tmp_path / "b.csv", "a\n2\n")
+    _write(tmp_path / "a.csv", "a\n1\n")
+    source = _native.read(str(tmp_path / "*.csv"))
+    assert sorted(source.relation.fetchall()) == [(1,), (2,)]
+    kind, files = source.key
+    assert kind == "file"
+    assert isinstance(files, tuple)
+    assert [Path(path).name for path, _, _ in files] == ["a.csv", "b.csv"]
+
+
+def test_a_glob_matching_nothing_is_named(tmp_path):
+    """A pattern with no match raises an error naming it."""
+    pattern = str(tmp_path / "*.parquet")
+    with pytest.raises(SqlearnError, match=r"\*\.parquet"):
+        _native.read(pattern)
+    with pytest.raises(SqlearnError, match=r"No file matches"):
+        _native.read(Path(pattern))
+
+
+def test_parquet_and_json_are_read(tmp_path):
+    """Parquet and JSON files are read, whatever the case of the suffix."""
+    con = engine._connection()
+    con.sql("SELECT 1 AS a").write_parquet(str(tmp_path / "p.PARQUET"))
+    _write(tmp_path / "j.json", '[{"a": 5}]')
+    assert _native.read(tmp_path / "p.PARQUET").relation.fetchall() == [(1,)]
+    assert _native.read(tmp_path / "j.json").relation.fetchall() == [(5,)]
+
+
+def test_a_file_duckdb_cannot_read_is_refused_with_its_reason(tmp_path):
+    """A file DuckDB reads no format of is DuckDB's refusal, with a Fix: line."""
+    path = tmp_path / "no_suffix"
+    path.write_bytes(b"\x00\x01")
+    with pytest.raises(SqlearnError, match=r"(?s)cannot read .*no_suffix.*Fix: "):
+        _native.read(path)
+
+
+def test_a_path_is_a_file_even_when_a_table_has_its_name(tmp_path, monkeypatch):
+    """A string names the table; the same text as a path names the file."""
+    _write(tmp_path / "d.csv", "a\n1\n2\n")
+    monkeypatch.chdir(tmp_path)
+    engine._connection().execute('CREATE TABLE "d.csv" AS SELECT 9 AS a')
+    assert _native.read("d.csv").relation.fetchall() == [(9,)]
+    assert _native.read(Path("d.csv")).relation.fetchall() == [(1,), (2,)]
+
+
+def test_a_table_name_is_keyed_by_its_content():
+    """A table is read by name; adding a row or editing one in place changes
+    its key, equal content keeps it."""
+    con = engine._connection()
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    first = _native.read("t")
+    assert first.relation.fetchall() == [(1,)]
+    assert first.key[0] == "frame"
+    assert _native.read("T").key == first.key
+    con.execute("INSERT INTO t VALUES (2)")
+    second = _native.read("t")
+    assert second.key != first.key
+    assert second.relation.fetchall() == [(1,), (2,)]
+    con.execute("UPDATE t SET a = 3 WHERE a = 2")
+    assert _native.read("t").key not in {first.key, second.key}
+
+
+def test_a_missing_table_is_named():
+    """A name that is no table and no file raises an error naming it."""
+    with pytest.raises(
+        SqlearnError, match=r"'nowhere' is not a file or a table on the connection"
+    ):
+        _native.read("nowhere")
+
+
+def test_a_table_or_relation_key_holds_its_schema():
+    """Renaming a table's column, keeping its rows, changes its key."""
+    con = engine._connection()
+    con.execute("CREATE TABLE r AS SELECT 1 AS a")
+    first = _native.read("r")
+    con.execute("ALTER TABLE r RENAME COLUMN a TO b")
+    assert _native.read("r").key != first.key
+    assert _native.read("r").key[-1] == (("b", "INTEGER"),)
+    assert _native.read(con.sql("SELECT 1 AS a")).key[-1] == (("a", "INTEGER"),)
+
+
+def test_an_in_memory_table_has_a_stable_key():
+    """An in-memory table, a view and a relation are keyed by their content,
+    which is the same in any process."""
+    con = engine._connection()
+    con.execute("CREATE TABLE stable_t AS SELECT 1 AS a")
+    con.execute("CREATE VIEW stable_v AS FROM stable_t")
+    for data in ("stable_t", "stable_v", con.sql("SELECT 1 AS a")):
+        source = _native.read(data)
+        assert source.stable_key() == source.key
+        assert source.key == _native.read(pd.DataFrame({"a": [1]}, dtype="int32")).key
+
+
+def test_a_view_over_a_file_is_keyed_by_its_content(tmp_path):
+    """What is keyed by content, as a remote file is, reads through DuckDB:
+    a view over a local file gets a new key when the file changes (the
+    network is never needed to prove a URL's path)."""
+    path = tmp_path / "d.csv"
+    _write(path, "a\n1\n")
+    con = engine._connection()
+    con.execute(f"CREATE VIEW over_file AS FROM '{path}'")
+    first = _native.read("over_file")
+    assert first.key[0] == "frame"
+    _write(path, "a\n7\n")
+    assert _native.read("over_file").key != first.key
+
+
+def test_equal_tables_on_two_connections_share_a_key():
+    """Equal content is one key, whichever connection holds it (ADR 0100);
+    other content another."""
+    a, b, c = duckdb.connect(), duckdb.connect(), duckdb.connect()
+    for con, values in ((a, "(1.0), (2.0)"), (b, "(1.0), (2.0)"), (c, "(1.0), (5.0)")):
+        con.execute(f"CREATE TABLE t AS SELECT * FROM (VALUES {values}) v(x)")
+    keys = []
+    for con in (a, b, c):
+        sq.set_config(connection=con)
+        keys.append(_native.read("t").key)
+    assert keys[0] == keys[1]
+    assert keys[0] != keys[2]
+
+
+def test_a_qualified_or_temporary_table_name_is_resolved(tmp_path):
+    """A qualified or temporary table name is resolved, a temporary table
+    shadowing the database's."""
+    path = tmp_path / "db.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute("CREATE SCHEMA s; CREATE TABLE s.t AS SELECT 1 AS a")
+    sq.set_config(connection=con)
+    assert _native.read("s.t").key[:3] == ("table", str(path.resolve()), "s.t")
+    assert _native.read("db.s.t").key == _native.read("s.t").key
+    con.execute("CREATE TABLE u AS SELECT 1 AS a; CREATE VIEW v AS FROM u")
+    assert _native.read("db.u").key[2] == "main.u"
+    assert _native.read("v").key[0] == "frame"  # a view: its content
+    con.execute("CREATE TEMP TABLE u AS SELECT 2 AS a")
+    shadowed = _native.read("u")
+    assert shadowed.key[0] == "frame"
+    assert shadowed.relation.fetchall() == [(2,)]
+    con.close()
+
+
+def _shop(tmp_path):
+    """Return a connection to a database file holding `customers`, written,
+    and make it the session's."""
+    con = duckdb.connect(str(tmp_path / "shop.duckdb"))
+    con.execute("CREATE TABLE customers AS SELECT range::DOUBLE AS x FROM range(5000)")
+    con.execute("CHECKPOINT")
+    sq.set_config(connection=con)
+    return con
+
+
+def test_a_table_in_a_database_file_is_keyed_by_file_name_and_rows(tmp_path):
+    """A table of a database file is keyed by the file, its name, row count,
+    columns and storage, the same in any process."""
+    path = tmp_path / "db.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute("CREATE TABLE t AS SELECT 1 AS a")
+    sq.set_config(connection=con)
+    source = _native.read("t")
+    assert source.relation.fetchall() == [(1,)]
+    key = source.key
+    assert key[:5] == ("table", str(path.resolve()), "main.t", 1, (("a", "INTEGER"),))
+    assert source.stable_key() == key
+    con.execute("INSERT INTO t VALUES (2)")
+    assert _native.read("t").key != key
+    con.close()
+
+
+def test_a_table_updated_in_place_gets_a_new_key(tmp_path):
+    """A table updated in place and checkpointed gets a new key, and says so."""
+    con = _shop(tmp_path)
+    first = _native.read("customers", learning=True)
+    con.execute("UPDATE customers SET x = x * 2")
+    con.execute("CHECKPOINT")
+    with pytest.warns(
+        SqlearnWarning, match=r"main\.customers in shop\.duckdb"
+    ) as caught:
+        second = _native.read("customers", learning=True)
+    assert caught[0].filename == __file__
+    assert second.key != first.key
+    assert second.key[3] == first.key[3] == 5000  # the row count is equal
+    con.close()
+
+
+def test_an_unchanged_table_keeps_its_key(tmp_path):
+    """Two reads of an unchanged table give equal keys and no warning."""
+    con = _shop(tmp_path)
+    first = _native.read("customers", learning=True)
+    con.execute("CHECKPOINT")  # nothing to write: the blocks stay
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        second = _native.read("customers", learning=True)
+    assert second.key == first.key
+    con.close()
+
+
+def test_a_new_table_written_at_its_first_checkpoint_is_not_warned_about(tmp_path):
+    """A table not yet written gets its blocks at the checkpoint: a new key only."""
+    con = duckdb.connect(str(tmp_path / "shop.duckdb"))
+    con.execute("CREATE TABLE customers AS SELECT range::DOUBLE AS x FROM range(5000)")
+    sq.set_config(connection=con)
+    first = _native.read("customers", learning=True)
+    con.execute("CHECKPOINT")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        second = _native.read("customers", learning=True)
+    assert second.key != first.key
+    con.close()
+
+
+def test_an_edit_before_a_checkpoint_gets_a_new_key(tmp_path):
+    """The first edit of a row group, still in the WAL, changes the key."""
+    con = _shop(tmp_path)
+    con.execute("CREATE TABLE other AS SELECT 1 AS a")
+    con.execute("CHECKPOINT")
+    first = _native.read("customers", learning=True)
+    con.execute("UPDATE other SET a = 2")  # another table: no new key
+    assert _native.read("customers", learning=True).key == first.key
+    con.execute("UPDATE customers SET x = -x WHERE x = 3")
+    with pytest.warns(SqlearnWarning, match="changed since sqlearn last learned"):
+        edited = _native.read("customers", learning=True).key
+    assert edited != first.key
+    con.execute("CHECKPOINT")  # writes the edit seen above: said once only
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _native.read("customers", learning=True).key != edited
+    con.close()
+
+
+def test_a_checkpoint_writing_inserted_rows_is_not_warned_about(tmp_path):
+    """Rows added, then written by a checkpoint: no edit to warn about."""
+    con = _shop(tmp_path)
+    _native.read("customers", learning=True)
+    con.execute("INSERT INTO customers VALUES (1)")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _native.read("customers", learning=True)  # more rows: a new key, said by it
+        con.execute("CHECKPOINT")
+        _native.read("customers", learning=True)  # the inserted row written
+    con.close()
+
+
+def test_a_read_not_for_learning_neither_warns_nor_forgets(tmp_path):
+    """A read to apply leaves the warning to the next read that learns."""
+    con = _shop(tmp_path)
+    _native.read("customers", learning=True)
+    con.execute("UPDATE customers SET x = -x WHERE x = 3")
+    con.execute("CHECKPOINT")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _native.read("customers")
+    with pytest.warns(SqlearnWarning, match="changed since sqlearn last learned"):
+        _native.read("customers", learning=True)
+    con.close()
+
+
+def test_a_relation_of_a_cursor_is_accepted():
+    """A relation of a cursor of the session's database is read (ADR 0100,
+    amending ADR 0029)."""
+    con = engine._connection()
+    con.execute("CREATE TABLE shared AS SELECT 7 AS a")
+    cursor = con.cursor()
+    source = _native.read(cursor.sql("SELECT a FROM shared"))
+    assert source.relation.fetchall() == [(7,)]
+    assert source.key == _native.read(con.sql("SELECT a FROM shared")).key
+
+
+def test_a_relation_of_another_database_is_refused():
+    """A relation of another database, or of a closed connection, is refused
+    as DuckDB refuses it, saying how to fix it."""
+    other = duckdb.connect()
+    with pytest.raises(
+        SqlearnError,
+        match=r"(?s)another DuckDB database.*Fix: call sq\.set_config\(connection=",
+    ):
+        _native.read(other.sql("SELECT 1 AS a"))
+    cursor = engine._connection().cursor()
+    closed = cursor.sql("SELECT 1 AS a")
+    cursor.close()
+    with pytest.raises(SqlearnError, match=r"(?s)connection that is closed.*Fix: "):
+        _native.read(closed)
+
+
+def test_a_replacement_scan_relation_is_read():
+    """A relation scanning a Python frame by its name keeps working."""
+    frame = pd.DataFrame({"a": [1.0, 3.0]})
+    rel = engine._connection().sql("FROM frame")
+    source = _native.read(rel)
+    del frame, rel
+    gc.collect()
+    assert source.relation.fetchall() == [(1.0,), (3.0,)]
+
+
+def test_a_relation_duckdb_cannot_read_is_an_input_error():
+    """A relation whose table is gone is named as the input, with a Fix: line."""
+    con = engine._connection()
+    con.execute("CREATE TABLE gone AS SELECT 1 AS a")
+    rel = con.table("gone")
+    con.execute("DROP TABLE gone")
+    with pytest.raises(
+        SqlearnError, match=r"(?s)cannot read the relation.*Fix: check that the tables"
+    ):
+        _native.read(rel)
+
+
+def test_a_read_only_database_accepts_a_relation(tmp_path):
+    """Reading a relation or a table writes nothing to the user's database."""
+    path = str(tmp_path / "user.db")
+    with duckdb.connect(path) as writer:
+        writer.execute("CREATE TABLE t AS SELECT range::DOUBLE AS x FROM range(10)")
+    with duckdb.connect(path, read_only=True) as con:
+        sq.set_config(connection=con)
+        source = _native.read(con.sql("SELECT * FROM t WHERE x > 1"))
+        assert len(source.relation.fetchall()) == 8
+        assert len(_native.read("t").relation.fetchall()) == 10
+
+
+def test_a_relation_never_leaves_a_view_in_a_database_file(tmp_path):
+    """Nothing is stored in the user's database, even while the source lives."""
+    path = str(tmp_path / "user.db")
+    con = duckdb.connect(path)
+    con.execute("CREATE TABLE t AS SELECT range::DOUBLE AS x FROM range(10)")
+    sq.set_config(connection=con)
+    source = _native.read(con.sql("SELECT * FROM t WHERE x > 1"))
+    con.execute("CHECKPOINT")
+    stored = con.sql(
+        "SELECT view_name FROM duckdb_views() WHERE NOT temporary AND NOT internal"
+    )
+    assert stored.fetchall() == []
+    assert len(source.relation.fetchall()) == 8
+    con.close()
+
+
+@pytest.mark.parametrize("kind", ["table", "frame", "relation", "file", "stream"])
+def test_a_connection_busy_with_the_users_result_is_refused_with_a_fix(kind, tmp_path):
+    """An unfinished `execute` result is named, and is still there after."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT range::DOUBLE AS x FROM range(5000)")
+    path = tmp_path / "t.parquet"
+    con.execute(f"COPY t TO '{path}'")
+    sq.set_config(connection=con)
+    data = {
+        "table": "t",
+        "frame": pd.DataFrame({"x": [1.0, 2.0]}),
+        "relation": con.table("t"),
+        "file": str(path),
+        "stream": _capsule(),
+    }[kind]
+    con.execute("SELECT * FROM t")
+    with pytest.raises(SqlearnError, match=r"unfinished result.*Why:.*Fix:"):
+        _native.read(data)
+    assert len(con.fetchall()) == 5000
+    con.close()

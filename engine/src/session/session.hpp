@@ -182,22 +182,29 @@ enum class Named : std::uint8_t {
 /// @return `table` when a table or view of that name exists on `con` (a
 ///         qualified name resolved as `file_table` does, a temporary table
 ///         included); else `remote_file` when the text has a scheme
-///         (`<scheme>://`) other than `file://`; else `file`.
+///         (`<scheme>://`) of two letters or more other than `file://` (one
+///         letter is a Windows drive, `C://x`); else `file`. Names are
+///         compared as DuckDB's binder compares them, without the case of
+///         ASCII letters alone.
 /// @throws core::UserError When DuckDB refuses the lookup.
 [[nodiscard]] Named classify(duckdb::Connection &con, std::string_view text, bool is_path);
 
-/// Write what follows `FROM` to read what a string names.
-/// @param kind What `classify` answered.
+/// Write what follows `FROM` to read a file a string names.
+/// @param kind What `classify` answered: `file` or `remote_file`. A table
+///        goes through the form with a connection, which alone can tell
+///        `main.t` from a table named `main.t`.
 /// @param text The string.
-/// @return For a table, each dot-separated part of the name quoted by
-///         DuckDB's `KeywordHelper` rules (so `main.t` and `it's` reach DuckDB
-///         unchanged); for a file, the string literal DuckDB reads, quotes
-///         doubled.
+/// @return The string literal DuckDB reads, quotes doubled.
+/// @throws core::PreconditionError When `kind` is `table`, sqlearn's bug.
 [[nodiscard]] std::string from_sql(Named kind, std::string_view text);
 
-/// As `from_sql`, for a table whose own name may hold a dot: a table named
-/// exactly `text` on `con` (a temporary one included) is quoted whole, as
-/// `classify` took it; any other name is read as qualified.
+/// Write what follows `FROM` to read what a string names. For a table, a
+/// table named exactly `text` on `con` (a temporary one included) is quoted
+/// whole, as `classify` took it; any other name is read as qualified, each
+/// dot-separated part quoted by DuckDB's `KeywordHelper` rules (so `main.t`
+/// and `it's` reach DuckDB unchanged). For a local file, as the form without
+/// a connection, the path written so no table of its name is read instead
+/// (`./` put before its last part, which names the same file).
 /// @param con The connection `classify` ran on.
 /// @param kind What `classify` answered.
 /// @param text The string.

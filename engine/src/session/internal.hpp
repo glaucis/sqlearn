@@ -42,6 +42,14 @@ std::string literal(std::string_view text);
 /// @return It in double quotes, each quote inside doubled.
 std::string identifier(const std::string &name);
 
+/// Compare a column of names with a name as DuckDB's binder does: without
+/// the case of ASCII letters, every other character exact (SQL's `lower()`
+/// folds É to é, which the binder does not).
+/// @param column The column's SQL.
+/// @param name The name.
+/// @return A SQL condition.
+std::string same_name(std::string_view column, std::string_view name);
+
 /// Split a name at its dots.
 /// @param name `table`, `schema.table` or the like.
 /// @return Its parts, or none when it has more than three or an empty one.

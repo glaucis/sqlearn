@@ -44,6 +44,18 @@ std::string identifier(const std::string &name) {
     return duckdb::SQLQuotedIdentifier::ToString(name);
 }
 
+std::string same_name(std::string_view column, std::string_view name) {
+    std::string folded(name);
+    for (auto &c : folded) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    return std::format("translate({}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', "
+                       "'abcdefghijklmnopqrstuvwxyz') = {}",
+                       column, literal(folded));
+}
+
 std::optional<std::vector<std::string>> split_name(std::string_view name) {
     std::vector<std::string> parts;
     std::size_t start = 0;
@@ -81,9 +93,8 @@ std::vector<Candidate> candidates_of(duckdb::Connection &con,
 
 bool shadowed(duckdb::Connection &con, const std::string &table) {
     const auto shadow = run(con,
-                            "SELECT count(*) FROM duckdb_tables() WHERE temporary AND "
-                            "lower(table_name) = lower(" +
-                                literal(table) + ")",
+                            "SELECT count(*) FROM duckdb_tables() WHERE temporary AND " +
+                                same_name("table_name", table),
                             "the tables");
     return shadow->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() != 0;
 }

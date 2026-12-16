@@ -6,14 +6,20 @@
 
 #include "bindings/guard.hpp"
 #include "bindings/session.hpp"
+#include "bindings/warn.hpp"
 #include "core/error.hpp"
 #include "session/session.hpp"
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
 #include "duckdb/common/weak_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
@@ -36,7 +42,9 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -253,12 +261,43 @@ std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::stri
     return std::make_unique<StreamCopy>(context.db, table);
 }
 
+/// Say whether `data` is a DuckDB relation, asked through Python alone.
+/// @param data The user's object.
+/// @return Whether it is a `duckdb.DuckDBPyRelation`.
+bool is_relation(const nb::handle &data) {
+    return is_instance_of_loaded(data, "duckdb._relation", "DuckDBPyRelation");
+}
+
+/// Say whether a relation's connection is closed, read from the relation's own
+/// `_con` (the attribute duckdb-python's scan reads); `ConnectionIsClosed` is
+/// defined in duckdb-python's header, so it links under MSVC.
+/// @param relation A relation.
+/// @return Whether its connection is closed.
+bool connection_closed(const nb::handle &relation) {
+    const nb::object owner = nb::getattr(relation, "_con", nb::none());
+    if (!nb::isinstance<duckdb::DuckDBPyConnection>(owner)) {
+        return false;
+    }
+    return nb::cast<duckdb::DuckDBPyConnection &>(owner).con.ConnectionIsClosed();
+}
+
+/// Take DuckDB's reason from a replacement scan's refusal, without its first
+/// line, which names the scan's internal "source" object.
+/// @param raw The refusal's message.
+/// @return The reason.
+std::string scan_reason(const std::string &raw) {
+    const auto line = raw.find('\n');
+    return line == std::string::npos ? raw : raw.substr(line + 1);
+}
+
 /// Register `data` in duckdb-python's source registry, through its own
 /// replacement scan: every kind DuckDB's Python reads, and nothing else.
 /// @param con The session's connection.
 /// @param data The user's object.
 /// @return The registration, which unregisters the name when dropped.
-/// @throws core::UserError When DuckDB cannot read the object, with its reason.
+/// @throws core::UserError When DuckDB cannot read the object, with its reason:
+///         a relation of another database or of a closed connection as the
+///         old refusal of another connection's said it.
 std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection &con,
                                                       const nb::object &data) {
     try {
@@ -267,6 +306,21 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
         const duckdb::ErrorData error(e);
         if (error.Type() != duckdb::ExceptionType::INVALID_INPUT) {
             throw;
+        }
+        if (is_relation(data)) {
+            if (connection_closed(data)) {
+                throw core::UserError(
+                    "The relation passed was built on a connection that is closed.",
+                    scan_reason(error.RawMessage()),
+                    "build the relation again on an open connection to the database sqlearn "
+                    "computes in, or pass a table name, a file or a pandas frame.");
+            }
+            throw core::UserError(
+                "The relation passed belongs to another DuckDB database than the one sqlearn "
+                "computes in.",
+                scan_reason(error.RawMessage()),
+                "call sq.set_config(connection=con) with the relation's connection, or pass a "
+                "table name, a file or a pandas frame.");
         }
         throw core::UserError(
             std::format("sqlearn cannot read the {} passed.",
@@ -277,57 +331,335 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
     }
 }
 
-/// Read `data` in place and key it by its content.
+/// Refuse a connection holding the user's unfinished `execute()` result, as
+/// the old `_refuse_busy`: DuckDB refuses every other statement on it until
+/// that result is fetched or ended, and keeps the result. Asked by running
+/// `SELECT 1` through the Python connection, whose refusal
+/// (`ResourceInUseException`) leaves the result alone; duckdb-python's own
+/// check is defined in its sources, which do not all link under MSVC.
+/// @param py_con The session's connection, as Python holds it.
+/// @throws core::UserError When it is busy so.
+void refuse_busy(const nb::object &py_con) {
+    try {
+        (void)py_con.attr("sql")("SELECT 1").attr("fetchall")();
+    } catch (nb::python_error &e) {
+        if (!e.matches(nb::module_::import_("_duckdb").attr("ResourceInUseException"))) {
+            throw;
+        }
+        throw core::UserError(
+            "sqlearn's connection has an unfinished result from execute(), so sqlearn cannot "
+            "run its queries on it.",
+            "DuckDB runs one statement at a time on a connection and refuses another while a "
+            "result is still to be fetched; that result is kept.",
+            "fetch the rest of it or call abort() on the connection first, or give sqlearn a "
+            "connection of its own with sq.set_config(connection=con.cursor()).");
+    }
+}
+
+/// The text of a string or a path the user passed.
+struct Text {
+    /// The text, UTF-8.
+    std::string text;
+    /// Whether it came as a path (`os.PathLike`), which is never a table.
+    bool is_path;
+};
+
+/// Read a string or a path the user passed, as `os.fsdecode` reads a path.
 /// @param data The user's object.
-/// @param learning Whether the read is for learning, which later kinds use.
+/// @return Its text, or nothing for any other object.
+std::optional<Text> text_of(const nb::handle &data) {
+    if (nb::isinstance<nb::str>(data)) {
+        return Text{nb::cast<std::string>(data), false};
+    }
+    const nb::module_ os = nb::module_::import_("os");
+    const int path = PyObject_IsInstance(data.ptr(), os.attr("PathLike").ptr());
+    if (path < 0) {
+        throw nb::python_error();
+    }
+    if (path == 0) {
+        return std::nullopt;
+    }
+    return Text{nb::cast<std::string>(os.attr("fsdecode")(data)), true};
+}
+
+/// What a string names, read and keyed on the connection, without Python.
+struct Reading {
+    /// What follows `FROM` to read it.
+    std::string from;
+    /// A local file's or glob's matches.
+    std::vector<session::FileStat> files;
+    /// A base table of a database file.
+    std::optional<session::FileTable> table;
+    /// Its row count and columns, for a table of a database file.
+    std::int64_t rows = 0;
+    session::Schema schema;
+    /// Its storage, for a table of a database file.
+    session::Storage storage{{}, {}, 0};
+    /// The content's key, for anything else.
+    session::ContentKey content{0, 0, {}};
+    /// The changed-in-place warning, when one is due.
+    std::optional<std::string> warning;
+};
+
+/// Run a query that must work on a connection, for a string's reading.
+/// @param con The connection.
+/// @param sql The query.
+/// @param what What it reads, for the message.
+/// @param fix The fix.
+/// @return Its result.
+/// @throws core::UserError When DuckDB refuses it, with its reason.
+duckdb::unique_ptr<duckdb::QueryResult> must_read(duckdb::Connection &con, const std::string &sql,
+                                                  const std::string &what, const std::string &fix) {
+    auto result = con.Query(sql);
+    if (result->HasError()) {
+        throw core::UserError(std::format("DuckDB cannot read {}.", what), result->GetError(), fix);
+    }
+    return result;
+}
+
+/// Read and key a base table of a database file, as the old `_read_table`:
+/// its row count, columns and storage, and the warning when it changed in
+/// place since sqlearn last learned from it.
+/// @param con The connection.
+/// @param table The table.
+/// @param named Where its key goes.
+/// @param learning Whether the read is for learning.
+void key_file_table(duckdb::Connection &con, const session::FileTable &table, Reading &named,
+                    bool learning) {
+    const auto what = std::format("the table {}", table.qualified);
+    const auto fix = std::string("Check that the table still exists.");
+    const auto described = must_read(con, named.from + " LIMIT 0", what, fix);
+    const auto &names = described->GetNames();
+    const auto &types = described->GetTypes();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        named.schema.emplace_back(names.at(i).GetIdentifierName(), types.at(i).ToString());
+    }
+    named.rows = must_read(con, "SELECT count(*) FROM " + table.sql_name, what, fix)
+                     ->Fetch()
+                     ->GetValue(0, 0)
+                     .GetValue<std::int64_t>();
+    named.storage = session::storage(con, table.sql_name);
+    if (learning) {
+        named.warning = session::notice_edit(table, named.rows, named.schema, named.storage);
+    }
+}
+
+/// Read and key what a string names (spec §4.2, §4.3): a table of a database
+/// file by its file, name, rows, columns and storage; a local file or glob by
+/// each match's real path, size and modification time; any other table or
+/// view, and a remote file, by the content hash. Called with the connection's
+/// lock held and without the GIL.
+/// @param con The session's connection.
+/// @param text The string.
+/// @param learning Whether the read is for learning.
+/// @return What it names, keyed.
+/// @throws core::UserError When it names nothing, or DuckDB cannot read it.
+Reading name_text(duckdb::Connection &con, const Text &text, bool learning) {
+    Reading named;
+    const auto kind = session::classify(con, text.text, text.is_path);
+    if (kind == session::Named::table) {
+        if (auto table = session::file_table(con, text.text)) {
+            named.from = "SELECT * FROM " + table->sql_name;
+            key_file_table(con, *table, named, learning);
+            named.table = std::move(table);
+            return named;
+        }
+        named.from = "SELECT * FROM " + session::from_sql(con, kind, text.text);
+        named.content = session::content_key(con, named.from);
+        return named;
+    }
+    named.from = "SELECT * FROM " + session::from_sql(con, kind, text.text);
+    if (kind == session::Named::remote_file) {
+        // No size and time without a request a file: the content is the key.
+        named.content = session::content_key(con, named.from);
+        return named;
+    }
+    try {
+        named.files = session::file_key(con, text.text);
+    } catch (const core::UserError &error) {
+        // A string matching no file may have meant a table: the old message.
+        if (text.is_path || !std::string_view(error.what()).starts_with("No file matches")) {
+            throw;
+        }
+        throw core::UserError(
+            std::format("'{}' is not a file or a table on the connection.", text.text),
+            "No table or view of the connection has that name, and no file matches it as a path "
+            "or glob.",
+            "Check the name, path or glob; or pass a DuckDB relation or a data frame.");
+    }
+    (void)must_read(con, named.from + " LIMIT 0", std::format("'{}'", text.text),
+                    "Pass a file in a format DuckDB reads (Parquet, CSV or JSON, or one an "
+                    "extension you installed reads), named with its suffix.");
+    return named;
+}
+
+/// Turn a schema into a key's part: a tuple of (name, type text) pairs.
+/// @param schema The columns.
+/// @return The tuple.
+nb::tuple schema_tuple(const session::Schema &schema) {
+    nb::list described;
+    for (const auto &[column, type] : schema) {
+        described.append(nb::make_tuple(nb::str(column.c_str(), column.size()),
+                                        nb::str(type.c_str(), type.size())));
+    }
+    return nb::tuple(described);
+}
+
+/// Turn a content key into the key: every part is the content, so the key
+/// is the same in any process.
+/// @param content The content's key.
+/// @return `("frame", rows, hash, schema)`.
+nb::object content_tuple(const session::ContentKey &content) {
+    return nb::make_tuple("frame", content.rows, nb::int_(content.hash),
+                          schema_tuple(content.schema));
+}
+
+/// Turn a list of integers into a tuple.
+/// @param values The integers.
+/// @return The tuple.
+nb::tuple int_tuple(const std::vector<std::int64_t> &values) {
+    nb::list out;
+    for (const auto value : values) {
+        out.append(value);
+    }
+    return nb::tuple(out);
+}
+
+/// The key of what a string names.
+/// @param named What `name_text` read.
+/// @return `("file", ((path, size, mtime_ns), ...))`, `("table", file,
+///         "schema.table", rows, schema, (blocks, edited row groups,
+///         unwritten segments))`, or the content's key.
+nb::object text_key(const Reading &named) {
+    if (named.table) {
+        const auto &table = *named.table;
+        return nb::make_tuple("table", nb::str(table.file.c_str(), table.file.size()),
+                              nb::str(table.qualified.c_str(), table.qualified.size()), named.rows,
+                              schema_tuple(named.schema),
+                              nb::make_tuple(int_tuple(named.storage.blocks),
+                                             int_tuple(named.storage.edited_groups),
+                                             named.storage.unwritten));
+    }
+    if (!named.files.empty()) {
+        nb::list files;
+        for (const auto &file : named.files) {
+            files.append(nb::make_tuple(nb::str(file.path.c_str(), file.path.size()), file.size,
+                                        file.mtime_ns));
+        }
+        return nb::make_tuple("file", nb::tuple(files));
+    }
+    return content_tuple(named.content);
+}
+
+/// Return a relation's schema: its own names and DuckDBPyTypes, paired as
+/// the old `zip(relation.columns, relation.types)`.
+/// @param relation The relation.
+/// @return The list of pairs.
+nb::object schema_of(const nb::object &relation) {
+    const nb::module_ builtins = nb::module_::import_("builtins");
+    return builtins.attr("list")(
+        builtins.attr("zip")(relation.attr("columns"), relation.attr("types")));
+}
+
+/// Read a string or a path: what it names, read where it is.
+/// @param con The session's connection.
+/// @param text The string.
+/// @param learning Whether the read is for learning.
+/// @return The source.
+std::unique_ptr<Source> read_text(const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                                  const Text &text, bool learning) {
+    Reading named;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // The keys read the catalogue, the files and every row of what is
+        // hashed: no Python object is touched meanwhile.
+        const nb::gil_scoped_release release;
+        named = name_text(connection, text, learning);
+    }
+    const nb::object py_con = nb::cast(con);
+    nb::object relation = py_con.attr("sql")(nb::str(named.from.c_str(), named.from.size()));
+    nb::object key = text_key(named);
+    nb::object schema = schema_of(relation);
+    if (named.warning) {
+        warn(core::WarningKind::general, *named.warning);
+    }
+    return std::make_unique<Source>(std::move(relation), key, std::move(schema), key, nb::object(),
+                                    nullptr, nullptr);
+}
+
+/// Hash a registered object, or a stream's copy made first. Called with the
+/// GIL held.
+/// @param con The session's connection.
+/// @param handle The object's registration.
+/// @param stream The object's type when it is a stream, else empty.
+/// @param relation Whether it is a relation, for the message.
+/// @param copy Set to the stream's copy.
+/// @return The content's key.
+session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::SourceHandle &handle,
+                                const std::string &stream, bool relation,
+                                std::unique_ptr<StreamCopy> &copy) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
+    auto &connection = con.con.GetConnection();
+    if (!stream.empty()) {
+        copy = copy_stream(connection, handle.Name(), stream);
+    }
+    const auto from =
+        "SELECT * FROM " + (copy ? copy->table() : duckdb::SQLIdentifier::ToString(handle.Name()));
+    // The hash reads every row: no Python object is touched meanwhile.
+    const nb::gil_scoped_release release;
+    try {
+        return session::content_key(connection, from);
+    } catch (const core::UserError &error) {
+        if (!relation) {
+            throw;
+        }
+        throw core::UserError("DuckDB cannot read the relation passed.", error.why(),
+                              "check that the tables and files it reads still exist.");
+    }
+}
+
+/// Read an object in place through duckdb-python's source registry, a stream
+/// copied first, and key it by its content.
+/// @param con The session's connection.
+/// @param data The user's object.
+/// @return The source.
+std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                                    const nb::object &data) {
+    auto handle = register_source(*con, data);
+    // Asked before the lock, so no Python object is let go while it is held.
+    const bool stream = is_stream(data);
+    const bool relation_passed = !stream && is_relation(data);
+    const auto kind = stream ? nb::cast<std::string>(nb::type_name(data.type())) : std::string();
+    std::unique_ptr<StreamCopy> copy;
+    const auto content = hash_object(*con, *handle, kind, relation_passed, copy);
+    if (copy) {
+        handle.reset(); // copied: the stream is the user's again
+    }
+    const auto name = copy ? copy->table() : handle->Name();
+    const nb::object py_con = nb::cast(con);
+    nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
+    nb::object key = content_tuple(content);
+    nb::object schema = schema_of(relation);
+    return std::make_unique<Source>(std::move(relation), key, std::move(schema), key, nb::object(),
+                                    std::move(handle), std::move(copy));
+}
+
+/// Read `data` in place and key it: a string or a path by what it names,
+/// anything else by its content.
+/// @param data The user's object.
+/// @param learning Whether the read is for learning, which a table of a
+///        database file edited in place warns of.
 /// @return The source.
 std::unique_ptr<Source> read(const nb::object &data, bool learning) {
     return guarded([&]() -> std::unique_ptr<Source> {
-        (void)learning; // the tables of database files use it (spec §4.3)
-        drop_pending();
         const auto con = session().connection();
-        auto handle = register_source(*con, data);
-        // Asked before the lock, so no Python object is let go while it is held.
-        const bool stream = is_stream(data);
-        const auto kind =
-            stream ? nb::cast<std::string>(nb::type_name(data.type())) : std::string();
-        std::unique_ptr<StreamCopy> copy;
-        session::ContentKey content{0, 0, {}};
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-            auto &connection = con->con.GetConnection();
-            if (stream) {
-                copy = copy_stream(connection, handle->Name(), kind);
-            }
-            const auto from =
-                "SELECT * FROM " +
-                (copy ? copy->table() : duckdb::SQLIdentifier::ToString(handle->Name()));
-            // The hash reads every row: no Python object is touched meanwhile.
-            const nb::gil_scoped_release release;
-            content = session::content_key(connection, from);
+        refuse_busy(nb::cast(con));
+        drop_pending();
+        if (const auto text = text_of(data)) {
+            return read_text(con, *text, learning);
         }
-        if (copy) {
-            handle.reset(); // copied: the stream is the user's again
-        }
-        const auto name = copy ? copy->table() : handle->Name();
-        const nb::object py_con = nb::cast(con);
-        nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
-
-        // The relation's own names and DuckDBPyTypes, paired as the old
-        // `zip(relation.columns, relation.types)`.
-        const nb::module_ builtins = nb::module_::import_("builtins");
-        nb::object schema = builtins.attr("list")(
-            builtins.attr("zip")(relation.attr("columns"), relation.attr("types")));
-        nb::list described;
-        for (const auto &[column, type] : content.schema) {
-            described.append(nb::make_tuple(nb::str(column.c_str(), column.size()),
-                                            nb::str(type.c_str(), type.size())));
-        }
-        // Every part is the content, so the key is the same in any process.
-        nb::object key =
-            nb::make_tuple("frame", content.rows, nb::int_(content.hash), nb::tuple(described));
-        return std::make_unique<Source>(std::move(relation), key, std::move(schema), key,
-                                        nb::object(), std::move(handle), std::move(copy));
+        return read_object(con, data);
     });
 }
 
@@ -354,7 +686,8 @@ void add_inputs(nb::module_ &m) {
     m.def("read", &read, nb::arg("data"), nb::kw_only(), nb::arg("learning") = false,
           nb::sig("def read(data: object, *, learning: bool = False) -> Source"),
           "Read an input as DuckDB's Python reads it, in place, with its key;\n"
-          "a stream, which can be read only once, copied once.");
+          "a string or a path as the table or file it names; a stream, which\n"
+          "can be read only once, copied once.");
     m.def(
         "_live_sources", [] { return live_sources.load(); },
         "Return how many sources are alive, for the test that none leaks.");
