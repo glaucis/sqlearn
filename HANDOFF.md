@@ -9,7 +9,9 @@ the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
 GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
 (run 49740784750); since then the search tools and the faster GitHub runs,
 `b46efccd` to `a72feed2`, all pushed, `push.yml` green on all five places
-(run 49809478601)
+(run 49809478601); #115's spec and plan since, docs only (`fe9d8fb5`,
+`ce760c79`, `4b533edf` and this file's commit), **not pushed**, `just check
+local all` passed, no `just loop` yet
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -28,14 +30,38 @@ Spec `docs/specs/change-detection.md`, index plan
 `docs/plans/2026-12-16-change-detection.md`, part 1
 `docs/plans/2026-12-16-change-detection-part-1-trial.md`.
 
-- **Next: part 1, the trial**, a throwaway on a branch never merged that
-  shows or refutes each unproven point; parts 2 to 6 are planned from its
-  findings. If the commit hook fails, group A stays hashed and the design
-  goes back to him.
-- **Waits on him:** how the plan is carried out (subagents, or this
-  session); his word before `INSTALL httpfs` (a download, part 1's Task 6);
-  the small measurement of the hash's cost, offered and not answered (about
-  1 GB, under a minute).
+- **Where a fresh session starts** (he continues there, 2026-12-16): read
+  the spec, then the index plan, then part 1's plan, and begin part 1 at
+  its Task 1. Nothing of part 1 is started: no branch `trial-115`, no
+  worktree, no code.
+- **Next: part 1, the trial** (8 tasks), a throwaway on a branch never
+  merged that shows or refutes each unproven point; parts 2 to 6 are
+  planned from its findings (part 1's Task 8, Step 5). If the commit hook
+  fails, group A stays hashed and the design goes back to him.
+- **The parts:** six in this work (1 the trial; 2 the tests, written first,
+  proving today's hash; 3 group A, the write count; 4 group B, files; 5
+  relations; 6 the ADR 0101 and the documents), and five later ones, each
+  its own short spec, measured before it is built, on his go-ahead: the
+  hash taken during the learning pass; only the columns read hashed; a
+  count per table; the hash of raw memory for numpy, pandas, Polars and
+  Arrow; a LazyFrame over files. Eleven at most.
+- **Waits on him:** how part 1 is carried out, asked twice and not answered
+  (the agent recommends the session itself, not subagents: throwaway code,
+  each task building on the last one's findings); his word before `INSTALL
+  httpfs` (a download, part 1's Task 6: ask with its size; without it
+  remote files stay hashed); the small measurement of the hash's cost,
+  offered and not answered (about 1 GB, under a minute, all cores, about
+  2 GB of memory).
+- **What he decided, case by case:** when the write count moved, hash the
+  table to check, not learn again ("agreed. first."); every fact the file
+  system keeps but the last-read time ("we can keep also more meta data");
+  "hash" for pandas, numpy, Polars, Arrow, dicts and lists; a stream and a
+  LazyFrame as built; the tests cover every case in "most extreme edge
+  cases", his rename case (`a` to `d`, then `c` to `a`) among them. The
+  rules are also a comment on #115.
+- **How he wanted it explained:** one case at a time, a small example
+  first, plain words ("lest go one at a time. please."); "commit hook" and
+  "hash" had to be explained from the start. Keep to that.
 - The agent's calls in the spec, his to overrule: a view bound again on
   every read and trusted only by a list of what is allowed; a database file
   attached read-only or over the network, and a table of another kind of
