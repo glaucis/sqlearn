@@ -9,7 +9,11 @@ qmd: {metadata: {type: adr, tags: [ci, github-actions, bazel, caching, workflows
 
 # 0095: GitHub runs Bazel on each push
 
-Status: accepted (2026-12-12). Supersedes
+Status: accepted (2026-12-12); its bounds doubled on 2026-12-16 (Tomas: "i
+increased total cache size to 100GB, so double all limits"): the trim to 12
+GB a place, the cleaning to 90 GB, the repository's setting to 100 GB, after
+GitHub's gradual rollout of a new Windows arm64 image made each switch of
+image recompile DuckDB under the 6 GB bound. Supersedes
 [ADR 0083](0083-linux-and-windows-on-github-alone.md) in its "workflows started
 by hand" alone: Linux and Windows are still proven on GitHub's runners, now on
 each push as well as by hand. Decided by Tomas on 2026-12-10 (the spec, "GitHub
@@ -62,35 +66,41 @@ clean five times over one list of caches.
   branch's go after 30 days unread (from 7), and at once, whatever their age,
   when the repository no longer has the branch (deleted after its merge; the
   branches read with `gh`, and when they cannot be read the cleaning says so
-  and deletes nothing by this rule); the cleaning fails when more than 45 GB
-  is left (`LIMIT_GB`, from 8).
+  and deletes nothing by this rule); the cleaning fails when more than 90 GB
+  is left (`LIMIT_GB`, from 8, 45 until 2026-12-16).
 - **A trim replaces the prune.** Before every save, in every tier, whatever the
   run's types, flavour or outcome, Bazel's disk cache loses its least recently
-  used files until it holds at most `DISK_BOUND_GB`, 6 GB a place on the
-  runner's disk (`just runner bazel trim`, `validation/_bazel_runs.py`); the
-  downloads (`bazel-repo/content_addressable`) are never trimmed, and a cold
-  run trims and saves nothing. The downloads are bounded by the lock: what
-  `MODULE.bazel.lock` and `uv.lock` name for the place, about 1.1 GB, growing
-  only when a pin moves, and replaced with the entry each run (ADR 0082). Bazel
-  refreshes a file's time when it reads it, and the restore keeps the saved
-  times, so the order carries from run to run (both not yet proven, below).
-  Five of `main`'s entries at 6 GB stay under the 45 GB limit with room for
-  the branches'. The first runs held both tiers below the bound: full-tier
-  entries 0.66 to 1.24 GB (weekly run 48963181428), by-change ones 0.55 to
-  0.78 GB (push run 48961365933).
+  used files until it holds at most `DISK_BOUND_GB`, 12 GB a place on the
+  runner's disk (6 GB until 2026-12-16) (`just runner bazel trim`,
+  `validation/_bazel_runs.py`); the downloads (`bazel-repo/content_addressable`)
+  are never trimmed, and a cold run trims and saves nothing. The downloads are
+  bounded by the lock: what `MODULE.bazel.lock` and `uv.lock` name for the
+  place, about 1.1 GB, growing only when a pin moves, and replaced with the
+  entry each run (ADR 0082). Bazel refreshes a file's time when it reads it, and
+  the restore keeps the saved times, so the order carries from run to run (both
+  not yet proven, below). Five of `main`'s entries at 12 GB stay under the 90 GB
+  limit with room for the branches'. The bound holds two images' compiled
+  objects while GitHub rolls a new runner image out gradually: on 2026-12-16
+  Windows arm64's runs alternated between two images, both sets held about 10
+  GB, and the 6 GB trim threw one away each run, so each switch recompiled
+  DuckDB (25 to 30 minutes). The first runs held both tiers below the bound:
+  full-tier entries 0.66 to 1.24 GB (weekly run 48963181428), by-change ones
+  0.55 to 0.78 GB (push run 48961365933).
 - **A cancelled run saves nothing**: its outputs are half made. A failed run
   still trims and saves, which is safe because the disk cache is
   content-addressed: an entry holds outputs under the hash of their inputs, and
   a later run takes one only when its own inputs hash the same.
-- **The budget**: Tomas raised the organisation's Actions budget to $5 a month
-  on 2026-12-12, with "prevent further usage" on and its alerts on, so the
+- **The budget**: Tomas raised the organisation's Actions budget to 5 dollars a
+  month on 2026-12-12, with "prevent further usage" on and its alerts on, so the
   repository's 50 GB setting applies past GitHub's free 10 GB (the whole 50 GB
-  costs about $2.80 a month). The repository is public, so the runners cost
-  nothing; the budget pays for cache storage alone, which five entries at
-  their 6 GB bound would take past 10 GB. Past the cap the cache turns
-  read-only: runs still restore, a save is refused, and the run's step "The
-  saved entry is there" fails the run, loudly, rather than saving nothing in
-  silence.
+  costs about 2.80 dollars a month). Since 2026-12-16 the setting is 100 GB: a
+  full 100 GB would cost about 6.30 dollars a month, past the 5-dollar cap, but
+  storage is charged by the month's peak and the caches held about 12 GB that
+  day. The repository is public, so the runners cost nothing; the budget pays
+  for cache storage alone, which five entries at their 12 GB bound would take
+  past 10 GB. Past the cap the cache turns read-only: runs still restore, a save
+  is refused, and the run's step "The saved entry is there" fails the run,
+  loudly, rather than saving nothing in silence.
 
 ## Why
 
@@ -154,8 +164,9 @@ missing file is only a cache miss.
   minutes a place are expected, to be measured.
 - The sanitizers and the other full rows run on GitHub each week, not only when
   started by hand.
-- `main`'s five entries stay for good, each bounded at 6 GB on disk; a branch's
-  go after 30 days unread, or once the branch is deleted.
+- `main`'s five entries stay for good, each bounded at 12 GB on disk (6 until
+  2026-12-16); a branch's go after 30 days unread, or once the branch is
+  deleted.
 - The first push after the merge restores `main`'s entries made before part 7;
   the cache storage past 10 GB is paid from the $5 budget, raised on
   2026-12-12.

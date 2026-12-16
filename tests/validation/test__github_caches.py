@@ -327,7 +327,7 @@ def test_a_failed_deletion_fails_and_the_others_still_happen(
     assert gh.deleted() == [1, 2]
     captured = capsys.readouterr()
     assert "codeql-trap-a" in captured.err
-    assert "storage left: 1.0 GB of 45 GB" in captured.out.splitlines()
+    assert "storage left: 1.0 GB of 90 GB" in captured.out.splitlines()
 
 
 def test_a_cache_another_cleaning_deleted_first_is_no_failure() -> None:
@@ -356,9 +356,9 @@ def test_a_deletion_that_fails_where_the_list_fails_too_is_a_failure() -> None:
     assert gc.run("o/r", gh=breaks) == 1
 
 
-def test_45_gb_passes_and_one_byte_more_fails() -> None:
-    """The limit itself, 45 GB, is allowed."""
-    assert gc.LIMIT_GB == 45
+def test_90_gb_passes_and_one_byte_more_fails() -> None:
+    """The limit itself, 90 GB, is allowed."""
+    assert gc.LIMIT_GB == 90
     limit = gc.LIMIT_GB * 10**9
     assert gc.run("o/r", gh=_Gh([_record(1, f"build-{SLOT}-{H1}", size=limit)])) == 0
     over = _Gh([_record(1, f"build-{SLOT}-{H1}", size=limit + 1)])
@@ -372,7 +372,7 @@ def test_storage_above_the_limit_after_cleaning_fails(
     gh = _Gh([_record(1, f"build-{SLOT}-{H1}", size=(gc.LIMIT_GB + 1) * 10**9)])
     assert gc.run("o/r", gh=gh) != 0
     err = capsys.readouterr().err
-    assert "46.0 GB" in err
+    assert "91.0 GB" in err
     assert "Fix:" in err
 
 

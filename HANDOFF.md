@@ -452,12 +452,11 @@ and what is only planned. Do not reopen what he has ruled.
 
 - **GitHub rolls a new runner image out gradually** (2026-12-16, Windows
   arm64: 20261207.238.1 and 20261213.244.1 alternating): each image's
-  compiler needs its own DuckDB objects, both sets pass the 6 GB trim bound
-  (`trimmed 4500 files, 4.20 GB`), and every switch recompiles DuckDB, 25 to
-  30 minutes. It ends with the rollout. Watch the next Windows arm64 runs:
-  still compiling and trimming once every run is on one image would mean
-  the trim's oldest-first order is wrong there (ADR 0095, "Not yet
-  proven"). Read a place's `trimmed … files` line first when it slows.
+  compiler needs its own DuckDB objects, and at the old 6 GB trim bound both
+  sets did not fit (`trimmed 4500 files, 4.20 GB`), so every switch
+  recompiled DuckDB, 25 to 30 minutes. The bounds are doubled since (12 GB a
+  place, 90 GB the cleaning, 100 GB the repository's setting). Read a place's
+  `trimmed … files` line first when it slows.
 - **The Windows VM resumed with its network stuck** (2026-12-16): at the
   lock screen with no address, SSH refused (exit 125); a replug of its
   adapter did not help, `prlctl reset "Windows 11"` did, SSH in 50 s. No

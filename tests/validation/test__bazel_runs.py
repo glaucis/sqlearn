@@ -268,7 +268,7 @@ def test_a_by_change_run_keeps_the_full_tiers_files(tmp_path: Path) -> None:
     disk = _root(tmp_path)["disk"]
     full = _file(disk / "cas" / "aa" / "full_row", 9, time.time() - 86400)
     read = _file(disk / "cas" / "bb" / "by_change", 9)
-    assert br.DISK_BOUND_GB == 6
+    assert br.DISK_BOUND_GB == 12
     assert br.cli(["trim"], root=tmp_path / "root") == 0
     assert full.exists()
     assert read.exists()

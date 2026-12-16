@@ -52,10 +52,13 @@ PROCESSORS = ("arm64", "x64")
 PRUNED = ("ac", "cas")
 """The disk cache's folders of entries; ``gc/`` and ``tmp/`` are Bazel's own."""
 
-DISK_BOUND_GB = 6
+DISK_BOUND_GB = 12
 """The bound of Bazel's disk cache in a place's Actions cache entry, in GB
 (10**9 bytes): five of ``main``'s entries stay under the cleaning's
-``LIMIT_GB`` with room for the branches'."""
+``LIMIT_GB`` with room for the branches', and while GitHub rolls a new
+runner image out, both images' compiled objects fit (Windows arm64's two
+held about 10 GB on 2026-12-16; at 6 GB each switch of image recompiled
+DuckDB)."""
 
 
 @dataclass(frozen=True)

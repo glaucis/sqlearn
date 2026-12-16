@@ -22,7 +22,7 @@ from validation import _places
 MAIN = "refs/heads/main"
 """The one ref whose caches are kept."""
 
-LIMIT_GB = 45
+LIMIT_GB = 90
 """The storage left above this many GB (10**9 bytes) fails the run."""
 
 _PLACE = r"(?P<place>(?:macos|linux|windows)-(?:arm64|x64))"
