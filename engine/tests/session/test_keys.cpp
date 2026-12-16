@@ -33,6 +33,7 @@ using sq::core::UserError;
 using sq::session::content_key;
 using sq::session::file_key;
 using sq::session::file_table;
+using sq::session::full_reads;
 using sq::session::key_named;
 using sq::session::Named;
 using sq::session::notice_edit;
@@ -136,6 +137,17 @@ TEST_CASE("equal data on two connections has one content key", "[keys]") {
 TEST_CASE("a query DuckDB refuses is named", "[keys]") {
     Fixture f;
     CHECK_THROWS_AS(content_key(f.con, "SELECT * FROM nowhere"), UserError);
+}
+
+TEST_CASE("every content hash is one full read", "[keys]") {
+    Fixture f;
+    f.con.Query("CREATE TABLE counted AS SELECT range::BIGINT AS x FROM range(100)");
+    const auto before = full_reads();
+    static_cast<void>(content_key(f.con, "SELECT * FROM counted"));
+    static_cast<void>(content_key(f.con, "SELECT * FROM counted"));
+    CHECK(full_reads() == before + 2);
+    CHECK_THROWS_AS(content_key(f.con, "SELECT * FROM nowhere"), UserError);
+    CHECK(full_reads() == before + 2);
 }
 
 TEST_CASE("a file's key is its real path, size and time", "[keys]") {

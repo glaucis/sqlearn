@@ -35,6 +35,8 @@ sq_pytest_files(
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,
+            # The `reads` and `oracle` fixtures, beside the tests that use them.
+            "data": ["conftest.py"],
             # With its own skipif reason; Linux and macOS run it.
             "skips_on": {"windows": {
                 "test_inputs.py::test_a_path_with_undecodable_bytes_is_refused": (
