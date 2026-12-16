@@ -1,3 +1,11 @@
+---
+type: task
+tags: [change-detection, duckdb, write-count, signs, cache, views, implementation-plan]
+summary: "Implementation plan for part 3 of change detection: keying DuckDB tables and views via a per-database write count, a bounded memory of signs, and bound-plan sign resolution, falling back to content hashing in doubt."
+related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/reading.cpp, engine/src/session/session.hpp, engine/src/bindings/session.cpp]
+mdindex: [type=0ebb42, tags=058886, summary=20de63, related=cad77e, qmd=58b65b]
+qmd: {metadata: {type: task, tags: [change-detection, duckdb, write-count, signs, cache, views, implementation-plan], archived: false}}
+---
 # Knowing that data changed, part 3: group A, tables and views
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

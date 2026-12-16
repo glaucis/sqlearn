@@ -1,3 +1,11 @@
+---
+type: task
+tags: [change-detection, local-files, file-facts, cache-keys, parquet, implementation-plan, cross-platform]
+summary: "Implementation plan (part 4 of change detection) for keying local files by all stable file-system facts, hashing 'too fresh' files, adding Parquet footer data, and keeping remote files and Arrow datasets hashed."
+related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, engine/tests/session/test_keys.cpp]
+mdindex: [type=0ebb42, tags=39f5c1, summary=25cc16, related=a5243f, qmd=7f1b0e]
+qmd: {metadata: {type: task, tags: [change-detection, local-files, file-facts, cache-keys, parquet, implementation-plan, cross-platform], archived: false}}
+---
 # Knowing that data changed, part 4: group B, local files
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use

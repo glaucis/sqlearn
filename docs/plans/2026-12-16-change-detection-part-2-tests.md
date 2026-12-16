@@ -1,3 +1,11 @@
+---
+type: task
+tags: [change-detection, testing, content-hash, duckdb, catch2, hypothesis, rapidcheck]
+summary: "Implementation plan for part 2 of the change-detection work: add a full-read counter and key oracle, then write tests for every case of spec §4.6 that pass on today's content hash and file key, with two strict expected failures for part 4."
+related: [docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection.md, docs/questions/change-detection-metadata.md, tests/library/test_inputs.py, engine/tests/session/test_keys.cpp, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md, HANDOFF.md, engine/bazel/skipped_on_windows.txt]
+mdindex: [type=0ebb42, tags=42ec9d, summary=2accee, related=1f2329, qmd=cc9a9d]
+qmd: {metadata: {type: task, tags: [change-detection, testing, content-hash, duckdb, catch2, hypothesis, rapidcheck], archived: false}}
+---
 # Knowing that data changed, part 2: the tests, proving today's hash
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
