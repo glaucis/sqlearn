@@ -306,6 +306,27 @@ def test_the_bridge_follows_the_connections_expression_depth():
         sys.setrecursionlimit(limit)
 
 
+def test_a_chain_as_deep_as_a_raised_limit_crosses_back_without_a_crash():
+    """With max_expression_depth raised, a sum 20,000 deep crosses to the
+    engine and back on the main thread: the bridge walks the tree with a
+    stack of its own, never by recursion (ADR 0098), so no depth the parser
+    takes overflows the thread's stack."""
+    deep = functools.reduce(operator.add, [C(f"c{i}") for i in range(20_000)])
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print this one.
+    sys.setrecursionlimit(200_000)
+    con = duckdb.connect()
+    try:
+        con.execute("SET max_expression_depth = 80000")
+        sq.set_config(connection=con)
+        back = engine._round_trip(deep)
+        assert str(back) == str(deep)
+    finally:
+        engine._reset_session()
+        sys.setrecursionlimit(limit)
+        con.close()
+
+
 def test_the_deepest_expression_the_bridge_takes_goes_through_an_aggregate():
     """999 nested calls is the deepest a user's expression parses (DuckDB's
     default limit of 1000 levels; 1000 is refused). It crosses to the engine,

@@ -56,6 +56,7 @@
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/python_objects.hpp"
 
+#include <Python.h>
 #include <nanobind/nanobind.h>
 // nanobind's caster for std::string, which the calls below use through
 // templates, so no symbol of it is named here.
@@ -70,8 +71,10 @@
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -122,7 +125,47 @@ std::optional<std::string> plain_name(const duckdb::FunctionExpression &function
     return path.front().GetIdentifierName();
 }
 
+/// The values and Python expressions of one tree's nodes, each computed
+/// once, children before their parents, by a walk with an explicit stack
+/// (ADR 0098: no recursion, so no depth DuckDB's parser takes overflows the
+/// bridge's stack).
+struct Walk {
+    /// What a node gave: its Python expression, or the error it raised,
+    /// raised again only where a parent's builder asks for the node, so a
+    /// node no builder reads (a child of a constant, or of a node crossing
+    /// as its SQL) raises nothing.
+    struct Converted {
+        nb::object object;
+        std::exception_ptr error;
+    };
+    /// The value of each node that is a constant.
+    std::unordered_map<const duckdb::ParsedExpression *, std::optional<duckdb::Value>> values;
+    /// The Python expression of each node a parent asks for.
+    std::unordered_map<const duckdb::ParsedExpression *, Converted> objects;
+};
+
+/// @return The walk in progress on this thread, if any.
+Walk *&active_walk() {
+    thread_local Walk *walk = nullptr;
+    return walk;
+}
+
+/// Make a walk the thread's own for a scope, and give back the one before.
+class Active {
+public:
+    explicit Active(Walk &walk) : before_(active_walk()) { active_walk() = &walk; }
+    Active(const Active &) = delete;
+    Active(Active &&) = delete;
+    Active &operator=(const Active &) = delete;
+    Active &operator=(Active &&) = delete;
+    ~Active() { active_walk() = before_; }
+
+private:
+    Walk *before_;
+};
+
 std::optional<duckdb::Value> constant_value(const duckdb::ParsedExpression &node);
+nb::object converted(const duckdb::ParsedExpression &node);
 
 /// Return the value of a cast of a constant to a built-in type.
 /// @param cast The cast.
@@ -219,10 +262,10 @@ std::optional<duckdb::Value> call_value(const duckdb::FunctionExpression &functi
 
 /// Return the value a constant node holds, when it is one: a literal, a
 /// cast of a constant to a built-in type, a negative float, or a list or
-/// struct of constants.
+/// struct of constants. Its children's values are read from the walk.
 /// @param node The node.
 /// @return Its value, or nothing when the node is no constant.
-std::optional<duckdb::Value> constant_value(const duckdb::ParsedExpression &node) {
+std::optional<duckdb::Value> value_of(const duckdb::ParsedExpression &node) {
     const auto kind = node.GetExpressionClass();
     try {
         if (kind == duckdb::ExpressionClass::CONSTANT) {
@@ -392,7 +435,7 @@ call_arguments(const duckdb::FunctionExpression &function) {
     nb::list positional;
     nb::dict named;
     for (const auto &argument : function.GetArguments()) {
-        auto value = to_python(argument.GetExpression());
+        auto value = converted(argument.GetExpression());
         if (!argument.HasName()) {
             if (nb::len(named) != 0) {
                 return std::nullopt;
@@ -419,7 +462,7 @@ positional_arguments(const duckdb::FunctionExpression &function) {
         if (argument.HasName()) {
             return std::nullopt;
         }
-        args.push_back(to_python(argument.GetExpression()));
+        args.push_back(converted(argument.GetExpression()));
     }
     return args;
 }
@@ -469,9 +512,9 @@ nb::object concat_to_python(const duckdb::FunctionExpression &function) {
     const auto operands = concat_operands(function);
     nb::list rest;
     for (std::size_t i = 1; i < operands.size(); ++i) {
-        rest.append(to_python(*operands.at(i)));
+        rest.append(converted(*operands.at(i)));
     }
-    return to_python(*operands.front()).attr("concat")(*rest);
+    return converted(*operands.front()).attr("concat")(*rest);
 }
 
 /// Return the Python expression of an operator DuckDB parses as a call:
@@ -536,7 +579,7 @@ Built escape_to_python(const duckdb::FunctionExpression &function, const std::st
 /// @return It, with `.asc()`, `.desc()`, `.nulls_first()` or
 ///     `.nulls_last()` where the key gives them.
 nb::object order_key(const duckdb::OrderByNode &order) {
-    auto key = to_python(*order.expression);
+    auto key = converted(*order.expression);
     if (order.type == duckdb::OrderType::ASCENDING) {
         key = key.attr("asc")();
     } else if (order.type == duckdb::OrderType::DESCENDING) {
@@ -563,7 +606,7 @@ nb::object with_modifiers(const duckdb::FunctionExpression &function, nb::object
         out = out.attr("order_by")(*keys);
     }
     if (function.Filter()) {
-        out = out.attr("where")(to_python(*function.Filter()));
+        out = out.attr("where")(converted(*function.Filter()));
     }
     return out;
 }
@@ -645,7 +688,7 @@ nb::object column_to_python(const duckdb::ColumnRefExpression &node,
 /// @param node The cast.
 /// @return It, by `.cast` or `.try_cast` of its type's SQL.
 nb::object cast_to_python(const duckdb::CastExpression &node) {
-    return to_python(node.Child())
+    return converted(node.Child())
         .attr(node.IsTryCast() ? "try_cast" : "cast")(node.TargetType().ToString());
 }
 
@@ -656,15 +699,15 @@ nb::object cast_to_python(const duckdb::CastExpression &node) {
 Built case_to_python(const duckdb::CaseExpression &node, const nb::module_ &duckdb_module) {
     nb::object out;
     for (const auto &check : node.CaseChecks()) {
-        auto when = to_python(*check.when_expr);
-        auto then = to_python(*check.then_expr);
+        auto when = converted(*check.when_expr);
+        auto then = converted(*check.then_expr);
         out = out.is_valid() ? out.attr("when")(when, then)
                              : duckdb_module.attr("CaseExpression")(when, then);
     }
     if (!out.is_valid()) {
         return std::nullopt;
     }
-    return out.attr("otherwise")(to_python(node.Else()));
+    return out.attr("otherwise")(converted(node.Else()));
 }
 
 /// Return the Python expression of a comparison.
@@ -676,7 +719,7 @@ Built comparison_to_python(const duckdb::ComparisonExpression &node) {
     if (!name) {
         return std::nullopt;
     }
-    return python_operator(*name)(to_python(node.Left()), to_python(node.Right()));
+    return python_operator(*name)(converted(node.Left()), converted(node.Right()));
 }
 
 /// Return the Python expression of AND or OR, its children combined from
@@ -688,7 +731,7 @@ Built conjunction_to_python(const duckdb::ConjunctionExpression &node) {
         node.GetExpressionType() == duckdb::ExpressionType::CONJUNCTION_AND ? "and_" : "or_");
     nb::object out;
     for (const auto &child : node.GetChildren()) {
-        auto next = to_python(*child);
+        auto next = converted(*child);
         out = out.is_valid() ? combine(out, next) : next;
     }
     if (!out.is_valid()) {
@@ -728,11 +771,11 @@ Built operator_to_python(const duckdb::OperatorExpression &node, const nb::modul
         if (!key) {
             return std::nullopt;
         }
-        return python_operator("getitem")(to_python(*children.at(0)), *key);
+        return python_operator("getitem")(converted(*children.at(0)), *key);
     }
     std::vector<nb::object> args;
     for (const auto &child : children) {
-        args.push_back(to_python(*child));
+        args.push_back(converted(*child));
     }
     if (type == duckdb::ExpressionType::OPERATOR_COALESCE && !args.empty()) {
         return duckdb_module.attr("CoalesceOperator")(*as_list(args));
@@ -756,15 +799,15 @@ Built operator_to_python(const duckdb::OperatorExpression &node, const nb::modul
 /// @param node The BETWEEN.
 /// @return It, by `.between`.
 nb::object between_to_python(const duckdb::BetweenExpression &node) {
-    return to_python(node.Input())
-        .attr("between")(to_python(node.LowerBound()), to_python(node.UpperBound()));
+    return converted(node.Input())
+        .attr("between")(converted(node.LowerBound()), converted(node.UpperBound()));
 }
 
 /// Return the Python expression of COLLATE.
 /// @param node The COLLATE.
 /// @return It, by `.collate`.
 nb::object collate_to_python(const duckdb::CollateExpression &node) {
-    return to_python(node.Child()).attr("collate")(py_str(node.Collation()));
+    return converted(node.Child()).attr("collate")(py_str(node.Collation()));
 }
 
 /// Return the name of a lambda's parameter: a column of one name.
@@ -807,7 +850,7 @@ Built lambda_to_python(const duckdb::LambdaExpression &node, const nb::module_ &
     } else {
         return std::nullopt;
     }
-    return duckdb_module.attr("LambdaExpression")(names, to_python(node.Right()));
+    return duckdb_module.attr("LambdaExpression")(names, converted(node.Right()));
 }
 
 /// Return a node no Python builder makes as `duckdb.SQLExpression` of its
@@ -895,18 +938,135 @@ nb::object node_to_python(const duckdb::ParsedExpression &node, const nb::module
     return sql_to_python(node, duckdb_module);
 }
 
+/// Return a node's children, every one DuckDB lists.
+/// @param node The node.
+/// @return Them, or none for a node DuckDB cannot list (it crosses as its
+///     SQL, which reads no child).
+std::vector<const duckdb::ParsedExpression *> children_of(const duckdb::ParsedExpression &node) {
+    std::vector<const duckdb::ParsedExpression *> out;
+    try {
+        for (const auto &child : node.Children()) {
+            out.push_back(&child);
+        }
+    } catch (const duckdb::Exception &) {
+        out.clear();
+    }
+    return out;
+}
+
+/// Return whether a call is a `||` that crosses by `.concat` of its chain.
+/// @param node The node.
+/// @return Whether it is.
+bool is_concat(const duckdb::ParsedExpression &node) {
+    if (node.GetExpressionClass() != duckdb::ExpressionClass::FUNCTION) {
+        return false;
+    }
+    const auto &function = node.Cast<duckdb::FunctionExpression>();
+    const auto &arguments = function.GetArguments();
+    return function.IsOperator() && !function.ExportState() && !has_modifiers(function) &&
+           plain_name(function) == "||" && arguments.size() == 2 &&
+           std::ranges::none_of(arguments, [](const auto &a) { return a.HasName(); });
+}
+
+/// Return the nodes whose Python expressions a node's own is built from: its
+/// children, or a `||` chain's operands (not the chain's inner links, which
+/// no builder reads).
+/// @param node The node.
+/// @return Them.
+std::vector<const duckdb::ParsedExpression *> dependencies(const duckdb::ParsedExpression &node) {
+    if (is_concat(node)) {
+        return concat_operands(node.Cast<duckdb::FunctionExpression>());
+    }
+    return children_of(node);
+}
+
+/// Visit a tree's nodes children first, with an explicit stack.
+/// @param root The tree.
+/// @param next A node's nodes to visit before it.
+/// @param done Whether a node was visited.
+/// @param visit Called once a node, after the nodes `next` gives.
+template <typename Next, typename Done, typename Visit>
+void post_order(const duckdb::ParsedExpression &root, Next next, Done done, Visit visit) {
+    std::vector<std::pair<const duckdb::ParsedExpression *, bool>> stack{{&root, false}};
+    while (!stack.empty()) {
+        auto [node, expanded] = stack.back();
+        stack.pop_back();
+        if (expanded) {
+            visit(*node);
+            continue;
+        }
+        if (done(*node)) {
+            continue;
+        }
+        stack.emplace_back(node, true);
+        const auto children = next(*node);
+        for (const auto *child : children | std::views::reverse) {
+            if (!done(*child)) {
+                stack.emplace_back(child, false);
+            }
+        }
+    }
+}
+
+/// Fill a walk's values of a tree's nodes.
+/// @param root The tree.
+/// @param walk The walk.
+void fill_values(const duckdb::ParsedExpression &root, Walk &walk) {
+    post_order(
+        root, children_of,
+        [&walk](const duckdb::ParsedExpression &node) { return walk.values.contains(&node); },
+        [&walk](const duckdb::ParsedExpression &node) {
+            if (!walk.values.contains(&node)) {
+                walk.values.emplace(&node, value_of(node));
+            }
+        });
+}
+
+/// Return the value a constant node holds, when it is one (`value_of`), read
+/// from the walk in progress, or from a walk of its own.
+/// @param node The node.
+/// @return Its value, or nothing when the node is no constant.
+std::optional<duckdb::Value> constant_value(const duckdb::ParsedExpression &node) {
+    if (auto *walk = active_walk()) {
+        if (const auto found = walk->values.find(&node); found != walk->values.end()) {
+            return found->second;
+        }
+    }
+    Walk own;
+    const Active scope(own);
+    fill_values(node, own);
+    return own.values.at(&node);
+}
+
+/// Return the Python expression of a node, its alias included, read from the
+/// walk in progress, or from a walk of its own.
+/// @param node The node.
+/// @return It.
+/// @throws The error its conversion raised.
+nb::object converted(const duckdb::ParsedExpression &node) {
+    if (const auto *walk = active_walk()) {
+        if (const auto found = walk->objects.find(&node); found != walk->objects.end()) {
+            if (found->second.error) {
+                std::rethrow_exception(found->second.error);
+            }
+            return found->second.object;
+        }
+    }
+    return to_python(node);
+}
+
 /// Return what `_round_trip` gives: the expression to C++ and back.
 /// @param expression A duckdb.Expression.
-/// @return `to_python(*from_python(expression))`.
+/// @return `converted(*from_python(expression))`.
 nb::object round_trip(nb::handle expression) {
-    return guarded([&] { return to_python(*from_python(expression)); });
+    return guarded([&] { return converted(*from_python(expression)); });
 }
 
 /// Return the missing-value test of an expression, as Python's.
 /// @param expression A duckdb.Expression.
 /// @return `is_missing` of it.
 nb::object is_missing_hook(nb::handle expression) {
-    return guarded([&] { return to_python(*expr::is_missing(from_python(expression))); });
+    return guarded([&] { return converted(*expr::is_missing(from_python(expression))); });
 }
 
 /// Return the grouped marker of three expressions, as Python's.
@@ -916,7 +1076,7 @@ nb::object is_missing_hook(nb::handle expression) {
 /// @return `target_stats` of them.
 nb::object target_stats_hook(nb::handle x, nb::handle y, nb::handle fold) {
     return guarded([&] {
-        return to_python(*expr::target_stats(from_python(x), from_python(y), from_python(fold)));
+        return converted(*expr::target_stats(from_python(x), from_python(y), from_python(fold)));
     });
 }
 
@@ -924,7 +1084,7 @@ nb::object target_stats_hook(nb::handle x, nb::handle y, nb::handle fold) {
 /// @param value Any value `duckdb.ConstantExpression` takes.
 /// @return The constant, after its trip through the engine.
 nb::object constant_hook(nb::handle value) {
-    return guarded([&] { return to_python(*constant_from_python(value)); });
+    return guarded([&] { return converted(*constant_from_python(value)); });
 }
 
 /// Return a name quoted as a SQL identifier.
@@ -938,11 +1098,32 @@ nb::object quote_hook(nb::handle name) {
 
 nb::object to_python(const duckdb::ParsedExpression &tree) {
     const nb::module_ duckdb_module = nb::module_::import_("duckdb");
-    nb::object out = node_to_python(tree, duckdb_module);
-    if (tree.HasAlias()) {
-        out = out.attr("alias")(py_str(tree.GetAlias().GetIdentifierName()));
-    }
-    return out;
+    Walk walk;
+    const Active scope(walk);
+    fill_values(tree, walk);
+    post_order(
+        tree, dependencies,
+        [&walk](const duckdb::ParsedExpression &node) { return walk.objects.contains(&node); },
+        [&](const duckdb::ParsedExpression &node) {
+            Walk::Converted out;
+            try {
+                out.object = node_to_python(node, duckdb_module);
+                if (node.HasAlias()) {
+                    out.object =
+                        out.object.attr("alias")(py_str(node.GetAlias().GetIdentifierName()));
+                }
+            } catch (const nb::python_error &error) {
+                if (!error.matches(PyExc_Exception)) {
+                    throw; // KeyboardInterrupt and its kind stop the walk now
+                }
+                out.error = std::current_exception();
+            } catch (...) {
+                // Raised again only where a parent's builder asks for it.
+                out.error = std::current_exception();
+            }
+            walk.objects.insert_or_assign(&node, std::move(out));
+        });
+    return converted(tree);
 }
 
 nb::object expression_type() {
