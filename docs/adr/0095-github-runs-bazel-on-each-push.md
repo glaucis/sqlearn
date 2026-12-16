@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [ci, github-actions, bazel, caching, workflows, build-loop]
-summary: "Decides that GitHub runs Bazel on all five platforms on every branch push, adds a weekly full-tier run, and replaces cache pruning with a size-bounded trim and revised cleaner rules and budget."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/plans/2026-12-04-bazel-audit-by-change.md]
-mdindex: [type=0fc814, tags=4f8d7c, summary=b7d0e9, related=929396, qmd=5d844c]
-qmd: {metadata: {type: adr, tags: [ci, github-actions, bazel, caching, workflows, build-loop], archived: false}}
+tags: [github-actions, bazel, ci, caching, cache-cleaning, windows, linux, budget]
+summary: "Decision to run Bazel on five platforms on every branch push via GitHub Actions, plus a weekly full-tier run, with a size-bounded disk-cache trim, a single cleaning per caller, and revised cache and budget limits."
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/build-loop.md, docs/plans/archived/2026-12-12-build-loop-part-7-github.md, docs/plans/2026-12-04-bazel-audit-by-change.md, ".github/workflows/push.yml", ".github/workflows/weekly.yml", validation/_github_caches.py, validation/_bazel_runs.py, validation/_places.py]
+mdindex: [type=0fc814, tags=7bf3b5, summary=6bf3bc, related=3e633b, qmd=988116]
+qmd: {metadata: {type: adr, tags: [github-actions, bazel, ci, caching, cache-cleaning, windows, linux, budget], archived: false}}
 ---
 
 # 0095: GitHub runs Bazel on each push
