@@ -1,8 +1,8 @@
 ---
 type: adr
 tags: [native-engine, phase-4, g2, config, connection, memory, inputs, data-key, architecture-decision]
-summary: "G2's decisions: sqlearn takes everything DuckDB takes, in and out; inputs are read through duckdb-python's own reader, in place, only a stream copied into one private database; a change of data is recognised by hashing its content, except local files and database-file tables; amends ADR 0076's data key and ADR 0029's refusal of a cursor's relation."
-related: [docs/specs/native-engine-g2-session-and-inputs.md, docs/plans/2026-12-15-native-engine-g2.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
+summary: "G2's decisions: sqlearn takes everything DuckDB takes, in and out; inputs are read through duckdb-python's own reader, in place, only a stream copied into one private database; a change of data is recognised by hashing its content, except local files; amends ADR 0076's data key and ADR 0029's refusal of a cursor's relation."
+related: [docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/plans/archived/2026-12-15-native-engine-g2.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
 ---
 # 0100: G2, the session and the inputs
 
@@ -11,7 +11,7 @@ Status: accepted (2026-12-15). Tomas, 2026-12-15: "yes start g2"; the spec:
 data key: Polars and Arrow by the object, a DuckDB table by name and row count)
 and [ADR 0029](0029-relations-from-another-connection-are-refused.md) (a
 relation of a cursor of the session's database is accepted). The spec:
-[native-engine-g2-session-and-inputs.md](../specs/native-engine-g2-session-and-inputs.md).
+[native-engine-g2-session-and-inputs.md](../specs/archived/native-engine-g2-session-and-inputs.md).
 
 ## Context
 
@@ -87,3 +87,41 @@ Three calls of the plan's, against the spec's letter, his to overrule:
 The hash reads the data once per `learn`, `train` or search call; its cost is
 not measured (about one simple aggregate pass), and G3 may fold it into the
 learn pass. Polars and pyarrow join the `test` group only.
+
+## Departures from the old Python, Tomas's to overrule
+
+Found while building G2; each is pinned by a test.
+
+- A refusal's message is in `UserError`'s What, Why and Fix form (the old words
+  split across it), not the old one-line text.
+- **The size parser is DuckDB's** (`DBConfig::ParseMemoryLimit`). It takes
+  what the old refused: long unit names (`8 gigabytes`, `1 kilobyte`),
+  exponents (`1e3 B`, `1E3MB`) and text after the unit (`8GB junk` is 8 GB).
+  It refuses what the old took: a bare number as text (`"8"`), `PB` and `PiB`
+  in any case, and a size past 64 bits (`99999999999 TB`). Negative, `none` and
+  `null`, which DuckDB reads as "no limit", are refused as not a size. An int
+  `memory=` needs no parser, and one of 2^64 or more is refused. The full
+  comparison of 61 texts is in the part 1 build notes
+  (`.superpowers/sdd/2026-12-15-native-engine-g2-part-1/task-2-report.md`).
+- The budget is computed in integers, so it may differ from
+  `int(0.8 * physical)` by one byte.
+- `connection=` of anything but a DuckDB connection is a `TypeError`; the old
+  stored anything.
+- **Equal content is one key** whatever its kind or connection: the old keyed a
+  table by its connection, so two connections' equal tables were learned
+  apart. Every key is stable in any process.
+- A table of a database file is read whole for its key until #115.
+- Polars LazyFrames are copied once, as streams.
+- A stream is refused inside the user's open transaction.
+- `__sqlearn_feed`, the private database a stream is copied into, is attached
+  per database instance, so every connection to it sees it in
+  `duckdb_tables()`: a reserved name.
+- A pandas Series and Polars need pyarrow in DuckDB; none exists for Windows
+  arm64, and one Windows skip list serves both Windows places, so Windows x64
+  skips the pyarrow tests too.
+- A changed table is described by its row count, then its columns, then "its
+  values differ" (the old text said "its storage differs": the key is now the
+  content).
+- Xcode 27.3 (27C47) is accepted beside 27.2 (commit `dc1e0e2e`), and the
+  locked LLVM's macOS module map takes the SDK's `usr/include` as textual
+  headers (commit `4cbacfd0`).

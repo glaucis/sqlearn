@@ -28,16 +28,16 @@ the stream's copy, and `Source`.
 `just`; Polars and pyarrow in the `test` group only.
 
 **Spec:**
-[docs/specs/native-engine-g2-session-and-inputs.md](../specs/native-engine-g2-session-and-inputs.md)
+[docs/specs/native-engine-g2-session-and-inputs.md](../../specs/archived/native-engine-g2-session-and-inputs.md)
 
 ## The parts
 
-- [ ] **Part 1, the session and the budget** (Tasks 1 to 5):
+- [x] **Part 1, the session and the budget** (Tasks 1 to 5):
   [2026-12-15-native-engine-g2-part-1.md](2026-12-15-native-engine-g2-part-1.md):
   G2's ADR, the memory group, the session library's size parser and memory
   limit, `sq.set_config` and `sq.get_config` on a C++ session, the estimate
   and the check, the bridge's depth from the session.
-- [ ] **Part 2, the inputs and their keys** (Tasks 6 to 11):
+- [x] **Part 2, the inputs and their keys** (Tasks 6 to 11):
   [2026-12-15-native-engine-g2-part-2.md](2026-12-15-native-engine-g2-part-2.md):
   the content hash and the exact keys, the string rule, in-memory objects read
   in place, streams copied, relations and the refusals, the stable key and

@@ -19,7 +19,7 @@ DuckDB-linked `engine/src/session`, what touches Python in
 Catch2, RapidCheck, pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g2-session-and-inputs.md](../specs/native-engine-g2-session-and-inputs.md)
+[docs/specs/native-engine-g2-session-and-inputs.md](../../specs/archived/native-engine-g2-session-and-inputs.md)
 
 ## Global Constraints
 
@@ -79,7 +79,7 @@ unlimited, not as a negative number (Task 4).
   - `std::string megabytes(std::uint64_t size);` — `"1,234 MB"`, powers of
     1000, as `_megabytes`.
 
-- [ ] **Step 1: Write ADR 0100** from the spec's §1, §3, §4 and §5: Tomas's
+- [x] **Step 1: Write ADR 0100** from the spec's §1, §3, §4 and §5: Tomas's
   rule "everything DuckDB supports, in and out" (binding G3's output kinds),
   approach A, the session, the input and string rules, the stream's copy into
   the one private database, the data key's rule; it amends ADR 0076's data
@@ -87,7 +87,7 @@ unlimited, not as a negative number (Task 4).
   0029 (a cursor's relation accepted). The three plan calls of the index plan
   under "Consequences", as his to overrule. Commit `docs: ADR 0100, G2's
   session and inputs (#82)`.
-- [ ] **Step 2: Write the failing tests** in `test_memory.cpp`:
+- [x] **Step 2: Write the failing tests** in `test_memory.cpp`:
   `"the budget is 80% of physical memory unless one is set"`
   (`budget(std::nullopt, 10'000) == 8'000`, `budget(4'000, 10'000) ==
   4'000`); `"a container's limit is the smaller"` (`physical_linux(16e9,
@@ -98,12 +98,12 @@ unlimited, not as a negative number (Task 4).
   value); `"a fetch over the allowance is refused"` (the message begins
   `"the data to hand to the model is about 2 MB and the memory it may use is
   1 MB"`); `"physical memory is above zero on this place"`.
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/tests/memory:all` → fails
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/tests/memory:all` → fails
   to build (no `memory/memory.hpp`).
-- [ ] **Step 4: Implement** the group, its tests' BUILD and `sq_checks()`.
-- [ ] **Step 5: Run** `just test local engine` → PASS, Windows' group too on
+- [x] **Step 4: Implement** the group, its tests' BUILD and `sq_checks()`.
+- [x] **Step 5: Run** `just test local engine` → PASS, Windows' group too on
   the next `just loop`.
-- [ ] **Step 6: Commit** `feat: the memory budget's rules in C++ (#82)`.
+- [x] **Step 6: Commit** `feat: the memory budget's rules in C++ (#82)`.
 
 ### Task 2: The session library: sizes and the memory limit
 
@@ -131,22 +131,22 @@ unlimited, not as a negative number (Task 4).
     setting's value in bytes, `memory::unlimited` when DuckDB has none.
   - `void set_memory_limit(duckdb::Connection &con, std::uint64_t bytes);`
 
-- [ ] **Step 1: Write the failing tests**: `"a size DuckDB reads is its
+- [x] **Step 1: Write the failing tests**: `"a size DuckDB reads is its
   bytes"` (`"8GB" → 8'000'000'000`, `"1 KiB" → 1024`, `"512MiB"`); `"what
   is not a size is refused"` over `"0GB"`, `"8 XB"`, `""`, `"-1GB"`, each a
   `UserError` whose `message()` is the old text; `"a connection's limit
   reads back as set"` (`set_memory_limit(con, 1'000'000'000)` then
   `memory_limit(*con.context) == 1'000'000'000` within DuckDB's rounding,
   never below); a RapidCheck property `"any text is a size or a refusal"`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/session:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/session:all` →
   fails to build.
-- [ ] **Step 3: Implement** the library, its BUILD files (release build and
+- [x] **Step 3: Implement** the library, its BUILD files (release build and
   the sanitized twin as `expr`'s), the skip-list rows. List for Tomas, in
   the task's report, every text DuckDB's parser takes that the old `_UNITS`
   table refused, or the reverse (spec §4.1).
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/tests/session:all` and
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/tests/session:all` and
   `just build local module` → PASS.
-- [ ] **Step 5: Commit** `feat: sizes and memory limits read by DuckDB (#82)`.
+- [x] **Step 5: Commit** `feat: sizes and memory limits read by DuckDB (#82)`.
 
 ### Task 3: `sq.set_config` and `sq.get_config` on a C++ session
 
@@ -178,7 +178,7 @@ unlimited, not as a negative number (Task 4).
 - `sqlearn.set_config`, `sqlearn.get_config`, `sqlearn.Config` as the old
   module's, docstrings and doctests kept.
 
-- [ ] **Step 1: Write the failing tests**, the old `test__config.py` rewritten
+- [x] **Step 1: Write the failing tests**, the old `test__config.py` rewritten
   for the new seam (each old test kept, by its old name):
   `test_connection_is_opened_once_and_reused`,
   `test_set_config_connection_is_used`,
@@ -191,13 +191,13 @@ unlimited, not as a negative number (Task 4).
   `test_config_from_another_thread_is_seen` (a thread's `set_config` seen by
   the main thread). A pytest fixture calls `_native._reset_session()` after
   each test.
-- [ ] **Step 2: Run** `just test local python` → the new tests fail (no
+- [x] **Step 2: Run** `just test local python` → the new tests fail (no
   `sq.set_config`).
-- [ ] **Step 3: Implement** the session, the bindings, `_config.py`; add the
+- [x] **Step 3: Implement** the session, the bindings, `_config.py`; add the
   three public names to `public_api.txt`.
-- [ ] **Step 4: Run** `just build local module`, `just test local python` →
+- [x] **Step 4: Run** `just build local module`, `just test local python` →
   PASS, the doctests of `_config.py` included.
-- [ ] **Step 5: Commit** `feat: sq.set_config and sq.get_config on the
+- [x] **Step 5: Commit** `feat: sq.set_config and sq.get_config on the
   engine's session (#82)`.
 
 ### Task 4: The estimate and the check before a hand-over
@@ -230,17 +230,17 @@ unlimited, not as a negative number (Task 4).
   `_native._memory_allowance()` and `_native._memory_check(relation,
   columns, feed)` for the Python tests, until G4 calls them.
 
-- [ ] **Step 1: Write the failing tests**: in C++, `"a fetch of numbers needs
+- [x] **Step 1: Write the failing tests**: in C++, `"a fetch of numbers needs
   only the count"` and `"a text column counts its average length"` (`SELECT
   1.0 AS a, 'abcd' AS s`, pandas → 152); in Python, the old
   `test__memory.py`'s cases rewritten, by their old names, and
   `test_a_connection_with_no_limit_counts_as_half` (`SET memory_limit =
   '-1'`), `test_the_over_half_warning_is_given_once`.
-- [ ] **Step 2: Run** both suites → fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/tests/session:all`,
+- [x] **Step 2: Run** both suites → fail.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/tests/session:all`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: the estimate and the check before a
+- [x] **Step 5: Commit** `feat: the estimate and the check before a
   hand-over, in C++ (#82)`.
 
 ### Task 5: The bridge's depth from the session
@@ -256,15 +256,15 @@ unlimited, not as a negative number (Task 4).
 - Produces: the bridge's parse reads `max_expression_depth` from the session
   connection's client context (ADR 0098).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `test_the_bridge_follows_the_connections_expression_depth`: with
   `sq.set_config(connection=con)` and `con.execute("SET
   max_expression_depth = 2000")`, an expression nested 1,500 deep crosses;
   with the default it is the `SqlearnError` naming `max_expression_depth`.
-- [ ] **Step 2: Run** `just test local python` → the first half fails.
-- [ ] **Step 3: Implement** (the GIL rule: read the setting before taking
+- [x] **Step 2: Run** `just test local python` → the first half fails.
+- [x] **Step 3: Implement** (the GIL rule: read the setting before taking
   any lock the bridge holds).
-- [ ] **Step 4: Run** `just test local python` → PASS; at the part's end,
+- [x] **Step 4: Run** `just test local python` → PASS; at the part's end,
   `just check local all`, `just verify local`, `just loop`.
-- [ ] **Step 5: Commit** `feat: the bridge reads the session's expression
+- [x] **Step 5: Commit** `feat: the bridge reads the session's expression
   depth (#82)`.

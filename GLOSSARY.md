@@ -21,11 +21,21 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
 - **Learned part:** the part of a saved pipeline that holds what its steps
   learned (each step's learned values, the columns and types `apply` needs)
   and the fingerprint of the data they came from. Absent from a recipe.
-- **Stable key:** the second key under which the learning store files a
-  step's learned values, made of facts that mean the same in every process
-  (a file's real path, size and modification time), as opposed to the live
-  key, which holds a connection token that only one process knows. Loading a
-  saved pipeline fills the store by it.
+- **Data key:** what the engine's reading of an input gives to
+  say whether data changed: a local file or glob by each match's real path,
+  size and modification time, everything else (a data frame, an array, Arrow,
+  Polars, a relation, a table, a remote file) by its **content hash**, the row
+  count and DuckDB's hash of each row with its row number, with the column
+  names and types. The learning store files a step's learned values by it.
+  _Avoid_: fingerprint (the old word for the hash).
+- **Stable key:** a data key made of facts that mean the same in every process
+  (a file's real path, size and modification time, or a content hash), so a
+  saved pipeline can be loaded and found again. Since G2 (ADR 0100) every data
+  key is stable: the old live key held a connection token that only one
+  process knows. Loading a saved pipeline fills the store by it.
+- **Stream:** an input DuckDB can read only once (an Arrow reader, a Polars
+  LazyFrame): sqlearn copies it once into its own private database, so it can
+  be hashed and read again, and the user's stream is theirs again.
 - **Trained model:** the model library's own object after `train`
   (`pipe.model_`). The user saves and opens it, in any format; a saved
   pipeline never holds it, and `use_model` puts it back.

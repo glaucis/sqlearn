@@ -176,6 +176,14 @@ the groups into numbered phases; that is theirs to decide.
    They import only G1, and each other: `_config.py` imports `_memory.py`
    inside a function, and `_memory.py` imports `_config.py`, so the two go
    together. `_config.py`'s import of `_output.py` is for types only.
+   **Built** (2026-12-15 to 2026-12-16, branch `g2-session`; spec
+   [archived](../specs/archived/native-engine-g2-session-and-inputs.md),
+   [ADR 0100](../adr/0100-g2-the-session-and-inputs.md), issue #82): the C++ in
+   `engine/src/memory` and `engine/src/session`, the bindings in
+   `engine/src/bindings` (`session.cpp`, `inputs.cpp`); `sq.set_config`,
+   `sq.get_config`, `_native.read` and `_native.warn_changed_since_saved` (for
+   G11). The three modules' rows above are done, their Python deleted from
+   `old_python/`.
 3. **G3, the step contract, the compositor and the planner:** `_step.py`,
    `_compose.py`, `_plan.py`, `_diagnose.py`, `_output.py`, `out.py`. They
    import only G1, G2 and each other; `_diagnose.py` reads `__version__` from

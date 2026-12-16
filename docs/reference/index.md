@@ -1,8 +1,8 @@
 ---
 type: note
 tags: [api-reference, sqlearn, docstrings, python]
-summary: "The API reference of the sqlearn package as the C++ rewrite brings it back, generated from its docstrings: sq.errors, sq.cols, sq.fn and sq.agg so far."
-related: [docs/reference/errors.md, docs/reference/cols.md, docs/reference/fn.md, docs/reference/agg.md, tests/public_api.txt]
+summary: "The API reference of the sqlearn package as the C++ rewrite brings it back, generated from its docstrings: sq.set_config and sq.get_config, sq.errors, sq.cols, sq.fn and sq.agg so far."
+related: [docs/reference/config.md, docs/reference/errors.md, docs/reference/cols.md, docs/reference/fn.md, docs/reference/agg.md, tests/public_api.txt]
 ---
 # Reference
 
@@ -16,6 +16,7 @@ it.
 ```
 
 ```{toctree}
+config
 errors
 cols
 fn

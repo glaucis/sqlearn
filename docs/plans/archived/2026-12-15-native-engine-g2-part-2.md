@@ -19,7 +19,7 @@ tests through the private `sqlearn._native.read`).
 Catch2, RapidCheck, pytest, Polars and pyarrow (tests only).
 
 **Spec:**
-[docs/specs/native-engine-g2-session-and-inputs.md](../specs/native-engine-g2-session-and-inputs.md)
+[docs/specs/native-engine-g2-session-and-inputs.md](../../specs/archived/native-engine-g2-session-and-inputs.md)
 
 ## Global Constraints
 
@@ -67,7 +67,7 @@ The index plan's; Tasks 6 to 9 own its five lines.
     the old `_notice_edit`'s rule over a process-wide memory, returning the
     warning's text when one is due.
 
-- [ ] **Step 1: Write the failing tests**: `"a changed value, a moved row or
+- [x] **Step 1: Write the failing tests**: `"a changed value, a moved row or
   a renamed column changes the content key"`; `"an UPDATE keeping the row
   count changes the content key"` (in-memory table, then a view over it);
   `"equal data on two connections has one content key"`; `"a file's key is
@@ -76,11 +76,11 @@ The index plan's; Tasks 6 to 9 own its five lines.
   `test_an_unchanged_table_keeps_its_key`, the two checkpoint cases,
   `test_an_edit_before_a_checkpoint_gets_a_new_key`) as C++ cases over a
   database file in a temporary folder.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/session:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/session:all` →
   fails.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: the data keys: content, files and file tables
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: the data keys: content, files and file tables
   (#82)`.
 
 ### Task 7: The string rule
@@ -103,7 +103,7 @@ The index plan's; Tasks 6 to 9 own its five lines.
     name quoted by DuckDB's `KeywordHelper`; a file as the string literal
     `FROM '<text>'` DuckDB reads (quotes doubled).
 
-- [ ] **Step 1: Write the failing tests**: `"a table wins over a file of the
+- [x] **Step 1: Write the failing tests**: `"a table wins over a file of the
   same name"` (table `"data.csv"` and a file `data.csv` in the working
   folder); `"a name with a quote or a space reaches DuckDB unchanged"`;
   `"a path is a file even when a table has its name"`; `"a URL is a remote
@@ -111,8 +111,8 @@ The index plan's; Tasks 6 to 9 own its five lines.
   `"a file DuckDB reads by its content"` (a `.tsv` and a `.parquet` without
   its suffix, read through `FROM '…'`); a RapidCheck property `"any text is
   classified or refused, never a crash"`.
-- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat: a string is a table if one exists, else what
+- [x] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat: a string is a table if one exists, else what
   DuckDB reads (#82)`.
 
 ### Task 8: In-memory objects, read in place
@@ -147,7 +147,7 @@ The index plan's; Tasks 6 to 9 own its five lines.
   - Keys: `("frame", rows, hash, schema)` for every in-memory object
     (`content_key`); the key and stable key equal.
 
-- [ ] **Step 1: Write the failing tests**, one per kind, each asserting the
+- [x] **Step 1: Write the failing tests**, one per kind, each asserting the
   rows and schema read, that no table appeared in `duckdb_tables()`
   (read in place), and that equal data gives equal keys:
   `test_a_pandas_frame_is_read_in_place`, `..._series_...`,
@@ -164,12 +164,12 @@ The index plan's; Tasks 6 to 9 own its five lines.
   the frame is dead after `del source; gc.collect()`),
   `test_anything_else_is_duckdbs_own_refusal` (an `object()`: a
   `SqlearnError` carrying DuckDB's reason and a `Fix:` line).
-- [ ] **Step 2: Run** `just test local python` → fails.
-- [ ] **Step 3: Implement**; add the dependencies; delete from
+- [x] **Step 2: Run** `just test local python` → fails.
+- [x] **Step 3: Implement**; add the dependencies; delete from
   `old_python/tests/src/sqlearn/test__inputs.py` each old test now rewritten.
-- [ ] **Step 4: Run** `just build local module`, `just test local python` →
+- [x] **Step 4: Run** `just build local module`, `just test local python` →
   PASS.
-- [ ] **Step 5: Commit** `feat: every in-memory input DuckDB reads, read in
+- [x] **Step 5: Commit** `feat: every in-memory input DuckDB reads, read in
   place and hashed (#82)`.
 
 ### Task 9: Streams, copied once
@@ -188,16 +188,16 @@ The index plan's; Tasks 6 to 9 own its five lines.
   `Source` is dropped (queued if the connection is busy, dropped at the next
   `read`, as the old `_drop_later`).
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_a_record_batch_reader_reads_the_same_rows_twice`,
   `test_an_arrow_stream_capsule_reads_the_same_rows_twice`,
   `test_a_stream_leaves_no_table_in_the_users_catalogue` (the user's
   database's `duckdb_tables()` unchanged),
   `test_a_stream_works_on_a_read_only_database`,
   `test_a_dropped_stream_drops_its_copy`.
-- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
+- [x] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
   PASS.
-- [ ] **Step 5: Commit** `feat: a stream is copied once into sqlearn's
+- [x] **Step 5: Commit** `feat: a stream is copied once into sqlearn's
   private database (#82)`.
 
 ### Task 10: Strings, relations and the refusals
@@ -221,7 +221,7 @@ The index plan's; Tasks 6 to 9 own its five lines.
     duckdb-python's `VerifyNoOpenResult` / `NameRefusal` and the old
     message's `Why:` and `Fix:`.
 
-- [ ] **Step 1: Write the failing tests**, the remaining old
+- [x] **Step 1: Write the failing tests**, the remaining old
   `test__inputs.py` cases by their old names where the case still exists
   (globs, Parquet and JSON, a missing table, a busy connection of each kind,
   a replacement-scan relation, a relation DuckDB cannot read, a read-only
@@ -234,9 +234,9 @@ The index plan's; Tasks 6 to 9 own its five lines.
   `..._learn_their_own_values`: equal content is one key now),
   `test_an_in_memory_table_has_a_stable_key` (replacing the old "has no
   stable key").
-- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
+- [x] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
   PASS.
-- [ ] **Step 5: Commit** `feat: strings, relations and the refusals of an
+- [x] **Step 5: Commit** `feat: strings, relations and the refusals of an
   input (#82)`.
 
 ### Task 10b: Two stale-answer gaps in the keys, closed
@@ -258,13 +258,13 @@ spec's anti-goal (never a stale answer) outranks its metadata key.
   DOUBLE columns, nested types included where DuckDB's `hash` folds them), so
   `0.0` and `-0.0` differ.
 
-- [ ] **Step 1: Write the failing tests**: `"a reused block list with other
+- [x] **Step 1: Write the failing tests**: `"a reused block list with other
   data is a new key"` (the research's experiment e1: update, checkpoint,
   update, checkpoint until the block list repeats, assert the keys differ);
   `"0.0 and -0.0 are different content"` (a DOUBLE and a FLOAT column, and in
   a list); in Python, `test_a_frame_whose_zero_turns_negative_gets_a_new_key`.
-- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `fix: no stale key from reused blocks or a signed
+- [x] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `fix: no stale key from reused blocks or a signed
   zero (#82)`.
 
 ### Task 11: The origin, the saved-source warning, and the close
@@ -288,14 +288,14 @@ spec's anti-goal (never a stale answer) outranks its metadata key.
   `_native.warn_changed_since_saved(origin, now, file, saved)` with the old
   text and its reasons (`_why_changed`), for G11.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
       `test_an_input_names_where_it_comes_from` and the old doctest of
       `warn_changed_since_saved` as a test.
-- [ ] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
+- [x] **Step 2: Run** → fails. **Step 3: Implement.** **Step 4: Run** →
   PASS.
-- [ ] **Step 5: The close**: delete the old module and tests, update the
+- [x] **Step 5: The close**: delete the old module and tests, update the
   docs, `just fmt local all`, `just check local all`,
   `just check local links`, `just verify local`, `just loop`; every command
   named with its result in the report.
-- [ ] **Step 6: Commit** `feat: an input's origin and the saved-source
+- [x] **Step 6: Commit** `feat: an input's origin and the saved-source
   warning; G2 built (#82)`, then `docs: G2's spec and plans archived (#82)`.

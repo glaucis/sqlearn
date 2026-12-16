@@ -1,5 +1,5 @@
 # The memory group: the budget's arithmetic (the old `_memory.py`'s rules,
-# docs/specs/native-engine-g2-session-and-inputs.md §4.4): physical memory,
+# docs/specs/archived/native-engine-g2-session-and-inputs.md §4.4): physical memory,
 # the budget, DuckDB's share, the estimate of a fetch and the check before
 # it, with the old messages. It knows no DuckDB, and it builds on every
 # place, Windows included.

@@ -1,5 +1,5 @@
 # The session library: sqlearn's DuckDB session in C++ (sq::session,
-# docs/specs/native-engine-g2-session-and-inputs.md), compiled by Bazel file
+# docs/specs/archived/native-engine-g2-session-and-inputs.md), compiled by Bazel file
 # by file against DuckDB's headers, apart from DuckDB's libraries, as the
 # expression library is. It needs DuckDB, so it is no group: the bindings
 # take it into the module, and its test program,

@@ -2,7 +2,7 @@
 type: question
 tags: [learning-store, data-key, change-detection, metadata, hashing, inputs]
 summary: "Research for #115: for each kind of input, which metadata can tell sqlearn exactly and cheaply that data changed, where a hash is still needed, and two stale-answer gaps in today's keys."
-related: [docs/specs/native-engine-g2-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0100-g2-the-session-and-inputs.md]
+related: [docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0100-g2-the-session-and-inputs.md]
 ---
 # Knowing when an input's data changed, without hashing all of it
 
