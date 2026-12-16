@@ -5,6 +5,7 @@ import functools
 import operator
 import string
 import sys
+import time
 import uuid
 from decimal import Decimal
 
@@ -325,6 +326,34 @@ def test_a_chain_as_deep_as_a_raised_limit_crosses_back_without_a_crash():
         engine._reset_session()
         sys.setrecursionlimit(limit)
         con.close()
+
+
+def test_a_deep_constant_or_sql_chain_crosses_without_converting_every_subtree():
+    """A node that crosses whole (a constant, or a node crossing as its SQL)
+    has no child converted, so the deepest trees DuckDB's default parser
+    takes cross in a moment: a list nested 999 deep, and 500 IS DISTINCT
+    FROM, which no Python builder writes, nested 999 levels deep. A guard
+    against converting every subtree again at each level, not a benchmark:
+    each took seconds to minutes so."""
+    limit = sys.getrecursionlimit()
+    # DuckDB's Python prints an expression recursively: let it print these.
+    sys.setrecursionlimit(100_000)
+    try:
+        nested = duckdb.SQLExpression("[" * 999 + "1" + "]" * 999)
+        start = time.perf_counter()
+        back = engine._round_trip(nested)
+        assert time.perf_counter() - start < 5
+        assert str(back) == str(nested)
+        text = "c0"
+        for i in range(1, 500):
+            text = f"({text} IS DISTINCT FROM c{i})"
+        chain = duckdb.SQLExpression(text)
+        start = time.perf_counter()
+        back = engine._round_trip(chain)
+        assert time.perf_counter() - start < 0.5
+        assert str(back) == str(chain)
+    finally:
+        sys.setrecursionlimit(limit)
 
 
 def test_the_deepest_expression_the_bridge_takes_goes_through_an_aggregate():

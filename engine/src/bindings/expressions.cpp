@@ -142,6 +142,17 @@ struct Walk {
     std::unordered_map<const duckdb::ParsedExpression *, std::optional<duckdb::Value>> values;
     /// The Python expression of each node a parent asks for.
     std::unordered_map<const duckdb::ParsedExpression *, Converted> objects;
+    /// Whether this walk converts nodes to Python: a node asked for and not
+    /// yet converted is then `Missing`, for `to_python` to convert first.
+    bool converting = false;
+};
+
+/// A node a builder asked for before it was converted: `to_python` converts
+/// it, then runs the builder again. No builder catches a std::exception
+/// around its asking (`sql_to_python`'s handler holds the printing alone).
+struct Missing : std::exception {
+    explicit Missing(const duckdb::ParsedExpression &asked) : node(&asked) {}
+    const duckdb::ParsedExpression *node;
 };
 
 /// @return The walk in progress on this thread, if any.
@@ -1051,6 +1062,9 @@ nb::object converted(const duckdb::ParsedExpression &node) {
             }
             return found->second.object;
         }
+        if (walk->converting) {
+            throw Missing(node);
+        }
     }
     return to_python(node);
 }
@@ -1096,33 +1110,69 @@ nb::object quote_hook(nb::handle name) {
 
 } // namespace
 
+namespace {
+
+/// Convert one node of a walk, or push what its builder asked for first.
+/// @param node The node.
+/// @param walk The walk.
+/// @param stack The nodes to convert; the node is popped once converted.
+/// @param duckdb_module The duckdb module.
+void convert_one(const duckdb::ParsedExpression &node, Walk &walk,
+                 std::vector<const duckdb::ParsedExpression *> &stack,
+                 const nb::module_ &duckdb_module) {
+    Walk::Converted out;
+    try {
+        out.object = node_to_python(node, duckdb_module);
+        if (node.HasAlias()) {
+            out.object = out.object.attr("alias")(py_str(node.GetAlias().GetIdentifierName()));
+        }
+    } catch (const Missing &missing) {
+        // Its dependencies first, then the builder again; the node stays.
+        const auto needed = dependencies(node);
+        for (const auto *child : needed | std::views::reverse) {
+            if (!walk.objects.contains(child)) {
+                stack.push_back(child);
+            }
+        }
+        if (std::ranges::find(needed, missing.node) == needed.end()) {
+            stack.push_back(missing.node);
+        }
+        return;
+    } catch (const nb::python_error &error) {
+        if (!error.matches(PyExc_Exception)) {
+            throw; // KeyboardInterrupt and its kind stop the walk now
+        }
+        out.error = std::current_exception();
+    } catch (...) {
+        // Raised again only where a parent's builder asks for it.
+        out.error = std::current_exception();
+    }
+    walk.objects.insert_or_assign(&node, std::move(out));
+    stack.pop_back();
+}
+
+} // namespace
+
 nb::object to_python(const duckdb::ParsedExpression &tree) {
     const nb::module_ duckdb_module = nb::module_::import_("duckdb");
     Walk walk;
     const Active scope(walk);
     fill_values(tree, walk);
-    post_order(
-        tree, dependencies,
-        [&walk](const duckdb::ParsedExpression &node) { return walk.objects.contains(&node); },
-        [&](const duckdb::ParsedExpression &node) {
-            Walk::Converted out;
-            try {
-                out.object = node_to_python(node, duckdb_module);
-                if (node.HasAlias()) {
-                    out.object =
-                        out.object.attr("alias")(py_str(node.GetAlias().GetIdentifierName()));
-                }
-            } catch (const nb::python_error &error) {
-                if (!error.matches(PyExc_Exception)) {
-                    throw; // KeyboardInterrupt and its kind stop the walk now
-                }
-                out.error = std::current_exception();
-            } catch (...) {
-                // Raised again only where a parent's builder asks for it.
-                out.error = std::current_exception();
-            }
-            walk.objects.insert_or_assign(&node, std::move(out));
-        });
+    walk.converting = true;
+    // Each node is converted only when its parent's builder asks for it, so
+    // a node that crosses whole (a constant, or a node crossing as its SQL)
+    // has no child converted. A builder that asks for a node not yet
+    // converted stops (`Missing`): its dependencies are pushed, converted,
+    // and the builder runs again.
+    std::vector<const duckdb::ParsedExpression *> stack{&tree};
+    while (!stack.empty()) {
+        const auto *node = stack.back();
+        if (walk.objects.contains(node)) {
+            stack.pop_back();
+        } else {
+            convert_one(*node, walk, stack, duckdb_module);
+        }
+    }
     return converted(tree);
 }
 
