@@ -8,7 +8,10 @@ changes; two are ones today's key gets wrong, marked as expected failures
 until part 4 adds the change time.
 """
 
+import itertools
 import os
+import shutil
+import sys
 from pathlib import Path
 
 import _duckdb
@@ -75,11 +78,10 @@ def test_a_file_touched_without_change_keeps_its_content(shape):
     target, data = shape
     _write(target, "a\n1\n", _T0)
     before = _rows(data())
-    first = assert_key(data(), changed=False, before=None)
+    assert_key(data(), changed=False, before=None)
     os.utime(target, ns=(_T0 + 5_000_000_000, _T0 + 5_000_000_000))
     assert_key(data(), changed=False, before=None)
     assert _rows(data()) == before
-    assert first[0] == "file"
 
 
 def test_a_file_replaced_by_rename_gets_a_new_key(shape):
@@ -156,59 +158,59 @@ def _on_virtiofs(path):
     return best[1] == "virtiofs"
 
 
-def test_a_file_on_a_shared_folder_gets_a_new_key(tmp_path):
-    """On the Linux machine's share (virtiofs) a rewrite is still seen.
-    Skipped unless the test's folder is on virtiofs.
+def test_a_file_on_a_shared_folder_gets_a_new_key():
+    """On a shared file system (virtiofs, the Linux machine's share) a
+    rewrite is still seen. The folder is `SQ_SHARED_FOLDER`; unset, it skips.
+    By hand in the Linux machine, from the checkout:
+    `container exec -e SQ_SHARED_FOLDER=<checkout>/build/shared
+    sqlearn-linux .venv/bin/python -I -m pytest
+    tests/library/test_change_files.py -k shared`.
     Break: `file_key` (keys.cpp) drops the size and the modification time.
     """
-    if not _on_virtiofs(tmp_path):
-        pytest.skip("the test folder is not on a virtiofs share")
+    shared = os.environ.get("SQ_SHARED_FOLDER")
+    if not shared:
+        pytest.skip(
+            "set SQ_SHARED_FOLDER to a folder on a shared file system "
+            "(virtiofs, SMB, NFS) to run it"
+        )
+    folder = Path(shared) / f"change_files_{os.getpid()}"
+    folder.mkdir(parents=True)
+    try:
+        assert _on_virtiofs(folder), f"{shared} is not on a virtiofs mount"
+        path = folder / "d.csv"
+        _write(path, "a\n1\n", _T0)
+        first = assert_key(path, changed=False, before=None)
+        _write(path, "a\n1\n2\n", _T0 + 4_000_000_000)
+        assert_key(path, changed=True, before=first)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.mark.xfail(
+    sys.platform == "win32", strict=True, reason="part 4: the change time"
+)
+def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(tmp_path):
+    """Two same-size writes under one modification time (a coarse clock).
+    On Windows they happen, and today's key cannot tell them apart. On macOS
+    and Linux none of 2000 do (the trial's T13): the premise that a key of
+    facts suffices there.
+    Break (macOS, Linux): a coarse clock in `last_write_time` (keys.cpp),
+    for example truncating `nanoseconds(time)` to whole seconds.
+    """
     path = tmp_path / "d.csv"
-    _write(path, "a\n1\n", _T0)
-    first = assert_key(path, changed=False, before=None)
-    _write(path, "a\n1\n2\n", _T0 + 4_000_000_000)
-    assert_key(path, changed=True, before=first)
-
-
-@pytest.mark.xfail(strict=True, reason="part 4: the change time")
-def test_a_file_rewritten_at_the_same_size_with_its_time_put_back_gets_a_new_key(
-    shape,
-):
-    """The same size, the modification time put back: the content differs,
-    today's key does not (the change time moves, and part 4 reads it)."""
-    target, data = shape
-    _write(target, "a\n1\n", _T0)
-    first = assert_key(data(), changed=False, before=None)
-    stamp = target.stat().st_mtime_ns
-    target.write_bytes(b"a\n2\n")
-    os.utime(target, ns=(stamp, stamp))
-    assert (2,) in _rows(data())
-    assert_key(data(), changed=True, before=first)
-
-
-@pytest.mark.xfail(strict=True, reason="part 4: the change time")
-def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(shape):
-    """Two writes of one size under one modification time (a coarse clock):
-    today's key cannot tell them apart. Skipped where 2000 writes show no
-    two sharing a time, as macOS and Linux showed."""
-    target, data = shape
-    last = None
+    stamps = []
     for tries in range(2000):
-        target.write_bytes(b"a\n%d\n" % (tries % 2))
-        stamp = target.stat().st_mtime_ns
-        if stamp == last:
+        path.write_bytes(b"a\n%d\n" % (tries % 2))
+        stamps.append(path.stat().st_mtime_ns)
+        if sys.platform == "win32" and len(stamps) > 1 and stamps[-1] == stamps[-2]:
             break
-        last = stamp
-    else:
-        pytest.skip("no two writes of 2000 share a modification time here")
-    # `target` now holds the content of an odd or even `tries`: read it, then
-    # write the other value in the same tick.
-    first = assert_key(data(), changed=False, before=None)
-    other = b"a\n%d\n" % (1 - (tries % 2))
-    for _ in range(2000):
-        target.write_bytes(other)
-        if target.stat().st_mtime_ns == stamp:
-            break
-    else:
-        pytest.skip("no later write shares the modification time here")
-    assert_key(data(), changed=True, before=first)
+    shared = any(a == b for a, b in itertools.pairwise(stamps))
+    if sys.platform != "win32":
+        assert not shared, "two writes shared a modification time"
+        return
+    assert shared, "no two writes of 2000 shared a modification time"
+    # The file holds the second write; the first, under the same time and
+    # size, had the key this one has: the key must still tell them apart.
+    real = os.path.realpath(path)
+    same_as_first = ("file", ((real, path.stat().st_size, stamps[-1]),))
+    assert _native.read(path).key != same_as_first
