@@ -3,9 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-16 · Branch: `main`, G2 merged locally from `g2-session`
-(his "Merge all to main"), not pushed · Checks: `just loop` passed on all three
-at the branch's tip; GitHub last green at `05ff335f` (G1)
+Updated: 2026-12-16 · Branch: `main`, G2, the Windows VM's self-reset and
+the fixes of GitHub's first run merged and pushed (`3c3d8d3e`, `b8a844fe`,
+`dd7eba8d`) · Checks: `just loop` passed on all three at each pushed tip; on
+GitHub at `dd7eba8d` `push.yml` green on all five places, Checks and Site green
+(run 49740784750)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -116,8 +118,6 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **The push of `main` with G2** (2026-12-16): merged on his word, the push
-  (GitHub's five places, `push.yml`) waits on his word.
 - **G2's departures and rulings, his to overrule**: ADR 0100's "Departures
   from the old Python" (the message form, DuckDB's size parser and its
   differences, `connection=` a `TypeError`, keys by content whatever the
