@@ -1,7 +1,7 @@
 ---
 type: task
 tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan]
-summary: "Part 1 plan for issue #115: a throwaway trial on a branch never merged that shows or refutes each unproven point of the change-detection spec (the commit hook, database identity, the file lock, a view's sources, httpfs's tag, datasets, file facts per platform) and writes the findings down."
+summary: "Part 1 plan for issue #115: a throwaway trial on a branch never merged that shows or refutes each unproven point of the change-detection spec (the commit hook, database identity, the file lock, a view's sources, datasets, file facts per platform) and writes the findings down."
 related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/bindings/inputs.cpp, engine/tests/session/BUILD.bazel]
 qmd: {metadata: {type: task, tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan], archived: false}}
 mdindex: [qmd=c74840]
@@ -36,9 +36,8 @@ own:
 
 - Nothing of the branch `trial-115` is merged; `main` gets documents only.
 - Nothing is timed: a trial shows whether, never how fast.
-- Task 6 installs DuckDB's `httpfs` extension, a download: **ask Tomas first,
-  with its size and source**; without his word the task records "not tried"
-  and B2 stays hashed.
+- Nothing is downloaded or installed: remote files stay hashed (Tomas,
+  2026-12-16), so the trial needs no `httpfs`.
 - A point counts as **shown** only by an experiment's output, as **refuted**
   by a counter-example, and stays **unverified** otherwise; reading DuckDB's
   source shows nothing by itself.
@@ -171,26 +170,11 @@ the findings' reviewer checks each "shown" against its pasted output.
 - [ ] **Step 5:** `duckdb_settings()`: its row count, whether any value
   moves by itself between two reads with nothing set.
 
-### Task 6: A remote file's facts (needs Tomas's word for `httpfs`)
+### Task 6: (dropped)
 
-**Files:** `trial/remote.py` (a local server on `127.0.0.1`, Python's
-`http.server` with a handler that sets `ETag`, `Last-Modified` and `Date` as
-each case needs and counts the requests it gets).
-
-- [ ] **Step 1:** Ask Tomas: `INSTALL httpfs` downloads the extension from
-  DuckDB's server (give the size the server reports). Without his word, or
-  if sqlearn's build refuses the extension (#114), record "not tried" and
-  skip to Task 7.
-- [ ] **Step 2:** Through DuckDB's file system in C++ (`FileSystem::OpenFile`
-  on the URL, `GetVersionTag`, `GetLastModifiedTime`, `GetFileSize`), a
-  binding `_trial_remote(con, url) -> (tag, modified, size)`: what each of
-  a strong tag, a weak tag (`W/`), none, and no `Last-Modified` gives; how
-  many requests the server saw, and that none carried the body.
-- [ ] **Step 3:** The cache: change the server's content and tag between
-  two calls, with `enable_http_metadata_cache` on and off, and with any
-  other cache setting `duckdb_settings()` lists for HTTP: does the second
-  call reach the server? Find the way to ask past every cache, or record
-  that none exists.
+Remote files stay hashed (Tomas, 2026-12-16: "hash all remote... simple and
+safe"), so there is nothing to try and no `httpfs` to install. The number is
+kept so the other tasks' numbers stand.
 
 ### Task 7: Datasets, and a file's facts on each place
 

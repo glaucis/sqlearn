@@ -20,13 +20,14 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**#115, knowing that data changed without a hash: spec approved, plan
-written, nothing built** (Tomas, 2026-12-16: "Approve", after going through
-every case one at a time). The rule: the cheapest question first, the hash
-only when in doubt, never a stale answer. DuckDB tables by a count of writing
-commits (a commit hook), files by the file system's or the server's facts;
-frames in memory, streams and LazyFrames keep the hash (his "hash" for each).
-Spec `docs/specs/change-detection.md`, index plan
+**#115, knowing that data changed without a hash: spec approved, plan written,
+nothing built** (Tomas, 2026-12-16: "Approve", after going through every case
+one at a time). The rule: the cheapest question first, the hash only when in
+doubt, never a stale answer. DuckDB tables by a count of writing commits (a
+commit hook), local files by the file system's facts; remote files and tables of
+another kind of database stay hashed (his "hash all remote... simple and safe",
+after the approval); frames in memory, streams and LazyFrames keep the hash (his
+"hash" for each). Spec `docs/specs/change-detection.md`, index plan
 `docs/plans/2026-12-16-change-detection.md`, part 1
 `docs/plans/2026-12-16-change-detection-part-1-trial.md`.
 
@@ -40,18 +41,17 @@ Spec `docs/specs/change-detection.md`, index plan
   fails, group A stays hashed and the design goes back to him.
 - **The parts:** six in this work (1 the trial; 2 the tests, written first,
   proving today's hash; 3 group A, the write count; 4 group B, files; 5
-  relations; 6 the ADR 0101 and the documents), and five later ones, each
+  relations; 6 the ADR 0101 and the documents), and six later ones, each
   its own short spec, measured before it is built, on his go-ahead: the
   hash taken during the learning pass; only the columns read hashed; a
   count per table; the hash of raw memory for numpy, pandas, Polars and
-  Arrow; a LazyFrame over files. Eleven at most.
-- **Waits on him:** how part 1 is carried out, asked twice and not answered
-  (the agent recommends the session itself, not subagents: throwaway code,
-  each task building on the last one's findings); his word before `INSTALL
-  httpfs` (a download, part 1's Task 6: ask with its size; without it
-  remote files stay hashed); the small measurement of the hash's cost,
-  offered and not answered (about 1 GB, under a minute, all cores, about
-  2 GB of memory).
+  Arrow; a LazyFrame over files; a remote file by its server's tag (the official
+  documentation's findings are in the research page). Twelve at most.
+- **Waits on him:** how part 1 is carried out, asked twice and not answered (the
+  agent recommends the session itself, not subagents: throwaway code, each task
+  building on the last one's findings); the small measurement of the hash's
+  cost, offered and not answered (about 1 GB, under a minute, all cores, about 2
+  GB of memory).
 - **What he decided, case by case:** when the write count moved, hash the
   table to check, not learn again ("agreed. first."); every fact the file
   system keeps but the last-read time ("we can keep also more meta data");
@@ -65,8 +65,7 @@ Spec `docs/specs/change-detection.md`, index plan
 - The agent's calls in the spec, his to overrule: a view bound again on
   every read and trusted only by a list of what is allowed; a database file
   attached read-only or over the network, and a table of another kind of
-  database (SQLite, PostgreSQL), always hashed; a server asked past every
-  cache; a custom S3 endpoint given the 10-second rule; a "too fresh" file
+  database (SQLite, PostgreSQL), always hashed; a "too fresh" file
   keeping its bytes' hash in its key.
 
 **Phase 4's first group, G1 (#82), expressions and names: built, merged into

@@ -1,7 +1,7 @@
 ---
 type: spec
 tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine]
-summary: "Design spec for issue #115: sqlearn asks the cheapest question first to know whether an input's data changed (a count of writes for DuckDB tables, the file system's or the server's facts for files) and hashes only when in doubt, never giving a stale answer."
+summary: "Design spec for issue #115: sqlearn asks the cheapest question first to know whether an input's data changed (a count of writes for DuckDB tables, the file system's facts for local files) and hashes only when in doubt, never giving a stale answer."
 related: [docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, engine/src/session/keys.cpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md]
 qmd: {metadata: {type: spec, tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine], archived: false}}
 mdindex: [qmd=09d235]
@@ -9,7 +9,8 @@ mdindex: [qmd=09d235]
 # Knowing that data changed: the cheapest question first
 
 Status: approved by Tomas (2026-12-16: "Approve"); designed with him on
-2026-12-16, case by case. Issue
+2026-12-16, case by case. Amended by him the same day: remote files stay
+hashed (§4.3, B2). Issue
 [#115](https://github.com/glaucis/sqlearn/issues/115). The research it rests on:
 [change-detection-metadata.md](../questions/change-detection-metadata.md).
 Amends G2's data key
@@ -52,8 +53,8 @@ Tomas's words:
   For each kind of input, a sign that costs no read of the data decides where
   one exists; the content hash decides whenever the sign is missing, moved or
   ambiguous.
-- A DuckDB table nobody wrote to, a file nobody touched and a remote file the
-  server says is the same are recognised **without reading them**.
+- A DuckDB table nobody wrote to and a local file nobody touched are
+  recognised **without reading them**.
 - Every case below (A1 to E1) has its rule, its tests and its bizarre
   scenarios, on the five places.
 - One ADR saying how sqlearn knows that data changed, per kind, and why each
@@ -66,7 +67,9 @@ Tomas's words:
   not what the store does with it.
 - Frames in memory (pandas, numpy, Polars, Arrow, dicts and lists), streams
   and Polars LazyFrames keep today's hash (§4.4, §4.5).
-- The five later parts of §7 are named here and built later, each measured
+- Remote files, and tables of another kind of database, keep today's hash
+  (§4.3, §4.2): what lives where sqlearn's DuckDB has no control is hashed.
+- The six later parts of §7 are named here and built later, each measured
   first.
 - No benchmark is run by this work without Tomas's go-ahead (ADR 0072).
 - A write that lands between the moment the key is taken and the learning
@@ -165,7 +168,8 @@ part (§7).
 - The database is not DuckDB's own storage opened by this process: a SQLite,
   PostgreSQL or MySQL database attached through an extension, a lake or a
   remote catalogue. Another program can write there without DuckDB's commit.
-  (The agent's addition, not discussed with Tomas.)
+  (The agent's addition, put to Tomas on 2026-12-16 with remote files; it
+  stands under his "hash all remote... simple and safe.")
 - The database is a file attached read-only or over the network: DuckDB
   may hold no lock on it there, so another program could write it. (The
   agent's call, from the review; the trial may lift it where it shows a
@@ -244,32 +248,26 @@ where that is unknown (DuckDB's own margin for its file cache). The facts are
 read before the file and again after it; if they differ, the file changed during
 the read and nothing is remembered.
 
-**B2, a remote file.** Today hashed: downloaded on every call. Instead one
-small request to the address the user passed returns the size, the
-Last-Modified time and the version tag (ETag), through DuckDB's file system
-(`GetVersionTag`), which the user's installed `httpfs` fills.
+**B2, a remote file: hashed, as today.** Tomas, 2026-12-16, after the
+approval: "i would say hash all remote... simple and safe. and users will
+usually download datasets... so that way it will become local and that we
+have covered pretty well." A remote file (`https://`, `s3://` and the like)
+keeps G2's content hash: read on every call, always right, no new code and
+nothing taken on a server's word. A user who repeats calls on a large remote
+file downloads it once and passes the local path, which is B1.
 
-| The server | Rule |
-|---|---|
-| An object store at its provider's own address (`s3://`, `gs://`, `r2://`, `az://`), whose tag changes with the content | The tag, size and time are the key. The same: nothing downloaded. Another: learn again |
-| An ordinary web server (`http://`, `https://`), or an object-store address pointed at another server (a custom endpoint), with a tag or a Last-Modified time | The same facts, trusted only when Last-Modified is more than 10 seconds older than the response's own `Date`: such servers often build the tag from the time in seconds and the size. A fresher file is hashed |
-| Neither a tag nor a time | Hashed, as today |
+Trusting the server's version tag (ETag) was designed, then set aside as a
+later part (§7): it cannot be tested here against a real store, and "never a
+stale answer" must not rest on what is untested. What the official
+documentation promises for each store is recorded in the
+[research](../questions/change-detection-metadata.md), "Remote stores: what
+the documentation promises".
 
-The request must reach the server on every read: an answer from a cache
-(DuckDB's `enable_http_metadata_cache`, or any other) would give an old tag
-for new content. If the trial finds no way to ask past every cache, B2
-stays hashed. (The custom endpoint's row and this rule are the agent's
-calls, from the review.)
-
-Not every server gives a tag (Tomas asked); one that gives nothing only
-loses the speed-up. A remote glob's listing gives each file's facts, and the
-list is part of the key.
-
-**B3, an Arrow dataset over files.** The dataset's own list of files, each
-by B1 or B2, plus its description: the schema, the partitioning and any
-filter it carries. A dataset over tables in memory is a frame (§4.4). Not
-tried in the research: the trial shows whether the list and the description
-can be read reliably; if not, B3 stays hashed.
+**B3, an Arrow dataset over files.** The dataset's own list of files, each by
+B1, plus its description: the schema, the partitioning and any filter it
+carries. A dataset with any remote file is hashed, as B2; a dataset over tables
+in memory is a frame (§4.4). Not tried in the research: the trial shows whether
+the list and the description can be read reliably; if not, B3 stays hashed.
 
 ### 4.4 Group C: frames in Python's memory
 
@@ -319,7 +317,7 @@ issue's testing plan, 2026-12-15).
 **The one rule every test checks:** whatever sqlearn reuses must equal what it
 would learn from scratch in a fresh session. Until G5's store exists, in the
 key's own terms: a key given from the memory equals the key a fresh session
-computes by the full hash, and for a file keyed by its facts (local or remote),
+computes by the full hash, and for a local file keyed by its facts,
 bytes that differ never give an equal key. When G5 lands the same suite runs
 through `learn`. Each test also counts the reads (through a test seam the
 session gives), so it shows where a sign saved the work and where sqlearn
@@ -355,9 +353,8 @@ RapidCheck in C++), failing ones shrunk and kept as fixed cases.
   without change; its modification time set back; replaced by rename;
   deleted and made anew; a glob gaining and losing a file; a file on a
   shared folder (the Linux machine's virtiofs).
-- A remote file behind a local HTTP server in the test (never the network):
-  a strong tag, a weak tag, a tag built from time and size, none, a
-  Last-Modified inside and outside the margin.
+- A remote file and a table of another kind of database: hashed on every
+  read, as G2's tests already show; no sign is ever remembered for them.
 
 **Where they run:** the five places, with the sanitizers and in the full
 tier; the long generated runs and the larger-than-memory data in the weekly
@@ -372,16 +369,15 @@ indexes, Windows' change time), so no place stands for another.
    tables, `ATTACH`ed files); a database identity never reused; DuckDB's lock on
    an attached file, read-write, read-only and over the network; a view's and a
    relation's sources from the bound plan, and what binding folds away
-   (variables, macros, a user's functions); `httpfs`'s version tag, and a
-   request that passes every cache; a dataset's file list and description;
+   (variables, macros, a user's functions); a dataset's file list and
+   description;
    Windows' change time. Its findings are written into this spec and the ADR.
    **If the hook fails, group A stays hashed and the design goes back to
    Tomas.**
 2. **The tests** of §4.6, proving today's hash.
 3. **Group A**: the write count, the memory of signs, tables, temporary
    tables, views.
-4. **Group B**: the file's facts and the "too fresh" rule, remote files,
-   datasets.
+4. **Group B**: the file's facts and the "too fresh" rule, datasets.
 5. **E1**: relations.
 6. **The ADR and the documents** (§6).
 
@@ -413,6 +409,8 @@ spec.
 - A write count per table (DuckDB's private internals: its own trial).
 - The hash of raw memory in C++ for numpy, pandas, Polars and Arrow.
 - A Polars LazyFrame over files known by its files.
+- A remote file known by its server's version tag, for the stores whose
+  documentation promises it, tested against a real store first.
 
 ## 8. Left to the builder
 
@@ -435,12 +433,11 @@ minute).
 
 ## 10. Done when
 
-- The trial's findings are written down, and each of A1 to B3 and E1 either
-  follows its rule above or, where the trial refuted it, stays hashed with
-  the reason recorded.
-- A table nobody wrote to, a local file nobody touched and a remote file
-  with an unchanged trusted tag are keyed with no read of their data, shown
-  by the counting tests.
+- The trial's findings are written down, and each of A1 to A4, B1, B3 and E1
+  either follows its rule above or, where the trial refuted it, stays hashed
+  with the reason recorded.
+- A table nobody wrote to and a local file nobody touched are keyed with no
+  read of their data, shown by the counting tests.
 - Every test of §4.6 passes on the five places; no test shows a stale
   answer.
 - The ADR and §6's documents are written; `just verify local` and

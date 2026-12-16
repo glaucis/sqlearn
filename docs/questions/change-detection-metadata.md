@@ -443,6 +443,44 @@ above). Correct G2 spec §4.3's database-file key (block ids are reused).
 - Windows' change time, and each file system's real resolution.
 - The hash's cost against the metadata: only on Tomas's go-ahead (ADR 0072).
 
+## Remote stores: what the documentation promises
+
+Read from each provider's official documentation on 2026-12-16 by a research
+agent, on Tomas's word ("spawn agent to research official documentation and
+then we will be sure"). Nothing here was tested against a real store. The
+question: when an object's content is replaced, is its version tag (ETag)
+guaranteed to differ? Tomas then ruled that remote files stay hashed ("hash
+all remote... simple and safe"); this is kept for the later part.
+
+| Store | The sign to use | Exact? | Source |
+|---|---|---|---|
+| Amazon S3, general purpose buckets | ETag and size; the version id in a versioned bucket | By construction, not by promise: the tag is an MD5 of the content (of the parts' MD5s for a multipart upload), so only a collision keeps it | `docs.aws.amazon.com/AmazonS3/latest/API/API_Object.html` |
+| Amazon S3, directory buckets | ETag | Promised: unique to the object | `docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-differences.html` |
+| Google Cloud Storage | The generation number (the ETag also moves) | Promised | `docs.cloud.google.com/storage/docs/metadata` |
+| Azure Blob Storage | ETag | Promised: renewed on every write | `learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage` |
+| Cloudflare R2 | ETag and size | Made as S3's; not promised in words | `developers.cloudflare.com/r2/objects/upload-objects/` |
+| MinIO and other S3-like servers | ETag, size and Last-Modified | Not guaranteed: convention only | not found officially |
+| Any HTTP server | A strong ETag | Promised by RFC 9110 §8.8 only if the server follows it; a weak tag (`W/`) and Last-Modified (one second) are not exact | `rfc-editor.org/rfc/rfc9110.html` |
+
+- **S3's own words** for the tag: "The ETag reflects changes only to the
+  contents of an object, not its metadata." For objects encrypted with a
+  customer's key (SSE-KMS, SSE-C) the documentation says only that the tag is
+  not an MD5 of the data; how it is made was not found.
+- **S3 answers with the newest state**: a HEAD after a successful overwrite
+  returns the new object's metadata (its consistency model, the user guide's
+  welcome page).
+- **DuckDB's `httpfs`** (its repository's `main`, which may be ahead of the
+  pinned release): a HEAD on open, a two-byte ranged GET where HEAD is
+  refused; it reads the length, Last-Modified and ETag; the HEAD is skipped
+  when a listing already gave them. `enable_http_metadata_cache` is off by
+  default (the cache then lasts one query); on, a cached answer can stand in
+  for a fresh HEAD. It treats only a strong ETag as a condition for reads.
+- **What could keep a tag with other content**: an MD5 collision built on
+  purpose (S3, R2, MinIO); a weak tag, or a server or CDN building its tag
+  from time and size; a cached answer; HEAD and GET answering with different
+  tags behind a CDN or compression; an S3-like server that is not strongly
+  consistent.
+
 ## Appendix: the experiments
 
 Run on 2026-12-15 on the Mac, from a scratch folder, with the checkout's

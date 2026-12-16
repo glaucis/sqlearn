@@ -19,7 +19,7 @@ answer (issue [#115](https://github.com/glaucis/sqlearn/issues/115)).
 
 **Architecture:** The data key G2 gives keeps its meaning. A memory of signs
 in the C++ session (`engine/src/session`) maps a source's sign (a database's
-write count, a file's facts, a server's tag) to the key last computed for it;
+write count, a local file's facts) to the key last computed for it;
 an equal sign gives the remembered key with no read, anything else falls back
 to today's hash. The write count comes from a DuckDB commit hook
 (`ClientContextState::TransactionCommit`) installed on every connection of
@@ -66,8 +66,8 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
    seen (parts 3 and 5).
 4. A file rewritten at the same size within the clock's step, or with its
    modification time set back: seen (part 4).
-5. A server's answer from a cache, or a tag built from time and size: never
-   trusted as exact (part 4).
+5. A remote file, a dataset holding one, and a table of another kind of
+   database: hashed on every read, no sign ever remembered (parts 3 and 4).
 
 ## The parts
 
@@ -76,7 +76,7 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 | 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | to do |
 | 2 | The tests of the spec's §4.6, proving today's hash | written after part 1 | |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | written after part 1 | |
-| 4 | Group B: the file's facts and the "too fresh" rule, remote files, datasets | written after part 1 | |
+| 4 | Group B: the file's facts and the "too fresh" rule, datasets (remote files stay hashed) | written after part 1 | |
 | 5 | E1: relations | written after part 1 | |
 | 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | written after part 1 | |
 
