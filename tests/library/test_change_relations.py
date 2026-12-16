@@ -99,3 +99,23 @@ def test_a_relation_joining_a_frame_gets_a_new_key_when_the_frame_changes():
     con.register("frame", frame)
     assert_key(relation, changed=False, before=first)
     assert second != first
+
+
+def test_a_relation_over_a_frame_edited_in_place_reads_and_keys_its_old_rows():
+    """A frame registered by name and then edited in place (`frame.loc`):
+    under pandas copy-on-write the frame gets a new buffer and DuckDB keeps
+    reading the old one, so the relation gives the old rows, and its key is
+    unchanged and the oracle's.
+    Break: a later key reads the frame's current buffer while the relation
+    reads the old one, so the key moves though the rows the relation gives
+    have not.
+    """
+    con = engine._connection()
+    frame = pd.DataFrame({"x": [1, 2, 3], "w": [10, 20, 30]})
+    con.register("frame", frame)
+    relation = con.sql("SELECT x, w FROM frame ORDER BY x")
+    old = relation.fetchall()
+    first = assert_key(relation, changed=False, before=None)
+    frame.loc[1, "w"] = 99
+    assert relation.fetchall() == old
+    assert_key(relation, changed=False, before=first)
