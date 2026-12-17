@@ -4,6 +4,7 @@ applied through the same `learn`, `apply` and `.learned` as a user's step.
 The indicator is Part 3's.
 """
 
+import collections
 import datetime
 import math
 
@@ -300,7 +301,12 @@ def test_imputing_then_scaling_by_hand_is_one_query():
         ]
     finally:
         con.execute("CALL disable_logging()")
+    # The learn query runs as a tree, which has no text; besides it only the
+    # busy check and the input's bind ran: no copy, no second read.
     assert logged.count("") == 1, logged
+    others = [m for m in logged if m and m != "SELECT 1"]
+    assert all(m.startswith('SELECT * FROM "__duckdb_source_') for m in others), logged
+    assert len(others) <= 1, logged
     relation(imputed).create("written")
     by_table = sq.scale.standard().learn("written")
     assert scaler.learned.center == by_table.learned.center == {"x": 2.8}
@@ -395,6 +401,16 @@ def test_a_value_that_is_no_fill_value_is_refused(make, message):
     with pytest.raises(SqlearnError) as error:
         make()
     assert str(error.value) == message
+
+
+def test_a_dict_takes_cols_of_any_sequence_equal_to_its_keys():
+    """`cols=` beside a dict is read as names from any sequence, as
+    `column_names` reads it: equal to the keys, it is accepted.
+    Break: only a list or tuple read as names: a UserList refused."""
+    step = Impute(cols=collections.UserList(["a", "b"]), value={"a": 0, "b": 1})
+    assert step.cols == ["a", "b"]
+    with pytest.raises(SqlearnError, match=r"and cols=\['a'\]\. Why: a dict names"):
+        Impute(cols=collections.UserList(["a"]), value={"a": 0, "b": 1})
 
 
 def test_a_count_fills_no_column_and_is_refused():

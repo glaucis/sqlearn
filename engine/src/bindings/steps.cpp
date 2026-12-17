@@ -845,26 +845,6 @@ nb::object fill_setting(nb::handle value, bool constant) {
     return nb::borrow(value);
 }
 
-/// Return `cols=` read as names, as the engine reads it (group::column_names).
-/// The GIL must be held.
-/// @param cols The setting.
-/// @return The names; nothing when it is not names (a selector).
-std::optional<std::vector<std::string>> names_of(nb::handle cols) {
-    group::NamesGiven given;
-    if (nb::isinstance<nb::str>(cols)) {
-        given.is = group::NamesGiven::Is::text;
-        given.items.emplace_back(utf8(cols, "column name"));
-    } else if (nb::isinstance<nb::list>(cols) || nb::isinstance<nb::tuple>(cols)) {
-        given.is = group::NamesGiven::Is::sequence;
-        for (const nb::handle item : cols) {
-            given.items.push_back(nb::isinstance<nb::str>(item)
-                                      ? std::optional(utf8(item, "column name"))
-                                      : std::nullopt);
-        }
-    }
-    return group::column_names(given);
-}
-
 /// Check an imputer's columns and fill value, and return each as the step
 /// stores it: a dict's keys as its columns (refused beside other `cols=`)
 /// and each of its values checked, or `cols` as given and the value checked.
@@ -887,8 +867,9 @@ nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant) {
             stored[name] = fill_setting(one, false);
         }
         steps::check_dict_cols(
-            keys, cols.is_none() ? std::nullopt : names_of(cols), !cols.is_none(),
-            [value] { return repr_text(value); }, [cols] { return repr_text(cols); });
+            keys, cols.is_none() ? std::nullopt : group::column_names(names_given(cols)),
+            !cols.is_none(), [value] { return repr_text(value); },
+            [cols] { return repr_text(cols); });
         return nb::make_tuple(names, stored);
     });
 }

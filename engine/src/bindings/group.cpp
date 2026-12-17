@@ -156,23 +156,7 @@ void refuse_setting_beside_dict_hook(const std::string &call, const std::string 
 /// @param cols A name, a sequence of names, or anything else.
 /// @return The names; None when `cols` is not a name or names.
 std::optional<std::vector<std::string>> column_names_hook(nb::handle cols) {
-    return guarded([&] {
-        group::NamesGiven given;
-        if (nb::isinstance<nb::str>(cols)) {
-            given.is = group::NamesGiven::Is::text;
-            given.items.emplace_back(utf8(cols, "column name"));
-        } else if (nb::isinstance(cols, nb::module_::import_("collections.abc").attr("Sequence"))) {
-            given.is = group::NamesGiven::Is::sequence;
-            for (const nb::handle item : cols) {
-                if (!nb::isinstance<nb::str>(item)) {
-                    given.items.emplace_back(std::nullopt);
-                    break;
-                }
-                given.items.emplace_back(utf8(item, "column name"));
-            }
-        }
-        return group::column_names(given);
-    });
+    return guarded([&] { return group::column_names(names_given(cols)); });
 }
 
 /// Write the call that builds a step, for its `repr`.
@@ -221,6 +205,24 @@ void add_group(nb::module_ &m) {
     m.def("call_repr", &call_repr_hook, nb::arg("path"), nb::arg("args"), nb::arg("kwargs"),
           nb::sig("def call_repr(path: str, *args: object, **kwargs: object) -> str"),
           "Write the call that builds a step, for its ``repr``.");
+}
+
+group::NamesGiven names_given(nb::handle cols) {
+    group::NamesGiven given;
+    if (nb::isinstance<nb::str>(cols)) {
+        given.is = group::NamesGiven::Is::text;
+        given.items.emplace_back(utf8(cols, "column name"));
+    } else if (nb::isinstance(cols, nb::module_::import_("collections.abc").attr("Sequence"))) {
+        given.is = group::NamesGiven::Is::sequence;
+        for (const nb::handle item : cols) {
+            if (!nb::isinstance<nb::str>(item)) {
+                given.items.emplace_back(std::nullopt);
+                break;
+            }
+            given.items.emplace_back(utf8(item, "column name"));
+        }
+    }
+    return given;
 }
 
 } // namespace sq::bindings
