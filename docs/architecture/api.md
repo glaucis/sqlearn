@@ -15,7 +15,7 @@ step names), and is marked **checked** when
 
 | Rule | Where decided | Decided by |
 |---|---|---|
-| One verb per action, and only four: `learn`, `apply` for steps, `train`, `predict` for models. A step has no `fit`, `transform`, `fit_transform` or `learn_apply`. | [ADR 0013](../adr/0013-learn-apply-train-predict.md), [0102](../adr/0102-the-apis-names.md) | checked (a step's public methods) |
+| One verb per action, and only four: `learn`, `apply` for steps, `train`, `predict` for models. A step has no `fit`, `transform`, `fit_transform` or `learn_apply`. | [ADR 0013](../adr/0013-learn-apply-train-predict.md), [0102](../adr/0102-the-apis-names.md) | checked: no scikit-learn verb on a step |
 | Settings are on the object under their own names; what a step learned is under `.learned`, never an attribute ending in `_`. Every step has `.learned` (empty when it learns nothing). | [ADR 0102](../adr/0102-the-apis-names.md) | checked (`.learned` present); settings for the reviewer |
 | A user's own step defines `to_learn`, `to_apply` and `after_learn`, never `learn` or `apply`. | [ADR 0102](../adr/0102-the-apis-names.md), [0075](../adr/0075-the-contract-of-a-users-own-step.md) | the guard, when the class is made |
 | No public name starts or ends in `_` (Python's `__dunder__` names are its own). | [ADR 0102](../adr/0102-the-apis-names.md) | checked |
