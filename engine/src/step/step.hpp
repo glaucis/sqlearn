@@ -10,6 +10,7 @@
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
 
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -208,6 +209,15 @@ public:
         return std::nullopt;
     }
 
+    /// Return the selector the step was given as `cols`, the planner's
+    /// knowledge of which columns it reads before an earlier dynamic step
+    /// has learned the names of those it creates (ADR 0074). Nothing unless
+    /// overridden: the planner then counts the step as reading every column
+    /// reaching it, whatever `inputs` chooses among them, and as depending on
+    /// every step before it.
+    /// @return The selector, or nothing when none was given.
+    [[nodiscard]] virtual std::optional<select::Selector> cols() const { return std::nullopt; }
+
     /// Return whether a dynamic step's outputs include each column it reads
     /// under its own name, so a later reader of that column waits for the
     /// run after it learns. False unless overridden.
@@ -240,6 +250,18 @@ public:
         return std::nullopt;
     }
 };
+
+/// Return a DuckDB type as the selectors read it: its printed name and its
+/// id, as Python's `DuckDBPyType` gives them.
+/// @param type The type.
+/// @return The same type, for `select::Selector::may_match`.
+[[nodiscard]] select::Type selectable(const duckdb::LogicalType &type);
+
+/// Return a step's schema as the selectors read it, each type as
+/// `selectable` gives it.
+/// @param schema The columns reaching a step.
+/// @return The same columns, for `select::Selector::resolve`.
+[[nodiscard]] select::Schema selectable(const Schema &schema);
 
 /// Return the error for reading a learned name nothing learned: the one
 /// message `Learned::operator[]` and the bindings' learned values raise.

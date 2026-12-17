@@ -444,3 +444,10 @@ TEST_CASE("the scaler declares itself static", "[steps][scale]") {
     const Scale scale(std::nullopt, false, std::nullopt);
     CHECK(scale.declared() == sq::step::Kind::stable);
 }
+
+TEST_CASE("the scaler gives the planner its cols", "[steps][scale]") {
+    const Scale every(std::nullopt, false, std::nullopt);
+    CHECK_FALSE(every.cols().has_value());
+    const Scale age(sq::select::Selector::cols({"age"}), false, std::nullopt);
+    CHECK(age.cols() == sq::select::Selector::cols({"age"}));
+}

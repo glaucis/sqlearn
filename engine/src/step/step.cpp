@@ -8,6 +8,10 @@
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
+
+#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/types.hpp"
 
 #include <algorithm>
 #include <array>
@@ -104,6 +108,20 @@ void refuse_builtin_method(std::string_view step, std::string_view method) {
         "methods.",
         "use learn(data), apply(data) and .learned; for a step of your own, subclass sq.Step.",
         std::string(step), 0);
+}
+
+select::Type selectable(const duckdb::LogicalType &type) {
+    return {.name = type.ToString(),
+            .id = duckdb::StringUtil::Lower(duckdb::LogicalTypeIdToString(type.id()))};
+}
+
+select::Schema selectable(const Schema &schema) {
+    select::Schema typed;
+    typed.reserve(schema.size());
+    for (const auto &field : schema) {
+        typed.emplace_back(field.name, selectable(field.type));
+    }
+    return typed;
 }
 
 } // namespace sq::step

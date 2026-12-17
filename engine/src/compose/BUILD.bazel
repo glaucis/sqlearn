@@ -38,11 +38,13 @@ cc_library(
         "levels.cpp",
         "mode.cpp",
         "passes.cpp",
+        "plan.cpp",
         "sort.cpp",
     ],
     # stages.hpp: the compositor's own pieces, shared by its sources.
     hdrs = [
         "compose.hpp",
+        "plan.hpp",
         "stages.hpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -58,6 +60,7 @@ cc_library(
     deps = [
         "//engine/src/core:core_module",
         "//engine/src/expr",
+        "//engine/src/select:select_module",
         "//engine/src/step",
         "@duckdb_python//:duckdb_headers",
     ],
@@ -75,6 +78,7 @@ sq_tidy_tests(
         "levels.cpp",
         "mode.cpp",
         "passes.cpp",
+        "plan.cpp",
         "sort.cpp",
     ],
     in_release = True,

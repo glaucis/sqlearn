@@ -205,6 +205,12 @@ public:
     /// @return `step::Kind::stable`.
     [[nodiscard]] std::optional<step::Kind> declared() const override;
 
+    /// Return the `cols` setting, for the planner: nothing when none was
+    /// given, so it counts the step as reading every column, though it
+    /// chooses those its fill value suits among them.
+    /// @return The selector, or nothing.
+    [[nodiscard]] std::optional<select::Selector> cols() const override;
+
     /// Return the `keep` setting.
     /// @return Whether each column is kept beside its filled one.
     [[nodiscard]] bool keep() const override;

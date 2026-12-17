@@ -727,7 +727,7 @@ public:
             }
             return out;
         }
-        return settings_.cols->resolve(steps::selectable(schema));
+        return settings_.cols->resolve(step::selectable(schema));
     }
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
@@ -826,6 +826,8 @@ public:
     [[nodiscard]] bool keeps_inputs() const override { return declarations_.keeps_inputs; }
 
     [[nodiscard]] bool copies_inputs() const override { return declarations_.copies_inputs; }
+
+    [[nodiscard]] std::optional<select::Selector> cols() const override { return settings_.cols; }
 
     /// Return the step's identity, read when first asked: its class and the
     /// repr of its settings (`identity_of`).
@@ -1233,6 +1235,11 @@ public:
     [[nodiscard]] bool keeps_inputs() const override { return inner_->keeps_inputs(); }
 
     [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
+
+    /// The columns it learned on, by name: those it reads.
+    [[nodiscard]] std::optional<select::Selector> cols() const override {
+        return select::Selector::cols(columns_);
+    }
 
     [[nodiscard]] std::optional<std::string> identity() const override {
         return inner_->identity();

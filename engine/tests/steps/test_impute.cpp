@@ -526,3 +526,8 @@ TEST_CASE("the imputer declares itself static", "[steps][impute]") {
     CHECK(imputer(text("median")).declared() == sq::step::Kind::stable);
     CHECK(imputer(text("mean")).identity() == std::nullopt);
 }
+
+TEST_CASE("the imputer gives the planner its cols", "[steps][impute]") {
+    CHECK_FALSE(imputer(text("median")).cols().has_value());
+    CHECK(chosen({"age"}, text("median")).cols() == sq::select::Selector::cols({"age"}));
+}

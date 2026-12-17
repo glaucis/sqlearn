@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -83,6 +84,12 @@ public:
     /// @param schema The columns, in order.
     /// @return The chosen names.
     [[nodiscard]] std::vector<std::string> resolve(const Schema &schema) const;
+
+    /// Return the names a selector of names alone lists (`cols('a', 'b')`),
+    /// so a planner can tell whether a name it asks is not known yet.
+    /// @return The names, in the order given; nothing for any other rule,
+    ///     a combination of names included.
+    [[nodiscard]] std::optional<std::vector<std::string>> names() const;
 
     /// Say whether a column of this type could be chosen, for planning a
     /// column whose name is not yet known.

@@ -478,7 +478,7 @@ const Fill &Impute::fill_of(const std::string &column) const {
 }
 
 std::vector<std::string> Impute::chosen(const step::Schema &schema) const {
-    const auto typed = selectable(schema);
+    const auto typed = step::selectable(schema);
     if (!value_) {
         std::vector<std::string> keys;
         keys.reserve(by_column_.size());
@@ -575,6 +575,10 @@ bool Impute::learns() const {
 
 std::optional<step::Kind> Impute::declared() const {
     return step::Kind::stable;
+}
+
+std::optional<select::Selector> Impute::cols() const {
+    return cols_;
 }
 
 bool Impute::keep() const {
