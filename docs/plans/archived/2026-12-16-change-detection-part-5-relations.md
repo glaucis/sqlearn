@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, duckdb, relations, caching, implementation-plan, content-key, testing]
 summary: "Implementation plan for part 5 of change detection (E1): keying a DuckDB relation over unchanged tables, views and local files without reading its data, reusing part 3's sign and part 4's file facts, with tasks, tests and review focus."
-related: [docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, docs/plans/2026-12-16-change-detection.md, engine/src/session/session.hpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, HANDOFF.md]
+related: [docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, docs/plans/archived/2026-12-16-change-detection.md, engine/src/session/session.hpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, HANDOFF.md]
 mdindex: [type=0ebb42, tags=3e7efb, summary=7612af, related=ea7637, qmd=c1e19d]
 qmd: {metadata: {type: task, tags: [change-detection, duckdb, relations, caching, implementation-plan, content-key, testing], archived: false}}
 ---
@@ -27,13 +27,14 @@ list is in doubt: the query runs and its result is hashed.
 **Tech Stack:** C++23, nanobind (the relation's text read through Python,
 `sql_query()`), pytest.
 
-**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
 §4.5 (E1); the trial's T9 in
-[the research](../../questions/change-detection-metadata.md).
+[the research](../../questions/archived/change-detection-metadata.md).
 
 ## Global Constraints
 
-The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 - Parts 3 and 4 are merged first: this part adds no sign of its own.
 - The bindings convert and decide nothing (ADR 0070): `inputs.cpp` reads the

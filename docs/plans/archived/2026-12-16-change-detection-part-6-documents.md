@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, adr, documentation, glossary, archiving, data-key]
 summary: "Part 6 plan to record the change-detection work in ADR 0101, amend ADRs 0076 and 0100, update the glossary and inventory, and archive the research, spec and plans."
-related: [docs/adr/index.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, GLOSSARY.md, docs/architecture/engine-inventory.md, HANDOFF.md, CLAUDE.md]
+related: [docs/adr/index.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/archived/2026-12-16-change-detection.md, docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, GLOSSARY.md, docs/architecture/engine-inventory.md, HANDOFF.md, CLAUDE.md]
 mdindex: [type=0ebb42, tags=4312f4, summary=ae7024, related=3011d2, qmd=b447d7]
 qmd: {metadata: {type: task, tags: [change-detection, adr, documentation, glossary, archiving, data-key], archived: false}}
 ---
@@ -13,6 +13,8 @@ qmd: {metadata: {type: task, tags: [change-detection, adr, documentation, glossa
 > superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
+Archived 2026-12-17: built; the work is recorded in ADR 0101 (issue #115).
+
 **Goal:** What parts 1 to 5 built is recorded where it lasts: one ADR on how
 sqlearn knows that data changed, the glossary, the ADRs it amends, and the
 issue; the research, the spec and the plans archived.
@@ -22,8 +24,13 @@ or the trial's finding that shows it.
 
 **Tech Stack:** Markdown, mdindex's frontmatter, `just check local links`.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md) §6
-and §10.
+Task 0 (2026-12-17, not in the text below): fixed the parked saved-key
+warning and pinned the behaviour of a relation over a frame (commits
+`b0583794` and `e4574ea4`).
+
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
+§6 and §10.
 
 ## Global Constraints
 
@@ -80,7 +87,7 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   of signs** added), `docs/architecture/engine-inventory.md` (its data-key
   line)
 
-- [ ] **Step 1:** Edit; `just check local all`; commit `docs: the write
+- [x] **Step 1:** Edit; `just check local all`; commit `docs: the write
   count and the memory of signs in the glossary (#115)`.
 
 ### Task 3: Archive, and close the work
@@ -93,7 +100,7 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 - Modify: every live link to them (`git grep -n` each name), `HANDOFF.md`,
   `CLAUDE.md`'s line on the library breadth
 
-- [ ] **Step 1:** Move and fix links; `just check local links` and `just
+- [x] **Step 1:** Move and fix links; `just check local links` and `just
   check local all`; expected: pass.
 - [ ] **Step 2:** Comment on #115 with what was built, the ADR, and the
   later parts, then close it (github-pm skill); commit `docs: #115 done,

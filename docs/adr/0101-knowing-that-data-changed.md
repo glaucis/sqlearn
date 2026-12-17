@@ -2,7 +2,7 @@
 type: adr
 tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine]
 summary: "Accepted decision for issue #115: sqlearn knows that an input's data changed by asking the cheapest question first (a count of writing commits for DuckDB tables, views and relations, the file system's facts for local files) and hashing only when in doubt, never giving a stale answer; each kind's sign, why it is exact, its doubts, costs, residual windows and what was left untried."
-related: [docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/2026-12-16-change-detection.md, engine/src/session/writes.hpp, engine/src/session/signs.hpp, engine/src/session/sources.hpp, engine/src/session/facts.hpp, engine/src/session/reading.cpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp]
+related: [docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/archived/2026-12-16-change-detection.md, engine/src/session/writes.hpp, engine/src/session/signs.hpp, engine/src/session/sources.hpp, engine/src/session/facts.hpp, engine/src/session/reading.cpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp]
 qmd: {metadata: {type: adr, tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine], archived: false}}
 mdindex: [qmd=4dfe7d]
 ---
@@ -11,9 +11,9 @@ mdindex: [qmd=4dfe7d]
 Status: accepted (2026-12-17). It records what parts 1 to 5 of
 [#115](https://github.com/glaucis/sqlearn/issues/115) built on the spec Tomas
 approved on 2026-12-16 ("Approve", after going through every case one at a
-time): [change-detection.md](../specs/change-detection.md). The research and
-the trial it rests on (T1 to T14):
-[change-detection-metadata.md](../questions/change-detection-metadata.md).
+time): [change-detection.md](../specs/archived/change-detection.md). The
+research and the trial it rests on (T1 to T14):
+[change-detection-metadata.md](../questions/archived/change-detection-metadata.md).
 Amends [ADR 0100](0100-g2-the-session-and-inputs.md) (its data key: a sign
 first, the hash only in doubt) and corrects
 [ADR 0076](0076-the-learning-store-and-its-keys.md)'s table (Polars and Arrow

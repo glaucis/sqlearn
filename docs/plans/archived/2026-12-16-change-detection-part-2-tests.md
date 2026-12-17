@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, testing, content-hash, duckdb, catch2, hypothesis, rapidcheck]
 summary: "Implementation plan for part 2 of the change-detection work: add a full-read counter and key oracle, then write tests for every case of spec §4.6 that pass on today's content hash and file key, with two strict expected failures for part 4."
-related: [docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection.md, docs/questions/change-detection-metadata.md, tests/library/test_inputs.py, engine/tests/session/test_keys.cpp, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md, HANDOFF.md, engine/bazel/skipped_on_windows.txt]
+related: [docs/specs/archived/change-detection.md, docs/plans/archived/2026-12-16-change-detection.md, docs/questions/archived/change-detection-metadata.md, tests/library/test_inputs.py, engine/tests/session/test_keys.cpp, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md, HANDOFF.md, engine/bazel/skipped_on_windows.txt]
 mdindex: [type=0ebb42, tags=42ec9d, summary=2accee, related=1f2329, qmd=cc9a9d]
 qmd: {metadata: {type: task, tags: [change-detection, testing, content-hash, duckdb, catch2, hypothesis, rapidcheck], archived: false}}
 ---
@@ -27,13 +27,15 @@ written now and marked as expected failures, fixed by part 4.
 **Tech Stack:** C++23, Catch2, RapidCheck (`engine/tests/session`), nanobind,
 pytest, Hypothesis (`tests/library`), Bazel under `just`.
 
-**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md) §4.6
-and §8 ("the test seam that counts reads"); the trial's findings in
-[the research](../../questions/change-detection-metadata.md), "The trial".
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
+§4.6 and §8 ("the test seam that counts reads"); the trial's findings in
+[the research](../../questions/archived/change-detection-metadata.md), "The
+trial".
 
 ## Global Constraints
 
-The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 - No production behaviour changes in this part: only the read counter and the
   oracle's seam are added. Every new test passes on today's code, except the

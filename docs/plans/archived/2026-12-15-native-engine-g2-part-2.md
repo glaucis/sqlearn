@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, inputs, keys, duckdb, nanobind, content-hash, implementation-plan]
 summary: "Implementation plan for G2 Part 2 of the native engine: turning every DuckDB-readable input into a Source with data keys (content hash, file stats, file-table storage), the string-classification rule, in-place reads, stream copies, and deleting the old Python."
-related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/questions/change-detection-metadata.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, engine/src/session/keys.cpp, engine/src/session/strings.cpp, engine/src/bindings/inputs.cpp, tests/library/test_inputs.py, engine/bazel/skipped_on_windows.txt]
+related: [docs/plans/archived/2026-12-15-native-engine-g2.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/questions/archived/change-detection-metadata.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, engine/src/session/keys.cpp, engine/src/session/strings.cpp, engine/src/bindings/inputs.cpp, tests/library/test_inputs.py, engine/bazel/skipped_on_windows.txt]
 mdindex: [type=0ebb42, tags=d35a87, qmd=477747, summary=5aef88, related=1d57a4]
 qmd: {metadata: {type: task, tags: [native-engine, inputs, keys, duckdb, nanobind, content-hash, implementation-plan], archived: true}}
 ---
@@ -250,8 +250,8 @@ The index plan's; Tasks 6 to 9 own its five lines.
 ### Task 10b: Two stale-answer gaps in the keys, closed
 
 Added 2026-12-15 from the research for #115
-(`docs/questions/change-detection-metadata.md`), the controller's ruling: the
-spec's anti-goal (never a stale answer) outranks its metadata key.
+(`docs/questions/archived/change-detection-metadata.md`), the controller's
+ruling: the spec's anti-goal (never a stale answer) outranks its metadata key.
 
 **Files:**
 - Modify: `engine/src/session/keys.cpp`, `engine/src/session/session.hpp`,
