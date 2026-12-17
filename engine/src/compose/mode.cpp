@@ -26,7 +26,6 @@
 
 #include "expr/tree.hpp"
 
-#include "duckdb/common/enums/cte_materialize.hpp"
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/enums/set_operation_type.hpp"
 #include "duckdb/common/helper.hpp"
@@ -45,9 +44,7 @@
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/query_node/set_operation_node.hpp"
 #include "duckdb/parser/result_modifier.hpp" // IWYU pragma: keep
-#include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp"
-#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <cstddef>
 #include <format>
@@ -64,46 +61,9 @@ namespace sq::compose::detail {
 
 namespace {
 
-/// Return a call of a function over its arguments, in order.
-template <class... Args> expr::Tree fn(std::string_view function, Args... args) {
-    std::vector<expr::Tree> list;
-    (list.push_back(std::move(args)), ...);
-    return expr::call(function, std::move(list));
-}
-
-/// Return an unqualified column.
-expr::Tree col(std::string_view name) {
-    return expr::column(name);
-}
-
-/// Return an expression aliased.
-expr::Tree named(expr::Tree value, std::string_view alias) {
-    value->SetAlias(duckdb::Identifier(alias));
-    return value;
-}
-
 /// Return the name of the mode stage's column of a distinct argument.
 std::string mode_slot(std::size_t index) {
     return std::format("m{}", index);
-}
-
-/// Return a select node as a table in a FROM, under an alias.
-duckdb::unique_ptr<duckdb::TableRef> subquery(duckdb::unique_ptr<duckdb::QueryNode> node,
-                                              std::string_view alias) {
-    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
-    statement->node = std::move(node);
-    return duckdb::make_uniq<duckdb::SubqueryRef>(std::move(statement), duckdb::Identifier(alias));
-}
-
-/// Return a select of items from a table.
-duckdb::unique_ptr<duckdb::SelectNode> select(std::vector<expr::Tree> items,
-                                              duckdb::unique_ptr<duckdb::TableRef> from) {
-    auto node = duckdb::make_uniq<duckdb::SelectNode>();
-    for (auto &item : items) {
-        node->select_list.push_back(std::move(item));
-    }
-    node->from_table = std::move(from);
-    return node;
 }
 
 /// Return one branch: the mode of one argument, one row, one column `m0`, `m1`, ….
@@ -192,10 +152,9 @@ void Mode::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
     for (std::size_t index = 0; index < arguments_.size(); ++index) {
         picks.push_back(named(fn("any_value", col(mode_slot(index))), mode_slot(index)));
     }
-    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-    info->query_node = select(std::move(picks), subquery(std::move(stacked), "stacked"));
-    info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-    ctes.map.insert(duckdb::Identifier(stage_), std::move(info));
+    ctes.map.insert(
+        duckdb::Identifier(stage_),
+        stage_of(select(std::move(picks), subquery(std::move(stacked), "stacked")), true));
 }
 
 } // namespace sq::compose::detail

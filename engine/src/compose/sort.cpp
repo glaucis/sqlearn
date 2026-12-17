@@ -42,7 +42,6 @@
 #include "expr/functions.hpp"
 #include "expr/tree.hpp"
 
-#include "duckdb/common/enums/cte_materialize.hpp"
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/enums/join_type.hpp"
 #include "duckdb/common/enums/joinref_type.hpp"
@@ -59,7 +58,6 @@
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/case_expression.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
-#include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/expression/comparison_expression.hpp"
 #include "duckdb/parser/expression/conjunction_expression.hpp"
 #include "duckdb/parser/expression/function_expression.hpp"
@@ -72,10 +70,8 @@
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/query_node/set_operation_node.hpp"
 #include "duckdb/parser/result_modifier.hpp" // IWYU pragma: keep
-#include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp"
 #include "duckdb/parser/tableref/joinref.hpp"
-#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <array>
 #include <cstddef>
@@ -102,24 +98,6 @@ constexpr std::int32_t inverted_code = 1;
 /// A half: the weight between two ranks a whole `n * q` averages, and where
 /// numpy's interpolation turns to count from the high rank.
 constexpr double half = 0.5;
-
-/// Return a call of a function over its arguments, in order.
-template <class... Args> expr::Tree fn(std::string_view function, Args... args) {
-    std::vector<expr::Tree> list;
-    (list.push_back(std::move(args)), ...);
-    return expr::call(function, std::move(list));
-}
-
-/// Return an unqualified column (or a lambda's parameter).
-expr::Tree col(std::string_view name) {
-    return expr::column(name);
-}
-
-/// Return a column qualified by its table.
-expr::Tree col(std::string_view table, std::string_view name) {
-    return duckdb::make_uniq<duckdb::ColumnRefExpression>(duckdb::Identifier(name),
-                                                          duckdb::Identifier(table));
-}
 
 /// Return a struct's field: `struct_extract(of, 'name')`.
 expr::Tree field(expr::Tree of, std::string_view name) {
@@ -197,47 +175,11 @@ duckdb::GroupingSet first_groups(std::size_t count) {
     return set;
 }
 
-/// Return an expression aliased.
-expr::Tree named(expr::Tree value, std::string_view alias) {
-    value->SetAlias(duckdb::Identifier(alias));
-    return value;
-}
-
 /// Return a stage's reference under an alias.
 duckdb::unique_ptr<duckdb::TableRef> aliased(std::string_view stage, std::string_view alias) {
     auto ref = stage_ref(stage);
     ref->alias = duckdb::Identifier(alias);
     return ref;
-}
-
-/// Return a select node as a table in a FROM, under an alias.
-duckdb::unique_ptr<duckdb::TableRef> subquery(duckdb::unique_ptr<duckdb::QueryNode> node,
-                                              std::string_view alias) {
-    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
-    statement->node = std::move(node);
-    return duckdb::make_uniq<duckdb::SubqueryRef>(std::move(statement), duckdb::Identifier(alias));
-}
-
-/// Return a select of items from a table.
-duckdb::unique_ptr<duckdb::SelectNode> select(std::vector<expr::Tree> items,
-                                              duckdb::unique_ptr<duckdb::TableRef> from) {
-    auto node = duckdb::make_uniq<duckdb::SelectNode>();
-    for (auto &item : items) {
-        node->select_list.push_back(std::move(item));
-    }
-    node->from_table = std::move(from);
-    return node;
-}
-
-/// Return a stage of a query node, `MATERIALIZED` when asked.
-duckdb::unique_ptr<duckdb::CommonTableExpressionInfo>
-stage_of(duckdb::unique_ptr<duckdb::QueryNode> node, bool materialized) {
-    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-    info->query_node = std::move(node);
-    if (materialized) {
-        info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-    }
-    return info;
 }
 
 /// The ranks of a quantile among `n` present values ranked from 1 in

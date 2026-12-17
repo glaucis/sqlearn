@@ -28,7 +28,6 @@
 #include "duckdb/catalog/catalog_entry.hpp"
 #include "duckdb/catalog/entry_lookup_info.hpp"
 #include "duckdb/common/enums/catalog_type.hpp"
-#include "duckdb/common/enums/cte_materialize.hpp"
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/enums/on_entry_not_found.hpp"
 #include "duckdb/common/exception.hpp"
@@ -41,10 +40,9 @@
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/client_context.hpp"
-#include "duckdb/parser/common_table_expression_info.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp" // IWYU pragma: keep
 #include "duckdb/parser/expression/case_expression.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
-#include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/expression/comparison_expression.hpp"
 #include "duckdb/parser/expression/conjunction_expression.hpp"
 #include "duckdb/parser/expression/function_expression.hpp"
@@ -54,9 +52,7 @@
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/result_modifier.hpp"
-#include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp"
-#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <cstddef>
 #include <format>
@@ -100,22 +96,9 @@ std::optional<std::string_view> marker_of(const duckdb::ParsedExpression &node) 
     return std::nullopt;
 }
 
-/// Return a call of a function by its name.
-expr::Tree call(std::string_view function, expr::Tree x) {
-    std::vector<expr::Tree> args;
-    args.push_back(std::move(x));
-    return expr::call(function, std::move(args));
-}
-
-/// Return the column of a pass, qualified by its table.
-expr::Tree column(std::string_view table, std::string_view name) {
-    return duckdb::make_uniq<duckdb::ColumnRefExpression>(duckdb::Identifier(name),
-                                                          duckdb::Identifier(table));
-}
-
 /// Return a pass's argument column `x<k>`, read from the projection.
 expr::Tree argument(std::size_t index) {
-    return column(projected, std::format("x{}", index));
+    return col(projected, std::format("x{}", index));
 }
 
 /// Return the projection both passes read: each argument as DOUBLE, `x<k>`,
@@ -132,20 +115,7 @@ duckdb::unique_ptr<duckdb::TableRef> projection(const std::vector<expr::Tree> &a
         node->select_list.push_back(std::move(as_double));
     }
     node->from_table = stage_ref(frame.stage);
-    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
-    statement->node = std::move(node);
-    return duckdb::make_uniq<duckdb::SubqueryRef>(std::move(statement),
-                                                  duckdb::Identifier(projected));
-}
-
-/// Return a one-row stage of a select node, `MATERIALIZED` so it is computed
-/// once.
-duckdb::unique_ptr<duckdb::CommonTableExpressionInfo>
-one_row(duckdb::unique_ptr<duckdb::SelectNode> node) {
-    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-    info->query_node = std::move(node);
-    info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-    return info;
+    return subquery(std::move(node), projected);
 }
 
 /// Refuse a marker sqlearn does not learn yet (the target's statistics), or
@@ -269,12 +239,12 @@ expr::Tree Passes::read(const duckdb::ParsedExpression &node, std::string_view m
     if (index == arguments_.size()) {
         arguments_.push_back(argument.Copy());
     }
-    expr::Tree value = column(var_stage(), std::format("v{}", index));
+    expr::Tree value = col(var_stage(), std::format("v{}", index));
     if (!in_aggregate) {
-        value = call("any_value", std::move(value));
+        value = fn("any_value", std::move(value));
     }
     if (marker == expr::std_marker) {
-        value = call("sqrt", std::move(value));
+        value = fn("sqrt", std::move(value));
     }
     value->SetAlias(node.GetAlias());
     return value;
@@ -310,7 +280,7 @@ void Passes::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) con
     auto spreads = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t index = 0; index < arguments_.size(); ++index) {
         // The first pass: the compensated mean of the present values.
-        expr::Tree mean = render(*call("favg", argument(index)));
+        expr::Tree mean = render(*fn("favg", argument(index)));
         mean->SetAlias(duckdb::Identifier(std::format("u{}", index)));
         means->select_list.push_back(std::move(mean));
 
@@ -318,16 +288,16 @@ void Passes::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) con
         // exactly 0 when every value is the same and finite.
         std::vector<expr::Tree> difference;
         difference.push_back(argument(index));
-        difference.push_back(column(mean_stage, std::format("u{}", index)));
+        difference.push_back(col(mean_stage, std::format("u{}", index)));
         std::vector<expr::Tree> squared;
         squared.push_back(expr::call("-", std::move(difference)));
         squared.push_back(expr::constant(duckdb::Value::INTEGER(2)));
-        expr::Tree spread = render(*call("favg", expr::call("pow", std::move(squared))));
+        expr::Tree spread = render(*fn("favg", expr::call("pow", std::move(squared))));
 
         auto same = duckdb::make_uniq<duckdb::ComparisonExpression>(
-            duckdb::ExpressionType::COMPARE_EQUAL, call("min", argument(index)),
-            call("max", argument(index)));
-        auto finite = call("isfinite", call("min", argument(index)));
+            duckdb::ExpressionType::COMPARE_EQUAL, fn("min", argument(index)),
+            fn("max", argument(index)));
+        auto finite = fn("isfinite", fn("min", argument(index)));
         auto check = duckdb::make_uniq<duckdb::ConjunctionExpression>(
             duckdb::ExpressionType::CONJUNCTION_AND, std::move(same), std::move(finite));
         auto choice = duckdb::make_uniq<duckdb::CaseExpression>();
@@ -344,8 +314,8 @@ void Passes::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) con
     from.push_back(projection(arguments_, frame));
     from.push_back(stage_ref(mean_stage));
     spreads->from_table = cross(std::move(from));
-    ctes.map.insert(duckdb::Identifier(mean_stage), one_row(std::move(means)));
-    ctes.map.insert(duckdb::Identifier(var_stage()), one_row(std::move(spreads)));
+    ctes.map.insert(duckdb::Identifier(mean_stage), stage_of(std::move(means), true));
+    ctes.map.insert(duckdb::Identifier(var_stage()), stage_of(std::move(spreads), true));
 }
 
 void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed) {

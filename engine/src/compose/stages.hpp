@@ -13,6 +13,7 @@
 
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
@@ -29,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sq::compose::detail {
@@ -72,6 +74,56 @@ void point(expr::Tree &tree, const Frame &frame);
 /// @return Their cross join.
 [[nodiscard]] duckdb::unique_ptr<duckdb::TableRef>
 cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables);
+
+/// Return a call of a function, by its name alone, over its arguments in
+/// order.
+/// @param function The function's name.
+/// @param args Its arguments.
+/// @return The call.
+template <class... Args> expr::Tree fn(std::string_view function, Args... args) {
+    std::vector<expr::Tree> list;
+    (list.push_back(std::move(args)), ...);
+    return expr::call(function, std::move(list));
+}
+
+/// Return an unqualified column (or a lambda's parameter).
+/// @param name Its name.
+/// @return The reference.
+[[nodiscard]] expr::Tree col(std::string_view name);
+
+/// Return a column qualified by its table.
+/// @param table The table (a stage, or an alias).
+/// @param name The column's name.
+/// @return The reference.
+[[nodiscard]] expr::Tree col(std::string_view table, std::string_view name);
+
+/// Return an expression aliased.
+/// @param value The expression.
+/// @param alias Its alias.
+/// @return The expression, aliased.
+[[nodiscard]] expr::Tree named(expr::Tree value, std::string_view alias);
+
+/// Return a query node as a table in a FROM, under an alias.
+/// @param node The query node.
+/// @param alias The alias.
+/// @return The subquery.
+[[nodiscard]] duckdb::unique_ptr<duckdb::TableRef>
+subquery(duckdb::unique_ptr<duckdb::QueryNode> node, std::string_view alias);
+
+/// Return a select of items from a table.
+/// @param items The items, in order.
+/// @param from The table.
+/// @return The select.
+[[nodiscard]] duckdb::unique_ptr<duckdb::SelectNode>
+select(std::vector<expr::Tree> items, duckdb::unique_ptr<duckdb::TableRef> from);
+
+/// Return a stage of a query node, `MATERIALIZED` when asked, so it is
+/// computed once (a one-row stage).
+/// @param node The query node.
+/// @param materialized Whether it is `MATERIALIZED`.
+/// @return The stage.
+[[nodiscard]] duckdb::unique_ptr<duckdb::CommonTableExpressionInfo>
+stage_of(duckdb::unique_ptr<duckdb::QueryNode> node, bool materialized);
 
 /// One output of a step at a stage: the column it comes from, its label
 /// (empty for the column itself, or a column passed through), and the

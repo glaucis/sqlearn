@@ -43,6 +43,7 @@
 #include "duckdb/parser/tableref.hpp"
 #include "duckdb/parser/tableref/basetableref.hpp"
 #include "duckdb/parser/tableref/joinref.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <algorithm>
 #include <compare> // IWYU pragma: keep
@@ -190,6 +191,47 @@ cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables) {
     return joined;
 }
 
+expr::Tree col(std::string_view name) {
+    return expr::column(name);
+}
+
+expr::Tree col(std::string_view table, std::string_view name) {
+    return duckdb::make_uniq<duckdb::ColumnRefExpression>(duckdb::Identifier(name),
+                                                          duckdb::Identifier(table));
+}
+
+expr::Tree named(expr::Tree value, std::string_view alias) {
+    value->SetAlias(duckdb::Identifier(alias));
+    return value;
+}
+
+duckdb::unique_ptr<duckdb::TableRef> subquery(duckdb::unique_ptr<duckdb::QueryNode> node,
+                                              std::string_view alias) {
+    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
+    statement->node = std::move(node);
+    return duckdb::make_uniq<duckdb::SubqueryRef>(std::move(statement), duckdb::Identifier(alias));
+}
+
+duckdb::unique_ptr<duckdb::SelectNode> select(std::vector<expr::Tree> items,
+                                              duckdb::unique_ptr<duckdb::TableRef> from) {
+    auto node = duckdb::make_uniq<duckdb::SelectNode>();
+    for (auto &item : items) {
+        node->select_list.push_back(std::move(item));
+    }
+    node->from_table = std::move(from);
+    return node;
+}
+
+duckdb::unique_ptr<duckdb::CommonTableExpressionInfo>
+stage_of(duckdb::unique_ptr<duckdb::QueryNode> node, bool materialized) {
+    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
+    info->query_node = std::move(node);
+    if (materialized) {
+        info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+    }
+    return info;
+}
+
 std::vector<std::string> output_names(const std::vector<Named> &outputs, const Placed &placed) {
     std::vector<std::string> names(outputs.size());
     duckdb::identifier_set_t taken;
@@ -304,10 +346,7 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
         from.push_back(stage_ref(mode.stage()));
     }
     node->from_table = cross(std::move(from));
-    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-    info->query_node = std::move(node);
-    info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-    ctes_.map.insert(duckdb::Identifier(stage), std::move(info));
+    ctes_.map.insert(duckdb::Identifier(stage), stage_of(std::move(node), true));
     return slots;
 }
 
@@ -354,9 +393,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
         from.push_back(stage_ref(*join));
     }
     node->from_table = cross(std::move(from));
-    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-    info->query_node = std::move(node);
-    ctes_.map.insert(duckdb::Identifier(next.stage), std::move(info));
+    ctes_.map.insert(duckdb::Identifier(next.stage), stage_of(std::move(node), false));
     frame_ = std::move(next);
 }
 
