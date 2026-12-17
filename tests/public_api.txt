@@ -41,11 +41,12 @@ sqlearn.fn.lower(x: duckdb._expression.Expression | object) -> duckdb._expressio
 sqlearn.fn.sqrt(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.fn.upper(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.get_config() -> 'Config'
-sqlearn.impute(*names: object, value: object = 'median', cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.constant(v: object, *names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.mean(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.median(*names: object, approx: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.mode(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute(*names: object, value: object = 'median', indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute.constant(v: object, *names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute.indicator(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn._steps.Impute
+sqlearn.impute.mean(*names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute.median(*names: object, approx: bool = False, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute.mode(*names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
 sqlearn.out: module
 sqlearn.out.csv(path: str | os.PathLike[str]) -> sqlearn._native.Output
 sqlearn.out.json(path: str | os.PathLike[str]) -> sqlearn._native.Output

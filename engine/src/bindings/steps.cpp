@@ -1092,17 +1092,20 @@ nb::object fill_setting(nb::handle value, bool constant) {
 }
 
 /// Check an imputer's columns and fill value, and return each as the step
-/// stores it: a dict's keys as its columns (refused beside other `cols=`)
-/// and each of its values checked, or `cols` as given and the value checked.
+/// stores it: a dict's keys as its columns (refused beside other `cols=`, or
+/// beside the indicator) and each of its values checked, or `cols` as given
+/// and the value checked.
 /// @param cols The columns given.
 /// @param value The fill value, or a dict of column to fill value.
 /// @param constant Whether the value was given to `sq.impute.constant`.
+/// @param indicator The `indicator` setting.
 /// @return `(cols, value)`.
-nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant) {
+nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant, bool indicator) {
     return guarded([&] {
         if (constant || !is_mapping(value)) {
             return nb::make_tuple(cols, fill_setting(value, constant));
         }
+        steps::check_dict_indicator(indicator, [value] { return repr_text(value); });
         std::vector<std::string> keys;
         nb::list names;
         nb::dict stored;
@@ -1143,19 +1146,22 @@ steps::Fill fill_of(nb::handle setting) {
 /// GIL must be held.
 /// @param object The step.
 /// @param settings Its `cols`, `keep` and `suffix`.
-/// @return The C++ step.
+/// @return The C++ step: a dict's refuses the indicator.
 std::unique_ptr<step::Step> impute_of(nb::handle object, Settings settings) {
     const nb::object value = nb::getattr(object, "value", py_str("median"));
+    const bool indicator =
+        nb::cast<bool>(nb::bool_(nb::getattr(object, "indicator", nb::bool_(false))));
     if (!is_mapping(value)) {
         return std::make_unique<steps::Impute>(std::move(settings.cols), fill_of(value),
-                                               settings.keep, std::move(settings.suffix));
+                                               settings.keep, std::move(settings.suffix),
+                                               indicator);
     }
     std::vector<std::pair<std::string, steps::Fill>> by_column;
     for (const auto &[key, one] : pairs_of(value)) {
         by_column.emplace_back(utf8(nb::str(key), "column name"), fill_of(one));
     }
     return std::make_unique<steps::Impute>(std::move(by_column), settings.keep,
-                                           std::move(settings.suffix));
+                                           std::move(settings.suffix), indicator);
 }
 
 /// Return the engine's own step a step's class names, its settings read from
@@ -2104,11 +2110,11 @@ void add_steps(nb::module_ &m) {
                   "tuple[object, object, object]"),
           "Check a scaler's center, spread and feature_range, each as the step stores it.");
     m.def("impute_settings", &impute_settings, nb::arg("cols").none(), nb::arg("value").none(),
-          nb::arg("constant"),
-          nb::sig("def impute_settings(cols: object, value: object, constant: bool) -> "
-                  "tuple[object, object]"),
-          "Check an imputer's columns and fill value (a dict of them too), each as the step\n"
-          "stores it.");
+          nb::arg("constant"), nb::arg("indicator"),
+          nb::sig("def impute_settings(cols: object, value: object, constant: bool, "
+                  "indicator: bool) -> tuple[object, object]"),
+          "Check an imputer's columns and fill value (a dict of them too, refused with the\n"
+          "indicator), each as the step stores it.");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
     m.def("_step_kind", &step_kind, nb::arg("step"), nb::arg("data"),

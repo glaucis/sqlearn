@@ -49,6 +49,13 @@ expr::Tree when(expr::Tree when, expr::Tree then, expr::Tree otherwise) {
     return out;
 }
 
+expr::Tree flag(expr::Tree test) {
+    return duckdb::make_uniq<duckdb::CastExpression>(
+        duckdb::LogicalType::INTEGER,
+        when(std::move(test), expr::constant(duckdb::Value::INTEGER(1)),
+             expr::constant(duckdb::Value::INTEGER(0))));
+}
+
 expr::Tree infinite(const expr::Tree &x) {
     std::vector<expr::Tree> test;
     test.push_back(as_double(x->Copy()));

@@ -1,7 +1,7 @@
 /// @file
 /// The imputer (impute.hpp): its fill values checked, the columns each
-/// suits, what it learns and how it fills, as DuckDB's own trees, the old
-/// `Impute`'s without its indicator.
+/// suits, what it learns and how it fills, as DuckDB's own trees, its
+/// indicator too: the old `Impute`'s.
 #include "steps/impute.hpp"
 
 #include "agg/agg.hpp"
@@ -423,6 +423,18 @@ Fill check_fill(const GivenFill &given, bool constant) {
     return out;
 }
 
+void check_dict_indicator(bool indicator, const agg::Repr &dict) {
+    if (!indicator) {
+        return;
+    }
+    throw core::UserError(
+        std::format("sq.impute got the dict {} and indicator=True.", dict()),
+        "a dict step is one static step, choosing a value per column, and the indicator would "
+        "make it dynamic.",
+        "leave indicator out of the dict step and add sq.impute.indicator(...) as its own step "
+        "before it.");
+}
+
 void check_dict_cols(std::span<const std::string> keys,
                      const std::optional<std::vector<std::string>> &cols, bool has_cols,
                      const agg::Repr &dict, const agg::Repr &cols_repr) {
@@ -435,14 +447,16 @@ void check_dict_cols(std::span<const std::string> keys,
 }
 
 Impute::Impute(std::optional<select::Selector> cols, Fill value, bool keep,
-               std::optional<std::string> suffix)
-    : cols_(std::move(cols)), value_(std::move(value)), keep_(keep), suffix_(std::move(suffix)) {
+               std::optional<std::string> suffix, bool indicator)
+    : cols_(std::move(cols)), value_(std::move(value)), keep_(keep), suffix_(std::move(suffix)),
+      indicator_(indicator) {
     check_made(*value_);
 }
 
 Impute::Impute(std::vector<std::pair<std::string, Fill>> by_column, bool keep,
-               std::optional<std::string> suffix)
+               std::optional<std::string> suffix, bool indicator)
     : by_column_(std::move(by_column)), keep_(keep), suffix_(std::move(suffix)) {
+    check_dict_indicator(indicator, [this] { return dict_repr(by_column_); });
     for (const auto &[column, fill] : by_column_) {
         check_made(fill);
     }
@@ -454,7 +468,7 @@ std::string Impute::name() const {
     }
     switch (value_->is) {
     case Fill::Is::none:
-        return "impute";
+        return indicator_ ? "indicator" : "impute";
     case Fill::Is::constant:
         return "constant";
     case Fill::Is::aggregate:
@@ -516,19 +530,43 @@ std::vector<std::string> Impute::inputs(const step::Schema &schema) const {
 step::Learns Impute::to_learn(const step::Field &x) const {
     const Fill &fill = fill_of(x.name);
     step::Learns learns;
-    if (fill.is != Fill::Is::aggregate) {
-        return learns;
-    }
     const expr::Tree column = expr::column(x.name);
-    learns.push_back({.name = "value", .aggregate = detail::built(part_in(fill), column)});
-    if (aggregate_in(fill).numeric_only()) {
-        learns.push_back(
-            {.name = "infinite", .aggregate = detail::infinite(column), .hidden = true});
+    if (fill.is == Fill::Is::aggregate) {
+        learns.push_back({.name = "value", .aggregate = detail::built(part_in(fill), column)});
+        if (aggregate_in(fill).numeric_only()) {
+            learns.push_back(
+                {.name = "infinite", .aggregate = detail::infinite(column), .hidden = true});
+        }
+    }
+    if (indicator_) {
+        std::vector<expr::Tree> args;
+        args.push_back(missing(column, x.type));
+        learns.push_back({.name = "missing", .aggregate = expr::call("bool_or", std::move(args))});
     }
     return learns;
 }
 
 step::Applied Impute::to_apply(const step::Field &x, const step::Learned &learned) const {
+    if (!indicator_) {
+        return filled(x, learned);
+    }
+    // A dynamic step is applied with its real values: `missing` is known.
+    const duckdb::Value *seen = learned.value("missing");
+    SQ_EXPECTS(seen != nullptr);
+    std::vector<step::Output> out;
+    // With keep and no value, the column kept is already the unfilled one.
+    if (!keep_ || fill_of(x.name).is != Fill::Is::none) {
+        out.push_back({.label = "", .expression = filled(x, learned)});
+    }
+    // NULL learned for missing: no rows, so nothing was missing.
+    if (!seen->IsNull() && seen->GetValue<bool>()) {
+        out.push_back({.label = "missing",
+                       .expression = detail::flag(missing(expr::column(x.name), x.type))});
+    }
+    return out;
+}
+
+expr::Tree Impute::filled(const step::Field &x, const step::Learned &learned) const {
     const Fill &fill = fill_of(x.name);
     if (fill.is == Fill::Is::none) {
         return expr::column(x.name);
@@ -566,6 +604,9 @@ void Impute::after_learn(const step::Values &values) const {
 
 bool Impute::learns() const {
     const auto learned = [](const Fill &fill) { return fill.is == Fill::Is::aggregate; };
+    if (indicator_) {
+        return true;
+    }
     if (value_) {
         return learned(*value_);
     }
@@ -574,7 +615,22 @@ bool Impute::learns() const {
 }
 
 std::optional<step::Kind> Impute::declared() const {
-    return step::Kind::stable;
+    return indicator_ ? step::Kind::dynamic : step::Kind::stable;
+}
+
+std::optional<duckdb::LogicalType> Impute::creates() const {
+    if (!indicator_) {
+        return std::nullopt;
+    }
+    return duckdb::LogicalType::INTEGER;
+}
+
+bool Impute::keeps_inputs() const {
+    return indicator_;
+}
+
+bool Impute::copies_inputs() const {
+    return indicator_ && keep_ && value_ && value_->is != Fill::Is::none;
 }
 
 std::optional<select::Selector> Impute::cols() const {
@@ -599,7 +655,7 @@ Impute::call(std::span<const std::pair<std::string, std::string>> settings) cons
     } else {
         const std::string shortcut = name();
         add_setting(kwargs, settings, "cols");
-        if (among(shortcuts, shortcut)) {
+        if (among(shortcuts, shortcut) || shortcut == "indicator") {
             path += "." + shortcut;
             if (value_->is == Fill::Is::aggregate && is_approx_median(aggregate_in(*value_))) {
                 kwargs.emplace_back("approx", "True");
@@ -609,6 +665,9 @@ Impute::call(std::span<const std::pair<std::string, std::string>> settings) cons
             args.push_back(value_->repr);
         } else {
             kwargs.emplace_back("value", value_->repr);
+        }
+        if (indicator_ && shortcut != "indicator") {
+            kwargs.emplace_back("indicator", "True");
         }
     }
     add_setting(kwargs, settings, "keep");

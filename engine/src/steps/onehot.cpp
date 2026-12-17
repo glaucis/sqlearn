@@ -18,7 +18,6 @@
 // duckdb::vector, the list ListValue::GetChildren gives: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
-#include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/expression/comparison_expression.hpp"
 #include "duckdb/parser/expression/operator_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
@@ -64,16 +63,6 @@ expr::Tree categories(expr::Tree x) {
 expr::Tree is_null(expr::Tree x) {
     return duckdb::make_uniq<duckdb::OperatorExpression>(duckdb::ExpressionType::OPERATOR_IS_NULL,
                                                          std::move(x));
-}
-
-/// Return a 0/1 INTEGER that is 1 where a test holds.
-/// @param test The test.
-/// @return `CAST(CASE WHEN test THEN 1 ELSE 0 END AS INTEGER)`.
-expr::Tree indicator(expr::Tree test) {
-    return duckdb::make_uniq<duckdb::CastExpression>(
-        duckdb::LogicalType::INTEGER,
-        detail::when(std::move(test), expr::constant(duckdb::Value::INTEGER(1)),
-                     expr::constant(duckdb::Value::INTEGER(0))));
 }
 
 /// Return a category's label: its text, as Python's `str()` and
@@ -129,17 +118,19 @@ step::Applied OneHot::to_apply(const step::Field &x, const step::Learned &learne
     std::vector<step::Output> out;
     if (!categories->IsNull()) {
         for (const duckdb::Value &category : duckdb::ListValue::GetChildren(*categories)) {
-            out.push_back({.label = label(category),
-                           .expression = indicator(duckdb::make_uniq<duckdb::ComparisonExpression>(
-                               duckdb::ExpressionType::COMPARE_EQUAL, column->Copy(),
-                               expr::constant(category))),
-                           .category = true});
+            out.push_back(
+                {.label = label(category),
+                 .expression = detail::flag(duckdb::make_uniq<duckdb::ComparisonExpression>(
+                     duckdb::ExpressionType::COMPARE_EQUAL, column->Copy(),
+                     expr::constant(category))),
+                 .category = true});
         }
     }
     // NULL learned for has_null: no rows, so NULL was not seen.
     if (!has_null->IsNull() && has_null->GetValue<bool>()) {
-        out.push_back(
-            {.label = "NULL", .expression = indicator(is_null(column->Copy())), .category = true});
+        out.push_back({.label = "NULL",
+                       .expression = detail::flag(is_null(column->Copy())),
+                       .category = true});
     }
     return out;
 }

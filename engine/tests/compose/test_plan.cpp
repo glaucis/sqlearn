@@ -359,6 +359,25 @@ TEST_CASE("copies_inputs with keep adds a copy of the input's type", "[compose][
     CHECK(learn_runs(text) == std::vector{0, 0});
 }
 
+TEST_CASE("the indicator's declarations with keep: the input kept, its copy awaited",
+          "[compose][plan]") {
+    // The imputer's indicator with keep and a value: keeps_inputs, keep and
+    // copies_inputs together. The kept `age` passes on as it was, so a
+    // reader of it by name does not wait; the filled copy, a DOUBLE of a
+    // name not known yet, makes a numeric reader wait.
+    Spec indicator = dynamic(named("age"), duckdb::LogicalType::BOOLEAN);
+    indicator.keeps_inputs = true;
+    indicator.keep = true;
+    indicator.copies_inputs = true;
+    CHECK(learn_runs(plan({indicator, stable(named("age"))})) == std::vector{0, 0});
+    CHECK(learn_runs(plan({indicator, stable(Selector::numeric())})) == std::vector{0, 1});
+    // Without the copy (keep and no value), neither waits.
+    Spec flag = indicator;
+    flag.copies_inputs = false;
+    CHECK(learn_runs(plan({flag, stable(named("age"))})) == std::vector{0, 0});
+    CHECK(learn_runs(plan({flag, stable(Selector::numeric())})) == std::vector{0, 0});
+}
+
 TEST_CASE("a static step's created column is known by its name", "[compose][plan]") {
     // The columns `keep` adds, `age_scale` then `age_scale_2`, and the
     // labelled outputs `age_low` and `age_high` are named as the compositor

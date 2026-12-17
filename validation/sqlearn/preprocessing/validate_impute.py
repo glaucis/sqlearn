@@ -1,4 +1,5 @@
-"""Validate ``sq.impute``: its median and mean, and its mode and constant.
+"""Validate ``sq.impute``: its median and mean, its mode and constant, and
+its indicator.
 
 The median and the mean are rounded, so each dataset's fill value is compared
 with the canonical value (ADR 0016): the exact median or mean as a
@@ -6,19 +7,21 @@ with the canonical value (ADR 0016): the exact median or mean as a
 thread, numpy's ``nanmedian`` and ``nanmean``, scikit-learn's
 ``SimpleImputer`` and pandas.
 
-The mode and a constant have no rounding: each is compared value by value
-with scikit-learn (``SimpleImputer(strategy="most_frequent")``,
-``SimpleImputer(strategy="constant")``), on numbers and on text. The bound is
-0; ``ulps`` holds the count of values that differ. Ported from the old
-runner (``old_python/validation/sqlearn/preprocessing/validate_impute.py``);
-its indicator's cases are Part 3's, with the indicator.
+The mode, a constant and the indicator have no rounding: each is compared
+value by value with scikit-learn (``SimpleImputer(strategy="most_frequent")``,
+``SimpleImputer(strategy="constant")``, ``MissingIndicator()`` for the
+indicator alone, and ``SimpleImputer(strategy="most_frequent",
+add_indicator=True)`` for the mode with its indicator, every output column),
+on numbers and on text. The bound is 0; ``ulps`` holds the count of values
+that differ, a column one side creates and the other does not counting each
+of its rows. Ported from the old runner, now deleted (ADR 0073).
 """
 
 from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
-from sklearn.impute import SimpleImputer
+from sklearn.impute import MissingIndicator, SimpleImputer
 
 import sqlearn as sq
 from validation import _cases
@@ -123,6 +126,40 @@ def _fill_mismatches(
     return mismatches(filled(step, data, kind), theirs)
 
 
+def applied(step: sq.Step, data: _cases.Dataset, kind: str) -> pd.DataFrame:
+    """Learn the step on the column and apply it: every column after."""
+    rel = _cases.sqlearn_table({data.column: data.values}, kind)
+    return step.learn(rel).apply(rel, out="pandas")
+
+
+def frame_mismatches(frame: pd.DataFrame, theirs: np.ndarray) -> int:
+    """Count the values of sqlearn's output that differ from scikit-learn's,
+    column by column in order; a column only one side has counts each of
+    its rows."""
+    misses = len(frame) * abs(frame.shape[1] - theirs.shape[1])
+    for at in range(min(frame.shape[1], theirs.shape[1])):
+        misses += mismatches(frame.iloc[:, at].tolist(), theirs[:, at].tolist())
+    return misses
+
+
+def _indicator_mismatches(data: _cases.Dataset, kind: str) -> int:
+    """Count the indicator's values that differ from ``MissingIndicator``'s:
+    its created column, the column itself left aside, unfilled."""
+    frame = applied(sq.impute.indicator(data.column), data, kind)
+    created = frame.drop(columns=[data.column])
+    theirs = MissingIndicator().fit_transform(_to_sklearn(data, kind)).astype(int)
+    return frame_mismatches(created, theirs)
+
+
+def _mode_and_indicator_mismatches(data: _cases.Dataset, kind: str) -> int:
+    """Count the values of the mode with its indicator, the filled column
+    and its flag, that differ from ``SimpleImputer``'s with
+    ``add_indicator=True``."""
+    frame = applied(sq.impute.mode(data.column, indicator=True), data, kind)
+    imputer = SimpleImputer(strategy="most_frequent", add_indicator=True)
+    return frame_mismatches(frame, imputer.fit_transform(_to_sklearn(data, kind)))
+
+
 EXACT_FORMULAS: dict[str, tuple[str, Callable[[_cases.Dataset, str], int]]] = {
     "mode": (
         'scikit-learn SimpleImputer(strategy="most_frequent")',
@@ -139,11 +176,26 @@ EXACT_FORMULAS: dict[str, tuple[str, Callable[[_cases.Dataset, str], int]]] = {
             k,
         ),
     ),
+    "indicator": ("scikit-learn MissingIndicator()", _indicator_mismatches),
+    "mode, indicator": (
+        'scikit-learn SimpleImputer(strategy="most_frequent", add_indicator=True)',
+        _mode_and_indicator_mismatches,
+    ),
 }
 
 
+REFUSED_ON_NO_ROWS: dict[str, Callable[[_cases.Dataset, str], object]] = {
+    "mode": lambda d, k: filled(sq.impute.mode(d.column), d, k),
+    "mode, indicator": lambda d, k: applied(
+        sq.impute.mode(d.column, indicator=True), d, k
+    ),
+}
+"""The exact formulas that learn a value, so must refuse a dataset of no
+rows, and how each is run."""
+
+
 def _exact() -> list[dict]:
-    """Return the mode and constant cases: each kind and dataset."""
+    """Return the mode, constant and indicator cases: each kind and dataset."""
     out: list[dict] = []
     datasets = [(d, "DOUBLE") for d in _cases.numbers()]
     datasets += [(d, "VARCHAR") for d in _cases.labels()]
@@ -173,14 +225,15 @@ def _exact() -> list[dict]:
 
 def _no_rows(data: _cases.Dataset, kind: str, formula: str, head: dict) -> dict:
     """Record a dataset without rows: scikit-learn refuses it, and sqlearn
-    must refuse the mode, which has nothing to learn."""
+    must refuse the mode, which has nothing to learn, with its indicator
+    too."""
     note = "no rows; scikit-learn refuses no rows (ValueError)"
     if data.name == "nan" and kind == "VARCHAR":
         note = "text holds no NaN; NaN is a DOUBLE value"
     result = "skipped"
-    if formula == "mode" and data.name == "empty":
+    if formula in REFUSED_ON_NO_ROWS and data.name == "empty":
         try:
-            filled(sq.impute.mode(data.column), data, kind)
+            REFUSED_ON_NO_ROWS[formula](data, kind)
         except sq.errors.SqlearnError as exc:
             result = "pass"
             note = f"refused, as specified: {_cases.first_line(exc)}; {note}"

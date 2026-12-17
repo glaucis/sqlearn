@@ -34,6 +34,10 @@ FORMULAS = {
     ("impute", "constant", "DOUBLE"): NUMBERS,
     ("impute", "mode", "VARCHAR"): LABELS,
     ("impute", "constant", "VARCHAR"): LABELS,
+    ("impute", "indicator", "DOUBLE"): NUMBERS,
+    ("impute", "indicator", "VARCHAR"): LABELS,
+    ("impute", "mode, indicator", "DOUBLE"): NUMBERS,
+    ("impute", "mode, indicator", "VARCHAR"): LABELS,
     ("onehot", "categories", "VARCHAR"): [*LABELS, "blank", "unseen"],
     ("onehot", "indicators", "VARCHAR"): [*LABELS, "blank", "unseen"],
     ("scale.standard", "standard center: mean", "DOUBLE"): NUMBERS,
@@ -57,8 +61,9 @@ def sqlearn_cases() -> list[dict[str, object]]:
 
 
 def test_every_formula_on_every_dataset_is_a_case_and_none_fails(sqlearn_cases):
-    """The imputer's four fills, the scaler's four values and the encoder's
-    two, each on every dataset of its type, and no case failing.
+    """The imputer's four fills and its indicator, alone and with the mode,
+    the scaler's four values and the encoder's two, each on every dataset of
+    its type, and no case failing.
     Break: the runner leaves out the mode on text: its cases are missing."""
     seen = {(c["step"], c["formula"], c["type"], c["dataset"]) for c in sqlearn_cases}
     for (step, formula, kind), datasets in FORMULAS.items():
@@ -73,8 +78,9 @@ def test_every_formula_on_every_dataset_is_a_case_and_none_fails(sqlearn_cases):
 
 
 def test_a_dataset_with_no_rows_is_refused_by_every_fill_that_learns(sqlearn_cases):
-    """The median, the mean and the mode have nothing to learn from no rows:
-    sqlearn refuses, and the case passes for it.
+    """The median, the mean and the mode, with its indicator too, have
+    nothing to learn from no rows: sqlearn refuses, and the case passes for
+    it.
     Break: the imputer learns NULL from no rows: those cases fail."""
     empty = {
         (c["formula"], c["type"]): c
@@ -85,6 +91,10 @@ def test_a_dataset_with_no_rows_is_refused_by_every_fill_that_learns(sqlearn_cas
         assert empty[key]["result"] == "pass", key
         assert empty[key]["note"].startswith("refused, as specified: StepError"), key
     assert empty["mode", "VARCHAR"]["result"] == "pass"
+    for kind in ("DOUBLE", "VARCHAR"):
+        case = empty["mode, indicator", kind]
+        assert case["result"] == "pass", kind
+        assert case["note"].startswith("refused, as specified: StepError"), kind
     for c in sqlearn_cases:
         if c["step"] == "onehot" and c["dataset"] == "empty":
             assert c["result"] == "pass", c
@@ -95,10 +105,12 @@ def test_the_rounded_fills_have_a_bound_of_one_and_the_compared_ones_zero(
     sqlearn_cases,
 ):
     """The median and the mean round, to 1 ULP at most (the old bounds); the
-    mode and a constant are compared value by value, a bound of 0."""
+    mode, a constant and the indicator are compared value by value, a bound
+    of 0."""
     assert validate_impute.BOUNDS == {"median": 1, "mean": 1}
+    compared = ("mode", "constant", "indicator", "mode, indicator")
     for c in sqlearn_cases:
-        if c["step"] == "impute" and c["formula"] in ("mode", "constant"):
+        if c["step"] == "impute" and c["formula"] in compared:
             assert c["bound_ulps"] == 0, c
 
 
@@ -150,6 +162,37 @@ def test_a_fill_that_fills_nothing_fails_where_values_are_missing(monkeypatch):
             ("VARCHAR", "null"),
         )
     } | {("mode", "DOUBLE", "empty"), ("mode", "VARCHAR", "empty")}
+
+
+def test_a_flipped_flag_fails_the_indicators_cases_and_no_other(monkeypatch):
+    """Every `missing` flag flipped fails the indicator, alone and with the
+    mode, on the datasets holding a missing value (the others have no flag),
+    and nothing else."""
+    real = validate_impute.applied
+
+    def flipped(step: sq.Step, data: _cases.Dataset, kind: str) -> pd.DataFrame:
+        """The real output, each `_missing` column flipped."""
+        frame = real(step, data, kind)
+        for column in frame.columns:
+            if str(column).endswith("_missing"):
+                frame[column] = 1 - frame[column]
+        return frame
+
+    monkeypatch.setattr(validate_impute, "applied", flipped)
+    failed = {
+        (c["formula"], c["type"], c["dataset"])
+        for c in validate_impute.cases()
+        if c["result"] == "fail"
+    }
+    assert failed == {
+        (formula, kind, dataset)
+        for formula in ("indicator", "mode, indicator")
+        for kind, dataset in (
+            ("DOUBLE", "null"),
+            ("DOUBLE", "nan"),
+            ("VARCHAR", "null"),
+        )
+    }
 
 
 def test_a_wrong_scale_fails_the_scalers_cases_and_no_other(monkeypatch):

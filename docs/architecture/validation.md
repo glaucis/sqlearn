@@ -170,8 +170,10 @@ scikit-learn's `RobustScaler` beside them (bounds 1 and 32). `validate_impute`
 holds `sq.impute`'s median and mean fill values to the exact median and mean
 (`Fraction`), 1 ULP each, with DuckDB alone, numpy, scikit-learn's
 `SimpleImputer` and pandas beside them, and its mode and constant value by
-value to `SimpleImputer`'s fills, on numbers and text, a bound of 0; the median,
-the mean and the mode refuse no rows. `validate_onehot` compares
+value to `SimpleImputer`'s fills, its indicator alone to `MissingIndicator`'s
+flags and the mode with its indicator to `SimpleImputer(add_indicator=True)`'s
+columns, on numbers and text, a bound of 0; the median, the mean and the mode,
+with its indicator too, refuse no rows. `validate_onehot` compares
 `sq.encode.onehot`'s categories and every 0/1 value with scikit-learn's
 `OneHotEncoder(handle_unknown="ignore")` on the text datasets, values unseen at
 learn among them, a bound of 0; no rows are refused.

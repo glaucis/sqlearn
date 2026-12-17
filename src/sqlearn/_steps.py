@@ -492,7 +492,10 @@ class Impute(Step):
     missing only in FLOAT and DOUBLE columns; text is filled where it is
     NULL. A column filled by an aggregate every value of which is missing,
     or one holding infinity filled by an aggregate of numbers, is refused at
-    ``learn``.
+    ``learn``. With `indicator` it also creates ``<column>_missing`` (1 where
+    the value was missing, else 0) for each column that had a missing value
+    at ``learn``, as scikit-learn's ``add_indicator=True``; the step is then
+    dynamic, its columns known once it learns.
 
     Parameters
     ----------
@@ -507,8 +510,13 @@ class Impute(Step):
         a date, a timestamp, or ``sq.fn.const(...)``), or None to leave the
         values missing. A dict maps each column to its own value. Stored
         resolved: ``"median"`` is kept as ``sq.agg.median``.
+    indicator : bool, default False
+        Also create ``<column>_missing`` (INTEGER 0/1) for each column with a
+        missing value at ``learn``, learned as ``missing``. Not with a dict,
+        which is one static step.
     keep : bool, default False
-        Keep the input column and add the filled one beside it.
+        Keep the input column and add the filled one beside it; with
+        `indicator` and no value, the column alone stays beside its flag.
     suffix : str, optional
         Suffix of the filled column when `keep` is True; defaults to the
         step's name. Refused empty.
@@ -532,16 +540,18 @@ class Impute(Step):
         cols: Selector | str | Sequence[str] | None = None,
         *,
         value: object = "median",
+        indicator: bool = False,
         keep: bool = False,
         suffix: str | None = None,
     ) -> None:
-        chosen, value = impute_settings(cols, value, False)
+        chosen, value = impute_settings(cols, value, False, indicator)
         super().__init__(
             cast("Selector | str | Sequence[str] | None", chosen),
             keep=keep,
             suffix=suffix,
         )
         self.value = value
+        self.indicator = indicator
 
 
 _MEDIAN = Unset("median")
@@ -565,12 +575,15 @@ class ImputeGroup(Group):
     sq.impute.median(cols='age')
     >>> sq.impute({"age": "median", "city": "unknown"})
     sq.impute({'age': sq.agg.median, 'city': 'unknown'})
+    >>> sq.impute.indicator("age")
+    sq.impute.indicator(cols='age')
     """
 
     def __call__(
         self,
         *names: object,
         value: object = _MEDIAN,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -583,6 +596,9 @@ class ImputeGroup(Group):
             The columns: names, one list, or one dict of column to value.
         value : Aggregate, str, constant or None, default "median"
             The fill value (see `Impute`); not given with a dict.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing at
+            ``learn``; not with a dict.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -598,8 +614,8 @@ class ImputeGroup(Group):
         Raises
         ------
         SqlearnError
-            If names and `cols` are both given, a dict and `value`, or a
-            value that is no fill value.
+            If names and `cols` are both given, a dict and `value`, a dict
+            and `indicator`, or a value that is no fill value.
 
         Examples
         --------
@@ -610,10 +626,11 @@ class ImputeGroup(Group):
         chosen = columns_arg(names, cols, allow_dict=True)
         if isinstance(chosen, dict):
             refuse_setting_beside_dict("sq.impute", "value", chosen, value, _MEDIAN)
-            return Impute(value=chosen, keep=keep, suffix=suffix)
+            return Impute(value=chosen, indicator=indicator, keep=keep, suffix=suffix)
         return Impute(
             cast("Selector | str | Sequence[str] | None", chosen),
             value=value,
+            indicator=indicator,
             keep=keep,
             suffix=suffix,
         )
@@ -621,6 +638,7 @@ class ImputeGroup(Group):
     def mean(
         self,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -633,6 +651,8 @@ class ImputeGroup(Group):
         ----------
         *names : str or list of str
             The columns; by default the numeric ones.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -651,12 +671,20 @@ class ImputeGroup(Group):
         >>> sq.impute.mean("age")
         sq.impute.mean(cols='age')
         """
-        return self(*names, value=agg.mean, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=agg.mean,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def median(
         self,
         *names: object,
         approx: bool = False,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -673,6 +701,8 @@ class ImputeGroup(Group):
         approx : bool, default False
             Use DuckDB's approximate median: constant memory, close but not
             equal to the exact one; never chosen for you.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -692,11 +722,19 @@ class ImputeGroup(Group):
         sq.impute.median(approx=True)
         """
         value = agg.median(approx=approx)
-        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=value,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def mode(
         self,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -711,6 +749,8 @@ class ImputeGroup(Group):
         ----------
         *names : str or list of str
             The columns; by default every column.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -729,12 +769,20 @@ class ImputeGroup(Group):
         >>> sq.impute.mode("city")
         sq.impute.mode(cols='city')
         """
-        return self(*names, value=agg.mode, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=agg.mode,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def constant(
         self,
         v: object,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -750,6 +798,8 @@ class ImputeGroup(Group):
             The fill value.
         *names : str or list of str
             The columns; by default those of `v`'s kind (numbers or text).
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -773,8 +823,50 @@ class ImputeGroup(Group):
         >>> sq.impute.constant("unknown", "city")
         sq.impute.constant('unknown', cols='city')
         """
-        _, value = impute_settings(None, v, True)
-        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+        _, value = impute_settings(None, v, True, False)
+        return self(
+            *names,
+            value=value,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
+
+    def indicator(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+    ) -> Impute:
+        """Flag missing values without filling (``value=None, indicator=True``).
+
+        As scikit-learn's ``MissingIndicator``: ``<column>_missing`` is
+        created only for the columns with a missing value at ``learn``; the
+        columns themselves stay as they are.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default every column.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep each column beside its flag: the same columns, since
+            nothing is filled.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.indicator("age")
+        sq.impute.indicator(cols='age')
+        """
+        return self(*names, value=None, indicator=True, cols=cols, keep=keep)
 
 
 impute = ImputeGroup("impute")
