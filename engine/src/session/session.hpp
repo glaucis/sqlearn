@@ -187,12 +187,16 @@ file_key(duckdb::Connection &con, std::string_view pattern,
 /// recalled from the memory of files with no read when its facts did not move.
 /// @param con The connection, which reads a Parquet footer.
 /// @param file The file, as DuckDB's file list names it.
+/// @param remember_old Whether a file not fresh, keyed by its facts, is
+///        remembered: false for a list of more files than the memory of files
+///        holds, which would only push every entry out on every read (as
+///        `file_key` does for such a glob).
 /// @param now The moment sqlearn looks.
 /// @return Its key; `std::nullopt` when it is too fresh.
 /// @throws core::UserError When its facts, bytes or footer cannot be read, or
 ///         it is no regular file.
 [[nodiscard]] std::optional<FileStat>
-file_stat(duckdb::Connection &con, const std::filesystem::path &file,
+file_stat(duckdb::Connection &con, const std::filesystem::path &file, bool remember_old,
           std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
 
 /// The tests' seam: set the margin of the "too fresh" rule (0 makes no file

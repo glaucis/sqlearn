@@ -103,12 +103,15 @@ std::string file_part(const FileStat &stat) {
 std::optional<std::vector<std::string>> file_parts(duckdb::Connection &con,
                                                    const std::vector<std::string> &files) {
     std::vector<std::string> parts;
+    // Part 4's rule for a glob: a list over the memory's bound remembers none
+    // of its files not fresh.
+    const bool remember_old = files.size() <= FileMemory::kBound;
     try {
         for (const auto &file : files) {
             // DuckDB's text is UTF-8: a path made from a plain string would
             // read it in Windows' code page.
-            auto stat =
-                file_stat(con, std::filesystem::path(std::u8string(file.begin(), file.end())));
+            auto stat = file_stat(
+                con, std::filesystem::path(std::u8string(file.begin(), file.end())), remember_old);
             if (!stat) {
                 return std::nullopt;
             }

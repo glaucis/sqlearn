@@ -516,6 +516,7 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
 }
 
 std::optional<FileStat> file_stat(duckdb::Connection &con, const std::filesystem::path &file,
+                                  bool remember_old,
                                   std::chrono::sys_time<std::chrono::nanoseconds> now) {
     auto facts = file_facts(file);
     if (too_fresh(facts, now)) {
@@ -523,7 +524,7 @@ std::optional<FileStat> file_stat(duckdb::Connection &con, const std::filesystem
         // whole instead: nothing of it is remembered.
         return std::nullopt;
     }
-    return key_known(con, file, std::move(facts), false, true);
+    return key_known(con, file, std::move(facts), false, remember_old);
 }
 
 namespace {
