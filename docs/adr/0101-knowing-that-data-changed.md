@@ -3,6 +3,8 @@ type: adr
 tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine]
 summary: "Accepted decision for issue #115: sqlearn knows that an input's data changed by asking the cheapest question first (a count of writing commits for DuckDB tables, views and relations, the file system's facts for local files) and hashing only when in doubt, never giving a stale answer; each kind's sign, why it is exact, its doubts, costs, residual windows and what was left untried."
 related: [docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/plans/2026-12-16-change-detection.md, engine/src/session/writes.hpp, engine/src/session/signs.hpp, engine/src/session/sources.hpp, engine/src/session/facts.hpp, engine/src/session/reading.cpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp]
+qmd: {metadata: {type: adr, tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine], archived: false}}
+mdindex: [qmd=4dfe7d]
 ---
 # 0101: Knowing that data changed
 
@@ -46,9 +48,10 @@ with no read of the data.
 **The cheapest question first, the hash only when in doubt, never a stale
 answer.** For each kind of input a sign that costs no read of the data decides
 where one exists; the content hash of ADR 0100 decides whenever the sign is
-missing, moved or in doubt. The key's form is unchanged:
-`("content", scheme, rows, hash, schema)` for what is hashed, a file's facts
-for a local file.
+missing, moved or in doubt. The content key's form is unchanged:
+`("content", scheme, rows, hash, schema)`. A local file's key gains every fact
+its file system keeps, its bytes' hash when it was learned too fresh, and a
+Parquet file's footer (B1).
 
 When the sign moved, the data is hashed to check, never learned again blind
 (Tomas, 2026-12-16, choosing approach A over a sign alone: "agreed. first.";
@@ -83,7 +86,9 @@ stale key.
   recalls nor remembers, and keeps its entries";
   `test_inputs.py::test_the_fresh_key_equals_the_read_key`).
 - It holds signs and keys, never data and no reference to a user's object.
-  After a restart it is empty, so the first read of each source hashes.
+  After a restart it is empty, so the first read of each table, view and
+  relation hashes; a local file not fresh is keyed by its facts with no read
+  (B1).
 
 ### Group A: data inside DuckDB
 
@@ -126,12 +131,12 @@ may"). A new attachment's count starts from zero.
 **The sign's common parts.** Every sign of group A, and E1's, also holds:
 
 - an instance-wide **settings generation**, moved by every statement that may
-  set or reset a setting or a variable (any type not on a list of those that
-  cannot: `SET`, `RESET`, `USE`, `PRAGMA`, `CALL`, `LOAD`, `EXECUTE` among
-  them), so a setting changed and changed back during one read is seen
-  (`test_sources.cpp`, "a setting changed during a read and changed back is
-  never recalled stale" and "a global setting changed and changed back during
-  one read is never recalled");
+  set or reset a setting or a variable: `SET`, `RESET`, `USE`, `PRAGMA`, `CALL`,
+  `LOAD`, `EXECUTE` and any other type not on the list of those that cannot
+  (`writes.cpp`, `may_set`), so a setting changed and changed back during one
+  read is seen (`test_sources.cpp`, "a setting changed during a read and changed
+  back is never recalled stale" and "a global setting changed and changed back
+  during one read is never recalled");
 - DuckDB's own settings version, which moves for an option set without a
   statement (`test_sources.cpp`, "an option set without a statement and set
   back during one read is never recalled");
@@ -172,9 +177,10 @@ and "a temporary table over a real one is another entry").
 
 **The allowed list.** A view or relation is trusted by its sign only when every
 plan node and expression is on a list of what is allowed, and each function is
-DuckDB's own (made by its system transaction) and `CONSISTENT`; a lambda's body
-is walked as any expression. Anything else is a doubt by name: `random()`,
-`now()`, `nextval`, a Python function, a table function other than DuckDB's file
+`CONSISTENT` and made in DuckDB's system transaction, as DuckDB's own are (and
+an extension's: see "Residual windows"); a lambda's body is walked as any
+expression. Anything else is a doubt by name: `random()`, `now()`, `nextval`, a
+Python function, a parameter (`?`), a table function other than DuckDB's file
 readers over local files, a frame (`test_sources.cpp`, "what the allowed list
 holds is no doubt", "anything outside the allowed list is a doubt, by name", "a
 lambda's body is walked as any expression";
@@ -199,7 +205,21 @@ lambda's body is walked as any expression";
   the write count every read hashes");
 - a database detached since the bind, or no longer attached under the name the
   hash read it by (`test_sources.cpp`, "a file detached and another attached
-  under its name is hashed").
+  under its name is hashed");
+- for a view, relation or other query (not a table named alone), any database
+  it reads that holds a table macro, which leaves no node in the bound plan
+  (T8): every view or relation reading that database is a doubt for as long as
+  the macro exists (`test_sources.cpp`, "a view holding random(), now(),
+  nextval or a Python function is hashed on every read", its view `vt` over a
+  table macro);
+- in the code (`resolve`), with no test of their own: a table read `AT` a
+  version; text that is not exactly one `SELECT` statement; a table function
+  over a query; a lambda whose body sqlearn cannot reach; a window with no
+  function; text DuckDB refuses to bind; a database replaced while the text
+  was bound.
+
+With E1's file-reader doubts (below), this is the whole of `resolve`'s and
+`sign_of`'s list as of part 6.
 
 Another machine writing a DuckDB file over a shared folder is not a doubt.
 Tomas, 2026-12-16: "if i hold connection, no one els can connect to same
@@ -282,8 +302,8 @@ etc... why not?". The list of matches is part of a glob's key.
   fresh file whose bytes cannot be read keys the whole input by its content", "a
   .parquet file whose footer cannot be read keys the whole input by its
   content", "a match gone after the glob keys the rest of the glob by its
-  content"). A path that is not a regular file (a folder, a FIFO, a device) is
-  refused, as before
+  content"). A glob skips a match that is not a regular file (a folder, a
+  FIFO, a device); a path naming one alone is refused, as before
   (`test_change_files.py::test_a_path_that_is_not_a_regular_file_is_refused`;
   `test_facts.cpp`, "a folder is a UserError naming it").
 
@@ -305,7 +325,7 @@ C1 to C5 (a pandas DataFrame or Series, a numpy array, a Polars DataFrame, an
 Arrow Table or RecordBatch, a dict or list of columns) keep the content hash.
 Tomas, for each: "hash". No sign exists: an in-place write keeps the object, its
 address and its shape, an address is reused by a new frame, and Polars and Arrow
-share memory without a copy (the research, §3 to §5). Shown:
+share memory without a copy (context: the research, §3 to §5). Shown:
 `test_inputs.py::test_an_edited_frame_gets_a_new_key` (C1),
 `test_a_numpy_array_written_gets_a_new_key` (C2),
 `test_inputs_arrow.py::test_a_polars_frame_changed_in_place_gets_a_new_key` (C3,
@@ -369,10 +389,13 @@ doubt. A relation in doubt is hashed as before.
 
 Remote files (B2), tables of another kind of database or of a remote
 attachment, frames (C1 to C5), streams (D1), LazyFrames (D2), Arrow datasets
-(B3), a file or view read through an extension's reader, and anything in
-doubt. A relation with `params=` is hashed by reasoning, not by a test: its
-`sql_query()` holds the placeholder, and a parameter is no allowed expression
-(untried, below).
+(B3), a view or relation reading through a table function other than DuckDB's
+own file readers (an extension's among them), and anything in doubt. A local
+path or glob passed itself is keyed by its facts whatever format or extension
+reads it (B1). A relation with `params=`: its `sql_query()` holds the `?`
+(seen on 2026-12-17), and a parameter is a doubt (`test_sources.cpp`,
+"anything outside the allowed list is a doubt, by name", its
+`SELECT ?::INTEGER FROM t`), so it is hashed as before.
 
 ### Later parts, each measured before it is built
 
@@ -397,8 +420,9 @@ The spec's §7, each its own short spec, measured on Tomas's go-ahead (ADR
   only for a state that answers `CanRequestRebind()` (`writes.cpp`). One deep
   copy each, a cost on a huge `INSERT … VALUES`; DuckDB's own tests never run a
   plan made that way.
-- A sign holds every setting (168, about 6 KB; up to about 50 MB at 4096
-  entries), and `duckdb_settings()` is queried once or twice a read.
+- A sign holds every setting (168, about 6 KB of text; 6 KB × 4096 entries is
+  about 25 MB, before the map's own overhead; unmeasured), and
+  `duckdb_settings()` is queried once or twice a read.
 - A miss binds the query twice (the sign, then the hash), and once more after
   the hash when it reads files; each sign read sniffs the CSVs a query reads and
   reads every file's facts; footers are read again on every read past 4096
@@ -407,6 +431,8 @@ The spec's §7, each its own short spec, measured on Tomas's go-ahead (ADR
   `LOAD`, ...) sends every source to the hash once, its key unchanged
   (`test_sources.cpp`, "an unrelated setting hashes a table once, with the same
   key").
+- A database holding a table macro puts every view and relation reading it
+  in doubt, hashed on every read, for as long as the macro exists.
 - A write to any attached database sends every view, relation and table with a
   generated column of the connection to the hash once.
 - `nextval` in a `SELECT` moves its database's count, a needless hash of its
@@ -438,6 +464,15 @@ or outside this work):
   taken before and after the hash, and neither holds it.
 - A file reader's answer is trusted by its function's name, whichever
   replacement scan gave it.
+- A function of an extension the user `LOAD`s is made in DuckDB's system
+  transaction, so it counts as DuckDB's own; one that is `CONSISTENT` and
+  answers differently without a write would give a stale key (`sources.cpp`,
+  `built_in`).
+- A cast is bound as the built-in `__cast` whatever cast it runs, so a cast a
+  user registers through the C API is not told apart (a possible stale key).
+  duckdb-python's API registers no cast (`create_function` makes scalar
+  functions), so it is not reachable from Python as far as known; an
+  extension's cast is the case above.
 - A local file content-hashed because its facts cannot be read has the origin
   `None`, so the saved-key warning cannot name it.
 - The stable key of a file has ten fields (path, size, the three times, the
@@ -454,8 +489,8 @@ or outside this work):
   shallow copy).
 - A glob mixing a file hashed only when saved and one hashed only today, for
   the warning's wording.
-- A relation with `params=` is not pinned by a test (its `sql_query()` holds
-  the `?`, seen on 2026-12-17).
+- A relation with `params=` read end to end through `sq.`: only its text's
+  doubt is tested (above).
 - Windows' lock on a file attached read-only (doubted, so hashed there; not
   tried). `IMPORT DATABASE` and `COPY FROM DATABASE`, untried by the trial
   (T1), are shown to move the count (above).

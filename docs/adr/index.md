@@ -98,7 +98,8 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0101: Knowing that data changed](0101-knowing-that-data-changed.md):
   the cheapest question first, the hash only when in doubt, never a stale
   answer: DuckDB tables, views and relations by a count of writing commits,
-  local files by their facts; amends 0100's data key.
+  local files by their facts; amends 0100's data key and corrects 0076's
+  table.
 
 ## The API
 

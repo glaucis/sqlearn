@@ -8,11 +8,13 @@ qmd: {metadata: {type: adr, tags: [duckdb, session, inputs, data-key, memory-bud
 ---
 # 0100: G2, the session and the inputs
 
-Status: accepted (2026-12-15). Tomas, 2026-12-15: "yes start g2"; the spec:
-"I approve". Amends [ADR 0076](0076-the-learning-store-and-its-keys.md) (its
-data key: Polars and Arrow by the object, a DuckDB table by name and row count)
-and [ADR 0029](0029-relations-from-another-connection-are-refused.md) (a
-relation of a cursor of the session's database is accepted). The spec:
+Status: accepted (2026-12-15). Tomas, 2026-12-15: "yes start g2"; the spec: "I
+approve". Amends [ADR 0076](0076-the-learning-store-and-its-keys.md) (its data
+key: Polars and Arrow by the object, a DuckDB table by name and row count) and
+[ADR 0029](0029-relations-from-another-connection-are-refused.md) (a relation of
+a cursor of the session's database is accepted). Amended by
+[ADR 0101](0101-knowing-that-data-changed.md): its data key (a sign read first,
+the hash only in doubt; a local file by every fact). The spec:
 [native-engine-g2-session-and-inputs.md](../specs/archived/native-engine-g2-session-and-inputs.md).
 
 ## Context
@@ -68,7 +70,8 @@ api. We can change it any time.", 2026-12-14).
   whenever sqlearn hashes another way or DuckDB's hash changes under it, so an
   old key reads as sqlearn's change, not the data's:
   `("content", scheme, rows, hash, schema)`; except a local file or glob (each
-  file's real path, size and modification time). A table of a database file is
+  file's real path, size and modification time; a local file by every fact,
+  ADR 0101, B1). A table of a database file is
   hashed too: its block ids are reused by DuckDB after enough updates and
   checkpoints, so its storage is no key (#115); the storage is read only for the
   changed-in-place warning (#50). Remote files are hashed too. Every key is now
