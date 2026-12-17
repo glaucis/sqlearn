@@ -168,12 +168,14 @@ select(std::vector<expr::Tree> items, duckdb::unique_ptr<duckdb::TableRef> from)
 stage_of(duckdb::unique_ptr<duckdb::QueryNode> node, bool materialized);
 
 /// One output of a step at a stage: the column it comes from, its label
-/// (empty for the column itself, or a column passed through), and the
-/// column's place among the stage's inputs.
+/// (empty for the column itself, or a column passed through), the column's
+/// place among the stage's inputs, and whether its label is a category's
+/// name, so an empty one is created as `<column>_` (`step::Output::category`).
 struct Named {
     std::string column;
     std::string label;
     std::size_t place;
+    bool category = false;
 };
 
 /// Return the names of a stage's outputs (ADR 0035): a column passed

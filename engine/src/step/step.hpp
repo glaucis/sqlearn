@@ -58,6 +58,10 @@ using Learns = std::vector<Learn>;
 struct Output {
     std::string label;
     expr::Tree expression;
+    /// Its label is a category's name (an encoder's, ADR 0035 rule 4): the
+    /// output is always created, `<column>_<label>`, an empty label giving
+    /// `<column>_`; never the column itself, and `keep` leaves its label.
+    bool category = false;
 };
 
 /// What `to_apply` gives: one expression, which replaces the column, or
@@ -277,7 +281,8 @@ public:
 /// column itself (label ""), or, with `keep`, the output labelled `suffix`,
 /// else the step's name; outputs keep their own labels, the column itself's
 /// ("") becoming `suffix` or the step's name with `keep`, since the kept
-/// column is then the column itself.
+/// column is then the column itself. A category's label, empty too, is kept
+/// as it is (`Output::category`).
 /// @param applied What `to_apply` gave for the column.
 /// @param step The step's name, the default label of a kept column's output.
 /// @param keep Whether the column is kept.

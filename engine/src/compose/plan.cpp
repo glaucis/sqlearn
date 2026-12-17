@@ -159,11 +159,14 @@ public:
     /// Add a column the step creates, named once every column is known.
     /// @param column The column, of no name yet.
     /// @param from_column The name of the column it comes from.
-    /// @param label Its label.
+    /// @param output Its output: the label, and whether it is a category's.
     /// @param place Its column's place among the step's inputs.
-    void created(Column column, const std::string &from_column, const std::string &label,
+    void created(Column column, const std::string &from_column, const step::Output &output,
                  std::size_t place) {
-        named_.push_back({.column = from_column, .label = label, .place = place});
+        named_.push_back({.column = from_column,
+                          .label = output.label,
+                          .place = place,
+                          .category = output.category});
         created_.push_back(true);
         columns_.push_back(std::move(column));
     }
@@ -183,13 +186,13 @@ public:
         const auto &[one, outputs] = given;
         for (const step::Output &output : outputs) {
             const auto type = one ? type_of(*output.expression, x) : creates;
-            if (output.label.empty()) {
+            if (output.label.empty() && !output.category) {
                 passed({.name = x.name, .type = type, .ready = made.ready, .from = made.from},
                        place);
             } else {
                 created(
                     {.name = std::nullopt, .type = type, .ready = made.ready, .from = made.from},
-                    x.name.value_or(""), output.label, place);
+                    x.name.value_or(""), output, place);
             }
         }
     }

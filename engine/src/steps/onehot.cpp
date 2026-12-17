@@ -76,6 +76,19 @@ expr::Tree indicator(expr::Tree test) {
                      expr::constant(duckdb::Value::INTEGER(0))));
 }
 
+/// Return a category's label: its text, as Python's `str()` and
+/// scikit-learn's `get_feature_names_out` give it for a bool (`True`,
+/// `False`); DuckDB's own text for any other type (a FLOAT's shortest
+/// digits, a TIMESTAMPTZ's `+00`, a BLOB's escapes: Tomas's ruling).
+/// @param category The category.
+/// @return Its label.
+std::string label(const duckdb::Value &category) {
+    if (category.type().id() == duckdb::LogicalTypeId::BOOLEAN) {
+        return category.GetValue<bool>() ? "True" : "False";
+    }
+    return category.ToString();
+}
+
 } // namespace
 
 OneHot::OneHot(std::optional<select::Selector> cols, bool keep,
@@ -108,22 +121,25 @@ step::Learns OneHot::to_learn(const step::Field &x) const {
 }
 
 step::Applied OneHot::to_apply(const step::Field &x, const step::Learned &learned) const {
-    // A dynamic step is applied with its real values alone.
+    // A dynamic step is applied with its real values alone, both of them.
     const duckdb::Value *categories = learned.value("categories");
-    SQ_EXPECTS(categories != nullptr);
+    const duckdb::Value *has_null = learned.value("has_null");
+    SQ_EXPECTS(categories != nullptr && has_null != nullptr);
     const expr::Tree column = expr::column(x.name);
     std::vector<step::Output> out;
     if (!categories->IsNull()) {
         for (const duckdb::Value &category : duckdb::ListValue::GetChildren(*categories)) {
-            out.push_back({.label = category.ToString(),
+            out.push_back({.label = label(category),
                            .expression = indicator(duckdb::make_uniq<duckdb::ComparisonExpression>(
                                duckdb::ExpressionType::COMPARE_EQUAL, column->Copy(),
-                               expr::constant(category)))});
+                               expr::constant(category))),
+                           .category = true});
         }
     }
-    const duckdb::Value *has_null = learned.value("has_null");
-    if (has_null != nullptr && !has_null->IsNull() && has_null->GetValue<bool>()) {
-        out.push_back({.label = "NULL", .expression = indicator(is_null(column->Copy()))});
+    // NULL learned for has_null: no rows, so NULL was not seen.
+    if (!has_null->IsNull() && has_null->GetValue<bool>()) {
+        out.push_back(
+            {.label = "NULL", .expression = indicator(is_null(column->Copy())), .category = true});
     }
     return out;
 }

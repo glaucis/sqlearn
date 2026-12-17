@@ -22,8 +22,10 @@ UNSEEN_WORD = "paris"
 def datasets() -> list[tuple[_cases.Dataset, tuple]]:
     """Return each dataset with the values applied to: itself, or unseen ones.
 
-    The last, "unseen", learns from the medium set and is applied to values
-    among which one was never learned, to check how each handles it.
+    "blank" holds the empty text among the words, a category named
+    ``<column>_``. The last, "unseen", learns from the medium set and is
+    applied to values among which one was never learned, to check how each
+    handles it.
     """
     sets = _cases.labels()
     out = [(d, d.values) for d in sets]
@@ -36,7 +38,13 @@ def datasets() -> list[tuple[_cases.Dataset, tuple]]:
         medium.values,
         f"learned on medium, applied to 1,000 values holding {UNSEEN_WORD!r}",
     )
-    return [*out, (unseen, applied)]
+    blank = _cases.Dataset(
+        "blank",
+        medium.column,
+        tuple(str(w) for w in rng.choice((*_cases.WORDS, ""), 1_000)),
+        "1,000 values of the words and the empty text",
+    )
+    return [*out, (blank, blank.values), (unseen, applied)]
 
 
 def to_sklearn(values: tuple) -> np.ndarray:

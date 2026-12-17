@@ -238,6 +238,18 @@ TEST_CASE("an ENUM column's categories are its values seen, in its order", "[ste
     CHECK(ints(out) == std::vector<std::vector<int>>{{0, 1}, {1, 0}, {0, 1}});
 }
 
+TEST_CASE("clashing names are numbered in their labels' sorted order, not the categories'",
+          "[steps][onehot]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // The ENUM's categories are b, B (its declared order); the labels sort
+    // B, b, so B keeps the plain name and b is numbered (ADR 0035).
+    const Applied out = applied(
+        con, "SELECT e::ENUM('b', 'B') AS e FROM (VALUES ('b'), ('B')) v(e)", chosen({"e"}));
+    CHECK(out.names == Names{"e_b_2", "e_B"});
+    CHECK(ints(out) == std::vector<std::vector<int>>{{1, 0}, {0, 1}});
+}
+
 TEST_CASE("the encoder declares itself dynamic, creating INTEGER columns", "[steps][onehot]") {
     const OneHot step(std::nullopt, false);
     CHECK(step.name() == "onehot");
@@ -253,13 +265,58 @@ TEST_CASE("the encoder declares itself dynamic, creating INTEGER columns", "[ste
 }
 
 TEST_CASE("a suffix is refused", "[steps][onehot]") {
-    std::string message;
+    // NOLINTNEXTLINE(bugprone-unused-raii): the constructor is what refuses.
+    REQUIRE_THROWS_AS(OneHot(std::nullopt, true, std::string("z")), sq::core::UserError);
     try {
         [[maybe_unused]] const OneHot step(std::nullopt, true, std::string("z"));
     } catch (const sq::core::UserError &error) {
-        message = error.message();
+        CHECK(std::string(error.what()) ==
+              "sq.encode.onehot got suffix='z', which an encoder does not take.");
+        CHECK(error.why() == "an encoder gives one column a category, named "
+                             "<column>_<category> by it; suffix= names the one column a "
+                             "scaler or an imputer adds with keep=True.");
+        CHECK(error.fix() == "leave suffix out.");
     }
-    CHECK(message.contains("suffix"));
+}
+
+TEST_CASE("an empty category is named <column>_, never the column itself", "[steps][onehot]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const std::string_view sql = "SELECT * FROM (VALUES (''), ('a'), ('')) v(x)";
+    const Applied out = applied(con, sql, chosen({"x"}));
+    CHECK(out.names == Names{"x_", "x_a"});
+    CHECK(ints(out) == std::vector<std::vector<int>>{{1, 0}, {0, 1}, {1, 0}});
+    const Applied kept = applied(con, sql, OneHot(sq::select::Selector::cols({"x"}), true));
+    CHECK(kept.names == Names{"x", "x_", "x_a"});
+    CHECK(ints(kept, 1) == std::vector<std::vector<int>>{{1, 0}, {0, 1}, {1, 0}});
+}
+
+TEST_CASE("a boolean column is named True and False, a FLOAT by DuckDB's text", "[steps][onehot]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // As Python's str() and scikit-learn's get_feature_names_out name them.
+    const Applied flags =
+        applied(con, "SELECT * FROM (VALUES (true), (false)) v(b)", chosen({"b"}));
+    CHECK(flags.names == Names{"b_False", "b_True"});
+    CHECK(ints(flags) == std::vector<std::vector<int>>{{0, 1}, {1, 0}});
+    // A FLOAT keeps DuckDB's shortest text (Tomas's ruling, ADR 0103), not
+    // Python's float64 `0.10000000149011612`.
+    const Applied floats =
+        applied(con, "SELECT * FROM (VALUES (0.1::FLOAT), (2.0::FLOAT)) v(f)", chosen({"f"}));
+    CHECK(floats.names == Names{"f_0.1", "f_2.0"});
+}
+
+TEST_CASE("a learned value missing is a bug, categories and has_null alike", "[steps][onehot]") {
+    const OneHot step(std::nullopt, false);
+    const sq::step::Field x{.name = "x", .type = duckdb::LogicalType::VARCHAR};
+    const auto list = duckdb::Value::LIST(duckdb::LogicalType::VARCHAR, {duckdb::Value("a")});
+    const sq::step::ColumnValues no_null{.column = "x", .values = {{"categories", list}}};
+    const sq::step::ColumnValues no_categories{
+        .column = "x", .values = {{"has_null", duckdb::Value::BOOLEAN(false)}}};
+    CHECK_THROWS_AS(step.to_apply(x, sq::step::Learned::constants(no_null)),
+                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(step.to_apply(x, sq::step::Learned::constants(no_categories)),
+                    sq::core::PreconditionError);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

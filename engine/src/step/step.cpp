@@ -61,7 +61,7 @@ std::vector<Output> labelled(Applied applied, std::string_view step, bool keep,
     if (keep) {
         const std::string label = suffix ? *suffix : std::string(step);
         for (Output &output : outputs) {
-            if (output.label.empty()) {
+            if (output.label.empty() && !output.category) {
                 output.label = label;
             }
         }

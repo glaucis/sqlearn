@@ -307,3 +307,18 @@ TEST_CASE("declaring both kinds is refused with the step's name and position",
         CHECK(error.position() == 2);
     }
 }
+
+TEST_CASE("a category's label is never the column itself, kept or not", "[step]") {
+    // An encoder's empty category is `<column>_`, never the column: `keep`
+    // leaves its label alone, and it keeps its mark (ADR 0035, rule 4).
+    for (const bool keep : {false, true}) {
+        std::vector<Output> given;
+        given.push_back({.label = "", .expression = sq::expr::column("a"), .category = true});
+        given.push_back({.label = "b", .expression = sq::expr::column("a"), .category = true});
+        const auto out = labelled(std::move(given), "onehot", keep, std::nullopt);
+        REQUIRE(out.size() == 2);
+        CHECK(out.at(0).label.empty());
+        CHECK(out.at(0).category);
+        CHECK(out.at(1).label == "b");
+    }
+}

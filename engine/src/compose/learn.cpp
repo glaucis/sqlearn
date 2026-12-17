@@ -256,7 +256,7 @@ std::vector<std::string> output_names(const std::vector<Named> &outputs, const P
     std::vector<std::size_t> created;
     for (std::size_t at = 0; at < outputs.size(); ++at) {
         const Named &output = outputs.at(at);
-        if (!output.label.empty()) {
+        if (!output.label.empty() || output.category) {
             created.push_back(at);
             continue;
         }
@@ -393,7 +393,10 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
                                        placed.step->suffix());
              })) {
             refuse_markers(*output.expression, placed);
-            named.push_back({.column = field.name, .label = output.label, .place = at});
+            named.push_back({.column = field.name,
+                             .label = output.label,
+                             .place = at,
+                             .category = output.category});
             items.push_back(std::move(output.expression));
         }
     }

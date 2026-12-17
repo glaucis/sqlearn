@@ -59,6 +59,7 @@ enum class Gives : unsigned char {
     outputs,    ///< Two outputs, labelled `low` and `high`.
     stops,      ///< A stop the bindings raise for Python's KeyboardInterrupt.
     casts,      ///< The column cast to VARCHAR.
+    category,   ///< One output, the empty category: `<column>_`.
 };
 
 /// A test step: its kind, its `cols` and its declarations as it is told.
@@ -116,6 +117,12 @@ public:
             std::vector<Output> outputs;
             outputs.push_back({.label = "low", .expression = sq::expr::column(x.name)});
             outputs.push_back({.label = "high", .expression = sq::expr::column(x.name)});
+            return outputs;
+        }
+        case Gives::category: {
+            std::vector<Output> outputs;
+            outputs.push_back(
+                {.label = "", .expression = sq::expr::column(x.name), .category = true});
             return outputs;
         }
         case Gives::stops:
@@ -379,6 +386,17 @@ TEST_CASE("a static step's created column is known by its name", "[compose][plan
     CHECK(learn_runs(untyped) == std::vector{0, 0, 0, 0});
     CHECK(untyped.steps.at(2).depends_on == std::vector{0});
     CHECK(untyped.steps.at(3).depends_on == std::vector{0, 1, 2});
+}
+
+TEST_CASE("an empty category is created as <column>_, never the column itself", "[compose][plan]") {
+    // `age_` is known by its name, so its reader shares the run; read as
+    // the column itself, `age_` would be unknown and its reader would wait.
+    Spec empty = stable(named("age"));
+    empty.gives = Gives::category;
+    empty.creates = duckdb::LogicalType::INTEGER;
+    const auto runs = plan({empty, stable(Selector::cols({"age_"}))});
+    CHECK(learn_runs(runs) == std::vector{0, 0});
+    CHECK(runs.steps.at(1).depends_on == std::vector{0});
 }
 
 TEST_CASE("a static step writing an unknown group makes its type unknown", "[compose][plan]") {

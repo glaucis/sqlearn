@@ -2,7 +2,8 @@
 /// The one-hot encoder, `sq.encode.onehot` (spec §4.6 of
 /// docs/specs/native-engine-g3-steps.md; the old `OneHot`): each column is
 /// replaced by one 0/1 INTEGER column per category it held when learned,
-/// named `<column>_<category>` by the category's text, and by a
+/// named `<column>_<category>` by the category's text (`True` and `False`
+/// for a bool, as Python's `str`; the empty text gives `<column>_`), and by a
 /// `<column>_NULL` column when NULL was among them. A value not seen when
 /// learning gives 0 in every column, as scikit-learn's
 /// `OneHotEncoder(handle_unknown="ignore")`. The first dynamic step of

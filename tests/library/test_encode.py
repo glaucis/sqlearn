@@ -121,6 +121,24 @@ def test_a_number_column_is_named_by_its_text():
     assert out.fetchall() == [(0, 1, 0), (0, 0, 1), (1, 0, 0)]
 
 
+def test_an_empty_category_is_named_column_underscore():
+    """The text '' is a category named `<column>_`, never the column itself,
+    with `keep` too, as scikit-learn names it. Break: '' read as the column
+    itself: `c` and `c_onehot`."""
+    data = rows("SELECT * FROM (VALUES (''), ('a')) v(c)")
+    assert applied(sq.encode.onehot(), data, data).columns == ["c_", "c_a"]
+    kept = applied(sq.encode.onehot(keep=True), data, data)
+    assert kept.columns == ["c", "c_", "c_a"]
+    assert kept.fetchall() == [("", 1, 0), ("a", 0, 1)]
+
+
+def test_a_bool_column_is_named_true_and_false():
+    """A bool's categories are named as Python's str() and scikit-learn
+    name them. Break: DuckDB's text: `b_false`, `b_true`."""
+    data = rows("SELECT * FROM (VALUES (true), (false)) v(b)")
+    assert applied(sq.encode.onehot("b"), data, data).columns == ["b_False", "b_True"]
+
+
 def test_text_columns_by_default():
     """With no columns given, the text ones (VARCHAR, ENUM) are encoded.
     Break: every column: `n` encoded too."""

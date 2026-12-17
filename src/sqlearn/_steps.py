@@ -791,9 +791,11 @@ class OneHot(Step):
     ``OneHotEncoder(handle_unknown="ignore")`` does. NULL is its own
     category, named ``<column>_NULL``, only if NULL was seen when learning;
     NaN in a float column is a category, ``<column>_nan``. Non-text values
-    are named by their text (``x_1``, ``x_2.5``). Names that clash, compared
-    without regard to case, are numbered in sorted order of their labels,
-    never refused, and a column the data already holds is never renamed:
+    are named by their text (``x_1``, ``x_2.5``, ``b_True``), and the empty
+    text by nothing: ``<column>_``. Names that clash, compared
+    without regard to case, are numbered in the sorted order of their labels
+    (their text, which for an ENUM may differ from its declared order), never
+    refused, and a column the data already holds is never renamed:
     ``Oslo`` and ``oslo`` give ``city_Oslo`` and ``city_oslo_2``; the text
     ``'NULL'`` beside a real NULL gives ``city_NULL`` and ``city_NULL_2``
     (ADR 0035). The step is dynamic: its columns are known once it learns.

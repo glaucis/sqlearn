@@ -34,8 +34,8 @@ FORMULAS = {
     ("impute", "constant", "DOUBLE"): NUMBERS,
     ("impute", "mode", "VARCHAR"): LABELS,
     ("impute", "constant", "VARCHAR"): LABELS,
-    ("onehot", "categories", "VARCHAR"): [*LABELS, "unseen"],
-    ("onehot", "indicators", "VARCHAR"): [*LABELS, "unseen"],
+    ("onehot", "categories", "VARCHAR"): [*LABELS, "blank", "unseen"],
+    ("onehot", "indicators", "VARCHAR"): [*LABELS, "blank", "unseen"],
     ("scale.standard", "standard center: mean", "DOUBLE"): NUMBERS,
     ("scale.standard", "standard scale: population standard deviation", "DOUBLE"): (
         NUMBERS
@@ -202,5 +202,5 @@ def test_a_wrong_indicator_fails_the_encoders_indicators_and_no_other(monkeypatc
         for c in validate_onehot.cases()
         if c["result"] == "fail"
     }
-    compared = {d for d in LABELS if d not in ("nan", "empty")} | {"unseen"}
+    compared = {d for d in LABELS if d not in ("nan", "empty")} | {"blank", "unseen"}
     assert failed == {("indicators", d) for d in compared}
