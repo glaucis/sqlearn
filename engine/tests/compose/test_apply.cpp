@@ -323,6 +323,26 @@ TEST_CASE("untouched columns pass through in their order", "[compose][apply]") {
     CHECK(row.at(3) == duckdb::Value::INTEGER(3));
 }
 
+TEST_CASE("Age, age and age_1 come back under their own names and values", "[compose][apply]") {
+    // A stage holds age, beside Age, under a name of its own that must never
+    // be a column of the data's; the last select names each column back.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Written step({"age"}, true);
+    const std::vector<Values> values{
+        {{.column = "age", .values = {{"v", duckdb::Value::DOUBLE(0.5)}}}}};
+    const std::string text =
+        apply_text(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age", 100.0 AS "age_1")", step, values);
+    INFO(text);
+    const auto result = con.Query(text);
+    REQUIRE_FALSE(result->HasError());
+    CHECK(names_of(*result) == std::vector<std::string>{"Age", "age", "age_1"});
+    const auto row = row_of(*result);
+    CHECK(row.at(0).GetValue<double>() == 1.0);
+    CHECK(row.at(1).GetValue<double>() == 10.5);
+    CHECK(row.at(2).GetValue<double>() == 100.0);
+}
+
 TEST_CASE("apply has no learn stage", "[compose][apply]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
