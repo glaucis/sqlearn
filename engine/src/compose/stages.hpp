@@ -77,6 +77,14 @@ void point(expr::Tree &tree, const Frame &frame);
 [[nodiscard]] duckdb::unique_ptr<duckdb::TableRef>
 cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables);
 
+/// Return the table a level's stage reads: a frame's stage cross-joined
+/// with the one-row stages below it, in order.
+/// @param frame The data read.
+/// @param below The one-row stages, none for a stage alone.
+/// @return The frame's stage, or its cross join with them.
+[[nodiscard]] duckdb::unique_ptr<duckdb::TableRef>
+frame_with(const Frame &frame, const std::vector<std::string> &below);
+
 /// Return a call of a function, by its name alone, over its arguments in
 /// order.
 /// @param function The function's name.

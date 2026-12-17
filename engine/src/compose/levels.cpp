@@ -49,7 +49,6 @@
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/result_modifier.hpp"
-#include "duckdb/parser/tableref.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -390,14 +389,9 @@ std::vector<std::string> Levels::add(duckdb::CommonTableExpressionMap &ctes,
             point(item, frame);
             items.push_back(named(std::move(item), std::format("p{}", index)));
         }
-        std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
-        from.push_back(stage_ref(frame.stage));
-        for (const std::string &row : one.reads) {
-            from.push_back(stage_ref(row));
-        }
         const std::string plain = one.base + "_plain";
         ctes.map.insert(duckdb::Identifier(plain),
-                        stage_of(select(std::move(items), cross(std::move(from))), true));
+                        stage_of(select(std::move(items), frame_with(frame, one.reads)), true));
         rows.push_back(plain);
     }
     return rows;

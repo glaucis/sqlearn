@@ -193,6 +193,16 @@ cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables) {
     return joined;
 }
 
+duckdb::unique_ptr<duckdb::TableRef> frame_with(const Frame &frame,
+                                                const std::vector<std::string> &below) {
+    std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
+    from.push_back(stage_ref(frame.stage));
+    for (const std::string &row : below) {
+        from.push_back(stage_ref(row));
+    }
+    return cross(std::move(from));
+}
+
 expr::Tree col(std::string_view name) {
     return expr::column(name);
 }

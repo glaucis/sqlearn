@@ -128,12 +128,7 @@ void Mode::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
     for (std::size_t index = 0; index < arguments_.size(); ++index) {
         expr::Tree argument = arguments_.at(index)->Copy();
         point(argument, frame);
-        std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
-        from.push_back(stage_ref(frame.stage));
-        for (const std::string &row : below) {
-            from.push_back(stage_ref(row));
-        }
-        branches.push_back(branch(std::move(argument), index, cross(std::move(from))));
+        branches.push_back(branch(std::move(argument), index, frame_with(frame, below)));
     }
     duckdb::unique_ptr<duckdb::QueryNode> stacked;
     if (branches.size() == 1) {

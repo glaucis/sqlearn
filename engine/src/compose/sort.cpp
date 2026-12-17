@@ -290,12 +290,7 @@ void Sort::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
         std::vector<expr::Tree> items;
         items.push_back(named(big(static_cast<std::int64_t>(tag)), "t"));
         items.push_back(named(cast(duckdb::LogicalType::DOUBLE, std::move(value)), "x"));
-        std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
-        from.push_back(stage_ref(frame.stage));
-        for (const std::string &row : below) {
-            from.push_back(stage_ref(row));
-        }
-        branches.push_back(select(std::move(items), cross(std::move(from))));
+        branches.push_back(select(std::move(items), frame_with(frame, below)));
     }
     duckdb::unique_ptr<duckdb::QueryNode> tagged;
     if (branches.size() == 1) {

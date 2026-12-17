@@ -78,12 +78,7 @@ duckdb::unique_ptr<duckdb::TableRef> projection(const std::vector<expr::Tree> &a
         as_double->SetAlias(duckdb::Identifier(std::format("x{}", index)));
         node->select_list.push_back(std::move(as_double));
     }
-    std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
-    from.push_back(stage_ref(frame.stage));
-    for (const std::string &row : below) {
-        from.push_back(stage_ref(row));
-    }
-    node->from_table = cross(std::move(from));
+    node->from_table = frame_with(frame, below);
     return subquery(std::move(node), projected);
 }
 
