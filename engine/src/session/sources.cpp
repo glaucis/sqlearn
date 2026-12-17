@@ -320,6 +320,18 @@ bool remote_database_path(std::string_view path) {
     return detail::remote(path) || duckdb::FileSystem::IsRemoteFile(std::string(path));
 }
 
+bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign) {
+    auto now = settings(context);
+    if (!now) {
+        return false;
+    }
+    std::ranges::sort(*now);
+    std::vector<std::string> held;
+    std::ranges::copy_if(sign.parts, std::back_inserter(held),
+                         [](const std::string &part) { return part.starts_with("setting:"); });
+    return held == *now; // the sign's parts are sorted
+}
+
 std::string source_of(const TableRef &table) {
     return std::format("table:{}:{}:{}.{}", table.db.instance, table.db.oid,
                        duckdb::SQLQuotedIdentifier::ToString(table.schema),

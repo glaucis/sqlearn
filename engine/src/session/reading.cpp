@@ -14,6 +14,7 @@
 #include "duckdb/transaction/transaction_context.hpp"
 
 #include <format>
+#include <functional>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -42,6 +43,10 @@ duckdb::unique_ptr<duckdb::QueryResult> must_read(duckdb::Connection &con, const
     }
     return result;
 }
+
+/// The tests' hook, run after the sign is read and before the hash.
+thread_local std::function<void()>
+    before_hash_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
@@ -77,8 +82,17 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
             return *std::move(key);
         }
     }
+    if (before_hash_hook) {
+        before_hash_hook();
+    }
     auto key = content_key(con, from);
-    if (sign) {
+    // The counts are read once, before the data: they only go up, so a write
+    // during the hash leaves a count the next read sees moved. A setting can
+    // go back to an earlier value (another connection's SET GLOBAL, then
+    // again), so a key hashed under a value changed meanwhile could be filed
+    // under a sign that comes back: the settings are read again after the
+    // hash, and the key is remembered only when they did not change.
+    if (sign && settings_unchanged(*con.context, *sign)) {
         signs().remember(source, *std::move(sign), key);
     }
     return key;
@@ -103,6 +117,10 @@ void key_file_table(duckdb::Connection &con, const FileTable &table, NamedData &
 }
 
 } // namespace
+
+void set_before_hash_hook(std::function<void()> hook) {
+    before_hash_hook = std::move(hook);
+}
 
 NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, bool is_path,
                     bool learning) {

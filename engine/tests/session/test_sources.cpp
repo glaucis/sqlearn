@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 // std::default_delete, the deleter of a query result: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -43,6 +44,8 @@ using sq::session::key_named;
 using sq::session::Named;
 using sq::session::remote_database_path;
 using sq::session::resolve;
+using sq::session::set_before_hash_hook;
+using sq::session::settings_unchanged;
 using sq::session::sign_of;
 
 /// A folder of its own, removed with it.
@@ -366,4 +369,34 @@ TEST_CASE("a database file at a remote path is told from a local one", "[sources
         INFO(path);
         CHECK_FALSE(remote_database_path(path));
     }
+}
+
+TEST_CASE("a setting changed during a read and changed back is never recalled stale", "[sources]") {
+    // The sign's settings are read before the hash; another connection
+    // changes a global setting between the sign and the hash, then puts it
+    // back. The key hashed under the other value must not be filed under the
+    // sign holding the first.
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "SET GLOBAL TimeZone = 'UTC'");
+    run(x.con, "CREATE TABLE t AS SELECT {'a': TIMESTAMPTZ '2024-01-01 00:00:00+00'} AS s");
+    set_before_hash_hook([&] { run(other, "SET GLOBAL TimeZone = 'Asia/Tokyo'"); });
+    const auto during = read(x.con, "t");
+    set_before_hash_hook({});
+    CHECK(during.reads == 1);
+    run(other, "SET GLOBAL TimeZone = 'UTC'");
+    const auto back = read(x.con, "t");
+    CHECK(back.reads == 1);
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("settings read twice tell a change between them", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    const auto sign = sign_of(*x.con.context, resolve(*x.con.context, "SELECT * FROM t"));
+    REQUIRE(sign.has_value());
+    const auto held = sign.value_or(sq::session::Sign{});
+    CHECK(settings_unchanged(*x.con.context, held));
+    run(x.con, "SET enable_progress_bar = true");
+    CHECK_FALSE(settings_unchanged(*x.con.context, held));
 }

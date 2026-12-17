@@ -11,6 +11,7 @@
 // std::strong_ordering, the result of the defaulted <=>: include-what-you-use
 // takes it from another header.
 #include <compare> // IWYU pragma: keep
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -78,6 +79,21 @@ struct Resolved {
 /// @param path The path it was attached from.
 /// @return True when it is not a local file.
 [[nodiscard]] bool remote_database_path(std::string_view path);
+
+/// Say whether the connection's settings now are those a sign holds.
+/// @param context The connection.
+/// @param sign A sign `sign_of` gave on it.
+/// @return True when `duckdb_settings()` gives exactly the sign's
+///         `"setting:..."` parts; false when any differs or DuckDB refuses the
+///         query.
+[[nodiscard]] bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign);
+
+/// For the tests alone: run `hook` on this thread in each read of a table by
+/// its sign that hashes, after the sign is read and before the content is
+/// hashed (so before the settings are read again); an empty function removes
+/// it.
+/// @param hook What to run.
+void set_before_hash_hook(std::function<void()> hook);
 
 /// The name a table is filed under in the memory of signs: its database's
 /// identity, its schema and its name, never the text the user typed.
