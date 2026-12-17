@@ -84,9 +84,11 @@ struct Placed {
 ///     `v0`, `v1`, …, in chain order; null when no step learns anything. A
 ///     standard deviation or variance in a learned value is learned in two
 ///     one-row stages before its learn stage, `lNN_<name>_mean` and
-///     `lNN_<name>_var` (ADR 0078).
-/// @throws core::StepError For a marker not learned yet (a quantile, a
-///     mode), or an aggregate inside a standard deviation or a variance.
+///     `lNN_<name>_var` (ADR 0078); every exact quantile of a learn stage by
+///     one sort, in the one-row stage `lNN_<name>_quantile` and the stages
+///     before it, `lNN_<name>_quantile_values`, `_tally` and `_counts`.
+/// @throws core::StepError For a marker not learned yet (a mode), or an
+///     aggregate inside a standard deviation, a variance or a quantile.
 /// @throws core::Error For a marker in what `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 learn_statement(duckdb::Connection &con, const Input &input, std::span<const Placed> chain);

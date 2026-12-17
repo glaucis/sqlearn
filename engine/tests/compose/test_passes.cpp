@@ -233,11 +233,11 @@ TEST_CASE("a standard deviation is found anywhere in a learned value", "[compose
     CHECK(learned_value(values.front(), "x", "plain") == duckdb::Value::DOUBLE(2.5));
 }
 
-TEST_CASE("a quantile marker is refused until Part 2", "[compose][passes]") {
+TEST_CASE("a mode marker is refused until Part 2", "[compose][passes]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
-    for (const std::string_view marker : {sq::expr::quantile_marker, sq::expr::mode_marker}) {
+    for (const std::string_view marker : {sq::expr::mode_marker}) {
         const Spread step({{"q", [marker](const Field &x) {
                                 return binary("+", unary(marker, present(x)), mean_of(x));
                             }}});

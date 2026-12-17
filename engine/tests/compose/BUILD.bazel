@@ -62,6 +62,7 @@ cc_binary(
         "test_apply.cpp",
         "test_learn.cpp",
         "test_passes.cpp",
+        "test_sort.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
@@ -76,6 +77,7 @@ cc_binary(
     }) + SQ_NOT_ON_WINDOWS,
     deps = [
         ":registration",
+        "//engine/src/agg:agg_module",
         "//engine/src/compose",
         "//engine/src/core:core_module",
         "//engine/src/expr",
@@ -137,6 +139,7 @@ sq_tidy_tests(
         "test_apply.cpp",
         "test_learn.cpp",
         "test_passes.cpp",
+        "test_sort.cpp",
     ],
     in_release = True,
     target = ":test_compose",

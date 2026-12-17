@@ -271,7 +271,8 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
                           "please report it at https://github.com/glaucis/sqlearn/issues");
     }
     const std::string stage = stage_name(placed.position, placed.name, true);
-    Passes passes(*context_, placed, stage);
+    Sort sort(placed, stage);
+    Passes passes(*context_, placed, stage, sort);
     std::vector<Slot> slots;
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t column = 0; column < learning.size(); ++column) {
@@ -292,6 +293,10 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
     if (!passes.empty()) {
         passes.add(ctes_, frame_);
         from.push_back(stage_ref(passes.var_stage()));
+    }
+    if (!sort.empty()) {
+        sort.add(ctes_, frame_);
+        from.push_back(stage_ref(sort.stage()));
     }
     node->from_table = cross(std::move(from));
     auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();

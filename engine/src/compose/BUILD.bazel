@@ -35,6 +35,7 @@ cc_library(
         "input.cpp",
         "learn.cpp",
         "passes.cpp",
+        "sort.cpp",
     ],
     # stages.hpp: the compositor's own pieces, shared by its sources.
     hdrs = [
@@ -68,6 +69,7 @@ sq_tidy_tests(
         "input.cpp",
         "learn.cpp",
         "passes.cpp",
+        "sort.cpp",
     ],
     in_release = True,
     target = ":compose",

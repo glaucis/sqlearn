@@ -148,10 +148,45 @@ one_row(duckdb::unique_ptr<duckdb::SelectNode> node) {
     return info;
 }
 
+/// Refuse a marker sqlearn does not learn yet (a mode), or one not as
+/// sq.agg builds it: one value a row for a standard deviation or a variance;
+/// the value sorted, `q` and the method for a quantile; never DISTINCT, a
+/// FILTER or an ORDER BY.
+/// @param node The marker's call.
+/// @param marker Its name.
+/// @param placed The step learning it.
+/// @throws core::StepError For either.
+void refuse_shape(const duckdb::ParsedExpression &node, std::string_view marker,
+                  const Placed &placed) {
+    const bool quantile = marker == expr::quantile_marker;
+    if (!quantile && marker != expr::std_marker && marker != expr::var_marker) {
+        throw core::StepError(
+            std::format("{} (step {}) learns {}, which sqlearn does not learn yet.", placed.name,
+                        placed.position, marker),
+            std::format("{} is computed by stages of its own (a count), which this build does "
+                        "not have yet.",
+                        marker),
+            "learn it with DuckDB's own aggregate (mode) for now.", placed.name, placed.position);
+    }
+    const auto &function = node.Cast<duckdb::FunctionExpression>();
+    const std::size_t arity = quantile ? 3 : 1;
+    if (function.GetArguments().size() != arity || function.Distinct() || function.Filter() ||
+        !function.OrderBy()->orders.empty()) {
+        throw core::StepError(
+            std::format("{} (step {}) learns {} of {} arguments.", placed.name, placed.position,
+                        marker, function.GetArguments().size()),
+            std::format("{} takes {} as sq.agg builds it, and nothing else.", marker,
+                        quantile ? "a value a row, q and the method" : "one value a row"),
+            quantile ? "build it with sq.agg.quantile, sq.agg.median or sq.agg.iqr."
+                     : "build it with sq.agg.std or sq.agg.var.",
+            placed.name, placed.position);
+    }
+}
+
 } // namespace
 
-Passes::Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage)
-    : context_(&context), placed_(&placed), stage_(std::move(stage)) {}
+Passes::Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage, Sort &sort)
+    : context_(&context), placed_(&placed), stage_(std::move(stage)), sort_(&sort) {}
 
 std::string Passes::var_stage() const {
     return stage_ + "_var";
@@ -196,9 +231,8 @@ void Passes::refuse_nested(const duckdb::ParsedExpression &argument, std::string
             throw core::StepError(
                 std::format("{} (step {}) learns an aggregate inside {}.", placed_->name,
                             placed_->position, marker),
-                std::format("{} is the standard deviation or the variance of a value a row; an "
-                            "aggregate inside it ({}) needs levels of passes, which sqlearn does "
-                            "not learn yet.",
+                std::format("{} is learned from one value a row; an aggregate inside it ({}) "
+                            "needs levels of passes, which sqlearn does not learn yet.",
                             marker, node.ToString()),
                 "learn the inner aggregate beside it, or in an earlier step.", placed_->name,
                 placed_->position);
@@ -210,27 +244,15 @@ void Passes::refuse_nested(const duckdb::ParsedExpression &argument, std::string
 
 expr::Tree Passes::read(const duckdb::ParsedExpression &node, std::string_view marker,
                         bool in_aggregate) {
-    if (marker != expr::std_marker && marker != expr::var_marker) {
-        throw core::StepError(
-            std::format("{} (step {}) learns {}, which sqlearn does not learn yet.", placed_->name,
-                        placed_->position, marker),
-            std::format("{} is computed by stages of its own (a sort, a count), which this "
-                        "build does not have yet.",
-                        marker),
-            "learn it with DuckDB's own aggregate (quantile_cont, mode) for now.", placed_->name,
-            placed_->position);
-    }
+    refuse_shape(node, marker, *placed_);
     const auto &function = node.Cast<duckdb::FunctionExpression>();
-    if (function.GetArguments().size() != 1 || function.Distinct() || function.Filter() ||
-        !function.OrderBy()->orders.empty()) {
-        throw core::StepError(
-            std::format("{} (step {}) learns {} of {} arguments.", placed_->name, placed_->position,
-                        marker, function.GetArguments().size()),
-            std::format("{} takes one value a row, as sq.agg builds it, and nothing else.", marker),
-            "build it with sq.agg.std or sq.agg.var.", placed_->name, placed_->position);
+    for (const auto &argument : function.GetArguments()) {
+        refuse_nested(argument.GetExpression(), marker);
+    }
+    if (marker == expr::quantile_marker) {
+        return sort_->read(node, in_aggregate);
     }
     const duckdb::ParsedExpression &argument = function.GetArguments().front().GetExpression();
-    refuse_nested(argument, marker);
     // One column of the passes a distinct argument, so a variance and a
     // standard deviation of one value share them.
     std::size_t index = 0;

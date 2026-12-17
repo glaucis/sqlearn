@@ -20,6 +20,7 @@
 #include "duckdb/parser/tableref.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
@@ -101,6 +102,60 @@ struct Named {
 /// @throws core::Error When the tree holds a marker.
 void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed);
 
+/// The exact quantiles of one learn stage (ADR 0078, sort.cpp): every
+/// quantile marker `__sqlearn_quantile(x, q, method)` the stage holds learned
+/// by one sort of the present values of each distinct `x`, tagged, one window
+/// with no partition, gathered into one list `qs` in a one-row stage
+/// `<stage>_quantile`. Built from the markers of one stage over the frame it
+/// reads, so a level of aggregates may have a sort of its own.
+class Sort {
+public:
+    /// Begin with none.
+    /// @param placed The step learning.
+    /// @param stage The stage the quantiles are learned for: their stage is
+    ///     `<stage>_quantile`.
+    Sort(const Placed &placed, std::string stage);
+
+    /// Take one quantile marker, its shape already checked (three arguments:
+    /// the value sorted, `q`, the method).
+    /// @param node The marker's call.
+    /// @param in_aggregate Whether it is inside an aggregate, so read on
+    ///     every row.
+    /// @return Its read: `qs[i + 1]` of the quantile stage, `i` its place
+    ///     among the stage's distinct quantiles, by `any_value` outside an
+    ///     aggregate.
+    /// @throws core::StepError For a method other than `'linear'` and
+    ///     `'averaged_inverted_cdf'`.
+    [[nodiscard]] expr::Tree read(const duckdb::ParsedExpression &node, bool in_aggregate);
+
+    /// Return whether no marker was taken.
+    [[nodiscard]] bool empty() const { return asked_.empty(); }
+
+    /// Return the one-row stage holding the quantiles, which the stage
+    /// learning them joins.
+    [[nodiscard]] const std::string &stage() const { return stage_; }
+
+    /// Add the sort's stages to a CTE map: the tagged values, their counts,
+    /// the ranks asked, and the one-row quantile stage.
+    /// @param ctes The map.
+    /// @param frame The data the sorted values read.
+    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const;
+
+private:
+    /// One quantile asked: its sorted value's tag, `q`, and its method's
+    /// code (0 linear, 1 averaged_inverted_cdf).
+    struct Asked {
+        std::size_t tag;
+        expr::Tree q;
+        std::int32_t code;
+    };
+
+    const Placed *placed_;
+    std::string stage_;
+    std::vector<expr::Tree> sorted_;
+    std::vector<Asked> asked_;
+};
+
 /// The standard deviations and variances of one learn stage (ADR 0078):
 /// each distinct argument learned once, in two one-row stages before the
 /// learn stage, the compensated mean of its present values, then the
@@ -114,14 +169,17 @@ public:
     ///     functions are aggregates.
     /// @param placed The step learning.
     /// @param stage The step's learn stage.
-    Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage);
+    /// @param sort The stage's sort, which takes its quantile markers.
+    Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage, Sort &sort);
 
     /// Take a learned value's markers: each standard deviation or variance is
-    /// replaced by a reference to its column of the passes, read per row
-    /// inside an aggregate and once (`any_value`) outside one.
+    /// replaced by a reference to its column of the passes, each quantile
+    /// handed to the sort, read per row inside an aggregate and once
+    /// (`any_value`) outside one.
     /// @param value The learned value, changed in place.
-    /// @throws core::StepError For a marker not learned yet, or an aggregate
-    ///     inside a standard deviation or a variance.
+    /// @throws core::StepError For a marker not learned yet (a mode), one
+    ///     not as sq.agg builds it, or an aggregate inside a standard
+    ///     deviation, a variance or a quantile.
     void take(expr::Tree &value);
 
     /// Return whether no value took a pass.
@@ -145,7 +203,7 @@ private:
     /// @param in_aggregate Whether it is inside an aggregate, so read on
     ///     every row.
     /// @return The reference to its column of the passes, the square root's
-    ///     for a standard deviation.
+    ///     for a standard deviation, or the sort's read of a quantile.
     /// @throws core::StepError For a marker not learned yet, or one not as
     ///     sq.agg builds it.
     [[nodiscard]] expr::Tree read(const duckdb::ParsedExpression &node, std::string_view marker,
@@ -157,6 +215,7 @@ private:
     duckdb::ClientContext *context_;
     const Placed *placed_;
     std::string stage_;
+    Sort *sort_;
     std::vector<expr::Tree> arguments_;
     std::unordered_map<std::string, bool> aggregates_;
 };
@@ -182,7 +241,7 @@ public:
 
     /// Add a step's learn stage, when it learns anything: one row, each value
     /// `v<k>` and the rows `n`, `MATERIALIZED` so it is computed once, after
-    /// the stages of its standard deviations and variances.
+    /// the stages of its standard deviations, variances and quantiles.
     /// @param placed The step.
     /// @param learning What it learns, by column.
     /// @return Each value's place, in slot order; none when it has no stage.
