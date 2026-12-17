@@ -269,7 +269,9 @@ TEST_CASE("a file detached and another attached under its name is hashed", "[sou
     run(x.con, "DETACH f");
     run(x.con, "ATTACH '" + one + "' AS f");
     const auto back = read(x.con, "f.t");
-    CHECK(back.reads == 1); // attached again: another database
+    // Attached again, another database; written seconds ago, too fresh to
+    // be known by its facts (spec 4.3).
+    CHECK(back.reads == 1);
     CHECK(same(back.key, first.key));
 }
 
@@ -849,4 +851,174 @@ TEST_CASE("a plain table's sign counts its own database alone", "[sources]") {
     CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 1);
     run(x.con, "CREATE TABLE g (a INTEGER, b AS (a))");
     CHECK_FALSE(resolve(*x.con.context, "SELECT * FROM g").bare);
+}
+
+namespace {
+
+/// Run statements on a database file in an instance of its own, closed
+/// after: another process's writes, as the file sees them.
+/// @param path The file.
+/// @param statements What to run.
+void write_file(const std::string &path, const std::vector<std::string> &statements) {
+    duckdb::DuckDB db(path);
+    duckdb::Connection con(db);
+    for (const auto &sql : statements) {
+        run(con, sql);
+    }
+}
+
+/// A file's modification time.
+std::filesystem::file_time_type mtime(const std::string &path) {
+    return std::filesystem::last_write_time(path);
+}
+
+/// Set a file's modification time an hour back, so it is not "too fresh"
+/// (spec 4.3): a file nobody wrote to lately.
+/// @param path The file.
+/// @return The time set.
+std::filesystem::file_time_type age(const std::string &path) {
+    const auto old = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    std::filesystem::last_write_time(path, old);
+    return old;
+}
+
+} // namespace
+
+TEST_CASE("a file attached again unchanged is keyed with no read", "[sources]") {
+    Folder folder;
+    const auto path = (folder.path / "f.duckdb").string();
+    write_file(path, {"CREATE TABLE t AS SELECT range AS x FROM range(10)"});
+    age(path);
+    Counted x;
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto first = read(x.con, "f.t");
+    CHECK(first.reads == 1);
+    run(x.con, "DETACH f");
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto again = read(x.con, "f.t");
+    CHECK(again.reads == 0);
+    CHECK(same(again.key, first.key));
+    // Recalled across attachments, the key is remembered under the new
+    // attachment too: the next read goes by its write count, not the facts,
+    // which moved here with no write.
+    std::filesystem::last_write_time(path, mtime(path) - std::chrono::minutes(1));
+    CHECK(read(x.con, "f.t").reads == 0);
+}
+
+TEST_CASE("a file written by another process between two attachments is hashed", "[sources]") {
+    Folder folder;
+    const auto path = (folder.path / "f.duckdb").string();
+    write_file(path, {"CREATE TABLE t AS SELECT range::INTEGER AS x FROM range(10)"});
+    const auto remembered = age(path);
+    Counted x;
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto first = read(x.con, "f.t");
+    run(x.con, "DETACH f");
+
+    SECTION("a write") {
+        write_file(path, {"INSERT INTO t VALUES (100)"});
+    }
+    SECTION("a rewrite of the same size, its modification time set back") {
+        // Only DuckDB's checkpoint iteration tells this file from the one
+        // remembered.
+        // The file's size alternates between two with each checkpoint of
+        // an update here, so two give it back.
+        const auto size = std::filesystem::file_size(path);
+        write_file(path, {"UPDATE t SET x = 98 WHERE x = 3"});
+        write_file(path, {"UPDATE t SET x = 99 WHERE x = 4"});
+        REQUIRE(std::filesystem::file_size(path) == size);
+        REQUIRE_FALSE(std::filesystem::exists(path + ".wal"));
+        std::filesystem::last_write_time(path, remembered);
+    }
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto after = read(x.con, "f.t");
+    CHECK(after.reads == 1);
+    CHECK_FALSE(same(after.key, first.key));
+}
+
+TEST_CASE("a file written within the same second it was remembered is hashed", "[sources]") {
+    // Remembered "too fresh" (spec 4.3), a file's facts are not trusted: a
+    // coarse clock may stamp a later write with the same time.
+    Folder folder;
+    const auto path = (folder.path / "f.duckdb").string();
+    write_file(path, {"CREATE TABLE t AS SELECT range AS x FROM range(10)"});
+    Counted x;
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto first = read(x.con, "f.t");
+    CHECK(first.reads == 1);
+    run(x.con, "DETACH f");
+
+    SECTION("unchanged") {
+        run(x.con, "ATTACH '" + path + "' AS f");
+        const auto again = read(x.con, "f.t");
+        CHECK(again.reads == 1);
+        CHECK(same(again.key, first.key));
+    }
+    SECTION("written") {
+        write_file(path, {"INSERT INTO t VALUES (100)"});
+        run(x.con, "ATTACH '" + path + "' AS f");
+        const auto after = read(x.con, "f.t");
+        CHECK(after.reads == 1);
+        CHECK_FALSE(same(after.key, first.key));
+    }
+}
+
+TEST_CASE("a file attached again with a write before the read is hashed", "[sources]") {
+    Folder folder;
+    const auto path = (folder.path / "f.duckdb").string();
+    write_file(
+        path, {"CREATE TABLE t AS SELECT range AS x FROM range(10)", "CREATE TABLE u (x INTEGER)"});
+    age(path);
+    Counted x;
+    run(x.con, "ATTACH '" + path + "' AS f");
+    const auto first = read(x.con, "f.t");
+    run(x.con, "DETACH f");
+    run(x.con, "ATTACH '" + path + "' AS f");
+
+    SECTION("to another table") {
+        run(x.con, "INSERT INTO f.u VALUES (1)");
+        const auto after = read(x.con, "f.t");
+        CHECK(after.reads == 1);
+        CHECK(same(after.key, first.key));
+    }
+    SECTION("to the table itself, its log then removed") {
+        // The file's facts are back to those remembered, the write in
+        // DuckDB's memory alone: only the attachment's count tells.
+        run(x.con, "INSERT INTO f.t VALUES (100)");
+        REQUIRE(std::filesystem::remove(path + ".wal"));
+        const auto after = read(x.con, "f.t");
+        CHECK(after.reads == 1);
+        CHECK_FALSE(same(after.key, first.key));
+    }
+}
+
+TEST_CASE("a file whose facts moved during the read is not remembered across attachments",
+          "[sources]") {
+    Folder folder;
+    const auto path = (folder.path / "f.duckdb").string();
+    write_file(path, {"CREATE TABLE t AS SELECT range AS x FROM range(10)"});
+    const auto remembered = age(path);
+    Counted x;
+    run(x.con, "ATTACH '" + path + "' AS f");
+    // The facts read after the hash differ from those read before it, then
+    // come back: the key must not be filed under them.
+    set_after_hash_hook(
+        [&] { std::filesystem::last_write_time(path, remembered - std::chrono::minutes(1)); });
+    const auto first = read(x.con, "f.t");
+    set_after_hash_hook({});
+    CHECK(first.reads == 1);
+    std::filesystem::last_write_time(path, remembered);
+    run(x.con, "DETACH f");
+    run(x.con, "ATTACH '" + path + "' AS f");
+    CHECK(read(x.con, "f.t").reads == 1);
+}
+
+TEST_CASE("an in-memory database never takes the path across attachments", "[sources]") {
+    Counted x;
+    for (int round = 0; round < 2; ++round) {
+        run(x.con, "ATTACH ':memory:' AS m");
+        run(x.con, "CREATE TABLE m.t AS SELECT range AS x FROM range(10)");
+        CHECK(read(x.con, "m.t").reads == 1);
+        run(x.con, "DETACH m");
+    }
 }

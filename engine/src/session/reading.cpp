@@ -73,6 +73,47 @@ std::string filing(duckdb::ClientContext &context, const std::string &from,
     return {};
 }
 
+/// Recall a bare table's key across attachments of its database file, and
+/// remember it under this attachment too, so the reads after go by its
+/// count, whatever the file's facts do meanwhile.
+/// @param across Its sign across attachments; none, or too fresh, recalls
+///        nothing.
+/// @param source Its filing in this attachment.
+/// @param sign Its sign in this attachment.
+/// @return The key; none when not remembered under these facts.
+std::optional<ContentKey> recall_across(const std::optional<Across> &across,
+                                        const std::string &source, const Sign &sign) {
+    if (!across || across->fresh) {
+        return std::nullopt;
+    }
+    auto key = signs().recall(across->source, across->sign);
+    if (key) {
+        signs().remember(source, sign, *key);
+    }
+    return key;
+}
+
+/// Remember a bare table's key across attachments of its database file when
+/// the file's facts, read again after the hash, are those read before it,
+/// and neither too fresh (spec 4.3): a file written during the hash, or so
+/// recently a coarse clock could stamp a later write with the same time, is
+/// not filed under its facts.
+/// @param context The connection.
+/// @param resolved What `resolve` gave for it.
+/// @param across Its sign across attachments, read before the hash.
+/// @param sign Its sign in this attachment.
+/// @param key The key the hash gave.
+void remember_across(duckdb::ClientContext &context, const Resolved &resolved,
+                     const std::optional<Across> &across, const Sign &sign, const ContentKey &key) {
+    if (!across || across->fresh) {
+        return;
+    }
+    const auto after = across_attachments(context, resolved, sign);
+    if (after && !after->fresh && after->source == across->source && after->sign == across->sign) {
+        signs().remember(across->source, across->sign, key);
+    }
+}
+
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
 /// read before it, unless the sign is in doubt (spec 4.1, 4.2).
@@ -107,8 +148,18 @@ ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
         from = qualified_sql(resolved);
     }
     const auto source = filing(*con.context, from, resolved, table, sign);
+    std::optional<Across> across;
     if (sign) {
         if (auto key = signs().recall(source, *sign)) {
+            return *std::move(key);
+        }
+        // A bare table of a database file is also known by the file's facts
+        // (A2), read after its count and before its data: attached again, it
+        // is another database, its count new.
+        if (table) {
+            across = across_attachments(*con.context, resolved, *sign);
+        }
+        if (auto key = recall_across(across, source, *sign)) {
             return *std::move(key);
         }
     }
@@ -130,6 +181,7 @@ ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
     if (sign && settings_unchanged(*con.context, *sign) &&
         variables_unchanged(*con.context, *sign) &&
         (!table || still_attached(*con.context, resolved))) {
+        remember_across(*con.context, resolved, across, *sign, key);
         signs().remember(source, *std::move(sign), key);
     }
     return key;

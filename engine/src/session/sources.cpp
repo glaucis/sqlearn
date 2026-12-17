@@ -74,6 +74,12 @@
 #include "duckdb/planner/logical_operator_visitor.hpp"
 #include "duckdb/planner/operator/logical_get.hpp"
 #include "duckdb/planner/planner.hpp"
+// duckdb::BlockManager, what GetBlockManager gives for the cast:
+// include-what-you-use counts it used, misc-include-cleaner does not.
+#include "duckdb/storage/block_manager.hpp" // IWYU pragma: keep
+#include "duckdb/storage/single_file_block_manager.hpp"
+#include "duckdb/storage/storage_info.hpp"
+#include "duckdb/storage/storage_manager.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
 
 #include <algorithm>
@@ -81,7 +87,9 @@
 // std::atomic, a catalog entry's timestamp: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <atomic> // IWYU pragma: keep
+#include <chrono>
 #include <exception>
+#include <filesystem>
 #include <format>
 // std::hash, the digest of a view's filing: misc-include-cleaner counts it
 // used, include-what-you-use takes it from sources.hpp.
@@ -95,6 +103,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -687,6 +696,164 @@ count_databases(duckdb::ClientContext &context,
     return sign;
 }
 
+/// A path DuckDB gives, in UTF-8, as the file system's (on Windows a
+/// `std::string` would be read in the code page).
+/// @param text The path.
+/// @return The path.
+std::filesystem::path utf8_path(const std::string &text) {
+    return {std::u8string(text.begin(), text.end())};
+}
+
+/// One file's facts as a part of a sign, read through the file system
+/// alone, never through DuckDB: its size and its modification time in
+/// nanoseconds, or that it is missing (part 4 adds the rest of
+/// `file_facts`).
+/// @param path The file.
+/// @param label What the file is to its database (`"db"`, `".wal"`, ...).
+/// @param now The moment the facts are read.
+/// @param fresh Set when the file was modified within `kTooFresh` of `now`.
+/// @return The part; none when the file system cannot tell.
+std::optional<std::string> facts_of(const std::filesystem::path &path, std::string_view label,
+                                    std::filesystem::file_time_type now, bool &fresh) {
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) {
+        return std::format("file-facts:{}:missing", label);
+    }
+    if (error || status.type() != std::filesystem::file_type::regular) {
+        return std::nullopt;
+    }
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) {
+        return std::nullopt;
+    }
+    const auto modified = std::filesystem::last_write_time(path, error);
+    if (error) {
+        return std::nullopt;
+    }
+    // A time in the future is fresh too: the clock may come back to it.
+    fresh = fresh || modified > now - kTooFresh;
+    return std::format(
+        "file-facts:{}:{}:{}", label, size,
+        std::chrono::duration_cast<std::chrono::nanoseconds>(modified.time_since_epoch()).count());
+}
+
+/// The part of a sign across attachments that its database's block manager
+/// gives: the checkpoint iteration, which every checkpoint moves (a rewrite
+/// of the same size, its time set back, still moves it), and the file's
+/// random identifier, given when the file is made (another file renamed
+/// over the path, even of the same iteration, has its own).
+/// @param blocks The block manager.
+/// @return The parts.
+std::vector<std::string> block_parts(duckdb::SingleFileBlockManager &blocks) {
+    // The identifier's 16 bytes, as DuckDB's header keeps them.
+    const std::string_view bytes(
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): bytes as chars
+        reinterpret_cast<const char *>(blocks.GetDBIdentifier()),
+        duckdb::MainHeader::DB_IDENTIFIER_LEN);
+    std::string identifier;
+    for (const char byte : bytes) {
+        identifier += std::format("{:02x}", static_cast<unsigned char>(byte));
+    }
+    return {std::format("checkpoint-iteration:{}", blocks.GetCheckpointIteration()),
+            "db-identifier:" + identifier};
+}
+
+/// Add the facts of a database's file and its write-ahead logs to a sign
+/// across attachments.
+/// @param storage The database's storage.
+/// @param path Its file.
+/// @param across Where the parts go, and whether one is too fresh.
+/// @return False when the file system cannot tell, or the file DuckDB has
+///         open is missing at its path (the path names something else).
+bool file_parts(duckdb::StorageManager &storage, const std::filesystem::path &path,
+                Across &across) {
+    const auto now = std::filesystem::file_time_type::clock::now();
+    const std::array<std::pair<std::string_view, std::filesystem::path>, 4> files{{
+        {"db", path},
+        {".wal", utf8_path(storage.GetWALPath())},
+        {".wal.checkpoint", utf8_path(storage.GetCheckpointWALPath())},
+        {".wal.recovery", utf8_path(storage.GetRecoveryWALPath())},
+    }};
+    for (const auto &[label, file] : files) {
+        auto part = facts_of(file, label, now, across.fresh);
+        if (!part || (label == "db" && part->ends_with(":missing"))) {
+            return false;
+        }
+        across.sign.parts.push_back(*std::move(part));
+    }
+    return true;
+}
+
+/// `across_attachments` in the connection's transaction.
+/// @param context The connection, in a transaction.
+/// @param resolved What `resolve` gave, a bare table.
+/// @param sign Its sign.
+/// @return As `across_attachments`.
+std::optional<Across> across_in_transaction(duckdb::ClientContext &context,
+                                            const Resolved &resolved, const Sign &sign) {
+    const auto databases = duckdb::DatabaseManager::Get(context).GetDatabases(context);
+    const auto found = std::ranges::find_if(
+        databases, [&](const auto &db) { return db->oid == resolved.named.db.oid; });
+    if (found == databases.end()) {
+        return std::nullopt;
+    }
+    auto &db = **found;
+    if (db.IsSystem() || db.IsTemporary() || written_elsewhere(db)) {
+        return std::nullopt;
+    }
+#ifdef _WIN32
+    // DuckDB's lock on a file attached read-only was not tried on Windows
+    // (the trial's T5).
+    if (db.IsReadOnly()) {
+        return std::nullopt;
+    }
+#endif
+    // Written by no commit since it was attached: a commit's own changes
+    // are not trusted to show in the file's facts.
+    const auto counted = write_count(context, db);
+    if (!counted || counted->id != resolved.named.db || counted->count != 0) {
+        return std::nullopt;
+    }
+    auto &storage = db.GetStorageManager();
+    if (storage.InMemory() || !storage.IsLoaded()) {
+        return std::nullopt;
+    }
+    auto *blocks = dynamic_cast<duckdb::SingleFileBlockManager *>(&storage.GetBlockManager());
+    if (blocks == nullptr) {
+        return std::nullopt;
+    }
+    // A relative path names another file once the working folder changes,
+    // while DuckDB keeps the one it opened.
+    const auto path = utf8_path(storage.GetDBPath());
+    if (!path.is_absolute()) {
+        return std::nullopt;
+    }
+    std::error_code error;
+    const auto real = std::filesystem::canonical(path, error);
+    if (error) {
+        return std::nullopt;
+    }
+    Across across{.source = {}, .sign = {}, .fresh = false};
+    if (!file_parts(storage, path, across)) {
+        return std::nullopt;
+    }
+    std::ranges::move(block_parts(*blocks), std::back_inserter(across.sign.parts));
+    // The attachment's own parts go; the settings, the variables and the
+    // settings generation stay (rulings 4 and 8).
+    std::ranges::copy_if(sign.parts, std::back_inserter(across.sign.parts),
+                         [](const std::string &part) {
+                             return !part.starts_with("db:") && !part.starts_with("table:");
+                         });
+    std::ranges::sort(across.sign.parts);
+    const auto utf8 = real.u8string();
+    const std::string file(utf8.begin(), utf8.end());
+    across.source = std::format("file-table:{}:{}:{}.{}", file.size(), file,
+                                duckdb::SQLQuotedIdentifier::ToString(resolved.named.schema),
+                                duckdb::SQLQuotedIdentifier::ToString(resolved.named.table));
+    return across;
+}
+
 } // namespace
 
 Resolved resolve(duckdb::ClientContext &context, std::string_view sql) {
@@ -804,6 +971,21 @@ bool still_attached(duckdb::ClientContext &context, const Resolved &resolved) {
         same = db && db->oid == resolved.named.db.oid;
     });
     return same;
+}
+
+std::optional<Across> across_attachments(duckdb::ClientContext &context, const Resolved &resolved,
+                                         const Sign &sign) {
+    if (resolved.kind != Kind::table || !resolved.bare) {
+        return std::nullopt;
+    }
+    std::optional<Across> across;
+    try {
+        context.RunFunctionInTransaction(
+            [&] { across = across_in_transaction(context, resolved, sign); });
+    } catch (const std::exception &) {
+        return std::nullopt; // in doubt: the read goes by its attachment alone
+    }
+    return across;
 }
 
 std::string source_of(const TableRef &table) {
