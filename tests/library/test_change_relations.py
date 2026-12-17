@@ -134,6 +134,29 @@ def test_a_relation_over_a_frame_edited_in_place_reads_and_keys_its_old_rows():
     assert_key(relation, changed=False, before=first)
 
 
+def test_a_relation_over_a_frame_named_by_its_variable_keys_the_rows_it_returns():
+    """A frame read through the name of the Python variable holding it, then
+    edited in place (`df.loc`) and the variable bound again: the relation
+    keeps the frame it resolved when made (a shallow copy, which pandas'
+    copy-on-write leaves on the old buffer), so it returns its old rows, and
+    its key moves exactly when the rows it returns do.
+    Break: a key that resolves the name again at each read, so it follows
+    the variable while the relation gives its first rows.
+    """
+    con = engine._connection()
+    df = pd.DataFrame({"a": [1, 2, 3]})
+    relation = con.sql("SELECT a FROM df ORDER BY a")
+    old = relation.fetchall()
+    first = assert_key(relation, changed=False, before=None)
+    df.loc[0, "a"] = 9
+    assert relation.fetchall() == old
+    assert_key(relation, changed=False, before=first)
+    df = pd.DataFrame({"a": [7, 8, 9]})
+    assert relation.fetchall() == old
+    assert_key(relation, changed=False, before=first)
+    assert con.sql("SELECT a FROM df ORDER BY a").fetchall() == [(7,), (8,), (9,)]
+
+
 @pytest.mark.parametrize("where", ["session", "user", "user's cursor"])
 def test_a_relation_over_an_unchanged_table_and_file_is_keyed_with_no_read(
     where, tmp_path, facts_alone
