@@ -71,6 +71,14 @@ struct Resolved {
 ///         since `resolve`, or, on Windows, a file attached read-only.
 [[nodiscard]] std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &resolved);
 
+/// Say whether an attached database's path is remote: a URL scheme other
+/// than `file://` (`s3://`, `https://`, ...), or a prefix DuckDB's file
+/// system takes as remote. Another program can write there without
+/// DuckDB's commit, so such a database is always in doubt.
+/// @param path The path it was attached from.
+/// @return True when it is not a local file.
+[[nodiscard]] bool remote_database_path(std::string_view path);
+
 /// The name a table is filed under in the memory of signs: its database's
 /// identity, its schema and its name, never the text the user typed.
 /// @param table The table.

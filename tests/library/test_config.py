@@ -165,6 +165,38 @@ def test_a_budget_the_shared_connection_refuses_changes_nothing():
     assert engine._memory_limit(con) == 2 * 10**9
 
 
+def test_a_busy_connection_is_taken_without_its_write_count():
+    """A connection running a query is taken all the same; the write count
+    (#115) is not installed on it then, so every read of its tables hashes:
+    in doubt, never a stale key."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1 AS x")
+    entered, release = threading.Event(), threading.Event()
+
+    def wait(x: int) -> int:
+        entered.set()
+        release.wait(30)
+        return x
+
+    con.create_function("wait", wait, return_type=duckdb.sqltypes.BIGINT)
+    query = threading.Thread(target=lambda: con.sql("SELECT wait(1)").fetchall())
+    query.start()
+    try:
+        assert entered.wait(30)
+        sq.set_config(connection=con)
+        assert sq.get_config().connection is con
+    finally:
+        release.set()
+        query.join()
+    start = engine._full_reads()
+    first = _native.read("t").key
+    second = _native.read("t").key
+    assert engine._full_reads() - start == 2
+    assert first == second == engine._fresh_key("t")
+    engine._reset_session()
+    con.close()
+
+
 def test_the_shared_connection_reads_python_objects():
     """sqlearn's own connection is duckdb-python's, so it reads a Python
     object by its name (its replacement scan)."""

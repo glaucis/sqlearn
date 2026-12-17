@@ -18,6 +18,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -40,6 +41,7 @@ using sq::session::full_reads;
 using sq::session::install_write_count;
 using sq::session::key_named;
 using sq::session::Named;
+using sq::session::remote_database_path;
 using sq::session::resolve;
 using sq::session::sign_of;
 
@@ -280,7 +282,11 @@ TEST_CASE("a query reading a table resolves to it, with no doubt", "[sources]") 
     CHECK(resolved.read_databases.front() == resolved.tables.front().db);
     const auto sign = sign_of(*x.con.context, resolved);
     REQUIRE(sign.has_value());
-    CHECK(sign.value_or(sq::session::Sign{}).parts.size() == 1);
+    const auto parts = sign.value_or(sq::session::Sign{}).parts;
+    // One database, and every setting of the connection.
+    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 1);
+    CHECK(std::ranges::any_of(parts,
+                              [](const auto &p) { return p.starts_with("setting:TimeZone="); }));
 }
 
 TEST_CASE("anything but a table under a projection of its columns is a doubt, by name",
@@ -307,4 +313,57 @@ TEST_CASE("a read in an open transaction has no sign", "[sources]") {
     CHECK(resolved.doubts.empty());
     CHECK_FALSE(sign_of(*x.con.context, resolved).has_value());
     run(x.con, "ROLLBACK");
+}
+
+TEST_CASE("a setting the key reads is in a table's sign", "[sources]") {
+    // A struct's timestamp is hashed through its text, which follows the
+    // time zone: the same rows, another key.
+    Counted x;
+    run(x.con, "SET TimeZone = 'UTC'");
+    run(x.con, "CREATE TABLE t AS SELECT {'a': TIMESTAMPTZ '2024-01-01 00:00:00+00'} AS s");
+    const auto utc = read(x.con, "t");
+    CHECK(read(x.con, "t").reads == 0);
+    run(x.con, "SET TimeZone = 'Asia/Tokyo'");
+    const auto tokyo = read(x.con, "t");
+    CHECK(tokyo.reads == 1);
+    CHECK_FALSE(same(tokyo.key, utc.key));
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("an unrelated setting hashes a table once, with the same key", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(10)");
+    const auto first = read(x.con, "t");
+    run(x.con, "SET enable_progress_bar = true");
+    const auto after = read(x.con, "t");
+    CHECK(after.reads == 1);
+    CHECK(same(after.key, first.key));
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("a write to a temporary table after its key is remembered hashes it", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TEMP TABLE t AS SELECT 1 AS x");
+    const auto first = read(x.con, "t");
+    CHECK(read(x.con, "t").reads == 0);
+    run(x.con, "INSERT INTO t VALUES (2)");
+    const auto after = read(x.con, "t");
+    CHECK(after.reads == 1);
+    CHECK_FALSE(same(after.key, first.key));
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("a database file at a remote path is told from a local one", "[sources]") {
+    for (const std::string path :
+         {"s3://bucket/f.duckdb", "https://host/f.duckdb", "http://host/f.duckdb",
+          "hf://datasets/x/f.duckdb", "gs://b/f.duckdb", "az://c/f.duckdb", "md://x", "S3://B/F"}) {
+        INFO(path);
+        CHECK(remote_database_path(path));
+    }
+    for (const std::string path :
+         {"", ":memory:", "/tmp/f.duckdb", "f.duckdb", "./dir/f.duckdb", "C://data/f.duckdb",
+          "C:\\data\\f.duckdb", "file:///tmp/f.duckdb"}) {
+        INFO(path);
+        CHECK_FALSE(remote_database_path(path));
+    }
 }

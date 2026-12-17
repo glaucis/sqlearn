@@ -41,11 +41,13 @@ constraint_value(
 # DuckDB's core_functions and parquet, registered when the program loads:
 # `sum`, `avg` and `list_value` live in the first, and the estimate's query
 # calls the first of them (//engine/sqllogic registers it the same way); the
-# string rule's test reads a Parquet file.
+# string rule's test reads a Parquet file; icu gives TimeZone, which the
+# sources' test sets.
 sq_static_extension_registration(
     name = "registration",
     extensions = [
         "core_functions",
+        "icu",
         "parquet",
     ],
 )
@@ -90,6 +92,7 @@ cc_binary(
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:icu",
         "//engine/bazel/duckdb:parquet",
     ],
 )

@@ -10,6 +10,7 @@
 #include "session/session.hpp"
 #include "session/writes.hpp"
 
+#include "duckdb/common/exception.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
@@ -74,14 +75,20 @@ bool closed(const nb::object &object) {
 /// through header-inline members alone, as MSVC links no other of
 /// duckdb-python's: `ConnectionGuard::GetConnection`, `Connection::context`
 /// and `ClientContext::db`. A closed connection gets nothing: no read runs on
-/// it.
+/// it. Nor does a busy one (running a query, or called back from one): it is
+/// taken all the same, and without the count every read of its tables is in
+/// doubt and hashed, never a stale key.
 /// @param con The connection.
 void count_writes(duckdb::DuckDBPyConnection &con) {
     if (con.con.ConnectionIsClosed()) {
         return;
     }
-    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
-    session::install_write_count(*con.con.GetConnection().context->db);
+    try {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
+        session::install_write_count(*con.con.GetConnection().context->db);
+    } catch (const duckdb::ResourceInUseException &) {
+        return; // busy: the count is installed by a later set_config, if any
+    }
 }
 
 /// Whether the over-half warning has been given, once for the process.

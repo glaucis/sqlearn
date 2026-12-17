@@ -13,7 +13,6 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 
-#include <cstddef>
 #include <cstdint>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -96,41 +95,13 @@ bool names_table(duckdb::Connection &con, const std::string &text) {
     return called(con, text);
 }
 
-/// Say whether the text starts with a scheme other than `file`.
-/// @param text Any text.
-/// @return True for `<scheme>://`, `file://` excepted.
-bool remote(std::string_view text) {
-    const auto colon = text.find("://");
-    // A one-letter scheme is a Windows drive (`C://x`), far more likely
-    // than a URL.
-    if (colon == std::string_view::npos || colon < 2) {
-        return false;
-    }
-    // RFC 3986: a letter, then letters, digits, plus, minus and dot.
-    for (std::size_t i = 0; i < colon; ++i) {
-        const auto c = text.at(i);
-        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-        const bool more = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
-        if (!letter && !(i > 0 && more)) {
-            return false;
-        }
-    }
-    std::string scheme(text.substr(0, colon));
-    for (auto &c : scheme) {
-        if (c >= 'A' && c <= 'Z') {
-            c = static_cast<char>(c - 'A' + 'a');
-        }
-    }
-    return scheme != "file";
-}
-
 } // namespace
 
 Named classify(duckdb::Connection &con, std::string_view text, bool is_path) {
     if (!is_path && !text.empty() && names_table(con, std::string(text))) {
         return Named::table;
     }
-    return remote(text) ? Named::remote_file : Named::file;
+    return detail::remote(text) ? Named::remote_file : Named::file;
 }
 
 std::string from_sql(Named kind, std::string_view text) {

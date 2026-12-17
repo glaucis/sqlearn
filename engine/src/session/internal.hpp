@@ -68,4 +68,10 @@ std::vector<Candidate> candidates_of(duckdb::Connection &con,
 /// @return True when one exists, which shadows a database's.
 bool shadowed(duckdb::Connection &con, const std::string &table);
 
+/// Say whether the text starts with a scheme other than `file`.
+/// @param text Any text.
+/// @return True for `<scheme>://`, `file://` excepted; a one-letter scheme is
+///         a Windows drive, not a URL.
+[[nodiscard]] bool remote(std::string_view text);
+
 } // namespace sq::session::detail

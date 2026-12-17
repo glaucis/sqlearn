@@ -46,6 +46,16 @@ duckdb::unique_ptr<duckdb::QueryResult> must_read(duckdb::Connection &con, const
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
 /// read before it, unless the sign is in doubt (spec 4.1, 4.2).
+///
+/// The sign is read before the data, and DuckDB runs the commit hook after
+/// `transaction->Commit()` has made a commit visible
+/// (`TransactionContext::Commit`), so a key is never remembered under a count
+/// older than its data. One window remains, recorded here as a property:
+/// between another connection's commit becoming visible and its hook adding
+/// one, a read may recall the key from before that commit. That writer's
+/// `COMMIT` has not returned yet, so the read is ordered before a write still
+/// in progress; once the `COMMIT` has returned, the count has moved and no
+/// read recalls the old key.
 /// @param con The connection.
 /// @param from The query reading it.
 /// @return Its content's key.

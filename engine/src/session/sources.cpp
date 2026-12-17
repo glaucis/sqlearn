@@ -7,6 +7,7 @@
 /// the read is hashed and nothing is remembered.
 #include "session/sources.hpp"
 
+#include "session/internal.hpp"
 #include "session/signs.hpp"
 #include "session/writes.hpp"
 
@@ -16,10 +17,14 @@
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/enums/logical_operator_type.hpp"
 #include "duckdb/common/enums/statement_type.hpp"
+#include "duckdb/common/file_system.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
+#include "duckdb/common/typedefs.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/function/aggregate_function.hpp"
@@ -28,6 +33,8 @@
 #include "duckdb/main/attached_database.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/database_manager.hpp"
+#include "duckdb/main/query_parameters.hpp"
+#include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/sql_statement.hpp"
 #include "duckdb/planner/expression.hpp"
@@ -193,6 +200,42 @@ void read_databases(duckdb::ClientContext &context, const duckdb::StatementPrope
     }
 }
 
+/// The connection's settings as parts of a sign: every row of
+/// `duckdb_settings()`, the connection's effective values, since a setting
+/// can change a content key without a write (the text of a timestamp in a
+/// struct follows `TimeZone`).
+/// @param context The connection.
+/// @return `"setting:<name>=<value>"` each; `std::nullopt` when DuckDB
+///         refuses the query.
+std::optional<std::vector<std::string>> settings(duckdb::ClientContext &context) {
+    auto result =
+        context.Query("SELECT name, value FROM duckdb_settings()", duckdb::QueryParameters());
+    if (result->HasError()) {
+        return std::nullopt;
+    }
+    std::vector<std::string> parts;
+    for (auto chunk = result->Fetch(); chunk && chunk->size() != 0; chunk = result->Fetch()) {
+        for (duckdb::idx_t row = 0; row < chunk->size(); ++row) {
+            parts.push_back("setting:" + chunk->GetValue(0, row).ToString() + "=" +
+                            chunk->GetValue(1, row).ToString());
+        }
+    }
+    return parts;
+}
+
+/// Say whether an attached database may be written by another program
+/// without DuckDB's commit: a catalog not DuckDB's own, or a remote path.
+/// @param db The database.
+/// @return True when it is.
+bool written_elsewhere(duckdb::AttachedDatabase &db) {
+    if (!db.GetCatalog().IsDuckCatalog()) {
+        return true;
+    }
+    const auto &original = db.GetOriginalPath();
+    return remote_database_path(db.StoredPath()) ||
+           (original.has_value() && remote_database_path(*original));
+}
+
 /// The text of a database's part of a sign.
 std::string part_of(const WriteCount &count) {
     return std::format("db:{}:{}:{}", count.id.instance, count.id.oid, count.count);
@@ -234,7 +277,11 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
     std::ranges::sort(wanted);
     const auto [last, end] = std::ranges::unique(wanted);
     wanted.erase(last, end);
-    std::optional<Sign> sign = Sign{};
+    auto parts = settings(context);
+    if (!parts) {
+        return std::nullopt;
+    }
+    std::optional<Sign> sign = Sign{.parts = *std::move(parts)};
     // A transaction of its own, so the attached databases are those
     // committed now; the counts themselves are read outside any snapshot.
     context.RunFunctionInTransaction([&] {
@@ -248,7 +295,7 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
             }
             auto &db = **found;
             const auto counted = write_count(context, db);
-            if (!counted || counted->id != id || !db.GetCatalog().IsDuckCatalog()) {
+            if (!counted || counted->id != id || written_elsewhere(db)) {
                 sign.reset();
                 return;
             }
@@ -267,6 +314,10 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
         std::ranges::sort(sign->parts);
     }
     return sign;
+}
+
+bool remote_database_path(std::string_view path) {
+    return detail::remote(path) || duckdb::FileSystem::IsRemoteFile(std::string(path));
 }
 
 std::string source_of(const TableRef &table) {
