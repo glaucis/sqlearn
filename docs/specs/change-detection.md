@@ -157,7 +157,7 @@ and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
 | # | Case | Rule |
 |---|---|---|
 | A1 | A table of an in-memory database | The write count of its database |
-| A2 | A table of a database file | The same, plus the file's facts (§4.3) for the time the file was not attached |
+| A2 | A table of a database file | The same; a file attached again is hashed once (§4.2, A2's note) |
 | A3 | A temporary table | The write count of its connection's temporary database |
 | A4 | A view | The write counts of every database its tables are in, plus the connection's settings and variables |
 
@@ -208,22 +208,24 @@ the process (not a pointer, not a name): detaching one file and attaching
 another under the same name is another database.
 
 **A2, the time the file was closed.** The count starts from zero when a file
-is attached. For a file attached again in one process, the memory also holds
-the facts of the file and of its `.wal` file (§4.3) and the checkpoint number
-in the file's header; all the same means nobody wrote to it meanwhile.
-Anything else is a hash. While the file is attached DuckDB's lock keeps other
-programs on the same machine from writing it (shown by the trial, T5;
-another machine over a shared folder: Tomas's accepted gap, #117).
+is attached, so a file attached again is another database: its tables are
+hashed once, then keyed by the new attachment's write count, whatever
+happened to the file while it was not attached. While the file is attached
+DuckDB's lock keeps other programs on the same machine from writing it (shown
+by the trial, T5; another machine over a shared folder: Tomas's accepted gap,
+#117).
 
-*Built and withdrawn on 2026-12-17 (part 3, Task 5):* the facts are read at
-the path, while DuckDB reads the file it has open, and the two can be
-different files: a copy of the same database (the same identifier and
-checkpoint number, edited apart) renamed over the path while it is attached
-left the second copy's facts filed under the first copy's data, and a later
-attachment recalled that stale key. A table of a file attached again is now
-hashed once, then keyed by its new attachment's write count. A later part may
-bring A2 back by capturing the path's file identity when the hook first sees
-the attachment.
+*Withdrawn (2026-12-17):* the first design of A2 kept, for a file attached
+again in one process, the facts of the file and of its `.wal` file (§4.3) and
+the checkpoint number in the file's header, and recalled the key when all were
+the same. It was built on the branch and withdrawn before merge (part 3,
+Task 5): the facts are read at the path, while DuckDB reads the file it has
+open, and the two can be different files. A copy of the same database (the
+same identifier and checkpoint number, edited apart) renamed over the path
+while it was attached left the second copy's facts filed under the first
+copy's data, and a later attachment recalled that stale key. A later part may
+bring the recall back by capturing the path's file identity when the hook
+first sees the attachment.
 
 **The identity, as the trial showed it (T3):** (an id sqlearn gives each
 DuckDB instance when it installs the hook; the attachment's `oid`). DuckDB

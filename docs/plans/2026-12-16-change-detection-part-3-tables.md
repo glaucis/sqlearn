@@ -229,9 +229,16 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 ### Task 5: A database file attached again (A2)
 
-*Built and withdrawn on 2026-12-17: the facts at the path and the file DuckDB
-has open can differ (a rename over the path while attached); a file attached
-again hashes once (the spec's A2 note).*
+*Steps below withdrawn on 2026-12-17, built on the branch and withdrawn
+before merge: the facts at the path and the file DuckDB has open can differ (a
+rename over the path while attached). Built instead: a file attached again is
+hashed once (the spec's A2 note).*
+
+- [x] **Built instead:** tests `"a file attached again is hashed once, then
+  keyed with no read"`, `"a file written by another instance between two
+  attachments is hashed"`, `"a copy of the same database moved over the path
+  while attached is hashed"`, `"an in-memory database attached again is
+  hashed"`. Commits `ea0aefe0` (withdrawn) and `a6a7464d`.
 
 **Files:**
 
@@ -246,13 +253,15 @@ again hashes once (the spec's A2 note).*
   one attachment can be recalled in the next only when they are all equal
   and the file was not "too fresh" (§4.3's rule) when remembered.
 
-- [ ] **Step 1:** Tests: `"a file attached again unchanged is keyed with no
-  read"`, `"a file written by another process between two attachments is
-  hashed"` (a `subprocess`-free C++ test: a second `duckdb::DuckDB` on the
-  file while the first has detached it), `"a file written within the same
-  second it was remembered is hashed"`.
-- [ ] **Step 2:** Run; fail; implement; pass. Commit `feat: a database file
-  attached again is known by its facts (#115)`.
+- [ ] **Step 1 (withdrawn, not to be done as written):** Tests:
+      `"a file attached again unchanged is keyed with no read"`,
+      `"a file written by another process between two attachments is hashed"` (a
+      `subprocess`-free C++ test: a second `duckdb::DuckDB` on the file while
+      the first has detached it),
+      `"a file written within the same second it was remembered is hashed"`.
+- [ ] **Step 2 (withdrawn, not to be done as written):** Run; fail;
+  implement; pass. Commit `feat: a database file attached again is known by
+  its facts (#115)`.
 
 ### Task 6: The five places
 
