@@ -3,8 +3,12 @@
 /// source to the sign it had and the data key computed for it, so a later read
 /// whose sign is equal gives the remembered key without hashing the data. It
 /// holds signs and keys only: no data and no reference to a user's object.
+/// Two such memories: one of tables and views, whose sign is a `Sign` and
+/// whose key a `ContentKey`; one of local files learned too fresh (spec
+/// 4.3), whose sign is the file's facts and whose key its bytes' hash.
 #pragma once
 
+#include "session/facts.hpp"
 #include "session/session.hpp"
 
 #include <cstddef>
@@ -25,9 +29,23 @@ struct Sign {
     auto operator<=>(const Sign &) const = default;
 };
 
-/// The memory: at most `kBound` sources, the least recently used forgotten
+/// What the memory of files keeps of a file learned too fresh, under its
+/// facts: its bytes' hash, and whether the facts were still too fresh when
+/// it was remembered (then the bytes are hashed once more before the entry
+/// is trusted).
+struct FileMemo {
+    /// The lowercase hex SHA-256 of its bytes.
+    std::string bytes;
+    /// Whether its facts were too fresh when remembered.
+    bool fresh;
+    auto operator<=>(const FileMemo &) const = default;
+};
+
+/// A memory: at most `kBound` sources, the least recently used forgotten
 /// first. Every member is safe to call from any thread.
-class SignMemory {
+/// @tparam S What a source shows before its data is read.
+/// @tparam K What was computed for it under that sign.
+template <class S, class K> class Memory {
 public:
     /// The most sources it holds.
     static constexpr std::size_t kBound = 4096;
@@ -38,13 +56,13 @@ public:
     /// @return The remembered key when the remembered sign equals `sign`, and
     ///         the entry counts as used; `std::nullopt` otherwise, and always
     ///         under a `SignBypass` on this thread.
-    [[nodiscard]] std::optional<ContentKey> recall(const std::string &source, const Sign &sign);
+    [[nodiscard]] std::optional<K> recall(const std::string &source, const S &sign);
 
     /// Remember the key computed for a source under its sign, replacing the
     /// source's earlier entry; the least recently used source is forgotten
     /// when the bound is passed. Does nothing under a `SignBypass` on this
     /// thread.
-    void remember(const std::string &source, Sign sign, ContentKey key);
+    void remember(const std::string &source, S sign, K key);
 
     /// Forget every entry.
     void forget_all();
@@ -54,8 +72,8 @@ public:
 
 private:
     struct Entry {
-        Sign sign;
-        ContentKey key;
+        S sign;
+        K key;
         std::list<std::string>::iterator used;
     };
     mutable std::mutex mutex_;
@@ -64,10 +82,26 @@ private:
     std::list<std::string> order_;
 };
 
-/// The process's one memory.
+/// The memory of tables and views.
+using SignMemory = Memory<Sign, ContentKey>;
+/// The memory of local files learned too fresh, filed by `"file:"` and the
+/// file's real path.
+using FileMemory = Memory<FileFacts, FileMemo>;
+
+// Both are compiled once, in signs.cpp.
+extern template class Memory<Sign, ContentKey>;
+extern template class Memory<FileFacts, FileMemo>;
+
+/// The process's one memory of tables and views.
 [[nodiscard]] SignMemory &signs();
 
-/// While one is alive on a thread, the memory neither recalls nor remembers
+/// The process's one memory of files.
+[[nodiscard]] FileMemory &file_signs();
+
+/// Forget every entry of both memories.
+void forget_all_signs();
+
+/// While one is alive on a thread, neither memory recalls nor remembers
 /// there, and keeps its entries as they were: the oracle's way to a full read.
 class SignBypass {
 public:

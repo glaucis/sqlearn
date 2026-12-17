@@ -10,6 +10,7 @@ test_inputs_arrow.py, which Windows skips: pyarrow has no Windows arm64 wheel.
 """
 
 import gc
+import hashlib
 import os
 import sys
 import warnings
@@ -326,9 +327,12 @@ def _file_entry(path):
     ctime_ns, birth_ns, identity, identity_high, device, bytes)`, each fact
     Python's `os.stat` shows checked, the rest (the birth time everywhere,
     Windows' change time, identity and volume) left to the C++ test of the
-    facts, which reads them as the system gives them."""
+    facts, which reads them as the system gives them. Each test's file is
+    written just before it is read, so it is too fresh to be known by its
+    facts alone (#115): its key holds its bytes' SHA-256."""
     stat = os.stat(path)
     real = os.path.realpath(path)
+    content = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     if sys.platform == "win32":
         # Python 3.12's st_ctime is the creation time here, not ChangeTime.
         return (
@@ -340,7 +344,7 @@ def _file_entry(path):
             mock.ANY,
             mock.ANY,
             mock.ANY,
-            None,
+            content,
         )
     if sys.platform == "darwin":
         device = stat.st_dev & 0xFFFFFFFF
@@ -355,7 +359,7 @@ def _file_entry(path):
         stat.st_ino,
         0,
         device,
-        None,
+        content,
     )
 
 

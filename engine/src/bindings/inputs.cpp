@@ -803,6 +803,10 @@ void add_inputs(nb::module_ &m) {
         "Return how many content hashes this process has computed, for the tests\n"
         "that count full reads.");
     m.def(
+        "_byte_reads", [] { return session::byte_reads(); },
+        "Return how many files' bytes this process has hashed (files too fresh\n"
+        "to be known by their facts alone), for the tests that count them.");
+    m.def(
         "_fresh_key",
         [](const nb::object &data) {
             // The source is dropped on return: the oracle leaks nothing. The
@@ -815,7 +819,7 @@ void add_inputs(nb::module_ &m) {
         "Return the key `read` gives `data`, from a full read; the oracle the tests\n"
         "compare every shortcut with.");
     m.def(
-        "_forget_signs", [] { session::signs().forget_all(); },
+        "_forget_signs", [] { session::forget_all_signs(); },
         "Forget every sign the memory holds, for the tests that start from an empty\n"
         "memory.");
     m.def(

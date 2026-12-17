@@ -1,10 +1,12 @@
 /// @file
-/// The data keys: the content hash, the keys of local files, and the tables
+/// The data keys: the content hash, the keys of local files (by their facts,
+/// and their bytes when too fresh), and the tables
 /// of a database file with the memory that notices an edit in place.
 #include "core/error.hpp"
 #include "session/facts.hpp"
 #include "session/internal.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
@@ -14,12 +16,19 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "mbedtls/include/mbedtls_wrapper.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <functional>
+// std::ios and std::streamsize: misc-include-cleaner counts it used,
+// include-what-you-use takes them from <fstream>.
+#include <ios> // IWYU pragma: keep
 #include <map>
 #include <mutex>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
@@ -49,6 +58,10 @@ namespace {
 /// The content hashes computed so far.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::uint64_t> full_read_count{0};
+
+/// The files whose bytes were hashed so far.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint64_t> byte_read_count{0};
 
 /// The sort of the memory of the last reads: a database file and a table.
 using Place = std::pair<std::string, std::string>;
@@ -169,7 +182,106 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
     return key;
 }
 
-std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern) {
+namespace {
+
+/// The tests' hook, run after a file's bytes are hashed and before its facts
+/// are read again.
+thread_local std::function<void()>
+    after_bytes_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+/// How many bytes a file is hashed by at a time: the file is never held in
+/// memory whole.
+constexpr std::size_t kChunk = std::size_t{1} << 20U;
+
+/// Hash a file's bytes, streamed in chunks through DuckDB's own SHA-256.
+/// @param file The file.
+/// @return The lowercase hex SHA-256 of its bytes.
+/// @throws core::UserError When it cannot be opened or read.
+std::string hash_bytes(const std::filesystem::path &file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw core::UserError(std::format("Cannot read '{}'.", file.string()),
+                              "The file could not be opened.",
+                              "Check that it exists and is readable.");
+    }
+    duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
+    std::string chunk(kChunk, '\0');
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        const auto got = static_cast<std::size_t>(in.gcount());
+        if (got == 0) {
+            break;
+        }
+        if (got < chunk.size()) {
+            chunk.resize(got);
+        }
+        state.AddString(chunk);
+    }
+    if (in.bad()) {
+        throw core::UserError(std::format("Cannot read '{}'.", file.string()),
+                              "Reading its bytes failed.", "Check that it is readable.");
+    }
+    ++byte_read_count;
+    std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
+    state.FinishHex(hex.data());
+    return hex;
+}
+
+/// Say whether a file's facts are too fresh to know it by alone.
+/// @param facts Its facts.
+/// @param now The moment sqlearn looks.
+/// @return True when its modification or change time is within the margin of
+///         `now`, or after it.
+bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    const auto since = (now - kFreshMargin).time_since_epoch().count();
+    return facts.mtime_ns > since || facts.ctime_ns > since;
+}
+
+/// Key one match: by its facts, and its bytes' hash when too fresh or learned
+/// so (the rule at `file_key`).
+/// @param file The match.
+/// @param now The moment sqlearn looks.
+/// @return Its key.
+/// @throws core::UserError When its facts or bytes cannot be read.
+FileStat key_one(const std::filesystem::path &file,
+                 std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    auto facts = file_facts(file);
+    const auto source = "file:" + facts.path;
+    const bool fresh = too_fresh(facts, now);
+    const auto memo = file_signs().recall(source, facts);
+    if (!fresh && memo && !memo->fresh) {
+        // Confirmed when no longer fresh, its facts unchanged since: no write
+        // came after that hash without moving a fact.
+        return {.facts = std::move(facts), .bytes = memo->bytes};
+    }
+    if (!fresh && !memo) {
+        // Never learned fresh: its facts alone are its key.
+        return {.facts = std::move(facts), .bytes = std::nullopt};
+    }
+    // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
+    // and remember them only when its facts did not move during the read.
+    auto bytes = hash_bytes(file);
+    if (after_bytes_hook) {
+        after_bytes_hook();
+    }
+    if (file_facts(file) == facts) {
+        file_signs().remember(source, facts, FileMemo{.bytes = bytes, .fresh = fresh});
+    }
+    return {.facts = std::move(facts), .bytes = std::move(bytes)};
+}
+
+} // namespace
+
+std::uint64_t byte_reads() noexcept {
+    return byte_read_count.load();
+}
+
+void set_after_bytes_hook(std::function<void()> hook) {
+    after_bytes_hook = std::move(hook);
+}
+
+std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern,
+                               std::chrono::sys_time<std::chrono::nanoseconds> now) {
     const auto found =
         run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
     std::vector<FileStat> stats;
@@ -181,7 +293,7 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
             const auto text = chunk->GetValue(0, row).ToString();
             const std::filesystem::path match(std::u8string(text.begin(), text.end()));
             try {
-                stats.push_back({.facts = file_facts(match), .bytes = std::nullopt});
+                stats.push_back(key_one(match, now));
             } catch (const core::UserError &) {
                 std::error_code ec;
                 const auto status = std::filesystem::status(match, ec);
@@ -192,11 +304,11 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
                     // with no writer would block the read).
                     continue;
                 }
-                // A regular file whose facts cannot be read (a name the
-                // system refuses), or one gone since the glob: no facts
-                // follow this match's data. The whole input is then hashed,
-                // so its key is one kind, never some matches by their facts
-                // and others by their bytes.
+                // A regular file whose facts or bytes cannot be read (a name
+                // the system refuses, no permission), or one gone since the
+                // glob: no key follows this match's data. The whole input is
+                // then hashed, so its key is one kind, never some matches by
+                // their facts and others by their content.
                 unknown = true;
             }
         }

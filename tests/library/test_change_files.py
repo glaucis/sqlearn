@@ -4,9 +4,11 @@ A file is keyed by every fact its file system keeps (path, size, times,
 identity, device). Each test reads before and after a change with
 `assert_file_key`: the key must be the key a fresh full read gives (never
 stale), and must differ from the key before when the content differs. The
-trial (T13) found these ways a file changes; a rewrite under one clock tick
-is still an expected failure until part 4's too-fresh rule."""
+trial (T13) found these ways a file changes. A file whose modification or
+change time is within 10 seconds of the read is too fresh to trust its facts:
+its key holds its bytes' hash too, so a rewrite under one clock tick is seen."""
 
+import hashlib
 import os
 import shutil
 import sys
@@ -39,11 +41,32 @@ def _write(path, text, mtime_ns):
     os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
+def _sha256(path):
+    """Return the lowercase hex SHA-256 of a file's bytes."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def assert_same_as_oracle(key, oracle):
+    """Check a file key against the oracle's (a fresh read, the memory
+    bypassed). They are equal, but for one difference the rule allows: a
+    file learned too fresh keeps its bytes' hash in its key for as long as
+    its facts stay the same, while the oracle, remembering nothing, keys it
+    by its facts alone once it is no longer fresh. There every fact must be
+    equal, and the hash the reader gave must be the file's bytes' now."""
+    assert key[0] == oracle[0] == "file"
+    assert len(key[1]) == len(oracle[1])
+    for entry, expected in zip(key[1], oracle[1], strict=True):
+        assert entry[:8] == expected[:8]
+        if entry[8] != expected[8]:
+            assert expected[8] is None, (entry, expected)
+            assert entry[8] == _sha256(entry[0])
+
+
 def assert_file_key(data, *, changed, before):
     """Read `data`; its key must be the oracle's and differ from `before`
     exactly when `changed` (a file is keyed by its stat: no full read)."""
     key = _native.read(data).key
-    assert key == engine._fresh_key(data)
+    assert_same_as_oracle(key, engine._fresh_key(data))
     if before is not None:
         assert (key != before) == changed
     return key
@@ -236,10 +259,11 @@ def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(tmp_path):
     coarse clock). Where none share a time in 2000 writes (macOS, most
     Linux) no stale key can come from a tie, and the test passes; Linux
     kernels before multigrain timestamps, and Windows, do tie. There the key
-    after the tie must not equal the key of the first state: today it does,
-    an expected failure until part 4's too-fresh rule.
+    after the tie must hold the second write's bytes' hash (the too-fresh
+    rule), so it is not the key of the first state.
     Break (macOS, Linux without ties): none; a coarse clock in `file_facts`
-    (facts.cpp) makes ties, and the expected failure shows.
+    (facts.cpp) makes ties, and with the margin 0 in `file_key` (keys.cpp)
+    the stale key shows.
     """
     path = tmp_path / "d.csv"
     real = os.path.realpath(path)
@@ -272,5 +296,20 @@ def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(tmp_path):
     # (the same file rewritten in place, its size and times tied), so a key
     # holding no hash of the bytes is the first write's key too.
     entry = _only_entry(path)
-    if entry[8] is None:
-        pytest.xfail("part 4: the too-fresh rule")
+    assert entry[8] == _sha256(path)
+
+
+def test_a_file_written_just_now_is_keyed_by_its_bytes(tmp_path):
+    """A file written within the margin is too fresh: its key holds its
+    bytes' SHA-256 beside its facts, one byte read a read, and no full read.
+    Break: `file_key` (keys.cpp) with the margin 0, so no file is fresh and
+    the key holds no hash.
+    """
+    path = tmp_path / "d.csv"
+    path.write_bytes(b"a\n1\n")
+    bytes_before = engine._byte_reads()
+    full_before = engine._full_reads()
+    entry = _only_entry(path)
+    assert entry[8] == _sha256(path)
+    assert engine._byte_reads() - bytes_before == 1
+    assert engine._full_reads() == full_before

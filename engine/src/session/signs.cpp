@@ -1,5 +1,6 @@
 #include "session/signs.hpp"
 
+#include "session/facts.hpp"
 #include "session/session.hpp"
 
 #include <cstddef>
@@ -20,7 +21,8 @@ int &bypass_depth() noexcept {
 
 } // namespace
 
-std::optional<ContentKey> SignMemory::recall(const std::string &source, const Sign &sign) {
+template <class S, class K>
+std::optional<K> Memory<S, K>::recall(const std::string &source, const S &sign) {
     if (bypass_depth() > 0) {
         return std::nullopt;
     }
@@ -33,7 +35,7 @@ std::optional<ContentKey> SignMemory::recall(const std::string &source, const Si
     return found->second.key;
 }
 
-void SignMemory::remember(const std::string &source, Sign sign, ContentKey key) {
+template <class S, class K> void Memory<S, K>::remember(const std::string &source, S sign, K key) {
     if (bypass_depth() > 0) {
         return;
     }
@@ -53,20 +55,33 @@ void SignMemory::remember(const std::string &source, Sign sign, ContentKey key) 
     }
 }
 
-void SignMemory::forget_all() {
+template <class S, class K> void Memory<S, K>::forget_all() {
     const std::scoped_lock lock(mutex_);
     entries_.clear();
     order_.clear();
 }
 
-std::size_t SignMemory::size() const {
+template <class S, class K> std::size_t Memory<S, K>::size() const {
     const std::scoped_lock lock(mutex_);
     return entries_.size();
 }
 
+template class Memory<Sign, ContentKey>;
+template class Memory<FileFacts, FileMemo>;
+
 SignMemory &signs() {
     static SignMemory memory;
     return memory;
+}
+
+FileMemory &file_signs() {
+    static FileMemory memory;
+    return memory;
+}
+
+void forget_all_signs() {
+    signs().forget_all();
+    file_signs().forget_all();
 }
 
 SignBypass::SignBypass() noexcept {

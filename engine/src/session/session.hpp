@@ -7,7 +7,9 @@
 
 #include "session/facts.hpp"
 
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -101,25 +103,56 @@ struct ContentKey {
 ///         atomic count never reset; a test takes two readings and compares.
 [[nodiscard]] std::uint64_t full_reads() noexcept;
 
+/// Count the hashes of a file's bytes made in this process.
+/// @return The number of files whose bytes `file_key` hashed (one a file a
+///         read), an atomic count never reset; a test takes two readings.
+[[nodiscard]] std::uint64_t byte_reads() noexcept;
+
 /// What one local file is known by (spec 4.3, B1): every fact its file
 /// system keeps, and the hash of its bytes when its facts alone may not
 /// follow its data.
 struct FileStat {
     /// The file's facts: real path, size, times, identity and device.
     FileFacts facts;
-    /// The hash of its bytes, or nothing when the facts alone key it.
+    /// The lowercase hex SHA-256 of its bytes, or nothing when the facts
+    /// alone key it.
     std::optional<std::string> bytes;
 };
 
-/// Key the files a path or glob names by their facts.
+/// How close to the moment sqlearn looks a file's modification or change
+/// time makes it too fresh to be known by its facts alone (spec 4.3): a
+/// rewrite within one clock tick can leave every fact the same (Windows'
+/// ticks, the trial's T13). DuckDB's own margin for its file cache.
+inline constexpr std::chrono::seconds kFreshMargin{10};
+
+/// Key the files a path or glob names by their facts, and by their bytes'
+/// hash too when too fresh (spec 4.3). Each match's facts are read before
+/// any byte. A match whose modification or change time is within
+/// `kFreshMargin` of `now`, or after it, is hashed, its facts read again
+/// after: equal, it is remembered fresh (the memory of files, `file_signs`);
+/// different, the key is given and nothing remembered. A match remembered
+/// fresh under equal facts, no longer fresh, is hashed once more: the same
+/// bytes and facts are remembered as no longer fresh, and from then on its
+/// key, bytes' hash included, comes from the memory with no read. Any other
+/// match is keyed by its facts alone, with no read.
 /// @param con The connection whose `glob` finds them.
 /// @param pattern A path or glob.
-/// @return Each match, sorted by the path DuckDB gave; empty when the facts of
-///         a regular file it matches cannot be read (a name the system
-///         refuses), so the caller keys the whole input by its content.
+/// @param now The moment sqlearn looks: the clock, or a moment a test
+///        gives.
+/// @return Each match, sorted by the path DuckDB gave; empty when the facts or
+///         the bytes of a regular file it matches cannot be read (a name the
+///         system refuses, no permission), so the caller keys the whole input
+///         by its content.
 /// @throws core::UserError When nothing matches; a folder, FIFO, device or
 ///         socket matches nothing.
-[[nodiscard]] std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern);
+[[nodiscard]] std::vector<FileStat>
+file_key(duckdb::Connection &con, std::string_view pattern,
+         std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
+
+/// The tests' seam: run after a file's bytes are hashed, before its facts
+/// are read again, on this thread; an empty function clears it.
+/// @param hook What to run.
+void set_after_bytes_hook(std::function<void()> hook);
 
 /// A table's storage, read from metadata: no row is scanned.
 struct Storage {

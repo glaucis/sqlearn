@@ -4,9 +4,12 @@
 #include "core/error.hpp"
 #include "session/facts.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 
 #include "duckdb.h"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/appender.hpp"
 #include "duckdb/main/connection.hpp"
@@ -26,7 +29,9 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -208,7 +213,9 @@ TEST_CASE("a file's key is its facts, sorted by path", "[keys]") {
     const auto a = folder.path / "a.csv";
     std::ofstream(b) << "x\n1\n2\n";
     std::ofstream(a) << "x\n1\n";
-    const auto keys = file_key(f.con, (folder.path / "*.csv").string());
+    // A moment past the margin: the files, just written, are not too fresh.
+    const auto later = std::chrono::system_clock::now() + std::chrono::minutes(1);
+    const auto keys = file_key(f.con, (folder.path / "*.csv").string(), later);
     REQUIRE(keys.size() == 2);
     CHECK(keys.at(0).facts == file_facts(a));
     CHECK(keys.at(1).facts == file_facts(b));
@@ -218,7 +225,7 @@ TEST_CASE("a file's key is its facts, sorted by path", "[keys]") {
     CHECK(keys.at(1).facts.size == 6);
     CHECK_FALSE(keys.at(0).bytes.has_value());
     CHECK(keys.at(0).facts.mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
-    CHECK(keys.at(0).facts == file_key(f.con, a.string()).at(0).facts);
+    CHECK(keys.at(0).facts == file_key(f.con, a.string(), later).at(0).facts);
     std::filesystem::last_write_time(a,
                                      std::filesystem::last_write_time(a) + std::chrono::hours(1));
     CHECK(file_key(f.con, a.string()).at(0).facts.mtime_ns != keys.at(0).facts.mtime_ns);
@@ -660,4 +667,175 @@ TEST_CASE("generated writes and rollbacks give the key of the same rows built fr
             last = key;
         }
     });
+}
+
+namespace {
+
+using sq::session::byte_reads;
+using sq::session::file_signs;
+using sq::session::set_after_bytes_hook;
+using sq::session::SignBypass;
+
+/// A moment `offset` after a file's modification time.
+/// @param file The file.
+/// @param offset How long after its modification time.
+/// @return The moment, as `file_key` takes it.
+std::chrono::sys_time<std::chrono::nanoseconds> after_written(const std::filesystem::path &file,
+                                                              std::chrono::nanoseconds offset) {
+    const auto facts = file_facts(file);
+    return std::chrono::sys_time<std::chrono::nanoseconds>(
+        std::chrono::nanoseconds(std::max(facts.mtime_ns, facts.ctime_ns)) + offset);
+}
+
+/// The lowercase hex SHA-256 of a file's bytes, as DuckDB's `sha256` gives it.
+/// @param f The connection.
+/// @param file The file.
+/// @return The hash.
+std::string sha256_of(Fixture &f, const std::filesystem::path &file) {
+    const auto result =
+        f.con.Query("SELECT sha256(content) FROM read_blob('" + file.string() + "')");
+    REQUIRE_FALSE(result->HasError());
+    const auto chunk = result->Fetch();
+    REQUIRE(chunk);
+    return chunk->GetValue(0, 0).ToString();
+}
+
+/// Clears the tests' hook on every path.
+struct HookCleared {
+    HookCleared() = default;
+    HookCleared(const HookCleared &) = delete;
+    HookCleared(HookCleared &&) = delete;
+    HookCleared &operator=(const HookCleared &) = delete;
+    HookCleared &operator=(HookCleared &&) = delete;
+    ~HookCleared() { set_after_bytes_hook({}); }
+};
+
+} // namespace
+
+// Broken by: `file_key` taking no file as fresh (the margin 0): the fresh
+// read's key has no bytes; or recalling a fresh entry with no hash, so the
+// read once no longer fresh hashes nothing.
+TEST_CASE("a fresh file is hashed until it is not fresh, then known by its facts", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto fresh = after_written(file, std::chrono::seconds(1));
+    const auto old = after_written(file, std::chrono::seconds(11));
+    const auto hash = sha256_of(f, file);
+
+    // Fresh: every read hashes its bytes, which its key holds.
+    auto start = byte_reads();
+    const auto first = file_key(f.con, file.string(), fresh);
+    REQUIRE(first.size() == 1);
+    CHECK(first.at(0).bytes == hash);
+    CHECK(first.at(0).facts == file_facts(file));
+    CHECK(file_key(f.con, file.string(), fresh).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 2);
+    // A time in the future is fresh too.
+    start = byte_reads();
+    CHECK(
+        file_key(f.con, file.string(), after_written(file, -std::chrono::seconds(5))).at(0).bytes ==
+        hash);
+    CHECK(byte_reads() == start + 1);
+
+    // No longer fresh: hashed once more, then its key, bytes and all, from
+    // the memory with no read.
+    start = byte_reads();
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 1);
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 1);
+
+    // The oracle and a new process know it by its facts alone.
+    {
+        const SignBypass bypass;
+        CHECK_FALSE(file_key(f.con, file.string(), old).at(0).bytes.has_value());
+    }
+    file_signs().forget_all();
+    CHECK_FALSE(file_key(f.con, file.string(), old).at(0).bytes.has_value());
+    CHECK(byte_reads() == start + 1);
+}
+
+// Broken by: the memory recalling an entry remembered fresh when its facts
+// come back no longer fresh, without hashing again: a write in the same tick
+// after the fresh read keeps the old bytes' hash.
+TEST_CASE("a file rewritten in its tick after a fresh read is hashed again once not fresh",
+          "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto first = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    REQUIRE(first.at(0).bytes.has_value());
+    // A coarse clock (Windows') ties a rewrite's every fact with the first
+    // write's; here the memory is given the first bytes under the facts of
+    // the rewrite, as such a tie would leave it.
+    std::ofstream(file) << "x\n2\n";
+    const auto now = file_facts(file);
+    file_signs().forget_all();
+    file_signs().remember(
+        "file:" + now.path, now,
+        sq::session::FileMemo{.bytes = first.at(0).bytes.value_or(std::string{}), .fresh = true});
+    const auto start = byte_reads();
+    const auto later =
+        file_key(f.con, file.string(), after_written(file, std::chrono::seconds(11)));
+    CHECK(later.at(0).bytes == sha256_of(f, file));
+    CHECK(later.at(0).bytes != first.at(0).bytes);
+    CHECK(byte_reads() == start + 1);
+    // The new bytes, confirmed with the file no longer fresh, are known from
+    // then on with no read.
+    CHECK(
+        file_key(f.con, file.string(), after_written(file, std::chrono::seconds(12))).at(0).bytes ==
+        sha256_of(f, file));
+    CHECK(byte_reads() == start + 1);
+}
+
+// Broken by: `file_key` remembering a fresh file without reading its facts
+// again after the hash (or ignoring that they differ).
+TEST_CASE("a file changed during its read is not remembered", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto fresh = after_written(file, std::chrono::seconds(1));
+    const HookCleared cleared;
+    set_after_bytes_hook([&file] { std::ofstream(file) << "x\n1\n2\n"; });
+    const auto key = file_key(f.con, file.string(), fresh);
+    REQUIRE(key.size() == 1);
+    CHECK(key.at(0).bytes.has_value());
+    CHECK(file_signs().size() == 0);
+    // Unchanged during its read, it is remembered.
+    set_after_bytes_hook({});
+    static_cast<void>(file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1))));
+    CHECK(file_signs().size() == 1);
+    file_signs().forget_all();
+}
+
+// Broken by: `file_key` hashing every match's bytes (every file taken as
+// fresh), or reading each match's data (`full_reads`).
+TEST_CASE("a glob of 10,000 files none fresh reads no byte", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kFiles = 10'000;
+    const auto past = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    for (int i = 0; i < kFiles; ++i) {
+        const auto file = folder.path / std::format("f{:05}.csv", i);
+        std::ofstream(file) << "x\n" << i << "\n";
+        std::filesystem::last_write_time(file, past);
+    }
+    // The change time moved with the write: the margin is taken from a moment
+    // past it.
+    const auto now = after_written(folder.path / "f09999.csv", std::chrono::seconds(11));
+    const auto bytes = byte_reads();
+    const auto full = full_reads();
+    const auto keys = file_key(f.con, (folder.path / "*.csv").string(), now);
+    CHECK(keys.size() == kFiles);
+    CHECK(std::ranges::none_of(keys, [](const auto &key) { return key.bytes.has_value(); }));
+    CHECK(byte_reads() == bytes);
+    CHECK(full_reads() == full);
 }
