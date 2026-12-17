@@ -275,6 +275,93 @@ def test_two_threads_learn_their_own_steps():
     assert results == {2: {"age": 20}, 3: {"age": 30}}
 
 
+class RefusalError(Exception):
+    """A user's own error, raised by a step's own method."""
+
+
+class Flaky(Clip):
+    """A Clip whose `to_learn`, `after_learn` or `to_apply` raises a
+    `RefusalError` while `failing` names it."""
+
+    failing = ""
+
+    def to_learn(self, x):
+        """Raise while failing, else learn as Clip does."""
+        if self.failing == "to_learn":
+            raise RefusalError("to_learn says no")
+        return super().to_learn(x)
+
+    def after_learn(self, learned):
+        """Raise while failing, else accept what was learned."""
+        if self.failing == "after_learn":
+            raise RefusalError("after_learn says no")
+
+    def to_apply(self, x, learned):
+        """Raise while failing, else apply as Clip does."""
+        if self.failing == "to_apply":
+            raise RefusalError("to_apply says no")
+        return super().to_apply(x, learned)
+
+
+def in_another_thread(work) -> None:
+    """Run `work` in another thread, bounded: a lock left held by the failed
+    call makes it wait, and the wait is a failure here, not a hang."""
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            work()
+        except BaseException as error:  # noqa: BLE001 - shown after the join
+            errors.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=60)
+    assert not thread.is_alive(), "the session's connection is still held"
+    assert not errors, errors
+
+
+@pytest.mark.parametrize("method", ["to_learn", "after_learn"])
+def test_a_method_raising_in_learn_reaches_the_caller(method):
+    """What `to_learn` or `after_learn` raises reaches the caller as the
+    user's own error, through the engine's released GIL and its lock on the
+    connection, and the step learns again afterwards: no lock is left held.
+    Break: the bindings turn a Python error into a SqlearnError: the type
+    is lost."""
+    flaky = Flaky(["age"])
+    flaky.failing = method
+    with pytest.raises(RefusalError, match=f"^{method} says no$"):
+        flaky.learn(ages(1, 100))
+    flaky.failing = ""
+
+    def learn_again() -> None:
+        flaky.learn(ages(2, 50))
+        assert flaky.learned.high == {"age": 50}
+
+    in_another_thread(learn_again)
+    flaky.learn(ages(3, 40))
+    assert flaky.learned.high == {"age": 40}
+
+
+def test_to_apply_raising_reaches_the_caller():
+    """What `to_apply` raises reaches the caller as the user's own error,
+    and the step applies again afterwards: no lock is left held.
+    Break: the bindings turn a Python error into a SqlearnError: the type
+    is lost."""
+    flaky = Flaky(["age"])
+    flaky.learn(ages(1, 100))
+    flaky.failing = "to_apply"
+    with pytest.raises(RefusalError, match=r"^to_apply says no$"):
+        flaky.apply(ages(500))
+    flaky.failing = ""
+
+    def apply_again() -> None:
+        assert relation(flaky.apply(ages(500))).fetchall() == [(100,)]
+
+    in_another_thread(apply_again)
+    assert relation(flaky.apply(ages(-5))).fetchall() == [(1,)]
+
+
 def test_learn_takes_no_content_key():
     """`learn` reads the data once, for its values: no full read for a key.
     Break: `learn` calls `read` keyed: one full read of the frame.
