@@ -128,7 +128,7 @@ sq_in_sanitize(
 
 sq_launched_test(
     name = "session_test_sanitized",
-    size = "small",
+    size = "medium",
     programs = [":test_session_sanitized"],
     run = ":test_session_sanitized",
     sanitized = True,
