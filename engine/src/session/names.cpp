@@ -99,4 +99,29 @@ bool shadowed(duckdb::Connection &con, const std::string &table) {
     return shadow->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() != 0;
 }
 
+bool remote(std::string_view text) {
+    const auto colon = text.find("://");
+    // A one-letter scheme is a Windows drive (`C://x`), far more likely
+    // than a URL.
+    if (colon == std::string_view::npos || colon < 2) {
+        return false;
+    }
+    // RFC 3986: a letter, then letters, digits, plus, minus and dot.
+    for (std::size_t i = 0; i < colon; ++i) {
+        const auto c = text.at(i);
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        const bool more = (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
+        if (!letter && !(i > 0 && more)) {
+            return false;
+        }
+    }
+    std::string scheme(text.substr(0, colon));
+    for (auto &c : scheme) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    return scheme != "file";
+}
+
 } // namespace sq::session::detail

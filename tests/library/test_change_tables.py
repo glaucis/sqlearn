@@ -2,15 +2,19 @@
 
 Each test reads before and after a change with `assert_key`: the key must be
 the key a fresh full read gives (never stale), and must differ from the key
-before exactly when the content differs. Today each read hashes the content,
-so each `read` is one full read; the later parts of #115 replace the hash by
-cheaper questions, and these tests hold them to the same answers.
+before exactly when the content differs. A read hashes the content, or, for
+a table nobody wrote to since its last key or a view nobody wrote under,
+recalls that key (#115 part 3);
+the later parts of #115 replace more hashes by cheaper questions, and these
+tests hold them to the same answers.
 """
 
+import sys
 import threading
 
 import _duckdb
 import duckdb
+import duckdb.sqltypes
 import pandas as pd
 import pytest
 
@@ -130,7 +134,8 @@ def test_a_rolled_back_write_keeps_the_key(con):
     con.execute("BEGIN")
     con.execute("INSERT INTO t VALUES (3)")
     con.execute("ROLLBACK")
-    assert_key("t", changed=False, before=first)
+    # A rolled back write commits nothing, so moves no count: recalled.
+    assert_key("t", changed=False, before=first, reads=0)
 
 
 def test_a_read_inside_an_open_transaction_keys_what_it_sees():
@@ -248,10 +253,17 @@ def test_use_another_schema_keys_the_table_it_resolves_to(con):
     con.execute("CREATE TABLE s2.t AS SELECT * FROM (VALUES (3), (4)) v(x)")
     con.execute("USE s1")
     first = assert_key("t", changed=False, before=None)
-    assert first == assert_key("s1.t", changed=False, before=first)
+    # The same table under another name: one entry, nobody wrote, no read.
+    assert first == assert_key("s1.t", changed=False, before=first, reads=0)
     con.execute("USE s2")
-    second = assert_key("t", changed=True, before=first)
-    assert second == assert_key("s2.t", changed=False, before=second)
+    second = assert_key("t", changed=True, before=first, reads=1)
+    assert second == assert_key("s2.t", changed=False, before=second, reads=0)
+    con.execute("USE s1")
+    # USE is a setting's statement: it moves the settings generation every
+    # sign holds (#115 part 3, ruling 8), so one read hashes, with the first
+    # key, and the next recalls it.
+    assert_key("t", changed=False, before=first, reads=1)
+    assert_key("t", changed=False, before=first, reads=0)
 
 
 def test_a_file_detached_and_another_attached_under_its_name_gets_a_new_key(
@@ -290,7 +302,9 @@ def test_the_same_file_attached_twice_has_one_key(tmp_path):
         sq.set_config(connection=first_con)
         one = assert_key("t", changed=False, before=None)
         sq.set_config(connection=second_con)
-        assert_key("t", changed=False, before=one)
+        # One instance for both (DuckDB's cache of instances by path), so
+        # one database and one count: recalled.
+        assert_key("t", changed=False, before=one, reads=0)
     finally:
         engine._reset_session()
         first_con.close()
@@ -317,6 +331,30 @@ def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
         con.execute(f"ATTACH '{path}' AS ro (READ_ONLY)")
         key = assert_key("ro.t", changed=False, before=None)
         assert key == _key_of_rows(1, 2)
+        # A read-only file attachment is a doubt on Windows alone, where the
+        # trial never ran (#115 part 3): hashed there at every read, recalled
+        # elsewhere.
+        assert_key(
+            "ro.t", changed=False, before=key, reads=1 if sys.platform == "win32" else 0
+        )
+    finally:
+        engine._reset_session()
+        con.close()
+
+
+def test_a_session_reset_forgets_what_it_recalled():
+    """A session reset forgets every remembered key: the same connection
+    passed again reads its table in full once, with the oracle's key.
+    Break: `Session::reset` (bindings/session.cpp) keeps the memory of signs.
+    """
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+        sq.set_config(connection=con)
+        first = assert_key("t", changed=False, before=None, reads=1)
+        engine._reset_session()
+        sq.set_config(connection=con)
+        assert_key("t", changed=False, before=first, reads=1)
     finally:
         engine._reset_session()
         con.close()
@@ -334,7 +372,9 @@ def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     shadow = assert_key("t", changed=True, before=real)
     assert shadow == _key_of_rows(8, 9)
     con.execute("DROP TABLE temp.main.t")
-    assert_key("t", changed=False, before=real)
+    # Nobody wrote to the real table, and a table's sign counts its own
+    # database alone (#115 part 3, ruling 9): its key is recalled, no read.
+    assert_key("t", changed=False, before=real, reads=0)
 
 
 def test_a_view_redefined_gets_a_new_key(con):
@@ -405,6 +445,52 @@ def test_a_view_over_random_gives_a_new_key_at_each_read(con, reads):
     assert reads() == 2
 
 
+def test_a_view_holding_a_python_function_is_hashed_on_every_read(con):
+    """A user's own function may answer otherwise at any read, whatever it
+    declares (ruling 3): a view calling one is hashed each time, and a
+    function it holds registered again with another body is seen.
+    Break: `function_doubt` (sources.cpp) allows any function whose
+    stability is `CONSISTENT`, built-in or not.
+    """
+    step = {"by": 1}
+    con.create_function(
+        "bump",
+        lambda x: x + step["by"],
+        [duckdb.sqltypes.BIGINT],
+        duckdb.sqltypes.BIGINT,
+        side_effects=False,
+    )
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3) v(x)")
+    con.execute("CREATE VIEW v AS SELECT bump(x) AS y FROM t")
+    first = assert_key("v", changed=False, before=None, reads=1)
+    assert_key("v", changed=False, before=first, reads=1)
+    step["by"] = 5
+    assert_key("v", changed=True, before=first, reads=1)
+
+
+def test_a_python_function_inside_a_lambda_is_hashed_on_every_read(con):
+    """A lambda's body is in its function's bind data, not among its
+    children: a user's function there is a doubt as anywhere else.
+    Break: `expression_doubts` (sources.cpp) skips a lambda's body.
+    """
+    step = {"by": 1}
+    con.create_function(
+        "bump",
+        lambda x: x + step["by"],
+        [duckdb.sqltypes.BIGINT],
+        duckdb.sqltypes.BIGINT,
+        side_effects=False,
+    )
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3) v(x)")
+    con.execute(
+        "CREATE VIEW lam AS SELECT list_transform([x], lambda z: bump(z)) AS y FROM t"
+    )
+    first = assert_key("lam", changed=False, before=None, reads=1)
+    assert_key("lam", changed=False, before=first, reads=1)
+    step["by"] = 5
+    assert_key("lam", changed=True, before=first, reads=1)
+
+
 def test_a_setting_changed_under_a_view_gets_a_new_key(con):
     """A setting the view's query reads is part of its content: `TimeZone`
     moves a timestamp cast, `search_path` moves the table a name names.
@@ -454,7 +540,9 @@ def test_a_table_and_a_view_over_it_share_a_key(con):
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE VIEW v AS FROM t")
     table_key = assert_key("t", changed=False, before=None)
-    assert_key("v", changed=False, before=table_key)
+    # A view nobody wrote under is recalled at its second read (#115 part 3).
+    assert_key("v", changed=False, before=table_key, reads=1)
+    assert_key("v", changed=False, before=table_key, reads=0)
     con.execute("INSERT INTO t VALUES (3)")
     moved = assert_key("t", changed=True, before=table_key)
     assert_key("v", changed=False, before=moved)

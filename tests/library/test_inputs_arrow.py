@@ -192,3 +192,16 @@ def test_a_polars_frame_changed_in_place_gets_a_new_key():
     keys.append(_native.read(frame).key)
     assert len(set(keys)) == 4
     assert _native.read(frame).relation.fetchall() == [(1, 0.5), (3, 1.5), (4, 2.5)]
+
+
+def test_a_stream_copied_leaves_a_table_recalled():
+    """sqlearn's copy of a stream writes to its own database,
+    `__sqlearn_feed`; a table's sign counts the table's database alone
+    (#115 part 3, ruling 9), so the copy hashes no table again."""
+    con = engine._connection()
+    con.execute("CREATE TABLE kept AS SELECT * FROM range(4) v(x)")
+    _native.read("kept")
+    _native.read(pa.table(_COLUMNS).to_reader())
+    start = engine._full_reads()
+    _native.read("kept")
+    assert engine._full_reads() - start == 0

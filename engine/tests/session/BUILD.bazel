@@ -41,11 +41,13 @@ constraint_value(
 # DuckDB's core_functions and parquet, registered when the program loads:
 # `sum`, `avg` and `list_value` live in the first, and the estimate's query
 # calls the first of them (//engine/sqllogic registers it the same way); the
-# string rule's test reads a Parquet file.
+# string rule's test reads a Parquet file; icu gives TimeZone, which the
+# sources' test sets.
 sq_static_extension_registration(
     name = "registration",
     extensions = [
         "core_functions",
+        "icu",
         "parquet",
     ],
 )
@@ -60,8 +62,11 @@ cc_binary(
     srcs = [
         "test_estimate.cpp",
         "test_keys.cpp",
+        "test_signs.cpp",
         "test_sizes.cpp",
+        "test_sources.cpp",
         "test_strings.cpp",
+        "test_writes.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
@@ -87,6 +92,7 @@ cc_binary(
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:icu",
         "//engine/bazel/duckdb:parquet",
     ],
 )
@@ -122,7 +128,7 @@ sq_in_sanitize(
 
 sq_launched_test(
     name = "session_test_sanitized",
-    size = "small",
+    size = "medium",
     programs = [":test_session_sanitized"],
     run = ":test_session_sanitized",
     sanitized = True,
@@ -136,8 +142,11 @@ sq_tidy_tests(
     srcs = [
         "test_estimate.cpp",
         "test_keys.cpp",
+        "test_signs.cpp",
         "test_sizes.cpp",
+        "test_sources.cpp",
         "test_strings.cpp",
+        "test_writes.cpp",
     ],
     in_release = True,
     target = ":test_session",

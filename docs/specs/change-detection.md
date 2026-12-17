@@ -156,10 +156,23 @@ and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
 
 | # | Case | Rule |
 |---|---|---|
-| A1 | A table of an in-memory database | The write count of its database |
-| A2 | A table of a database file | The same, plus the file's facts (§4.3) for the time the file was not attached |
-| A3 | A temporary table | The write count of its connection's temporary database |
-| A4 | A view | The write counts of every database its tables are in, plus the connection's settings and variables |
+| A1 | A table of an in-memory database | The write count of its database, with the sign's common parts (below); a table that is not a bare scan (a generated column) counts every attached database, as a view |
+| A2 | A table of a database file | The same; a file attached again is hashed once (§4.2, A2's note) |
+| A3 | A temporary table | The write count of its connection's temporary database, with the sign's common parts; not a bare scan: every attached database, as a view |
+| A4 | A view | The write counts of every database attached to the connection, its temporary one included, with the sign's common parts |
+
+**The sign's common parts, as built (part 3).** Every sign of group A also
+holds the connection's settings (all of `duckdb_settings()`) and variables
+(all of them, typed), an instance-wide settings generation that every
+statement able to set a setting or a variable moves, and DuckDB's own
+settings version; a setting or variable changed and changed back is seen. A
+table is hashed by its resolved, fully qualified name and filed by its
+identity and a digest of those settings and variables, so two connections
+with different settings keep two entries and connections with equal settings
+share one. A table whose bound plan is not a bare scan (a generated column,
+whose expression is bound again at every read) and every view count every
+database attached to the connection, its temporary one included, since a
+name inside them can be bound again through the search path.
 
 For all four (Tomas, in his words: "if counter ... has not changed... we
 know what to do"; "if it changed... we check hash... if hash is same again we
@@ -208,12 +221,24 @@ the process (not a pointer, not a name): detaching one file and attaching
 another under the same name is another database.
 
 **A2, the time the file was closed.** The count starts from zero when a file
-is attached. For a file attached again in one process, the memory also holds
-the facts of the file and of its `.wal` file (§4.3) and the checkpoint number
-in the file's header; all the same means nobody wrote to it meanwhile.
-Anything else is a hash. While the file is attached DuckDB's lock keeps other
-programs on the same machine from writing it (shown by the trial, T5;
-another machine over a shared folder: Tomas's accepted gap, #117).
+is attached, so a file attached again is another database: its tables are
+hashed once, then keyed by the new attachment's write count, whatever
+happened to the file while it was not attached. While the file is attached
+DuckDB's lock keeps other programs on the same machine from writing it (shown
+by the trial, T5; another machine over a shared folder: Tomas's accepted gap,
+#117).
+
+*Withdrawn (2026-12-17):* the first design of A2 kept, for a file attached
+again in one process, the facts of the file and of its `.wal` file (§4.3) and
+the checkpoint number in the file's header, and recalled the key when all were
+the same. It was built on the branch and withdrawn before merge (part 3,
+Task 5): the facts are read at the path, while DuckDB reads the file it has
+open, and the two can be different files. A copy of the same database (the
+same identifier and checkpoint number, edited apart) renamed over the path
+while it was attached left the second copy's facts filed under the first
+copy's data, and a later attachment recalled that stale key. A later part may
+bring the recall back by capturing the path's file identity when the hook
+first sees the attachment.
 
 **The identity, as the trial showed it (T3):** (an id sqlearn gives each
 DuckDB instance when it installs the hook; the attachment's `oid`). DuckDB
@@ -226,8 +251,9 @@ reused in 19 of 20 rounds, and five instances shared one `oid` for
 DuckDB bind the view **again on every read** and collects what the plan
 reads, through views inside views. The sign is the list of sources the
 binding resolved, each with its own sign, and the write count of every
-database a view on the way is defined in (a view redefined is a write
-there). So a name that now means another table, or a view replaced in
+database attached to the connection, its temporary one included (a view
+redefined is a write there, and any object created anywhere moves a
+count). So a name that now means another table, or a view replaced in
 another database, is seen. The view is trusted by signs only when **every**
 source is a table of A1 to A3 (or a file of §4.3) and nothing in it can
 answer differently without a write: a function that moves by itself

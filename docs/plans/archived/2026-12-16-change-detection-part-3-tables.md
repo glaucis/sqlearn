@@ -29,14 +29,14 @@ today's `content_key`, remembered unless in doubt.
 (`ExtensionCallback`, `ClientContextState`, `MetaTransaction`, `Planner`,
 `StatementProperties`), Catch2, RapidCheck, nanobind, pytest.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md) §4.1,
-§4.2, §4.5 (E1 uses Task 5's sign), §8; the trial's T1 to T8 and their code in
-[the research](../questions/change-detection-metadata.md)'s appendix, "The
-trial's code", the starting point for Tasks 1 and 4.
+**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
+§4.1, §4.2, §4.5 (E1 uses Task 5's sign), §8; the trial's T1 to T8 and their
+code in [the research](../../questions/change-detection-metadata.md)'s appendix,
+"The trial's code", the starting point for Tasks 1 and 4.
 
 ## Global Constraints
 
-The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
 
 - Part 2's tests pass unchanged after every task; only their counts of full
   reads go down, and each lowered count is asserted.
@@ -97,7 +97,7 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
     not installed on the context's instance. Reads the count only, never the
     data.
 
-- [ ] **Step 1:** Port the trial's cases as named tests:
+- [x] **Step 1:** Port the trial's cases as named tests:
   `TEST_CASE("each committed write moves its database's write count",
   "[writes]")` (the trial's 15 write rows and Task 3's post-review rows,
   one `SECTION` each, each asserting a move of exactly 1, `DROP` then
@@ -106,15 +106,16 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   `"a temporary table's write moves its own connection's temp alone"`,
   `"an attachment never shares its identity, an address may"` (20 rounds;
   5 instances, distinct `instance`), `"install twice counts once"`.
-- [ ] **Step 2:** Stubs returning `std::nullopt`; run
+- [x] **Step 2:** Stubs returning `std::nullopt`; run
   `tools/bin/bazel test //engine/tests/session:session_test`; expected: each
   case fails on its assertion.
-- [ ] **Step 3:** Implement from the trial's `trial_writes.cpp`, counting by
+- [x] **Step 3:** Implement from the trial's `trial_writes.cpp`, counting by
   `DatabaseId`; walks need no stack here. Run the same; expected: passes.
-- [ ] **Step 4:** `tools/bin/bazel test
+- [x] **Step 4:** `tools/bin/bazel test
   //engine/tests/session:session_test_sanitized` (macOS, the full tier's
   target, run by hand here because the trial's first hook read freed
-  memory); expected: passes.
+  memory); expected: passes. (First passed in the final fix wave, after the
+  build under the locked Clang was fixed: 98 cases, no sanitizer report.)
   Commit `feat: count each database's writing commits (#115)`.
 
 ### Task 2: The memory of signs
@@ -140,13 +141,13 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 - Produces, on the module: `_forget_signs()`, and `_fresh_key` (part 2)
   now calls `forget_all` around its read so it is the full hash.
 
-- [ ] **Step 1:** Tests: `"an equal sign recalls the remembered key"`, `"any
+- [x] **Step 1:** Tests: `"an equal sign recalls the remembered key"`, `"any
   differing part forgets nothing and recalls nothing"`, `"a source
   remembered again replaces its entry"`, `"the 4097th source forgets the
   least recently used"` (Review Focus 5), `"forget_all empties it"`, and an
   `rc::prop`: over random remember and recall sequences the memory never
   recalls a key for a sign it was not given with.
-- [ ] **Step 2:** Stubs; run; expected: fail on assertions. Implement;
+- [x] **Step 2:** Stubs; run; expected: fail on assertions. Implement;
   run; expected: passes. Commit `feat: a memory of signs, bounded (#115)`.
 
 ### Task 3: The sign of a table, and `key_named` using it
@@ -182,7 +183,7 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   sign is read before `content_key` runs. A file table's storage read for
   the changed-in-place warning (#50) stays as it is.
 
-- [ ] **Step 1:** C++ tests: `"a table nobody wrote to is keyed with no
+- [x] **Step 1:** C++ tests: `"a table nobody wrote to is keyed with no
   read"` (`full_reads()` unchanged on the second read), `"a write to another
   table of its database hashes it once, with the same key"` (Review
   Focus 1), `"a read inside an open transaction is hashed and nothing is
@@ -190,11 +191,11 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   data's), `"a temporary table over a real one is another entry"`, `"USE
   resolves to another entry"`, `"a file detached and another attached under
   its name is hashed"`.
-- [ ] **Step 2:** Run; expected: fail on assertions (today every read hashes).
-- [ ] **Step 3:** Implement. Run the C++ tests and `just test local python`;
+- [x] **Step 2:** Run; expected: fail on assertions (today every read hashes).
+- [x] **Step 3:** Implement. Run the C++ tests and `just test local python`;
   expected: passes, part 2's counts lowered where a sign now saves the read
   (change each count with the reason in the commit).
-- [ ] **Step 4:** Commit `feat: a table nobody wrote to is keyed with no
+- [x] **Step 4:** Commit `feat: a table nobody wrote to is keyed with no
   read (#115)`.
 
 ### Task 4: Views, the allowed list, settings and variables
@@ -217,17 +218,28 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   `duckdb_variables()`, and `"db:..."` for every database of
   `read_databases` (the view's own and a macro's, T7).
 
-- [ ] **Step 1:** Tests: `"a view nobody wrote under is keyed with no
+- [x] **Step 1:** Tests: `"a view nobody wrote under is keyed with no
   read"`, `"a view redefined in another database is hashed"` (Review
   Focus 2), `"a view holding random(), now(), nextval or a Python function
   is hashed on every read"`, `"a setting or a variable changed under a view
   hashes it"` (T8's `from_year`), `"two connections with different
   TimeZone keep two entries"` (Review Focus 4).
-- [ ] **Step 2:** Run; expected: fail. Implement. Run C++ and Python;
+- [x] **Step 2:** Run; expected: fail. Implement. Run C++ and Python;
   expected: passes. Commit `feat: a view keyed by its sources, settings and
   variables (#115)`.
 
 ### Task 5: A database file attached again (A2)
+
+*Steps below withdrawn on 2026-12-17, built on the branch and withdrawn
+before merge: the facts at the path and the file DuckDB has open can differ (a
+rename over the path while attached). Built instead: a file attached again is
+hashed once (the spec's A2 note).*
+
+- [x] **Built instead:** tests `"a file attached again is hashed once, then
+  keyed with no read"`, `"a file written by another instance between two
+  attachments is hashed"`, `"a copy of the same database moved over the path
+  while attached is hashed"`, `"an in-memory database attached again is
+  hashed"`. Commits `ea0aefe0` (withdrawn) and `a6a7464d`.
 
 **Files:**
 
@@ -242,20 +254,30 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   one attachment can be recalled in the next only when they are all equal
   and the file was not "too fresh" (§4.3's rule) when remembered.
 
-- [ ] **Step 1:** Tests: `"a file attached again unchanged is keyed with no
-  read"`, `"a file written by another process between two attachments is
-  hashed"` (a `subprocess`-free C++ test: a second `duckdb::DuckDB` on the
-  file while the first has detached it), `"a file written within the same
-  second it was remembered is hashed"`.
-- [ ] **Step 2:** Run; fail; implement; pass. Commit `feat: a database file
-  attached again is known by its facts (#115)`.
+- [ ] **Step 1 (withdrawn, not to be done as written):** Tests:
+      `"a file attached again unchanged is keyed with no read"`,
+      `"a file written by another process between two attachments is hashed"` (a
+      `subprocess`-free C++ test: a second `duckdb::DuckDB` on the file while
+      the first has detached it),
+      `"a file written within the same second it was remembered is hashed"`.
+- [ ] **Step 2 (withdrawn, not to be done as written):** Run; fail;
+  implement; pass. Commit `feat: a database file attached again is known by
+  its facts (#115)`.
 
 ### Task 6: The five places
 
-- [ ] **Step 1:** `just check local all`, `just test local engine python`,
+- [x] **Step 1:** `just check local all`, `just test local engine python`,
   `just verify local`, `just loop`; skip lists as part 2's Task 7 says.
   Under MSVC, `writes.cpp` and `sources.cpp` call DuckDB core only (the
   bindings rule in the index plan's constraints).
-- [ ] **Step 2:** A fresh reviewer of the whole part against this plan's
+- [x] **Step 2:** A fresh reviewer of the whole part against this plan's
   Review Focus; its fixes tested red then green. Tick this plan, set the
   index plan's state, `HANDOFF.md`; commit. A push on Tomas's word.
+- The final review's fix wave ran (2026-12-17, ruling 14): the build under
+  the locked Clang, a session reset forgetting the signs, each lowered count
+  asserted, a plain table filed by its connection's settings, no lock on a
+  commit that wrote nothing, and these documents.
+- Checks at the fix wave's tip (2026-12-17): `just check local all`,
+  `just verify local`, `//engine/tests/session:session_test_sanitized` (99
+  cases, no report) and `just loop` on macOS, Linux arm64 and Windows arm64,
+  all passed. Not pushed, not merged.

@@ -9,6 +9,7 @@
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
@@ -782,13 +783,19 @@ void add_inputs(nb::module_ &m) {
     m.def(
         "_fresh_key",
         [](const nb::object &data) {
-            // The source is dropped on return: the oracle leaks nothing.
+            // The source is dropped on return: the oracle leaks nothing. The
+            // memory of signs is bypassed, so the key is a full read.
+            const session::SignBypass bypass;
             const auto source = read(data, false);
             return source->key();
         },
         nb::arg("data"), nb::sig("def _fresh_key(data: object) -> tuple[object, ...]"),
         "Return the key `read` gives `data`, from a full read; the oracle the tests\n"
         "compare every shortcut with.");
+    m.def(
+        "_forget_signs", [] { session::signs().forget_all(); },
+        "Forget every sign the memory holds, for the tests that start from an empty\n"
+        "memory.");
     m.def(
         "_live_sources", [] { return live_sources.load(); },
         "Return how many sources are alive, for the test that none leaks.");

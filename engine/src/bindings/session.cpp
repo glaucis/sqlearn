@@ -8,8 +8,12 @@
 #include "core/error.hpp"
 #include "memory/memory.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
+#include "session/writes.hpp"
 
+#include "duckdb/common/exception.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 
@@ -65,6 +69,27 @@ nb::object open_own() {
 /// @return True for a closed one, false for none or an open one.
 bool closed(const nb::object &object) {
     return object.is_valid() && connection_of(object)->con.ConnectionIsClosed();
+}
+
+/// Install the write count (#115) on a connection's database instance, so a
+/// table nobody wrote to is keyed without reading it. The instance is reached
+/// through header-inline members alone, as MSVC links no other of
+/// duckdb-python's: `ConnectionGuard::GetConnection`, `Connection::context`
+/// and `ClientContext::db`. A closed connection gets nothing: no read runs on
+/// it. Nor does a busy one (running a query, or called back from one): it is
+/// taken all the same, and without the count every read of its tables is in
+/// doubt and hashed, never a stale key.
+/// @param con The connection.
+void count_writes(duckdb::DuckDBPyConnection &con) {
+    if (con.con.ConnectionIsClosed()) {
+        return;
+    }
+    try {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
+        session::install_write_count(*con.con.GetConnection().context->db);
+    } catch (const duckdb::ResourceInUseException &) {
+        return; // busy: the count is installed by a later set_config, if any
+    }
 }
 
 /// Whether the over-half warning has been given, once for the process.
@@ -131,6 +156,7 @@ PyConnection Session::connection() {
     }
     // Opened, and its limit set, without the lock: opening releases the GIL.
     nb::object opened = open_own();
+    count_writes(*connection_of(opened));
     follow_budget(*connection_of(opened), 0);
     // Every object the lock block lets go of is held by a local declared
     // before it, so none is dropped under the lock: a connection's
@@ -206,6 +232,8 @@ void Session::reset() {
         memory_.reset();
     }
     warned_over_half = false;
+    // What was recalled under the old session is not carried into the next.
+    session::signs().forget_all();
 }
 
 Session::Snapshot Session::snapshot() const {
@@ -327,6 +355,9 @@ void set_config(const nb::object &out, const nb::object &connection, const nb::o
         std::optional<std::optional<std::uint64_t>> new_memory;
         if (!left_out(memory)) {
             new_memory = budget_of(memory);
+        }
+        if (new_connection.has_value() && *new_connection != nullptr) {
+            count_writes(**new_connection);
         }
         session().set(std::move(new_out), std::move(new_connection), new_memory);
     });
