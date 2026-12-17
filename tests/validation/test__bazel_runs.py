@@ -755,9 +755,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     include-what-you-use on a file's facts' library and test, the same;
     3 of G3's task 2: include-what-you-use on the step contract's two
     units and its test, the same; 3 of G3's task 3: on the compositor's
-    two units and its test, the same; and 4 of G3's task 4: on the
-    compositor's apply and passes units and their tests, the same; DuckDB's
-    flags tests run on Linux since its task 6."""
+    two units and its test, the same; 4 of G3's task 4: on the
+    compositor's apply and passes units and their tests, the same; and 1 of
+    G3's task 5: on the bindings' steps unit, the same; DuckDB's flags tests
+    run on Linux since its task 6."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -821,7 +822,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert sorted(label for label in found if "_tidy_" in label) == tidy
     includes = [label for label in found if "_includes_" in label]
-    assert len(includes) == 138
+    assert len(includes) == 139
     assert {label.replace("_includes_", "_tidy_") for label in includes} >= set(tidy)
     assert all("include-what-you-use" in found[label] for label in includes)
     assert not [label for label in found if ":leaks_" in label]

@@ -49,6 +49,18 @@ Learned Learned::constants(const ColumnValues &values) {
     return learned;
 }
 
+core::StepError nothing_learned(std::string_view name, std::span<const std::string> names) {
+    std::string known;
+    for (const std::string &one : names) {
+        known += known.empty() ? one : ", " + one;
+    }
+    // The bindings and the compositor know the step and its position; this
+    // function does not, so it names none (position 0).
+    return {std::format("nothing named '{}' was learned.", name),
+            std::format("the names learned are: {}.", known.empty() ? "none" : known),
+            std::format("read a name to_learn returns, or learn {} in to_learn.", name), "", 0};
+}
+
 const Learned::Entry *Learned::find(std::string_view name) const {
     const auto found = std::ranges::find(entries_, name, &Entry::name);
     return found == entries_.end() ? nullptr : &*found;
@@ -58,16 +70,7 @@ const duckdb::ParsedExpression &Learned::operator[](std::string_view name) const
     if (const Entry *entry = find(name); entry != nullptr) {
         return *entry->expression;
     }
-    std::string known;
-    for (const Entry &entry : entries_) {
-        known += known.empty() ? entry.name : ", " + entry.name;
-    }
-    // The bindings and the compositor know the step and its position; this
-    // object does not, so it names none (position 0).
-    throw core::StepError(
-        std::format("nothing named '{}' was learned.", name),
-        std::format("the names learned are: {}.", known.empty() ? "none" : known),
-        std::format("read a name to_learn returns, or learn {} in to_learn.", name), "", 0);
+    throw nothing_learned(name, names());
 }
 
 const duckdb::Value *Learned::value(std::string_view name) const {

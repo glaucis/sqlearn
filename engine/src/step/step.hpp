@@ -8,6 +8,7 @@
 /// sqlearn's own: `refuse_reserved` refuses a step that defines them.
 #pragma once
 
+#include "core/error.hpp"
 #include "expr/tree.hpp"
 
 #include "duckdb/common/types.hpp"
@@ -159,6 +160,15 @@ public:
     /// @return False for a step with no `to_learn`.
     [[nodiscard]] virtual bool learns() const = 0;
 };
+
+/// Return the error for reading a learned name nothing learned: the one
+/// message `Learned::operator[]` and the bindings' learned values raise.
+/// @param name The name read.
+/// @param names The names learned, in order.
+/// @return The error, naming no step (position 0, no position in a chain):
+///     whoever knows the step names it.
+[[nodiscard]] core::StepError nothing_learned(std::string_view name,
+                                              std::span<const std::string> names);
 
 /// Refuse a step's class that defines `learn` or `apply`, the actions on
 /// data, which are sqlearn's own.

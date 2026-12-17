@@ -17,6 +17,7 @@ TYPE_NAME = re.compile(
 
 COUNTED = {
     "Aggregate": "_live_aggregates",
+    "Learned": "_live_learned",
     "Selector": "_live_selectors",
     "Source": "_live_sources",
 }

@@ -6,6 +6,7 @@
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
+#include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
 #include "core/version.hpp"
@@ -167,4 +168,5 @@ NB_MODULE(_native, m) {
     sq::bindings::add_names(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);
+    sq::bindings::add_steps(m);
 }

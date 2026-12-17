@@ -37,7 +37,8 @@ class StepError(SqlearnError):
     step : str
         The name of the step.
     position : int
-        The step's position in the pipeline, counting from 1.
+        The step's position in the pipeline, counting from 1; 0 for no
+        position in a chain, as for a step's class refused when it is made.
 
     Examples
     --------

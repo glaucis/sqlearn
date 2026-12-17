@@ -1,0 +1,287 @@
+"""A step alone, ``sq.Step``: `learn` computes its values, `apply` writes them
+in, and `.learned` gives them (spec §4.1, §4.2 of
+docs/specs/native-engine-g3-steps.md).
+
+Each step here is a user's own, in Python; its `to_learn` and `to_apply`
+are called by the engine through the bindings, which build the SQL in C++.
+"""
+
+import datetime
+import gc
+import threading
+
+import _duckdb
+import duckdb
+import pandas as pd
+import pytest
+
+import sqlearn as sq
+from sqlearn import _native
+from sqlearn.errors import StepError
+
+# load binds no private name into sqlearn._native: ask the module.
+engine = _native.load(_duckdb.__file__)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_session():
+    """Each test starts and leaves the session at its defaults."""
+    engine._reset_session()
+    yield
+    engine._reset_session()
+
+
+class Clip(sq.Step):
+    """Clip a column to the range it was learned on (spec §4.2's example,
+    with min and max until the quantiles arrive in Part 2)."""
+
+    def to_learn(self, x):
+        """Learn the column's smallest and largest values."""
+        return {"low": sq.agg.min(x), "high": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Clip the column to them."""
+        return sq.fn.least(sq.fn.greatest(x, learned.low), learned.high)
+
+
+def ages(*values: int) -> duckdb.DuckDBPyRelation:
+    """Return a relation of one column `age`, on the session's connection."""
+    rows = ", ".join(f"({v})" for v in values)
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    relation = con.sql(f"SELECT * FROM (VALUES {rows}) v(age)")
+    assert relation is not None
+    return relation
+
+
+def test_a_user_step_learns_and_applies():
+    """A Clip learns its range from (1), (50), (100) and clips other data to it.
+    Break: `apply` writes in a learned value as NULL: every row is NULL.
+    """
+    clip = Clip(["age"]).learn(ages(1, 50, 100))
+    out = clip.apply(ages(-5, 50, 500))
+    assert isinstance(out, duckdb.DuckDBPyRelation)
+    assert out.columns == ["age"]
+    assert out.fetchall() == [(1,), (50,), (100,)]
+
+
+def test_learn_returns_the_step():
+    """`learn` returns the step itself, so calls chain."""
+    clip = Clip(["age"])
+    assert clip.learn(ages(1, 2)) is clip
+
+
+def test_learned_by_name_gives_every_column():
+    """`learned.<name>` gathers one value over every column, keyed by column."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES (1, 10.5), (3, 2.5)) v(a, b)"
+    )
+    clip = Clip().learn(data)
+    assert clip.learned.low == {"a": 1, "b": 2.5}
+    assert clip.learned.high == {"a": 3, "b": 10.5}
+    assert sorted(dir(clip.learned)) == ["high", "low"]
+
+
+def test_learned_by_column_gives_python_values():
+    """`learned["<column>"]` gives that column's values, each a Python value:
+    an int, a float, a str, and a zoned timestamp in UTC.
+    """
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES"
+        " (1, 2.5::DOUBLE, 'b', TIMESTAMPTZ '2024-01-02 03:04:05+02'),"
+        " (3, 0.5::DOUBLE, 'a', TIMESTAMPTZ '2024-05-06 07:08:09+00')) v(i, f, s, t)"
+    )
+    step = sq.Step(to_learn=lambda x: {"top": duckdb.FunctionExpression("max", x)})
+    learned = step.learn(data).learned
+    assert learned["i"].top == 3
+    assert learned["f"].top == 2.5
+    assert learned["s"].top == "b"
+    top = learned["t"].top
+    assert isinstance(top, datetime.datetime)
+    assert top.isoformat() == "2024-05-06T07:08:09+00:00"
+    assert type(learned["f"].top) is float
+
+
+def test_a_name_nothing_learned_is_an_attribute_error():
+    """Reading a name nothing learned raises AttributeError, so `hasattr` and
+    `getattr` with a default work, as the old `Learned`."""
+    learned = Clip(["age"]).learn(ages(1, 2)).learned
+    with pytest.raises(AttributeError) as raised:
+        _ = learned.mean
+    assert str(raised.value) == (
+        "nothing named 'mean' was learned. Why: the names learned are: low, high. "
+        "Fix: read a name to_learn returns, or learn mean in to_learn."
+    )
+    assert not hasattr(learned["age"], "mean")
+    assert getattr(learned, "mean", None) is None
+
+
+def test_inside_to_apply_a_learned_value_is_an_expression():
+    """Inside `to_apply` each learned value is a `duckdb.Expression`, read
+    once a column, both while learning and once learned."""
+    seen: list[object] = []
+
+    class Seen(Clip):
+        def to_apply(self, x, learned):
+            seen.append(learned.low)
+            return super().to_apply(x, learned)
+
+    Seen(["age"]).learn(ages(1, 2)).apply(ages(5))
+    assert seen
+    assert all(isinstance(value, duckdb.Expression) for value in seen)
+
+
+def test_a_step_defining_learn_is_refused_when_its_class_is_made():
+    """A subclass defining `learn` is refused when the class is made."""
+    with pytest.raises(StepError) as raised:
+
+        class Bad(sq.Step):
+            def learn(self, x):  # ty: ignore[invalid-method-override]
+                return {}
+
+    assert str(raised.value) == (
+        "Bad defines learn, which reads data and is sqlearn's own. Why: inside a "
+        "step, what to learn is to_learn, and how to apply it is to_apply. Fix: "
+        "rename learn to to_learn."
+    )
+    assert raised.value.step == "Bad"
+    assert raised.value.position == 0
+
+
+def test_apply_before_learn_is_refused():
+    """A step that learns, applied before `learn`, is refused."""
+    with pytest.raises(StepError) as raised:
+        Clip(["age"]).apply(ages(1, 2))
+    assert str(raised.value) == (
+        "Clip has not learned yet. Why: apply writes in the values learn computes. "
+        "Fix: Clip.learn(data) first."
+    )
+
+
+def test_a_step_that_learns_nothing_applies_without_learn():
+    """A step with no `to_learn` applies straight away; its `learned` is empty."""
+    upper = sq.Step(to_apply=lambda x: sq.fn.upper(x))
+    data = engine._connection().sql("SELECT * FROM (VALUES ('a'), ('b')) v(name)")
+    assert upper.apply(data).fetchall() == [("A",), ("B",)]
+    assert dir(upper.learned) == []
+    assert "learns nothing" in repr(upper.learned)
+
+
+def test_learning_from_another_steps_apply_is_one_query():
+    """A step learning from another step's `apply` reads it in one query: the
+    upper-casing is a stage of the learn query, not a copy.
+    Break: `learn` runs the learn statement twice: two queries are logged.
+    """
+    con = engine._connection()
+    upper = sq.Step(to_apply=lambda x: sq.fn.upper(x))
+    top = sq.Step(to_learn=lambda x: {"top": sq.agg.max(x)})
+    data = con.sql("SELECT * FROM (VALUES ('ant'), ('zebra'), ('bee')) v(name)")
+    upper_cased = upper.apply(data)
+    con.execute("CALL enable_logging('QueryLog')")
+    try:
+        top.learn(upper_cased)
+        logged = [
+            message
+            for (message,) in con.sql(
+                "SELECT message FROM duckdb_logs WHERE type = 'QueryLog'"
+            ).fetchall()
+        ]
+    finally:
+        con.execute("CALL disable_logging()")
+    assert top.learned.top == {"name": "ZEBRA"}
+    # The learn query runs as a tree, which has no text; besides it only the
+    # busy check and the input's bind ran: no copy, no second read.
+    assert logged.count("") == 1, logged
+    others = [m for m in logged if m and m != "SELECT 1"]
+    assert all(m.startswith('SELECT * FROM "__duckdb_source_') for m in others), logged
+    assert len(others) <= 1, logged
+
+
+def test_extra_and_reordered_columns_pass_through():
+    """Columns the step did not learn on pass through, in the data's order."""
+    clip = Clip(["age"]).learn(ages(1, 100))
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES ('x', 500, 7)) v(name, age, extra)"
+    )
+    out = clip.apply(data)
+    assert out.columns == ["name", "age", "extra"]
+    assert out.fetchall() == [("x", 100, 7)]
+
+
+def test_a_learned_column_missing_from_the_data_is_refused():
+    """A column the step learned on and the data to apply lacks is refused,
+    naming it."""
+    clip = Clip().learn(engine._connection().sql("SELECT 1 AS a, 2 AS b"))
+    with pytest.raises(StepError) as raised:
+        clip.apply(engine._connection().sql("SELECT 1 AS a"))
+    assert str(raised.value) == (
+        "Clip learned on the column 'b', which the data to apply lacks. Why: "
+        "apply writes in the values learned for each column. Fix: pass data with "
+        "every column the step learned on: a, b."
+    )
+    assert raised.value.step == "Clip"
+    assert raised.value.position == 1
+
+
+def test_to_learn_returning_no_mapping_is_a_step_error():
+    """`to_learn` returning anything but a mapping is the step's error,
+    naming the step and the method."""
+
+    class Listed(sq.Step):
+        def to_learn(self, x):
+            return [sq.agg.min(x)]
+
+    with pytest.raises(StepError) as raised:
+        Listed().learn(ages(1, 2))
+    assert str(raised.value) == (
+        "Listed.to_learn returned a list, not a mapping. Why: to_learn says what "
+        "to learn from a column: each learned name and the aggregate computing it. "
+        "Fix: return a dict, such as {'low': sq.agg.min(x)}."
+    )
+    assert raised.value.step == "Listed"
+    assert raised.value.position == 1
+
+
+def test_two_threads_learn_their_own_steps():
+    """Two threads learning at once each get their own step's values."""
+    results: dict[int, object] = {}
+    errors: list[BaseException] = []
+
+    def learn(n: int) -> None:
+        try:
+            clip = Clip(["age"])
+            for _ in range(20):
+                clip.learn(pd.DataFrame({"age": [n, n * 10]}))
+            results[n] = clip.learned.high
+        except BaseException as error:  # noqa: BLE001 - shown after the join
+            errors.append(error)
+
+    threads = [threading.Thread(target=learn, args=(n,)) for n in (2, 3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors, errors
+    assert results == {2: {"age": 20}, 3: {"age": 30}}
+
+
+def test_learn_takes_no_content_key():
+    """`learn` reads the data once, for its values: no full read for a key.
+    Break: `learn` calls `read` keyed: one full read of the frame.
+    """
+    frame = pd.DataFrame({"age": [1, 2, 3]})
+    start = engine._full_reads()
+    Clip(["age"]).learn(frame)
+    assert engine._full_reads() == start
+
+
+def test_no_learned_object_outlives_its_last_reference():
+    """Every `Learned` is freed when Python drops it: nanobind's leak report
+    has none of sqlearn's types to report."""
+    gc.collect()
+    before = engine._live_learned()
+    clip = Clip(["age"]).learn(ages(1, 2))
+    made = [clip.learned["age"] for _ in range(100)]
+    assert engine._live_learned() >= before + 100
+    del made, clip
+    gc.collect()
+    assert engine._live_learned() == before

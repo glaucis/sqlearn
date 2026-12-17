@@ -23,9 +23,11 @@ _native.load(_duckdb.__file__)
 from sqlearn import agg, errors, fn
 from sqlearn._config import Config, get_config, set_config
 from sqlearn._selectors import cols
+from sqlearn._steps import Step
 
 __all__ = [
     "Config",
+    "Step",
     "__version__",
     "agg",
     "cols",

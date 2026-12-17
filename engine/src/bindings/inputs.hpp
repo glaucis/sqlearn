@@ -72,6 +72,17 @@ private:
     std::unique_ptr<StreamCopy> copy_;
 };
 
+/// Read `data` in place, and key it when asked: a string or a path by what
+/// it names, anything else by its content. A stream is copied once either
+/// way. The GIL must be held.
+/// @param data The user's object.
+/// @param learning Whether the read is for learning, which a table of a
+///        database file edited in place warns of (only when keyed).
+/// @param keyed Whether to key it; else its key and stable key are None and
+///        nothing is read for them, as `learn` and `apply` read.
+/// @return The source.
+[[nodiscard]] std::unique_ptr<Source> read(const nanobind::object &data, bool learning, bool keyed);
+
 /// Add `Source`, `read` and `_live_sources`, their leak check's hook, to the
 /// module.
 /// @param m The _native module.

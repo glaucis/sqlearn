@@ -5,6 +5,7 @@
 
 #include "core/error.hpp"
 #include "raw/demangle.hpp"
+#include "select/select.hpp"
 
 #include "duckdb/common/exception.hpp"
 
@@ -125,6 +126,13 @@ void add_selectors(nanobind::module_ &m);
 /// @param value The value.
 /// @return True for one of the bound selectors.
 [[nodiscard]] bool is_selector(nanobind::handle value);
+
+/// Return the selector of what a user passed as `cols=`: a selector itself,
+/// one name, or an iterable of names. The GIL must be held.
+/// @param cols The value, not None.
+/// @return Its selector.
+/// @throws nanobind::type_error When a name is no str.
+[[nodiscard]] select::Selector selector_of(nanobind::handle cols);
 
 /// Add `columns_arg`, `refuse_positionals`, `refuse_setting_beside_dict`,
 /// `column_names` and `call_repr`, what the step groups share, to the module.

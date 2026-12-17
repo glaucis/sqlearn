@@ -114,6 +114,8 @@ sq_pytest_files(
         },
         # The selectors cross the engine's binding: sqlearn is imported.
         "test_selectors.py": {"imports_sqlearn": True},
+        # A step alone crosses the engine's binding: sqlearn is imported.
+        "test_step.py": {"imports_sqlearn": True},
     },
 )
 

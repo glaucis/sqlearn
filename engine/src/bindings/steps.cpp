@@ -1,0 +1,958 @@
+/// @file
+/// `sq.Step` in Python: `src/sqlearn/_steps.py` hands each call here. A
+/// Python step is wrapped in `PyStep`, a `step::Step` that calls the
+/// object's own `to_learn`, `to_apply` and `after_learn` with the GIL taken
+/// back, so the compositor builds its SQL as for a C++ step; `Learned` gives
+/// what it learned as Python values outside and as expressions inside
+/// `to_apply`. Every rule is the engine's: the bindings classify what Python
+/// holds and convert it.
+#include "bindings/steps.hpp"
+
+#include "bindings/expressions.hpp"
+#include "bindings/guard.hpp"
+#include "bindings/inputs.hpp"
+#include "bindings/session.hpp"
+#include "compose/compose.hpp"
+#include "core/error.hpp"
+#include "group/group.hpp"
+#include "select/select.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_properties.hpp"
+#include "duckdb_python/pyconnection/pyconnection.hpp"
+#include "duckdb_python/python_objects.hpp"
+
+#include <Python.h>
+#include <nanobind/nanobind.h>
+// nanobind's casters for the arguments and the results, which the calls
+// below use through templates, so no symbol of them is named here.
+#include <nanobind/stl/string.h>     // IWYU pragma: keep
+#include <nanobind/stl/unique_ptr.h> // IWYU pragma: keep
+#include <nanobind/stl/vector.h>     // IWYU pragma: keep
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace nb = nanobind;
+
+namespace sq::bindings {
+
+namespace {
+
+/// How many bound learned values are alive, for the test that none leaks.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::size_t> live_learned{0};
+
+/// The attribute of a Python step holding what it learned, a `Learned`.
+constexpr const char *learned_attribute = "_sqlearn_learned";
+
+/// Return a UTF-8 text as a Python str.
+/// @param text The text.
+/// @return The str.
+nb::str py_str(std::string_view text) {
+    return nb::str(text.data(), text.size());
+}
+
+/// Return a learned value as Python holds it: float, int, str, list, a zoned
+/// timestamp in UTC, as duckdb-python converts a fetched value.
+/// @param value The value.
+/// @return Its Python value.
+nb::object python_value(const duckdb::Value &value) {
+    return duckdb::PythonObject::FromValue(value, value.type(), duckdb::ClientProperties());
+}
+
+/// Raise the engine's error as Python's AttributeError, so `hasattr` and
+/// `getattr(..., default)` work on learned values.
+/// @param error The engine's error.
+[[noreturn]] void raise_attribute(const core::StepError &error) {
+    const auto text = error.message();
+    throw nb::attribute_error(text.c_str());
+}
+
+/// Return a learned name's value in one column's values.
+/// @param values The column's values.
+/// @param name The name.
+/// @return The value, or null when the column learned no such name.
+const duckdb::Value *find_value(const step::ColumnValues &values, std::string_view name) {
+    const auto found =
+        std::ranges::find(values.values, name, &std::pair<std::string, duckdb::Value>::first);
+    return found == values.values.end() ? nullptr : &found->second;
+}
+
+/// Return the lines of a table, each cell left-aligned in its column, two
+/// spaces between columns, no space at a line's end.
+/// @param rows The rows, the header first; each as long as the header.
+/// @return The table.
+std::string table(const std::vector<std::vector<std::string>> &rows) {
+    std::vector<std::size_t> widths;
+    for (const auto &row : rows) {
+        widths.resize(std::max(widths.size(), row.size()), 0);
+        for (std::size_t i = 0; i < row.size(); ++i) {
+            widths.at(i) = std::max(widths.at(i), row.at(i).size());
+        }
+    }
+    std::string out;
+    for (const auto &row : rows) {
+        std::string line;
+        for (std::size_t i = 0; i < row.size(); ++i) {
+            line += row.at(i);
+            if (i + 1 < row.size()) {
+                line += std::string(widths.at(i) - row.at(i).size() + 2, ' ');
+            }
+        }
+        while (!line.empty() && line.back() == ' ') {
+            line.pop_back();
+        }
+        out += (out.empty() ? "" : "\n") + line;
+    }
+    return out;
+}
+
+/// A step's learned values as Python reads them: by name over every column
+/// (`learned.center`, a dict keyed by column) and by column
+/// (`learned["age"]`, whose names give Python values) outside a step; inside
+/// `to_apply`, one column's names, each an expression (a LIST a list).
+/// Counted while alive. Made and dropped with the GIL held.
+class BoundLearned {
+public:
+    /// What it holds.
+    enum class Kind : std::uint8_t {
+        /// A step's values over every column.
+        step,
+        /// One column's values of a step's.
+        column,
+        /// One column's values inside `to_apply`, as Python objects.
+        inside,
+    };
+
+    /// Return a step's learned values.
+    /// @param step The step's name, for printing.
+    /// @param values What it learned, by column.
+    /// @return Them.
+    static BoundLearned of_step(std::string step, step::Values values) {
+        BoundLearned learned(Kind::step);
+        learned.step_ = std::move(step);
+        learned.values_ = std::make_shared<const step::Values>(std::move(values));
+        return learned;
+    }
+
+    /// Return one column's learned values as `to_apply` reads them.
+    /// @param column The column's name, for printing.
+    /// @param entries Each learned name and its Python object.
+    /// @return Them.
+    static BoundLearned inside(std::string column,
+                               std::vector<std::pair<std::string, nb::object>> entries) {
+        BoundLearned learned(Kind::inside);
+        learned.column_name_ = std::move(column);
+        learned.entries_ = std::move(entries);
+        return learned;
+    }
+
+    BoundLearned(const BoundLearned &other)
+        : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
+          column_name_(other.column_name_), entries_(other.entries_) {
+        ++live_learned;
+    }
+    BoundLearned(BoundLearned &&other) noexcept
+        : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
+          column_(other.column_), column_name_(std::move(other.column_name_)),
+          entries_(std::move(other.entries_)) {
+        ++live_learned;
+    }
+    BoundLearned &operator=(const BoundLearned &) = delete;
+    BoundLearned &operator=(BoundLearned &&) = delete;
+    ~BoundLearned() { --live_learned; }
+
+    /// Return the values, for `apply`.
+    /// @return What the step learned, by column; null inside `to_apply`.
+    [[nodiscard]] const std::shared_ptr<const step::Values> &values() const { return values_; }
+
+    /// Return a learned name's value: a dict keyed by column for a step's,
+    /// the Python value for a column's, the expression (or list) inside
+    /// `to_apply`.
+    /// @param name The name.
+    /// @return It.
+    /// @throws nanobind::attribute_error When nothing of that name was
+    ///     learned.
+    [[nodiscard]] nb::object get(std::string_view name) const {
+        switch (kind_) {
+        case Kind::step:
+            if (auto found = over_columns(name)) {
+                return *found;
+            }
+            break;
+        case Kind::column:
+            if (const duckdb::Value *value = find_value(values_->at(column_), name)) {
+                return python_value(*value);
+            }
+            break;
+        case Kind::inside:
+            if (const nb::object *object = find_entry(name)) {
+                return *object;
+            }
+            break;
+        }
+        raise_attribute(step::nothing_learned(name, names()));
+    }
+
+    /// Return one column's learned values.
+    /// @param column The column's name.
+    /// @return Them.
+    /// @throws nanobind::key_error When nothing was learned for the column.
+    /// @throws nanobind::type_error For one column's values.
+    [[nodiscard]] BoundLearned column(std::string_view column) const {
+        if (kind_ != Kind::step) {
+            throw nb::type_error("one column's learned values are read by name, as learned.<name>");
+        }
+        for (std::size_t at = 0; at < values_->size(); ++at) {
+            if (values_->at(at).column == column) {
+                BoundLearned learned(Kind::column);
+                learned.step_ = step_;
+                learned.values_ = values_;
+                learned.column_ = at;
+                return learned;
+            }
+        }
+        std::string known;
+        for (const auto &one : *values_) {
+            known += (known.empty() ? "" : ", ") + one.column;
+        }
+        const auto text =
+            std::format("nothing was learned for the column '{}'; the columns are: {}", column,
+                        known.empty() ? "none" : known);
+        throw nb::key_error(text.c_str());
+    }
+
+    /// Return the learned names, each once, in the order first learned.
+    /// @return Them.
+    [[nodiscard]] std::vector<std::string> names() const {
+        std::vector<std::string> out;
+        const auto add = [&out](const std::string &name) {
+            if (std::ranges::find(out, name) == out.end()) {
+                out.push_back(name);
+            }
+        };
+        for (const step::ColumnValues *column : shown()) {
+            for (const auto &entry : column->values) {
+                add(entry.first);
+            }
+        }
+        for (const auto &entry : entries_) {
+            add(entry.first);
+        }
+        return out;
+    }
+
+    /// Return the values as a table, one row a column; or that the step
+    /// learns nothing. The GIL must be held.
+    /// @return The text.
+    [[nodiscard]] std::string repr() const {
+        const auto header = names();
+        if (header.empty()) {
+            return std::format("{} learns nothing.", step_.empty() ? "the step" : step_);
+        }
+        std::vector<std::vector<std::string>> rows;
+        rows.emplace_back(std::vector<std::string>{"column"});
+        rows.front().insert(rows.front().end(), header.begin(), header.end());
+        for (const step::ColumnValues *column : shown()) {
+            std::vector<std::string> row{column->column};
+            for (const auto &name : header) {
+                const duckdb::Value *value = find_value(*column, name);
+                row.push_back(value == nullptr ? "" : repr_text(python_value(*value)));
+            }
+            rows.push_back(std::move(row));
+        }
+        if (kind_ == Kind::inside) {
+            std::vector<std::string> row{column_name_};
+            for (const auto &name : header) {
+                const nb::object *object = find_entry(name);
+                row.push_back(object == nullptr ? "" : printable(nb::str(*object)));
+            }
+            rows.push_back(std::move(row));
+        }
+        return table(rows);
+    }
+
+private:
+    explicit BoundLearned(Kind kind) : kind_(kind) { ++live_learned; }
+
+    /// Return the columns whose values are shown: every one for a step's,
+    /// one for a column's, none inside `to_apply`.
+    /// @return Them.
+    [[nodiscard]] std::vector<const step::ColumnValues *> shown() const {
+        std::vector<const step::ColumnValues *> out;
+        if (kind_ == Kind::step) {
+            for (const auto &column : *values_) {
+                out.push_back(&column);
+            }
+        } else if (kind_ == Kind::column) {
+            out.push_back(&values_->at(column_));
+        }
+        return out;
+    }
+
+    /// Return a name's value over every column, as a dict keyed by column.
+    /// @param name The name.
+    /// @return The dict, or nothing when no column learned it.
+    [[nodiscard]] std::optional<nb::dict> over_columns(std::string_view name) const {
+        nb::dict found;
+        for (const auto &column : *values_) {
+            if (const duckdb::Value *value = find_value(column, name)) {
+                found[py_str(column.column)] = python_value(*value);
+            }
+        }
+        if (found.size() == 0) {
+            return std::nullopt;
+        }
+        return found;
+    }
+
+    /// Return a name's object inside `to_apply`.
+    /// @param name The name.
+    /// @return It, or null.
+    [[nodiscard]] const nb::object *find_entry(std::string_view name) const {
+        const auto found = std::ranges::find(entries_, name, &Entry::first);
+        return found == entries_.end() ? nullptr : &found->second;
+    }
+
+    /// One learned name and its object inside `to_apply`.
+    using Entry = std::pair<std::string, nb::object>;
+
+    Kind kind_;
+    std::string step_;
+    std::shared_ptr<const step::Values> values_;
+    std::size_t column_ = 0;
+    std::string column_name_;
+    std::vector<Entry> entries_;
+};
+
+/// Say whether a value is an instance of `collections.abc.Mapping`.
+/// @param value The value.
+/// @return True for a mapping.
+bool is_mapping(nb::handle value) {
+    const nb::object mapping = nb::module_::import_("collections.abc").attr("Mapping");
+    const int answer = PyObject_IsInstance(value.ptr(), mapping.ptr());
+    if (answer < 0) {
+        throw nb::python_error();
+    }
+    return answer == 1;
+}
+
+/// Return the pairs a mapping's items or a sequence of pairs give; an
+/// element that is no pair gives (None, None), for the caller to refuse.
+/// The GIL must be held.
+/// @param given A mapping, or a list or tuple of pairs.
+/// @return The pairs, in order.
+std::vector<std::pair<nb::object, nb::object>> pairs_of(const nb::object &given) {
+    const nb::object items = is_mapping(given) ? given.attr("items")() : given;
+    std::vector<std::pair<nb::object, nb::object>> out;
+    for (const nb::handle item : items) {
+        std::vector<nb::object> parts;
+        if (nb::isinstance<nb::tuple>(item)) {
+            for (const nb::handle part : item) {
+                parts.push_back(nb::borrow(part));
+            }
+        }
+        if (parts.size() == 2) {
+            out.emplace_back(parts.front(), parts.back());
+        } else {
+            out.emplace_back(nb::none(), nb::none());
+        }
+    }
+    return out;
+}
+
+/// Return the name of a value's type, for a message.
+/// @param value The value.
+/// @return `list`, `int`, ...
+std::string kind_of(nb::handle value) {
+    return printable(nb::getattr(value.type(), "__name__"));
+}
+
+/// Say whether a callable takes a second positional argument, as the old
+/// callable form's one argument (`lambda x: ...`) left `learned` out: a
+/// signature with exactly one positional parameter takes one; any other, or
+/// one Python cannot read, two.
+/// @param function The callable.
+/// @return Whether to pass `learned`.
+bool takes_learned(nb::handle function) {
+    const nb::module_ inspect = nb::module_::import_("inspect");
+    nb::object signature;
+    try {
+        signature = inspect.attr("signature")(function);
+    } catch (nb::python_error &e) {
+        if (e.matches(PyExc_TypeError) || e.matches(PyExc_ValueError)) {
+            return true;
+        }
+        throw;
+    }
+    const nb::object parameter = inspect.attr("Parameter");
+    std::size_t positional = 0;
+    for (const nb::handle one : signature.attr("parameters").attr("values")()) {
+        const nb::object kind = one.attr("kind");
+        if (kind.is(parameter.attr("VAR_POSITIONAL"))) {
+            return true;
+        }
+        if (kind.is(parameter.attr("POSITIONAL_ONLY")) ||
+            kind.is(parameter.attr("POSITIONAL_OR_KEYWORD"))) {
+            ++positional;
+        }
+    }
+    return positional != 1;
+}
+
+/// A Python step as the compositor sees it: each of its methods called on
+/// the Python object, the GIL taken back for the call (the compositor runs
+/// with it released), its expressions bridged as G1's. Made and dropped with
+/// the GIL held.
+class PyStep final : public step::Step {
+public:
+    /// Wrap a Python step.
+    /// @param object The step, an instance of `sq.Step`.
+    /// @param columns The columns it learned on, which it reads when it
+    ///     applies; nothing to resolve `cols` against the data.
+    PyStep(nb::handle object, std::optional<std::vector<std::string>> columns)
+        : object_(nb::borrow(object)), name_(kind_of(object)), columns_(std::move(columns)) {
+        const nb::object cols = nb::getattr(object, "cols", nb::none());
+        if (!cols.is_none()) {
+            cols_ = selector_of(cols);
+        }
+        to_learn_ = nb::getattr(object, "to_learn", nb::none());
+        to_apply_ = nb::getattr(object, "to_apply", nb::none());
+        two_ = to_apply_.is_none() || takes_learned(to_apply_);
+    }
+    PyStep(const PyStep &) = delete;
+    PyStep(PyStep &&) = delete;
+    PyStep &operator=(const PyStep &) = delete;
+    PyStep &operator=(PyStep &&) = delete;
+    ~PyStep() override = default;
+
+    [[nodiscard]] std::string name() const override { return name_; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
+        std::vector<std::string> out;
+        if (columns_) {
+            for (const auto &field : schema) {
+                if (std::ranges::find(*columns_, field.name) != columns_->end()) {
+                    out.push_back(field.name);
+                }
+            }
+            return out;
+        }
+        if (!cols_) {
+            for (const auto &field : schema) {
+                out.push_back(field.name);
+            }
+            return out;
+        }
+        select::Schema typed;
+        typed.reserve(schema.size());
+        for (const auto &field : schema) {
+            typed.emplace_back(field.name,
+                               select::Type{.name = field.type.ToString(),
+                                            .id = duckdb::StringUtil::Lower(
+                                                duckdb::LogicalTypeIdToString(field.type.id()))});
+        }
+        return cols_->resolve(typed);
+    }
+
+    [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
+        const nb::gil_scoped_acquire acquire;
+        const nb::object given = to_learn_(column(x));
+        if (!is_mapping(given)) {
+            throw core::StepError(
+                std::format("{}.to_learn returned a{} {}, not a mapping.", name_,
+                            article(kind_of(given)), kind_of(given)),
+                "to_learn says what to learn from a column: each learned name and the aggregate "
+                "computing it.",
+                "return a dict, such as {'low': sq.agg.min(x)}.", name_, 0);
+        }
+        const nb::object type = expression_type();
+        step::Learns learns;
+        for (const auto &[key, value] : pairs_of(given)) {
+            if (!nb::isinstance<nb::str>(key)) {
+                throw core::StepError(std::format("{}.to_learn gave a name of type {}, not a str.",
+                                                  name_, kind_of(key)),
+                                      "each learned value is read by its name, as learned.<name>.",
+                                      "name each learned value with a str.", name_, 0);
+            }
+            auto name = utf8(key, "learned name");
+            if (!is_expression(value, type)) {
+                throw core::StepError(
+                    std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", name_, name,
+                                article(kind_of(value)), kind_of(value)),
+                    "each learned value is an aggregate over the column, built as SQL.",
+                    std::format("give an aggregate of x, such as {{'{}': sq.agg.min(x)}}.", name),
+                    name_, 0);
+            }
+            learns.push_back({.name = std::move(name), .aggregate = from_python(value)});
+        }
+        return learns;
+    }
+
+    [[nodiscard]] step::Applied to_apply(const step::Field &x,
+                                         const step::Learned &learned) const override {
+        const nb::gil_scoped_acquire acquire;
+        const nb::object xs = column(x);
+        if (to_apply_.is_none()) {
+            return from_python(xs);
+        }
+        const nb::object given = two_ ? to_apply_(xs, inside_of(x, learned)) : to_apply_(xs);
+        const nb::object type = expression_type();
+        if (is_expression(given, type)) {
+            return from_python(given);
+        }
+        if (!is_mapping(given) && !nb::isinstance<nb::list>(given) &&
+            !nb::isinstance<nb::tuple>(given)) {
+            throw core::StepError(
+                std::format("{}.to_apply returned a{} {}, not an expression.", name_,
+                            article(kind_of(given)), kind_of(given)),
+                "to_apply builds the SQL that applies the step to a column.",
+                "return one expression, a dict {label: expression}, or (label, expression) pairs.",
+                name_, 0);
+        }
+        std::vector<step::Output> outputs;
+        for (const auto &[label, expression] : pairs_of(given)) {
+            if (!nb::isinstance<nb::str>(label) || !is_expression(expression, type)) {
+                throw core::StepError(
+                    std::format("{}.to_apply gave an output that is not a str label and an "
+                                "expression.",
+                                name_),
+                    "each output is a label, \"\" for the column itself, and its expression.",
+                    "return one expression, a dict {label: expression}, or (label, expression) "
+                    "pairs.",
+                    name_, 0);
+            }
+            outputs.push_back(
+                {.label = utf8(label, "output label"), .expression = from_python(expression)});
+        }
+        return outputs;
+    }
+
+    void after_learn(const step::Values &values) const override {
+        const nb::gil_scoped_acquire acquire;
+        (void)object_.attr("after_learn")(nb::cast(BoundLearned::of_step(name_, values)));
+    }
+
+    [[nodiscard]] bool learns() const override { return !to_learn_.is_none(); }
+
+private:
+    /// Return one column's learned values as `to_apply` reads them: each an
+    /// expression, a LIST a Python list. The GIL must be held.
+    /// @param x The column.
+    /// @param learned Its learned values.
+    /// @return A `Learned`.
+    [[nodiscard]] static nb::object inside_of(const step::Field &x, const step::Learned &learned) {
+        std::vector<std::pair<std::string, nb::object>> entries;
+        for (const auto &name : learned.names()) {
+            const duckdb::Value *value = learned.value(name);
+            if (value != nullptr && value->type().id() == duckdb::LogicalTypeId::LIST) {
+                entries.emplace_back(name, python_value(*value));
+            } else {
+                entries.emplace_back(name, to_python(learned[name]));
+            }
+        }
+        return nb::cast(BoundLearned::inside(x.name, std::move(entries)));
+    }
+
+    /// Return `duckdb.ColumnExpression` of a column. The GIL must be held.
+    /// @param x The column.
+    /// @return The expression.
+    [[nodiscard]] static nb::object column(const step::Field &x) {
+        return nb::module_::import_("duckdb").attr("ColumnExpression")(py_str(x.name));
+    }
+
+    /// Return the article before a type's name: "n" before a vowel.
+    /// @param type The name.
+    /// @return "n" or "".
+    [[nodiscard]] static std::string_view article(std::string_view type) {
+        constexpr std::string_view vowels = "aeiouAEIOU";
+        return !type.empty() && vowels.contains(type.front()) ? "n" : "";
+    }
+
+    nb::object object_;
+    std::string name_;
+    std::optional<std::vector<std::string>> columns_;
+    std::optional<select::Selector> cols_;
+    nb::object to_learn_;
+    nb::object to_apply_;
+    bool two_ = true;
+};
+
+/// The lock every `learn` and `apply` holds from its read to its last call
+/// on the session's connection: duckdb-python refuses a connection used by
+/// two threads at once instead of waiting, so sqlearn's own runs wait for
+/// each other here. Recursive, so a step's own method may learn another
+/// step.
+/// @return The process's one lock.
+std::recursive_mutex &runs() {
+    static std::recursive_mutex lock;
+    return lock;
+}
+
+/// Hold `runs()`, waited for with the GIL released, so a thread holding the
+/// lock can always take the GIL back. Made and dropped with the GIL held.
+class RunLock {
+public:
+    RunLock() : lock_(runs(), std::defer_lock) {
+        const nb::gil_scoped_release release;
+        lock_.lock();
+    }
+    RunLock(const RunLock &) = delete;
+    RunLock(RunLock &&) = delete;
+    RunLock &operator=(const RunLock &) = delete;
+    RunLock &operator=(RunLock &&) = delete;
+    ~RunLock() = default;
+
+private:
+    std::unique_lock<std::recursive_mutex> lock_;
+};
+
+/// Read what a step learned, kept on it by `learn`.
+/// @param step The step.
+/// @return Its learned values, or null before `learn`.
+const BoundLearned *learned_of(nb::handle step) {
+    const nb::object held = nb::getattr(step, learned_attribute, nb::none());
+    if (held.is_none() || !nb::isinstance<BoundLearned>(held)) {
+        return nullptr;
+    }
+    return &nb::cast<const BoundLearned &>(held);
+}
+
+/// Refuse a step that learns and has not learned.
+/// @param name The step's name.
+[[noreturn]] void refuse_not_learned(const std::string &name) {
+    throw core::StepError(std::format("{} has not learned yet.", name),
+                          "apply writes in the values learn computes.",
+                          std::format("{}.learn(data) first.", name), name, 1);
+}
+
+/// Read data for a step, unkeyed: the source, kept alive by the caller, and
+/// its query.
+struct Read {
+    nb::object source;
+    std::string sql;
+};
+
+/// Read data for `learn` or `apply`, with no key (spec §4.1).
+/// @param data The user's data.
+/// @param learning Whether the read is for learning.
+/// @return The source and its query.
+Read read_data(const nb::object &data, bool learning) {
+    nb::object source = nb::cast(read(data, learning, false));
+    const nb::object relation = nb::cast<const Source &>(source).relation();
+    auto sql = utf8(relation.attr("sql_query")(), "relation's query");
+    return {.source = std::move(source), .sql = std::move(sql)};
+}
+
+/// Refuse the class guard's case: a step's class defining `learn` or
+/// `apply`.
+/// @param name The class's name.
+/// @param defined The names the class defines.
+void step_class(const nb::handle &name, const nb::handle &defined) {
+    guarded([&] {
+        std::vector<std::string> names;
+        for (const nb::handle one : defined) {
+            names.push_back(printable(nb::str(one)));
+        }
+        step::refuse_reserved(utf8(name, "class name"), names);
+    });
+}
+
+/// Learn a step from data, in one query, and keep what it learned on it.
+/// @param step The step.
+/// @param data The data, any input `read` reads.
+void step_learn(const nb::object &step, const nb::object &data) {
+    guarded([&] {
+        const RunLock run;
+        const PyStep wrapped(step, std::nullopt);
+        const auto read = read_data(data, true);
+        const auto con = session().connection();
+        std::vector<step::Values> learned;
+        {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+            auto &connection = con->con.GetConnection();
+            // DuckDB binds, plans and runs the learn query; the step's own
+            // methods take the GIL back for their calls.
+            const nb::gil_scoped_release release;
+            const auto input = compose::input(connection, read.sql);
+            const std::array<const step::Step *, 1> steps{&wrapped};
+            const auto chain = compose::place(connection, input, steps);
+            learned = compose::learn(connection, input, chain);
+        }
+        nb::setattr(step, learned_attribute,
+                    nb::cast(BoundLearned::of_step(wrapped.name(), std::move(learned.front()))));
+    });
+}
+
+/// What `apply` writes in: the columns a step learned on, which it reads
+/// (nothing for a step that learns nothing, which resolves `cols`), and
+/// their values.
+struct Applying {
+    std::optional<std::vector<std::string>> columns;
+    step::Values values;
+};
+
+/// Return what `apply` writes in for a step.
+/// @param step The step.
+/// @return Its columns and values.
+/// @throws core::StepError When the step learns and has not learned.
+Applying applying(const nb::object &step) {
+    const PyStep probe(step, std::nullopt);
+    if (!probe.learns()) {
+        return {};
+    }
+    const BoundLearned *learned = learned_of(step);
+    if (learned == nullptr) {
+        refuse_not_learned(probe.name());
+    }
+    Applying out{.columns = std::vector<std::string>(), .values = *learned->values()};
+    for (const auto &column : out.values) {
+        out.columns->push_back(column.column);
+    }
+    return out;
+}
+
+/// Refuse data to apply that lacks a column the step learned on.
+/// @param name The step's name.
+/// @param columns The columns it learned on.
+/// @param schema The data's columns.
+/// @throws core::StepError Naming the first column missing.
+void refuse_missing(const std::string &name, const std::vector<std::string> &columns,
+                    const step::Schema &schema) {
+    for (const auto &column : columns) {
+        if (std::ranges::find(schema, column, &step::Field::name) != schema.end()) {
+            continue;
+        }
+        std::string known;
+        for (const auto &one : columns) {
+            known += (known.empty() ? "" : ", ") + one;
+        }
+        throw core::StepError(
+            std::format("{} learned on the column '{}', which the data to apply lacks.", name,
+                        column),
+            "apply writes in the values learned for each column.",
+            std::format("pass data with every column the step learned on: {}.", known), name, 1);
+    }
+}
+
+/// Do nothing: a finaliser's argument stays alive until it is called.
+/// @param kept The value kept.
+void hold(const nb::handle &kept) {
+    (void)kept;
+}
+
+/// Apply a step to data: the lazy relation of the apply query, its learned
+/// values written in.
+/// @param step The step.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over; only None for now.
+/// @return The relation.
+nb::object step_apply(const nb::object &step, const nb::object &data, const nb::object &out) {
+    return guarded([&] {
+        if (!out.is_none()) {
+            throw nb::type_error("out= other than None is not supported yet");
+        }
+        const RunLock run;
+        auto [columns, values] = applying(step);
+        const PyStep wrapped(step, columns);
+        const auto read = read_data(data, false);
+        const auto con = session().connection();
+        std::string text;
+        {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+            auto &connection = con->con.GetConnection();
+            // DuckDB binds the apply query and prints it; the step's own
+            // methods take the GIL back for their calls.
+            const nb::gil_scoped_release release;
+            const auto input = compose::input(connection, read.sql);
+            if (columns) {
+                refuse_missing(wrapped.name(), *columns, input.schema);
+            }
+            const std::array<const step::Step *, 1> steps{&wrapped};
+            const auto chain = compose::place(connection, input, steps);
+            const std::array<step::Values, 1> all{std::move(values)};
+            const auto statement = compose::apply_statement(input, chain, all);
+            text = compose::apply_sql(*statement, connection);
+        }
+        nb::object relation = nb::cast(con).attr("sql")(py_str(text));
+        // The relation reads what the source registered: the source lives
+        // as long as the relation does (the old `_hold`).
+        (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
+                                                               read.source);
+        return relation;
+    });
+}
+
+/// Return a step's learned values; empty for a step that learns nothing.
+/// @param step The step.
+/// @return Them.
+nb::object step_learned(const nb::object &step) {
+    return guarded([&]() -> nb::object {
+        if (const BoundLearned *learned = learned_of(step)) {
+            return nb::cast(*learned);
+        }
+        const PyStep probe(step, std::nullopt);
+        if (probe.learns()) {
+            refuse_not_learned(probe.name());
+        }
+        return nb::cast(BoundLearned::of_step(probe.name(), {}));
+    });
+}
+
+/// Return a setting as a step prints it: its name and its value's repr,
+/// read from the instance's attributes; nothing when it has its default,
+/// or for `*args` and `**kwargs`. The GIL must be held.
+/// @param held The step's `__dict__`.
+/// @param one The `__init__` parameter.
+/// @param parameter `inspect.Parameter`.
+/// @return The name and the repr, or nothing.
+std::optional<std::pair<std::string, std::string>> setting(const nb::object &held, nb::handle one,
+                                                           const nb::object &parameter) {
+    const nb::object kind = one.attr("kind");
+    if (kind.is(parameter.attr("VAR_POSITIONAL")) || kind.is(parameter.attr("VAR_KEYWORD"))) {
+        return std::nullopt;
+    }
+    const nb::object name = one.attr("name");
+    const nb::object fallback = one.attr("default");
+    const nb::object value = held.attr("get")(name, fallback);
+    if (value.is(parameter.attr("empty")) || value.is(fallback)) {
+        return std::nullopt;
+    }
+    bool equal = false;
+    try {
+        equal = value.equal(fallback);
+    } catch (nb::python_error &) {
+        equal = false; // a value that cannot be compared is shown
+    }
+    if (equal) {
+        return std::nullopt;
+    }
+    return std::make_pair(printable(name), repr_text(value));
+}
+
+/// Print a step: its class and the settings that differ from their
+/// defaults, read from its `__init__`'s parameters, then, once it has
+/// learned something, the table of what it learned.
+/// @param step The step.
+/// @return The text.
+std::string step_repr(const nb::object &step) {
+    return guarded([&] {
+        const nb::module_ inspect = nb::module_::import_("inspect");
+        const nb::object held = nb::getattr(step, "__dict__", nb::dict());
+        const nb::object parameters =
+            inspect.attr("signature")(step.type().attr("__init__")).attr("parameters");
+        std::vector<std::pair<std::string, std::string>> settings;
+        bool first = true;
+        for (const nb::handle one : parameters.attr("values")()) {
+            if (!first) {
+                if (auto shown = setting(held, one, inspect.attr("Parameter"))) {
+                    settings.push_back(*std::move(shown));
+                }
+            }
+            first = false; // self
+        }
+        auto text = group::call_repr(kind_of(step), {}, settings);
+        const BoundLearned *learned = learned_of(step);
+        if (learned != nullptr && !learned->names().empty()) {
+            text += "\n" + learned->repr();
+        }
+        return text;
+    });
+}
+
+constexpr const char *learned_doc = R"(What a step learned, read by name.
+
+``learned.<name>`` gives that value for every column, as a dict keyed by
+column; ``learned["<column>"]`` gives one column's values, whose
+``.<name>`` is a Python value (a float, an int, a str, a list, a zoned
+timestamp in UTC). Inside a step's ``to_apply``, ``learned.<name>`` is an
+expression instead (a list stays a list), so the step builds SQL with it.
+It has no public method, so no learned name is hidden; printed, it is a
+table with one row a column. On a step that learns nothing it is empty.
+
+Examples
+--------
+>>> import numpy as np
+>>> import sqlearn as sq
+>>> step = sq.Step(to_learn=lambda x: {"top": sq.agg.max(x)})
+>>> learned = step.learn({"a": np.array([3])}).learned
+>>> learned.top
+{'a': 3}
+>>> learned["a"].top
+3
+)";
+
+} // namespace
+
+void add_steps(nb::module_ &m) {
+    m.def("step_class", &step_class, nb::arg("name"), nb::arg("defined"),
+          nb::sig("def step_class(name: str, defined: list[str]) -> None"),
+          "Refuse a step's class that defines learn or apply, sqlearn's own actions.");
+    m.def("step_learn", &step_learn, nb::arg("step"), nb::arg("data"),
+          nb::sig("def step_learn(step: object, data: object) -> None"),
+          "Learn a step from data in one query, and keep what it learned on it.");
+    m.def("step_apply", &step_apply, nb::arg("step"), nb::arg("data"), nb::arg("out").none(),
+          nb::sig("def step_apply(step: object, data: object, out: object) -> "
+                  "duckdb.DuckDBPyRelation"),
+          "Return the lazy relation of a step applied to data, its learned values\n"
+          "written in.");
+    m.def("step_learned", &step_learned, nb::arg("step"),
+          nb::sig("def step_learned(step: object) -> Learned"),
+          "Return what a step learned; empty for a step that learns nothing.");
+    m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
+          "Return a step's settings, and the table of what it learned once it has.");
+    m.def(
+        "_live_learned", [] { return guarded([] { return live_learned.load(); }); },
+        "Return how many bound learned values are alive, for the test that none leaks.");
+    // A module loaded again (sqlearn._native.load) finds the type bound.
+    if (nb::type<BoundLearned>().is_valid()) {
+        m.attr("Learned") = nb::type<BoundLearned>();
+        return;
+    }
+    using Self = const BoundLearned &;
+    nb::class_<BoundLearned>(m, "Learned", learned_doc)
+        .def(
+            "__getattr__",
+            [](Self self, const nb::handle &name) {
+                return guarded([&] { return self.get(utf8(name, "learned name")); });
+            },
+            nb::arg("name"), nb::sig("def __getattr__(self, name: str, /) -> object"))
+        .def(
+            "__getitem__",
+            [](Self self, const nb::handle &column) {
+                return guarded([&] { return self.column(utf8(column, "column name")); });
+            },
+            nb::arg("column"), nb::sig("def __getitem__(self, column: str, /) -> Learned"))
+        .def(
+            "__dir__",
+            [](Self self) {
+                return guarded([&] {
+                    nb::list out;
+                    for (const auto &name : self.names()) {
+                        out.append(py_str(name));
+                    }
+                    return out;
+                });
+            },
+            nb::sig("def __dir__(self) -> list[str]"))
+        .def("__repr__", [](Self self) { return guarded([&] { return self.repr(); }); });
+}
+
+} // namespace sq::bindings

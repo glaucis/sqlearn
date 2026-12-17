@@ -103,10 +103,7 @@ nb::object to_selector(nb::handle value) {
         if (nb::isinstance<BoundSelector>(value)) {
             return nb::borrow(value);
         }
-        if (nb::isinstance<nb::str>(value)) {
-            return nb::cast(BoundSelector(select::Selector::cols({utf8(value, "column name")})));
-        }
-        return nb::cast(BoundSelector(select::Selector::cols(names_of(value))));
+        return nb::cast(BoundSelector(selector_of(value)));
     });
 }
 
@@ -277,6 +274,16 @@ void bind_types(nb::module_ &m) {
 }
 
 } // namespace
+
+select::Selector selector_of(nb::handle cols) {
+    if (nb::isinstance<BoundSelector>(cols)) {
+        return nb::cast<const BoundSelector &>(cols).value;
+    }
+    if (nb::isinstance<nb::str>(cols)) {
+        return select::Selector::cols({utf8(cols, "column name")});
+    }
+    return select::Selector::cols(names_of(cols));
+}
 
 bool is_selector(nb::handle value) {
     return nb::isinstance<BoundSelector>(value);
