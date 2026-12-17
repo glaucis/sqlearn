@@ -45,6 +45,16 @@ that, learned over the sessions so far.
 - Rulings made during a build are put to him with their costs; his answers
   go on the issue and, when they set a rule, into an ADR.
 
+## One branch, one writer
+
+Tomas, 2026-12-17: "no, better all in branch. as worktrees i am afraid might
+not work well with bazel... isolation". Work goes on plain branches in the
+main checkout, never in git worktrees (the locked LLVM's wrapper and run
+path differ per checkout, so a worktree shares no Linux or sanitized
+compile, and needs `bash tools/fetch.sh` first). So one agent writes code at
+a time, in order; agents that only read (reviewers, research) may overlap.
+A plan's tasks are written to run one after another.
+
 ## Everything in files, nothing in memory
 
 Nothing is kept in an agent's private memory. What a later session needs is

@@ -90,7 +90,7 @@ The index plan's lines, and Part 2's own:
   `approx=True` stays DuckDB's `approx_quantile` (G1 builds it), learned as a
   plain aggregate.
 
-- [ ] **Step 1: Write the failing tests** in `test_sort.cpp`, each against
+- [x] **Step 1: Write the failing tests** in `test_sort.cpp`, each against
   numpy's values written in the test: `"the median of an even count averages
   the two middle values"` (`[1, 2, 3, 4]` → 2.5); `"the median of one value
   is that value"`; `"NULL and NaN are left out of a quantile"`; `"the linear
@@ -100,11 +100,11 @@ The index plan's lines, and Part 2's own:
   on DuckDB's plan, and the values are right); `"a quantile of a column with
   only missing values is NULL"` (the step then refuses it); `"iqr learns as
   two quantiles of one sort"`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
   fail (the marker refused).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit**
       `feat: exact quantiles by one sort a learn stage (#82)`.
 
 ### Task 2: The mode, and every type a mode learns read back
@@ -121,7 +121,7 @@ The index plan's lines, and Part 2's own:
   old `_mode_ctes`: `GROUP BY` the value, then `min_by(x, row(-count, x))`,
   so the smallest value wins a tie; the value keeps its column's type.
 
-- [ ] **Step 1: Write the failing tests**: in `test_mode.cpp`, `"the mode is
+- [x] **Step 1: Write the failing tests**: in `test_mode.cpp`, `"the mode is
   the most frequent value"`, `"a tie goes to the smallest value"` (text and
   numbers), `"the mode keeps its column's type"` (TINYINT, DATE, VARCHAR, an
   ENUM), `"NULL is no mode"`, `"several columns' modes in one step"`. In
@@ -130,12 +130,12 @@ The index plan's lines, and Part 2's own:
   TIMESTAMP_MS, TIME_NS, BIT, BIGNUM, UNION, and a constant nested 250
   levels deep, its time asserted linear (the depth doubled takes less than
   four times as long), the spec's §8 note.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
-- [ ] **Step 3: Implement.** A type that cannot be written so it reads back:
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
+- [x] **Step 3: Implement.** A type that cannot be written so it reads back:
   as Part 1's Task 4 ruled, a prepared parameter or a refusal with a `Fix:`,
   the test deciding, stated in the commit message.
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit** `feat: the mode, every type it learns read back (#82)`.
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit** `feat: the mode, every type it learns read back (#82)`.
 
 ### Task 3: Aggregates nested in levels
 
@@ -158,7 +158,7 @@ The index plan's lines, and Part 2's own:
   catches DuckDB's "not found" alone, not every `duckdb::Exception` (carried
   item).
 
-- [ ] **Step 1: Write the failing tests**, each value against numpy in the
+- [x] **Step 1: Write the failing tests**, each value against numpy in the
   test: `"mean(abs(x - median(x))) learns in two levels"`; `"iqr(x) /
   median(x) shares one sort"`; `"std(x - mean(x)) is learned as written"`
   (no algebra, ADR 0078); `"a standard deviation inside a standard
@@ -176,11 +176,11 @@ The index plan's lines, and Part 2's own:
   same nesting written in DuckDB's own functions over a materialised table
   (no DuckDB-linked fuzz target exists, G1's and G2's call; the property is
   the spec §4.8's fuzzing for the tree walk).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine` → PASS (the sanitized program
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine` → PASS (the sanitized program
   sized from its slowest place).
-- [ ] **Step 5: Commit** `feat: aggregates nested in levels (#82)`.
+- [x] **Step 5: Commit** `feat: aggregates nested in levels (#82)`.
 
 ### Task 4: The scaler's `center`, `spread` and `feature_range`
 
@@ -205,7 +205,7 @@ The index plan's lines, and Part 2's own:
   below ten machine epsilons (the old `_constant`). The aggregates go through
   the C++ catalogue of G1 (`agg::lookup`, `expr::build`), never Python.
 
-- [ ] **Step 1: Write the failing tests**: `test_center_median_and_spread_iqr`
+- [x] **Step 1: Write the failing tests**: `test_center_median_and_spread_iqr`
       (against numpy), `test_center_none_divides_only`,
       `test_feature_range_stretches_onto_a_b`,
       `test_a_value_equal_to_the_default_is_stored_as_default`,
@@ -214,15 +214,15 @@ The index plan's lines, and Part 2's own:
       (`(1.0), (1.0000000000000002)`: its variance non-zero, under the bound;
       carried item) and
       `"any spread but the standard deviation counts as constant below ten epsilons"`.
-- [ ] **Step 2: Run** `just test local engine`, `just test local python` →
+- [x] **Step 2: Run** `just test local engine`, `just test local python` →
   fail.
-- [ ] **Step 3: Implement**; extend the validation with the old runner's cases
+- [x] **Step 3: Implement**; extend the validation with the old runner's cases
   for these settings (if the old runner has none for `standard` with them,
   the median-centred, iqr-spread case against scikit-learn's `RobustScaler`
   with `with_centering` as numpy computes it); `just build local results`.
-- [ ] **Step 4: Run** `just test local engine`, `just test local python`,
+- [x] **Step 4: Run** `just test local engine`, `just test local python`,
   `just validate local preprocessing` → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
       `feat: the scaler's center, spread and feature_range (#82)`.
 
 ### Task 5: `sq.impute` without the indicator
@@ -255,7 +255,7 @@ The index plan's lines, and Part 2's own:
   ENUM where needed; `mode`, `min` and `max` keeping the column's type; NaN
   missing only in FLOAT and DOUBLE columns.
 
-- [ ] **Step 1: Write the failing tests** in `test_impute.py`: one per value
+- [x] **Step 1: Write the failing tests** in `test_impute.py`: one per value
       kind (median, mean, mode, a number, a text, `sq.fn.const`, a dict);
       `test_the_median_is_exact_unless_approx`;
       `test_nan_is_missing_only_in_floating_columns`;
@@ -270,12 +270,12 @@ The index plan's lines, and Part 2's own:
       as scaling the imputed rows written to a table, and one learn query); in
       C++, `"the fill of each value kind"`,
       `"the columns the value suits by default"`.
-- [ ] **Step 2: Run** `just test local engine`, `just test local python` →
+- [x] **Step 2: Run** `just test local engine`, `just test local python` →
   fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine`, `just test local python` →
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine`, `just test local python` →
   PASS.
-- [ ] **Step 5: Commit** `feat: sq.impute, its values and shortcuts (#82)`.
+- [x] **Step 5: Commit** `feat: sq.impute, its values and shortcuts (#82)`.
 
 ### Task 6: The imputer validated, and the carried tests
 
@@ -288,17 +288,17 @@ The index plan's lines, and Part 2's own:
 - Modify: `tests/library/test_step.py` (carried: a learning read of a database
   file's table edited in place warns on the unkeyed path)
 
-- [ ] **Step 1: Write the failing tests**: the runner-rules test; the
+- [x] **Step 1: Write the failing tests**: the runner-rules test; the
   unkeyed-warning test.
-- [ ] **Step 2: Run** → fail where the code lacks it, pass where it only
+- [x] **Step 2: Run** → fail where the code lacks it, pass where it only
   lacked a test (say which in the report).
-- [ ] **Step 3: Port the validation**: scikit-learn's `SimpleImputer` for each
+- [x] **Step 3: Port the validation**: scikit-learn's `SimpleImputer` for each
   strategy, the exact median and mean as the old runner computed them
   (`Fraction`, `_cases.exact_median`), the old bounds; `just build local
   results`.
-- [ ] **Step 4: Run** `just validate local preprocessing`,
+- [x] **Step 4: Run** `just validate local preprocessing`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `test: sq.impute validated against scikit-learn (#82)`.
+- [x] **Step 5: Commit** `test: sq.impute validated against scikit-learn (#82)`.
 
 ### Task 7: Part 2's close
 
@@ -307,9 +307,9 @@ The index plan's lines, and Part 2's own:
   carried items done or moved), `HANDOFF.md`,
   `docs/architecture/engine-inventory.md`
 
-- [ ] **Step 1: Run** `just check local all`, `just validate local
+- [x] **Step 1: Run** `just check local all`, `just validate local
   preprocessing`, `just verify local`, then `just loop`; name every failure.
-- [ ] **Step 2: Request** a whole-branch review
+- [x] **Step 2: Request** a whole-branch review
   (superpowers:requesting-code-review); fix what it finds, re-reviewed.
-- [ ] **Step 3: Commit** `docs: G3 Part 2 built (#82)`, write Part 3's plan,
+- [x] **Step 3: Commit** `docs: G3 Part 2 built (#82)`, write Part 3's plan,
   and put the merge to Tomas.
