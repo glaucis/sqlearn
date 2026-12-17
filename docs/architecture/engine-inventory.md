@@ -196,6 +196,13 @@ the groups into numbered phases; that is theirs to decide.
    would have nothing to compose, and no whole pipeline could be validated
    (ADR 0016) before G6. The agent's call of 2026-12-03, left to it by Tomas;
    the group's spec may split it into numbered parts.
+   **In progress** (spec
+   [native-engine-g3-steps.md](../specs/native-engine-g3-steps.md), four
+   parts, ADR 0102, issue #82): Part 1 built and merged (2026-12-17): the
+   step contract (`engine/src/step`), the compositor on DuckDB's trees
+   (`engine/src/compose`), `sq.Step`, `sq.out` and `sq.scale.standard`
+   (`engine/src/steps`); `_output.py` and `out.py` deleted from
+   `old_python/`. The other rows wait for Parts 2 to 4.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

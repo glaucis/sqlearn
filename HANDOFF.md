@@ -3,11 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, pushed at `811f1fcd` (`push.yml` green on
-all five places, run 50033368976; Checks and Site green), #115's six parts in
-it and #115 closed; the branches `change-detection-part-2` to `-part-6` kept
-until he says to delete them · Not pushed: this file's commit (docs only),
-which passed `just check local all`; a push needs one more `just loop`
+Updated: 2026-12-17 · Branch: `main`, pushed at `a9078237`; ahead of GitHub
+by G3's spec and plans, G3 Part 1 (merged at `9b29f409`), Part 2's plan and
+this file, not pushed (a push needs one more `just loop`, which passed at
+Part 1's branch tip); the branch `g3-part-1` and the branches
+`change-detection-part-2` to `-part-6` kept until he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -696,9 +696,10 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G3 to G12** (Phase 4, #82): G1 and G2 built (ADRs 0099, 0100), G3
-   next, one spec, taking the notes "For G3's spec" under "Waiting on the
-   user". Phase 3b's
+2. **G3 Part 2** (#82), in a fresh session, subagent-driven, on a branch
+   `g3-part-2` from `main`: `docs/plans/2026-12-17-native-engine-g3-part-2.md`
+   (7 tasks); then Parts 3 and 4, each plan written when the part before it
+   merges. G4 to G12 after G3, one spec each. Phase 3b's
    follow-ups filed earlier: #104 (the review's later items), #105 (a check
    that `mull.yml` parses).
 3. **The audit of what still runs twice**

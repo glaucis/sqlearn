@@ -111,8 +111,12 @@ built.
      (knowing that data changed without a hash: a write count and file facts,
      parts 1 to 6) is built: spec `docs/specs/archived/change-detection.md`,
      plan `docs/plans/archived/2026-12-16-change-detection.md`, ADR 0101,
-     issue #115. **Next:** Phase 4's G3 (#82), one spec; the audit of what still
-     runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the
+     issue #115. Phase 4's G3 (#82; steps, the compositor, the planner): spec
+     `docs/specs/native-engine-g3-steps.md`, index plan
+     `docs/plans/2026-12-17-native-engine-g3.md`, ADR 0102 (the API's names);
+     Part 1 built and merged into `main` (2026-12-17). **Next:** G3 Part 2
+     (`docs/plans/2026-12-17-native-engine-g3-part-2.md`); the audit of what
+     still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the
      review of the tooling's size between phases, on Tomas's word; from
      `HANDOFF.md`'s "Next up".
 
