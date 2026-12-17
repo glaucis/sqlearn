@@ -1195,11 +1195,18 @@ public:
 
     [[nodiscard]] std::string name() const override { return inner_->name(); }
 
+    /// The columns it learned on, in the data's order, then any the data
+    /// lacks, so the compositor refuses them, naming the step.
     [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
         std::vector<std::string> out;
         for (const auto &field : schema) {
             if (std::ranges::find(columns_, field.name) != columns_.end()) {
                 out.push_back(field.name);
+            }
+        }
+        for (const auto &column : columns_) {
+            if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
+                out.push_back(column);
             }
         }
         return out;
@@ -1385,29 +1392,83 @@ void step_method(const nb::object &step, const nb::handle &method) {
     });
 }
 
-/// Learn a step from data, in one query, and keep what it learned on it.
+/// Return the steps of a list as the compositor sees them, each made with
+/// the GIL held.
+/// @param steps The steps.
+/// @return Each, wrapped.
+std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
+    std::vector<std::unique_ptr<step::Step>> out;
+    out.reserve(steps.size());
+    for (const nb::handle one : steps) {
+        out.push_back(as_step(one, std::nullopt));
+    }
+    return out;
+}
+
+/// Learn a chain of steps from data, in as few runs as the planner allows,
+/// and keep what each learned on it.
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @return What the chain learned.
+compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
+    const RunLock run;
+    const auto wrapped = wrapped_steps(steps);
+    std::vector<const step::Step *> chain;
+    chain.reserve(wrapped.size());
+    for (const auto &one : wrapped) {
+        chain.push_back(one.get());
+    }
+    const auto read = read_data(data, true);
+    const auto con = session().connection();
+    compose::Learning learning;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // DuckDB binds, plans and runs each run's statement; the steps' own
+        // methods take the GIL back for their calls.
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        learning = compose::learn_chain(connection, input, chain, session().inspections());
+    }
+    for (std::size_t at = 0; const nb::handle step : steps) {
+        nb::setattr(step, learned_attribute,
+                    nb::cast(BoundLearned::of_step(wrapped.at(at)->name(),
+                                                   std::move(learning.values.at(at)))));
+        ++at;
+    }
+    return learning;
+}
+
+/// Learn a step from data, a chain of one, and keep what it learned on it.
 /// @param step The step.
 /// @param data The data, any input `read` reads.
 void step_learn(const nb::object &step, const nb::object &data) {
     guarded([&] {
-        const RunLock run;
-        const auto wrapped = as_step(step, std::nullopt);
-        const auto read = read_data(data, true);
-        const auto con = session().connection();
-        std::vector<step::Values> learned;
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-            auto &connection = con->con.GetConnection();
-            // DuckDB binds, plans and runs the learn query; the step's own
-            // methods take the GIL back for their calls.
-            const nb::gil_scoped_release release;
-            const auto input = compose::input(connection, read.sql);
-            const std::array<const step::Step *, 1> steps{wrapped.get()};
-            const auto chain = compose::place(connection, input, steps);
-            learned = compose::learn(connection, input, chain);
+        nb::list steps;
+        steps.append(step);
+        (void)learn_steps(steps, data);
+    });
+}
+
+/// Learn a chain of steps from data and keep what each learned on it. A
+/// private seam for the tests and the validation (spec §4.4, the chain
+/// runner).
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @return `{"runs": count, "passes": [(run, position, step, stage, reason),
+///     ...]}`.
+nb::dict chain_learn(const nb::list &steps, const nb::object &data) {
+    return guarded([&] {
+        const compose::Learning learning = learn_steps(steps, data);
+        nb::list passes;
+        for (const compose::Pass &pass : learning.passes) {
+            passes.append(nb::make_tuple(pass.run, pass.position, py_str(pass.step),
+                                         py_str(pass.stage), py_str(pass.reason)));
         }
-        nb::setattr(step, learned_attribute,
-                    nb::cast(BoundLearned::of_step(wrapped->name(), std::move(learned.front()))));
+        nb::dict out;
+        out["runs"] = learning.runs.count;
+        out["passes"] = passes;
+        return out;
     });
 }
 
@@ -1624,9 +1685,69 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
     return relation;
 }
 
-/// Apply a step to data, handed back in the form `out=` names: the lazy
-/// relation of the apply query, its learned values written in, DuckDB's
-/// conversion of it, or the path of the file DuckDB wrote it to.
+/// Apply a chain of steps to data, handed back in the form `out=` names: the
+/// lazy relation of the apply query, every step's learned values written in,
+/// DuckDB's conversion of it, or the path of the file DuckDB wrote it to.
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over: None for the session's default, a
+///     kind's name, or a `FileOutput`.
+/// @return The relation, its conversion, or the path written.
+nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::object &out) {
+    const Destination to = destination(out);
+    const RunLock run;
+    std::vector<std::unique_ptr<step::Step>> wrapped;
+    std::vector<step::Values> values;
+    std::optional<std::vector<std::string>> first;
+    wrapped.reserve(steps.size());
+    values.reserve(steps.size());
+    for (const nb::handle one : steps) {
+        auto [columns, learned] = applying(nb::borrow<nb::object>(one));
+        if (wrapped.empty()) {
+            first = columns;
+        }
+        wrapped.push_back(as_step(one, std::move(columns)));
+        values.push_back(std::move(learned));
+    }
+    std::vector<const step::Step *> chain;
+    chain.reserve(wrapped.size());
+    for (const auto &one : wrapped) {
+        chain.push_back(one.get());
+    }
+    const auto read = read_data(data, false);
+    const auto con = session().connection();
+    std::string text;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // DuckDB binds the apply query and prints it; the steps' own methods
+        // take the GIL back for their calls.
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        if (first && !chain.empty()) {
+            refuse_missing(chain.front()->name(), *first, input.schema);
+        }
+        const auto statement = compose::apply_chain(connection, input, chain, values);
+        // Checked as the relation's is, so a step's error reads the same
+        // whatever the output; a file is then written from the tree.
+        text = compose::apply_sql(*statement, connection);
+        if (to.file) {
+            compose::write(connection, *statement, to.file->path, to.file->format);
+        }
+    }
+    if (to.file) {
+        return nb::object(py_str(to.file->path));
+    }
+    nb::object relation = nb::cast(con).attr("sql")(py_str(text));
+    // The relation reads what the source registered: the source lives as
+    // long as the relation does (the old `_hold`).
+    (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
+                                                           read.source);
+    return hand_over(relation, to);
+}
+
+/// Apply a step to data, a chain of one, handed back in the form `out=`
+/// names.
 /// @param step The step.
 /// @param data The data, any input `read` reads.
 /// @param out The form to hand over: None for the session's default, a
@@ -1634,44 +1755,21 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
 /// @return The relation, its conversion, or the path written.
 nb::object step_apply(const nb::object &step, const nb::object &data, const nb::object &out) {
     return guarded([&] {
-        const Destination to = destination(out);
-        const RunLock run;
-        auto [columns, values] = applying(step);
-        const auto wrapped = as_step(step, columns);
-        const auto read = read_data(data, false);
-        const auto con = session().connection();
-        std::string text;
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-            auto &connection = con->con.GetConnection();
-            // DuckDB binds the apply query and prints it; the step's own
-            // methods take the GIL back for their calls.
-            const nb::gil_scoped_release release;
-            const auto input = compose::input(connection, read.sql);
-            if (columns) {
-                refuse_missing(wrapped->name(), *columns, input.schema);
-            }
-            const std::array<const step::Step *, 1> steps{wrapped.get()};
-            const auto chain = compose::place(connection, input, steps);
-            const std::array<step::Values, 1> all{std::move(values)};
-            const auto statement = compose::apply_statement(input, chain, all);
-            // Checked as the relation's is, so a step's error reads the same
-            // whatever the output; a file is then written from the tree.
-            text = compose::apply_sql(*statement, connection);
-            if (to.file) {
-                compose::write(connection, *statement, to.file->path, to.file->format);
-            }
-        }
-        if (to.file) {
-            return nb::object(py_str(to.file->path));
-        }
-        nb::object relation = nb::cast(con).attr("sql")(py_str(text));
-        // The relation reads what the source registered: the source lives
-        // as long as the relation does (the old `_hold`).
-        (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
-                                                               read.source);
-        return hand_over(relation, to);
+        nb::list steps;
+        steps.append(step);
+        return apply_steps(steps, data, out);
     });
+}
+
+/// Apply a chain of steps to data, each learned, handed back as `out=` names.
+/// A private seam for the tests and the validation (spec §4.4, the chain
+/// runner).
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over, as `step_apply` takes it.
+/// @return The relation, its conversion, or the path written.
+nb::object chain_apply(const nb::list &steps, const nb::object &data, const nb::object &out) {
+    return guarded([&] { return apply_steps(steps, data, out); });
 }
 
 /// Return the text of a path: a str as it is, a path-like by `os.fspath`.
@@ -1712,8 +1810,8 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
 }
 
 /// Return a step's kind over data: its declaration, else the session's
-/// remembered inspection, else an inspection (`compose::kind_of`); the step
-/// placed first, so a step declaring both kinds is refused. A test hook.
+/// remembered inspection, else an inspection (`compose::kind_of`); a step
+/// declaring both kinds refused first. A test hook.
 /// @param step The step.
 /// @param data The data reaching it, any input `read` reads.
 /// @return "static" or "dynamic".
@@ -1729,9 +1827,10 @@ std::string step_kind(const nb::object &step, const nb::object &data) {
             auto &connection = con->con.GetConnection();
             const nb::gil_scoped_release release;
             const auto input = compose::input(connection, read.sql);
-            const std::array<const step::Step *, 1> steps{wrapped.get()};
-            const auto chain = compose::place(connection, input, steps);
-            kind = compose::kind_of(*wrapped, chain.front().schema, session().inspections());
+            if (wrapped->declares_both_kinds()) {
+                step::refuse_both_kinds(wrapped->name(), 1);
+            }
+            kind = compose::kind_of(*wrapped, input.schema, session().inspections());
         }
         return std::string(kind == step::Kind::stable ? "static" : "dynamic");
     });
@@ -1972,12 +2071,22 @@ void add_steps(nb::module_ &m) {
           "applies in the engine.");
     m.def("step_learn", &step_learn, nb::arg("step"), nb::arg("data"),
           nb::sig("def step_learn(step: object, data: object) -> None"),
-          "Learn a step from data in one query, and keep what it learned on it.");
+          "Learn a step from data, a chain of one, and keep what it learned on it.");
     m.def("step_apply", &step_apply, nb::arg("step"), nb::arg("data"), nb::arg("out").none(),
           nb::sig("def step_apply(step: object, data: object, out: object) -> object"),
           "Apply a step to data, its learned values written in, handed back as out=\n"
           "names: the lazy relation, DuckDB's conversion of it, or the path of the\n"
           "file DuckDB wrote.");
+    m.def("chain_learn", &chain_learn, nb::arg("steps"), nb::arg("data"),
+          nb::sig("def chain_learn(steps: list[object], data: object) -> dict[str, object]"),
+          "Learn a chain of steps from data in runs, keep what each learned on it, and\n"
+          "return {\"runs\": count, \"passes\": [(run, position, step, stage, reason), ...]}.");
+    m.def("chain_apply", &chain_apply, nb::arg("steps"), nb::arg("data"),
+          nb::arg("out").none() = nb::none(),
+          nb::sig("def chain_apply(steps: list[object], data: object, out: object = None) -> "
+                  "object"),
+          "Apply a chain of learned steps to data, handed back as out= names, as\n"
+          "step_apply does.");
     m.def("step_learned", &step_learned, nb::arg("step"),
           nb::sig("def step_learned(step: object) -> Learned"),
           "Return what a step learned; empty for a step that learns nothing.");

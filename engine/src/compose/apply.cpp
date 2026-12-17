@@ -30,7 +30,6 @@
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp" // IWYU pragma: keep
 
-#include <algorithm>
 #include <cstddef>
 #include <format>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
@@ -50,37 +49,48 @@ namespace {
 /// The fix for a bug of sqlearn's.
 constexpr std::string_view report = "please report it at https://github.com/glaucis/sqlearn/issues";
 
-/// Return a column's learned values, written in as constants.
-/// @param values What its step learned.
-/// @param column The column.
-/// @return Its values; none for a column, or a step, that learned nothing.
-step::Learned constants_of(const step::Values &values, const std::string &column) {
-    const auto found = std::ranges::find(values, column, &step::ColumnValues::column);
-    if (found == values.end()) {
-        return step::Learned::constants({.column = column, .values = {}});
-    }
-    return step::Learned::constants(*found);
-}
-
 } // namespace
 
-duckdb::unique_ptr<duckdb::SelectStatement> apply_statement(const Input &input,
-                                                            std::span<const Placed> chain,
-                                                            std::span<const step::Values> values) {
-    if (values.size() != chain.size()) {
+duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con, const Input &input,
+                                                        std::span<const step::Step *const> steps,
+                                                        std::span<const step::Values> values) {
+    if (values.size() != steps.size()) {
         throw core::Error(std::format("an apply query was given values of {} steps for a chain "
                                       "of {}",
-                                      values.size(), chain.size()),
+                                      values.size(), steps.size()),
                           "learn gives one entry a step, empty for a step that learns nothing",
                           std::string(report));
     }
     detail::Stages stages(input, nullptr);
-    auto learned = values.begin();
-    for (const Placed &placed : chain) {
-        const step::Values &own = *learned++;
+    step::Schema schema = input.schema;
+    auto own = values.begin();
+    for (std::size_t index = 0; const step::Step *const one : steps) {
+        const step::Step &step = *one;
+        Placed placed{.step = &step,
+                      .position = static_cast<int>(index + 1),
+                      .name = step.name(),
+                      .columns = {},
+                      .schema = schema};
+        if (step.declares_both_kinds()) {
+            step::refuse_both_kinds(placed.name, placed.position);
+        }
+        placed.columns = detail::as_step(placed, [&] {
+            step::refuse_suffix_without_keep(placed.name, step.keep(), step.suffix());
+            return step.inputs(placed.schema);
+        });
+        detail::refuse_missing(placed);
+        const detail::Frame before = stages.frame();
+        const std::size_t mark = stages.mark();
+        const step::Values &learned = *own++;
         stages.apply(
-            placed, [&](std::size_t index) { return constants_of(own, placed.columns.at(index)); },
+            placed,
+            [&](std::size_t column) {
+                return detail::constants_of(learned, placed.columns.at(column));
+            },
             std::nullopt);
+        if (++index < steps.size()) {
+            schema = stages.bind(con, before, placed.schema, mark, placed);
+        }
     }
     // The last stage's columns under their own names: a stage holds a column
     // equal to an earlier one but for case under a name of its own.

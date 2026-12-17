@@ -43,7 +43,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -139,8 +138,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of a statement's stages, in order.
@@ -270,13 +269,13 @@ TEST_CASE("several columns' modes in one step", "[compose][mode]") {
                                                 "i % 4 = 0 AS c FROM range(7) r(i)");
     const Spread step({{"mode", mode_of}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(stages_of(*statement) ==
           std::vector<std::string>{"source", "l01_spread_mode", "l01_spread"});
 
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     // i = 0 to 6: i % 2 is 0 four times; i % 3 is 0 three times; i % 4 = 0
     // twice (0, 4), so false.
     CHECK(learned_value(values.front(), "a", "mode") == duckdb::Value::BIGINT(0));
@@ -301,8 +300,8 @@ TEST_CASE("a mode is found anywhere in a learned value", "[compose][mode]") {
     CHECK(learned_value(values.front(), "x", "off") == duckdb::Value::DOUBLE(1.0));
     const Input input = sq::compose::input(con, data);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(columns_of(*statement, "l01_spread_mode") == 1);
 }

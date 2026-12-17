@@ -44,7 +44,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::core::StepError;
 using sq::step::Applied;
 using sq::step::Field;
@@ -251,8 +250,8 @@ duckdb::Value learned_value(const Values &values, std::string_view column, std::
 /// Place steps over an input and learn them.
 std::vector<Values> learn_chain(duckdb::Connection &con, const Input &input,
                                 std::span<const sq::step::Step *const> steps) {
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// A counter of the calls of DuckDB's parser, as a parser extension that
@@ -284,14 +283,11 @@ TEST_CASE("a step alone learns in one statement", "[compose]") {
 
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&mean};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    REQUIRE(chain.size() == 1);
-    CHECK(chain.front().position == 1);
-    CHECK(chain.front().name == "mean");
-    CHECK(chain.front().columns == std::vector<std::string>{"x"});
-
-    const auto values = sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     REQUIRE(values.size() == 1);
+    REQUIRE(values.front().size() == 1);
+    CHECK(values.front().front().column == "x");
     CHECK(learned_value(values.front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
     REQUIRE(mean.told().size() == 1);
     CHECK(learned_value(mean.told().front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
@@ -450,8 +446,8 @@ TEST_CASE("every column a step reads has its values, one that learned nothing to
     const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 3.0 AS y, 'a' AS z");
     const MeanOfOne step("y");
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto values = sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     REQUIRE(values.size() == 1);
     for (const Values &learned : {values.front(), step.told()}) {
         REQUIRE(learned.size() == 3);
@@ -471,8 +467,8 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     const AddOne add_one;
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&add_one, &mean};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     std::vector<std::string> stages;
     for (const auto &[name, info] : statement->node->cte_map.map) {
@@ -485,9 +481,8 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     // A chain where nothing learns has no learn statement, and learns
     // nothing without running a query.
     const std::vector<const sq::step::Step *> idle{&add_one};
-    const std::vector<Placed> idle_chain = sq::compose::place(con, input, idle);
-    CHECK_FALSE(sq::compose::learn_statement(con, input, idle_chain));
-    const auto values = sq::compose::learn(con, input, idle_chain);
+    CHECK_FALSE(sq::compose::learn_statement(con, input, idle, memory));
+    const auto values = sq::compose::learn_chain(con, input, idle, memory).values;
     REQUIRE(values.size() == 1);
     CHECK(values.front().empty());
 }
@@ -501,8 +496,8 @@ TEST_CASE("a step's own error names its step and its position", "[compose]") {
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&add_one, &misread, &mean};
     try {
-        (void)sq::compose::place(con, input, steps);
-        FAIL("place did not throw");
+        (void)learn_chain(con, input, steps);
+        FAIL("learn did not throw");
     } catch (const StepError &error) {
         CHECK(error.message() ==
               "nothing named 'spread' was learned. Why: the names learned are: mean. Fix: read "

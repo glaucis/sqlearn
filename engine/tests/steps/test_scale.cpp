@@ -45,7 +45,6 @@ namespace {
 
 using sq::agg::Given;
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::core::StepError;
 using sq::step::Values;
 using sq::steps::CheckedPart;
@@ -118,8 +117,8 @@ std::vector<std::string> names(const Values &values, std::string_view column) {
 Values learned_from(duckdb::Connection &con, std::string_view sql, const Scale &scale) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&scale};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain).front();
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values.front();
 }
 
 /// Return one learned value of one column.
@@ -137,9 +136,8 @@ std::vector<duckdb::Value> applied(duckdb::Connection &con, std::string_view sql
                                    const Scale &scale, const Values &values) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&scale};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> all{values};
-    const auto statement = sq::compose::apply_statement(input, chain, all);
+    const auto statement = sq::compose::apply_chain(con, input, steps, all);
     REQUIRE(statement);
     const auto result = con.Query(sq::compose::apply_sql(*statement, con));
     // REQUIRE_FALSE's flags read as out of range to the analyser.

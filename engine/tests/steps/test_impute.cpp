@@ -45,7 +45,6 @@ namespace {
 
 using sq::agg::Given;
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::core::StepError;
 using sq::core::UserError;
 using sq::step::Values;
@@ -118,8 +117,8 @@ Impute chosen(std::vector<std::string> cols, const GivenFill &given) {
 Values learned_from(duckdb::Connection &con, std::string_view sql, const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain).front();
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values.front();
 }
 
 /// What applying a step gave: each column's type, and each row.
@@ -133,9 +132,8 @@ Applied applied(duckdb::Connection &con, std::string_view sql, const sq::step::S
     const Values values = step.learns() ? learned_from(con, sql, step) : Values{};
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> all{values};
-    const auto statement = sq::compose::apply_statement(input, chain, all);
+    const auto statement = sq::compose::apply_chain(con, input, steps, all);
     REQUIRE(statement);
     const auto result = con.Query(sq::compose::apply_sql(*statement, con));
     // REQUIRE_FALSE's flags read as out of range to the analyser.

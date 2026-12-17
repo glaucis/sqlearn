@@ -11,13 +11,11 @@
 
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
-#include "core/error.hpp"
 #include "expr/tree.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enums/expression_type.hpp"
-#include "duckdb/common/exception.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
@@ -28,7 +26,6 @@
 #include <format>
 #include <iterator>
 #include <memory>
-#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -70,27 +67,6 @@ std::vector<int> joined(const std::vector<int> &left, const std::vector<int> &ri
     out.reserve(left.size() + right.size());
     std::ranges::set_union(left, right, std::back_inserter(out));
     return out;
-}
-
-/// Run a step's method whose failure the planner does not raise, letting
-/// through what stops the plan itself.
-/// @param call The call.
-/// @return What it returns, or nothing when it threw anything else.
-/// @throws duckdb::InterruptException When the connection is interrupted.
-/// @throws core::Stop When the method was stopped (the user's interrupt).
-/// @throws std::bad_alloc When memory ran out.
-template <class Call> auto unless_refused(const Call &call) -> std::optional<decltype(call())> {
-    try {
-        return call();
-    } catch (const duckdb::InterruptException &) {
-        throw;
-    } catch (const core::Stop &) {
-        throw;
-    } catch (const std::bad_alloc &) {
-        throw;
-    } catch (...) {
-        return std::nullopt;
-    }
 }
 
 /// Return whether a selector may read an unknown group, or a column taken
@@ -160,7 +136,7 @@ std::pair<bool, std::vector<step::Output>> static_outputs(const Placed &placed,
     if (declared) {
         return detail::as_step(placed, outputs);
     }
-    if (auto given = unless_refused(outputs)) {
+    if (auto given = detail::unless_refused(outputs)) {
         return std::move(*given);
     }
     return {true, step::labelled(expr::column(x.name), placed.name, step.keep(), step.suffix())};

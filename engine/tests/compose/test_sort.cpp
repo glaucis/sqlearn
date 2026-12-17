@@ -44,7 +44,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -148,8 +147,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of a statement's stages, in order.
@@ -264,15 +263,15 @@ TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") 
     const Input input = sq::compose::input(con, select);
     const Spread step({{"median", median_of}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    sq::compose::Inspections memory;
 
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     const auto stages = stages_of(*statement);
     CHECK(std::ranges::count(stages, std::string("l01_spread_quantile")) == 1);
     CHECK(windows_in_plan(con, *statement) == 1);
 
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     for (int k = 0; k < columns; ++k) {
         INFO("column c" << k);
         CHECK(learned_value(values.front(), std::format("c{}", k), "median") ==
@@ -302,13 +301,13 @@ TEST_CASE("iqr learns as two quantiles of one sort", "[compose][sort]") {
         sq::compose::input(con, "SELECT CAST(i AS DOUBLE) AS x FROM range(8, 0, -1) r(i)");
     const Spread step({{"iqr", [](const Field &x) { return agg_of("iqr", x); }}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(std::ranges::count(stages_of(*statement), std::string("l01_spread_quantile")) == 1);
     CHECK(windows_in_plan(con, *statement) == 1);
     // numpy.quantile([1, ..., 8], 0.75) - numpy.quantile([1, ..., 8], 0.25).
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "x", "iqr") == duckdb::Value::DOUBLE(6.25 - 2.75));
 }
 

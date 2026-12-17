@@ -253,8 +253,9 @@ TEST_CASE("declaring both kinds is refused", "[compose][inspect]") {
     const Pass both(true);
     const std::array<const sq::step::Step *, 2> steps{&first, &both};
     try {
-        (void)sq::compose::place(con, input, steps);
-        FAIL("place did not refuse a step declaring both kinds");
+        sq::compose::Inspections memory;
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("learn did not refuse a step declaring both kinds");
     } catch (const StepError &error) {
         CHECK(error.message() ==
               "both (step 2) declares both static=True and dynamic=True, which contradict each "

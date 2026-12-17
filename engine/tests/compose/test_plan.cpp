@@ -400,6 +400,17 @@ TEST_CASE("a static step writing an unknown group makes its type unknown", "[com
     CHECK(kept.steps.at(1).depends_on.empty());
 }
 
+TEST_CASE("a cast column is read by a later step naming it, in the same run", "[compose][plan]") {
+    // The cast output's type is not known without data, so the column leaves
+    // the schema `inputs` reads; a later step naming it still reads it, and
+    // depends on the cast.
+    Spec age = stable(named("age"));
+    age.gives = Gives::casts;
+    const auto runs = plan({age, stable(named("age"))});
+    CHECK(learn_runs(runs) == std::vector{0, 0});
+    CHECK(runs.steps.at(1).depends_on == std::vector{0});
+}
+
 TEST_CASE("a step whose inputs refuse the known columns is refused by the planner",
           "[compose][plan]") {
     class Refuses final : public sq::step::Step {

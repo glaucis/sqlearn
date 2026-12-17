@@ -196,7 +196,7 @@ public:
     [[nodiscard]] virtual std::optional<Kind> declared() const { return std::nullopt; }
 
     /// Return whether the step declares both kinds, which contradict each
-    /// other: `place` refuses it (`refuse_both_kinds`). False unless
+    /// other: the planner refuses it (`refuse_both_kinds`). False unless
     /// overridden; a Python step's `static` and `dynamic` both true say so.
     /// @return Whether both are declared.
     [[nodiscard]] virtual bool declares_both_kinds() const { return false; }

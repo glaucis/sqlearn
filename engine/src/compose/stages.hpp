@@ -11,8 +11,11 @@
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/exception.hpp"
+#include "duckdb/common/insertion_order_preserving_map.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/main/connection.hpp"
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -24,6 +27,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <new>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -50,6 +54,27 @@ template <class Call> auto as_step(const Placed &placed, const Call &call) -> de
     }
 }
 
+/// Run a step's method whose failure is not raised, letting through what
+/// stops the work itself.
+/// @param call The call.
+/// @return What it returns, or nothing when it threw anything else.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws core::Stop When the method was stopped (the user's interrupt).
+/// @throws std::bad_alloc When memory ran out.
+template <class Call> auto unless_refused(const Call &call) -> std::optional<decltype(call())> {
+    try {
+        return call();
+    } catch (const duckdb::InterruptException &) {
+        throw;
+    } catch (const core::Stop &) {
+        throw;
+    } catch (const std::bad_alloc &) {
+        throw;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
 /// The data a step reads: the stage holding it, its columns' names as the
 /// steps see them, and the names the stage holds them under (no two equal
 /// but for case, since DuckDB compares names without case).
@@ -57,6 +82,13 @@ struct Frame {
     std::string stage;
     std::vector<std::string> names;
     std::vector<std::string> held;
+};
+
+/// One read of the data a learn stage makes: the stage reading, and why
+/// (compose::Pass's reasons).
+struct Read {
+    std::string stage;
+    std::string reason;
 };
 
 /// Point each unqualified reference to a column of a frame at the stage's
@@ -197,6 +229,10 @@ public:
     /// learning them joins.
     [[nodiscard]] const std::string &stage() const { return stage_; }
 
+    /// Return the read of the data the sort makes.
+    /// @return Its one-row stage and "the exact quantiles' sort".
+    [[nodiscard]] Read pass() const;
+
     /// Add the sort's stages to a CTE map: the tagged values, their counts,
     /// the ranks asked, and the one-row quantile stage.
     /// @param ctes The map.
@@ -252,6 +288,10 @@ public:
     /// them joins.
     [[nodiscard]] const std::string &stage() const { return stage_; }
 
+    /// Return the read of the data the counts make.
+    /// @return Its one-row stage and "the mode's counts".
+    [[nodiscard]] Read pass() const;
+
     /// Add the mode stage to a CTE map.
     /// @param ctes The map.
     /// @param frame The data the counted values read.
@@ -293,6 +333,13 @@ public:
     /// Return the stage of the second pass, which the stage learning them
     /// joins.
     [[nodiscard]] std::string var_stage() const;
+
+    /// Return the read of the data the second pass makes; the first, the
+    /// compensated mean, is counted as its level's own read (the learn
+    /// stage's, for level 1).
+    /// @return The second pass's stage and "the standard deviation's second
+    ///     pass".
+    [[nodiscard]] Read pass() const;
 
     /// Add the two stages to a CTE map.
     /// @param ctes The map.
@@ -340,6 +387,15 @@ public:
     /// @throws duckdb::InterruptException When the connection was
     ///     interrupted during the catalogue's lookup.
     void take(expr::Tree &value);
+
+    /// Return the reads of the data the learn stage and its levels make:
+    /// the learn stage's first, "the learn stage" or, when a value in it
+    /// nests aggregates `k` deep, "level <k> of nested aggregates"; then
+    /// each level's, the lowest first: its plain aggregates' ("level <k> of
+    /// nested aggregates"), its standard deviations' second pass, its sort
+    /// and its modes' counts.
+    /// @return The reads, in that order.
+    [[nodiscard]] std::vector<Read> passes() const;
 
     /// Add every level's stages to a CTE map, the lowest level first.
     /// @param ctes The map.
@@ -391,11 +447,14 @@ private:
     std::deque<Level> levels_;
     std::unordered_map<std::string, bool> aggregates_;
     std::unordered_set<std::string> rows_;
+    /// The deepest nesting of aggregates in a value taken, 1 for one not
+    /// nested.
+    std::size_t top_ = 0;
 };
 
 /// What a step learns, by column: what `to_learn` gave for each column it
 /// reads, empty for a step that learns nothing.
-using Learning = std::vector<step::Learns>;
+using ToLearn = std::vector<step::Learns>;
 
 /// One learned value's place in a learn stage: its column, its name, and
 /// whether its step keeps it to itself (step::Learn::hidden).
@@ -403,6 +462,13 @@ struct Slot {
     std::string column;
     std::string name;
     bool hidden = false;
+};
+
+/// A step's learn stage: where its values are, and the reads of the data it
+/// makes.
+struct LearnStage {
+    std::vector<Slot> slots;
+    std::vector<Read> passes;
 };
 
 /// The stages of a chain as they are built, in order.
@@ -419,8 +485,9 @@ public:
     /// the stages of its standard deviations, variances, quantiles and modes.
     /// @param placed The step.
     /// @param learning What it learns, by column.
-    /// @return Each value's place, in slot order; none when it has no stage.
-    std::optional<std::vector<Slot>> learn(const Placed &placed, const Learning &learning);
+    /// @return Each value's place, in slot order, and the reads of the data
+    ///     its stages make; none when it has no stage.
+    std::optional<LearnStage> learn(const Placed &placed, const ToLearn &learning);
 
     /// Add a step's data stage, its output: each column it reads replaced by
     /// what `to_apply` gives, and every other column passed through, in their
@@ -432,8 +499,33 @@ public:
     void apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
                const std::optional<std::string> &join);
 
+    /// Add a stage for a step not applied, passing on the columns it leaves
+    /// to the steps after it in their order: every column but those it takes
+    /// away once it applies.
+    /// @param placed The step.
+    /// @param gone The columns it takes away.
+    void pass_on(const Placed &placed, const std::vector<std::string> &gone);
+
     /// Return the data the next step reads.
     [[nodiscard]] const Frame &frame() const { return frame_; }
+
+    /// Return how many stages are built, to bind those added after.
+    [[nodiscard]] std::size_t mark() const { return ctes_.map.size(); }
+
+    /// Return the columns of the last data stage, bound alone: the stages
+    /// added since a mark, over a stand-in of the data before them (no row,
+    /// each column a typed NULL), so the stages before are never bound
+    /// again.
+    /// @param con The connection to bind on.
+    /// @param before The data the stages read.
+    /// @param schema Its columns, as `before.names` holds them.
+    /// @param mark The mark taken before the stages were added.
+    /// @param placed The step that added them, named by a refusal.
+    /// @return The last data stage's columns, by its names.
+    /// @throws core::StepError When DuckDB refuses the stages.
+    [[nodiscard]] step::Schema bind(duckdb::Connection &con, const Frame &before,
+                                    const step::Schema &schema, std::size_t mark,
+                                    const Placed &placed) const;
 
     /// Return a statement over the stages built: a copy of them, then a
     /// select.
@@ -448,9 +540,26 @@ private:
     Frame frame_;
 };
 
+/// Return the first column a step reads that does not reach it.
+/// @param placed The step.
+/// @return The column, or none.
+[[nodiscard]] std::optional<std::string> missing_of(const Placed &placed);
+
+/// Refuse a column a step reads that does not reach it.
+/// @param placed The step.
+/// @throws core::StepError Naming the column, the columns reaching the step,
+///     the step and its position.
+void refuse_missing(const Placed &placed);
+
+/// Return a column's learned values, written in as constants.
+/// @param values What its step learned.
+/// @param column The column.
+/// @return Its values; none for a column, or a step, that learned nothing.
+[[nodiscard]] step::Learned constants_of(const step::Values &values, const std::string &column);
+
 /// Return what a step learns over the columns it reads.
 /// @param placed The step.
 /// @return What `to_learn` gives for each column it reads.
-[[nodiscard]] Learning learning_of(const Placed &placed);
+[[nodiscard]] ToLearn learning_of(const Placed &placed);
 
 } // namespace sq::compose::detail

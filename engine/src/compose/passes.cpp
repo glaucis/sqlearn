@@ -90,6 +90,10 @@ std::string Passes::var_stage() const {
     return stage_ + "_var";
 }
 
+Read Passes::pass() const {
+    return {.stage = var_stage(), .reason = "the standard deviation's second pass"};
+}
+
 expr::Tree Passes::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
     const auto &function = node.Cast<duckdb::FunctionExpression>();
     const duckdb::ParsedExpression &argument = function.GetArguments().front().GetExpression();

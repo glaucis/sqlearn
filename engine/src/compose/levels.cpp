@@ -362,6 +362,31 @@ void Levels::take(expr::Tree &value) {
         }
         visits.at(visit.parent).height = std::max(visits.at(visit.parent).height, height);
     }
+    top_ = std::max(top_, visits.front().height);
+}
+
+std::vector<Read> Levels::passes() const {
+    const auto level = [](std::size_t k) {
+        return std::format("level {} of nested aggregates", k);
+    };
+    std::vector<Read> reads;
+    reads.push_back({.stage = stage_, .reason = top_ > 1 ? level(top_) : "the learn stage"});
+    for (std::size_t k = 1; const Level &one : levels_) {
+        if (!one.plain.empty()) {
+            reads.push_back({.stage = one.base + "_plain", .reason = level(k)});
+        }
+        if (!one.passes.empty()) {
+            reads.push_back(one.passes.pass());
+        }
+        if (!one.sort.empty()) {
+            reads.push_back(one.sort.pass());
+        }
+        if (!one.mode.empty()) {
+            reads.push_back(one.mode.pass());
+        }
+        ++k;
+    }
+    return reads;
 }
 
 std::vector<std::string> Levels::add(duckdb::CommonTableExpressionMap &ctes,

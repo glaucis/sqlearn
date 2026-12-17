@@ -10,37 +10,8 @@
 #include "step/step.hpp"
 
 #include <span>
-#include <vector>
 
 namespace sq::compose {
-
-/// When one step of a chain learns, and what it reads from.
-struct StepRuns {
-    /// The run it learns in, from 0 (a static step that learns nothing gets
-    /// the run its inputs allow).
-    int learn_run;
-    /// The run from which its outputs reach later steps: its learn run for a
-    /// static step, the run after for a dynamic one.
-    int apply_run;
-    /// The earlier steps whose outputs or removals decide what it reads,
-    /// followed back through the graph of columns, as their indices in the
-    /// chain from 0, ascending; not an ordering of runs (a step it depends
-    /// on may apply in a run after this one learns).
-    std::vector<int> depends_on;
-    /// Its kind, declared or inspected.
-    step::Kind kind;
-};
-
-/// The runs of a chain.
-struct Runs {
-    /// Each step's runs, in chain order.
-    std::vector<StepRuns> steps;
-    /// The run that produces the chain's output, every column of it ready.
-    int feed_run;
-    /// The number of runs: `feed_run + 1`, since the output needs every
-    /// column.
-    int count;
-};
 
 /// Plan the runs of a chain (ADR 0074, the old `_plan.py`'s meaning). A
 /// column is ready in run 0 when it is the input's, in a step's learn run

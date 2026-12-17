@@ -1,15 +1,15 @@
 /// @file
 /// The compositor (spec §4.3 of docs/specs/native-engine-g3-steps.md, ADR
 /// 0015): the one place sqlearn builds a run's SQL, as DuckDB's own trees.
-/// A chain of steps over an input is one statement, a CTE map of stages:
-/// `source`, the input's query; a data stage `sNN_<name>` a step, its
-/// output; and a one-row learn stage `lNN_<name>`, `MATERIALIZED`, for each
-/// step that learns, cross-joined into its data stage. The learn statement
-/// runs as a tree (`Connection::Query(unique_ptr<SQLStatement>)`), never as
-/// text, and returns one row holding every learned value. The apply
-/// statement holds no learn stage: each learned value is written in as a
-/// constant, and its text, printed once by DuckDB, is checked to read back;
-/// written to a file, it runs as a tree inside DuckDB's `COPY ... TO`.
+/// A chain of steps over an input learns in runs (the planner's, plan.hpp),
+/// each one statement, a CTE map of stages: `source`, the input's query; a
+/// data stage `sNN_<name>` a step, its output; and a one-row learn stage
+/// `lNN_<name>`, `MATERIALIZED`, for each step learning in the run,
+/// cross-joined into its data stage. A learn statement runs as a tree
+/// (`Connection::Query(unique_ptr<SQLStatement>)`), never as text, and returns one row holding
+/// every learned value. The apply statement holds no learn stage: each learned value is written in
+/// as a constant, and its text, printed once by DuckDB, is checked to read back; written to a file,
+/// it runs as a tree inside DuckDB's `COPY ... TO`.
 #pragma once
 
 #include "expr/tree.hpp"
@@ -53,15 +53,16 @@ struct Input {
 ///     not one SELECT.
 [[nodiscard]] Input input(duckdb::Connection &con, std::string_view sql);
 
-/// A step in a chain: its position, from 1, its name, the columns reaching
-/// it and those it reads.
+/// A step in a chain as a run builds it: its position, from 1, its name,
+/// the columns reaching it and those it reads.
 struct Placed {
     const step::Step *step;
     int position;
     std::string name;
     std::vector<std::string> columns;
     /// The columns reaching it: the input's for the first step, the step
-    /// before's output for any other.
+    /// before's output for any other (passed on as it is, or as it will be
+    /// once applied, for a step not applied in the run).
     step::Schema schema;
 };
 
@@ -108,7 +109,7 @@ private:
 /// slots `v0`, `v1`, ...). One expression back is static; outputs back, or
 /// anything else thrown (caught and never shown, as a value only learning
 /// knows may be needed), is dynamic. A step declaring both kinds is refused by
-/// `place`, not here.
+/// the planner and `learn_chain`, not here.
 /// @param step The step.
 /// @param reaching The columns reaching it.
 /// @param memory The session's inspections.
@@ -123,74 +124,130 @@ private:
 [[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
                                  Inspections &memory);
 
-/// Place steps in a chain over an input.
-/// @param con The connection the input runs on: each step's output is bound
-///     there once, for the schema the next step sees (a column graph will
-///     replace it, spec §4.4).
-/// @param input The chain's input.
-/// @param steps The steps, in their order; each must outlive the result.
-/// @return Each step placed, in order.
-/// @throws core::StepError From a step's own method, for a step declaring
-///     both kinds, or for a column it reads that does not reach it, naming
-///     the step and its position.
-/// @throws core::UserError When DuckDB refuses a step's output.
-[[nodiscard]] std::vector<Placed> place(duckdb::Connection &con, const Input &input,
-                                        std::span<const step::Step *const> steps);
+/// When one step of a chain learns, and what it reads from.
+struct StepRuns {
+    /// The run it learns in, from 0 (a static step that learns nothing gets
+    /// the run its inputs allow).
+    int learn_run;
+    /// The run from which its outputs reach later steps: its learn run for a
+    /// static step, the run after for a dynamic one.
+    int apply_run;
+    /// The earlier steps whose outputs or removals decide what it reads,
+    /// followed back through the graph of columns, as their indices in the
+    /// chain from 0, ascending; not an ordering of runs (a step it depends
+    /// on may apply in a run after this one learns).
+    std::vector<int> depends_on;
+    /// Its kind, declared or inspected.
+    step::Kind kind;
+};
 
-/// Return the statement that learns a chain.
-/// @param con The connection the input runs on: its catalogue tells which
-///     functions are aggregates.
-/// @param input The chain's input.
-/// @param chain The chain, as `place` gives it.
-/// @return The CTE map of spec §4.3 up to the last step that learns, and a
-///     select of one row: each learn stage's row count, `n`, then its values,
-///     `v0`, `v1`, …, in chain order; null when no step learns anything.
-///     Aggregates nest at any depth, learned in levels before their learn
-///     stage (ADR 0078): level 1's one-row stages named after it, level
-///     `k`'s after `lNN_<name>_l<k>`. A level's standard deviations and
-///     variances are learned in two one-row stages, `<level>_mean` and
-///     `<level>_var`; its exact quantiles by one sort, in the one-row stage
-///     `<level>_quantile` and the stages before it, `<level>_quantile_values`,
-///     `_tally` and `_counts`; its modes in the one-row stage `<level>_mode`;
-///     and each aggregate inside another in the one-row stage
-///     `<level>_plain`.
-/// @throws core::StepError For a marker not learned yet (the target's
-///     statistics), an aggregate inside it, or a marker not as sq.agg builds
-///     it.
-/// @throws duckdb::InterruptException When the connection is interrupted
-///     while the catalogue tells the aggregates.
-/// @throws core::Error For a marker in what `to_apply` gives (a bug).
-[[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
-learn_statement(duckdb::Connection &con, const Input &input, std::span<const Placed> chain);
+/// The runs of a chain.
+struct Runs {
+    /// Each step's runs, in chain order.
+    std::vector<StepRuns> steps;
+    /// The run that produces the chain's output, every column of it ready.
+    int feed_run = 0;
+    /// The number of runs: `feed_run + 1`, since the output needs every
+    /// column.
+    int count = 1;
+};
 
-/// Learn a chain: run its learn statement as a tree and unpack its row.
+/// One read of the data inside a run (spec §4.4, ADR 0078): the run, the
+/// step's position (from 1) and name, the stage reading, and why the read is
+/// needed, one of `"the learn stage"` (a step's first read, the compensated
+/// mean of its standard deviations' first pass included),
+/// `"level <k> of nested aggregates"` (a read the values of a lower level
+/// must be complete for), `"the standard deviation's second pass"`, `"the
+/// exact quantiles' sort"` and `"the mode's counts"`.
+struct Pass {
+    int run;
+    int position;
+    std::string step;
+    std::string stage;
+    std::string reason;
+};
+
+/// What a chain learned: its runs as they ran (the planner's, a step
+/// deferred to a later run where the data showed its plan unsafe), every
+/// pass of every run, and each step's values, in chain order (empty for a
+/// step that learns nothing).
+struct Learning {
+    Runs runs;
+    std::vector<Pass> passes;
+    std::vector<step::Values> values;
+};
+
+/// Learn a chain in runs (spec §4.4, ADR 0074): the planner's runs
+/// (`plan_runs`), then one statement a run, run *r* learning the steps the
+/// planner put in it over the input with every step of an earlier run
+/// applied with its real values (a dynamic step's `to_apply` is called with
+/// them alone), each step's `to_learn` and `to_apply` called once a run, and
+/// each step's output bound alone over a stand-in of its input, never the
+/// chain so far again. Where the data shows the plan unsafe (a step not
+/// applied in the run writes a column a step learning in it reads, a step's
+/// kind differs from its inspection, or a step learned past an unapplied one
+/// would read other columns once the chain applies whole), the step waits
+/// for a later run: a wrong guess costs a run, never a wrong result. Every
+/// step is then told by `after_learn`, the last step first, and what it
+/// keeps to itself is dropped.
 /// @param con The connection the input runs on.
 /// @param input The chain's input.
-/// @param chain The chain, as `place` gives it.
-/// @return What each step learned, in chain order (empty for a step that
-///     learns nothing), after each step that learns was told by
-///     `after_learn`.
-/// @throws core::StepError For a step that learned from no rows, or from
-///     a step's own method, naming the step and its position.
-/// @throws core::UserError When DuckDB refuses the statement.
-[[nodiscard]] std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
-                                              std::span<const Placed> chain);
+/// @param steps The steps, in order; each must outlive the call.
+/// @param memory The session's inspections, for an undeclared step's kind.
+/// @return Its runs, passes and values.
+/// @throws core::StepError For a step that learned from no rows, a column a
+///     step reads that does not reach it, a step declaring both kinds or a
+///     suffix without keep, or from a step's own method, naming the step and
+///     its position.
+/// @throws core::UserError When DuckDB refuses a statement.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws core::Stop When a step's method was stopped (the user's interrupt
+///     in Python).
+[[nodiscard]] Learning learn_chain(duckdb::Connection &con, const Input &input,
+                                   std::span<const step::Step *const> steps, Inspections &memory);
 
-/// Return the statement that applies a chain: each step's `to_apply` with its
-/// learned values written in as constants (`Learned::constants`), its outputs
-/// named `<column>_<label>` (ADR 0035), the columns it does not touch passed
-/// through in their order; no learn stage.
+/// Return the statement of a chain's first run, as `learn_chain` would run
+/// it: the CTE map of spec §4.3 up to the last step learning in it, and a
+/// select of one row, each learn stage's row count `n`, then its values
+/// `v0`, `v1`, …, in chain order. Aggregates nest at any depth, learned in
+/// levels before their learn stage (ADR 0078): level 1's one-row stages named
+/// after it, level `k`'s after `lNN_<name>_l<k>`. A level's standard
+/// deviations and variances are learned in `<level>_mean` and `<level>_var`;
+/// its exact quantiles by one sort, in `<level>_quantile` and the stages
+/// before it, `<level>_quantile_values`, `_tally` and `_counts`; its modes in
+/// `<level>_mode`; and each aggregate inside another in `<level>_plain`.
+/// @param con The connection the input runs on.
 /// @param input The chain's input.
-/// @param chain The chain, as `place` gives it.
-/// @param values What each step learned, in chain order, as `learn` gives it.
+/// @param steps The steps, in order.
+/// @param memory The session's inspections.
+/// @return The statement; null when no step learns in the first run.
+/// @throws core::StepError As `learn_chain`.
+[[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
+learn_statement(duckdb::Connection &con, const Input &input,
+                std::span<const step::Step *const> steps, Inspections &memory);
+
+/// Return the statement that applies a chain: each step's `to_apply` with
+/// its learned values written in as constants (`Learned::constants`), its
+/// outputs named `<column>_<label>` (ADR 0035), the columns it does not touch
+/// passed through in their order; no learn stage. Each step's output is
+/// bound alone, over a stand-in of its input, for the columns the next step
+/// sees.
+/// @param con The connection the input runs on.
+/// @param input The chain's input.
+/// @param steps The steps, in order.
+/// @param values What each step learned, in chain order, as `learn_chain`
+///     gives it.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
-/// @throws core::StepError From a step's own method, naming the step and its
-///     position.
-/// @throws core::Error For a marker in what `to_apply` gives (a bug).
+/// @throws core::StepError From a step's own method, for a column a step
+///     reads that does not reach it, a step declaring both kinds or a suffix
+///     without keep, naming the step and its position; when DuckDB refuses a
+///     step's output.
+/// @throws core::Error For values not one entry a step, or a marker in what
+///     `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
-apply_statement(const Input &input, std::span<const Placed> chain,
-                std::span<const step::Values> values);
+apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
+            std::span<const step::Values> values);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

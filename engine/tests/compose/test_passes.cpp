@@ -41,7 +41,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -145,8 +144,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of a statement's stages, in order.
@@ -194,8 +193,8 @@ TEST_CASE("a variance and a standard deviation of one column share their passes"
         sq::compose::input(con, "SELECT * FROM (VALUES (1.0, 10.0), (3.0, 30.0)) t(a, b)");
     const Spread step({{"var", var_of}, {"std", std_of}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(stages_of(*statement) ==
           std::vector<std::string>{"source", "l01_spread_mean", "l01_spread_var", "l01_spread"});
@@ -209,7 +208,7 @@ TEST_CASE("a variance and a standard deviation of one column share their passes"
         }
     }
 
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "a", "var") == duckdb::Value::DOUBLE(1.0));
     CHECK(learned_value(values.front(), "a", "std") == duckdb::Value::DOUBLE(1.0));
     CHECK(learned_value(values.front(), "b", "var") == duckdb::Value::DOUBLE(100.0));
@@ -243,9 +242,9 @@ TEST_CASE("a marker sqlearn does not learn yet is refused, naming it", "[compose
                                 return binary("+", unary(marker, present(x)), mean_of(x));
                             }}});
         const std::vector<const sq::step::Step *> steps{&step};
-        const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+        sq::compose::Inspections memory;
         try {
-            (void)sq::compose::learn(con, input, chain);
+            (void)sq::compose::learn_chain(con, input, steps, memory).values;
             FAIL("learn did not refuse " << marker);
         } catch (const sq::core::UserError &error) {
             INFO(error.message());

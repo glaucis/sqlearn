@@ -58,7 +58,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -156,8 +155,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of the stages a step's learn statement holds, in order.
@@ -165,8 +164,8 @@ std::vector<std::string> stages_of(duckdb::Connection &con, std::string_view sql
                                    const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     std::vector<std::string> stages;
     for (const auto &[name, info] : statement->node->cte_map.map) {
@@ -493,13 +492,14 @@ TEST_CASE("an interrupt during the aggregate lookup is not read as 'not an aggre
                         }}});
     const Input input = sq::compose::input(con, four);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    sq::compose::Inspections memory;
     // An interrupt pending when the lookup runs (a Ctrl-C from another
     // thread) is the user's: it reaches the caller, never read as an answer.
     con.Interrupt();
-    CHECK_THROWS_AS(sq::compose::learn(con, input, chain), duckdb::InterruptException);
+    CHECK_THROWS_AS(sq::compose::learn_chain(con, input, steps, memory).values,
+                    duckdb::InterruptException);
     // Asked again, the same steps learn.
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "x", "spread") == duckdb::Value::DOUBLE(std_of_four()));
 }
 
