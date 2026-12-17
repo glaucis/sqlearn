@@ -9,6 +9,7 @@ are called by the engine through the bindings, which build the SQL in C++.
 import datetime
 import gc
 import threading
+import warnings
 
 import _duckdb
 import duckdb
@@ -17,7 +18,7 @@ import pytest
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import StepError
+from sqlearn.errors import SqlearnWarning, StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -447,6 +448,38 @@ def test_a_missing_file_is_refused_as_any_read_refuses_it():
     assert str(raised.value).startswith(
         "'missing.csv' is not a file or a table on the connection."
     )
+
+
+def test_learning_from_a_database_files_table_edited_in_place_warns(tmp_path):
+    """`learn` reads its input unkeyed, and still gives G2's warning when a
+    table of a database file changed in place since it last learned from it:
+    its rows and columns the same, its storage not.
+    Break: the unkeyed read drops `check_named`'s warning: no warning.
+    """
+    con = duckdb.connect(str(tmp_path / "shop.duckdb"))
+    try:
+        con.execute(
+            "CREATE TABLE customers AS SELECT range::DOUBLE AS age FROM range(5000)"
+        )
+        con.execute("CHECKPOINT")
+        sq.set_config(connection=con)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            Clip(["age"]).learn("customers")
+        con.execute("UPDATE customers SET age = -age WHERE age = 3")
+        con.execute("CHECKPOINT")
+        with pytest.warns(SqlearnWarning) as warned:
+            clip = Clip(["age"]).learn("customers")
+        assert [str(w.message) for w in warned] == [
+            "the table main.customers in shop.duckdb changed since sqlearn "
+            "last learned from it; what was learned or prepared from it before is "
+            "not reused. Why: its storage differs from what was read then, so its "
+            "values may differ though its rows and columns do not. Fix: nothing to "
+            "do; to have every edit seen, run CHECKPOINT after editing the table."
+        ]
+        assert clip.learned["age"].low == -3.0
+    finally:
+        con.close()
 
 
 def test_a_plain_steps_kept_output_is_named_step():

@@ -164,7 +164,15 @@ divisor learned from the numeric datasets, against the exact mean (`Fraction`)
 and the population standard deviation at 50 digits (mpmath), a spread of 0
 counted as 1, with scikit-learn's `StandardScaler` and numpy beside them. The
 bounds are the old runner's: 1 ULP for the centre, 2 for the divisor (ADR
-0078); the dataset with no rows is refused.
+0078); the dataset with no rows is refused. Its centre on the median and
+divisor the interquartile range are held to exact `Fraction`s with
+scikit-learn's `RobustScaler` beside them (bounds 1 and 32). `validate_impute`
+holds `sq.impute`'s median and mean fill values to the exact median and mean
+(`Fraction`), 1 ULP each, with DuckDB alone, numpy, scikit-learn's
+`SimpleImputer` and pandas beside them, and its mode and constant value by
+value to `SimpleImputer`'s fills, on numbers and text, a bound of 0; the median,
+the mean and the mode refuse no rows.
+`tests/validation/test_validate_preprocessing.py` tests the area's rules.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

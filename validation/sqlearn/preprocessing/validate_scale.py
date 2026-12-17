@@ -100,7 +100,8 @@ def _numpy(kind: str, what: str, v: np.ndarray) -> float:
     return _divisor(float(np.quantile(v, 0.75) - np.quantile(v, 0.25)))
 
 
-def _sqlearn(data: _cases.Dataset, kind: str, what: str) -> float:
+def sqlearn_answer(data: _cases.Dataset, kind: str, what: str) -> float:
+    """Return the centre or the divisor sqlearn learns for the column."""
     rel = _cases.sqlearn_table({data.column: data.values}, "DOUBLE")
     step = sq.scale.standard(data.column, **SETTINGS[kind])
     learned = step.learn(rel).learned[data.column]
@@ -121,7 +122,7 @@ def _answers(
 ) -> dict[str, Callable[[], float]]:
     present = np.array(_cases.present(data.values), dtype=float)
     return {
-        "sqlearn": lambda: _sqlearn(data, kind, what),
+        "sqlearn": lambda: sqlearn_answer(data, kind, what),
         "scikit-learn": lambda: _sklearn(data, kind, what),
         "numpy": lambda: _numpy(kind, what, present),
     }

@@ -207,6 +207,11 @@ sq_pytest_files(
         "test_duckdb_builds.py": {"imports_sqlearn": True},
         # The aggregates' runner's rules; it runs DuckDB.
         "test_validate_agg.py": {"imports_sqlearn": True},
+        # The preprocessing runners' rules; they run DuckDB and scikit-learn.
+        "test_validate_preprocessing.py": {
+            "deps": _SCIKIT_LEARN,
+            "imports_sqlearn": True,
+        },
         # The 4-ULP gate's rules, with no query; its module imports duckdb.
         # and its committed results (no case recorded while nothing is listed).
         "test_validate_dist.py": {
