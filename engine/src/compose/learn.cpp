@@ -272,7 +272,8 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
     }
     const std::string stage = stage_name(placed.position, placed.name, true);
     Sort sort(placed, stage);
-    Passes passes(*context_, placed, stage, sort);
+    Mode mode(stage);
+    Passes passes(*context_, placed, stage, sort, mode);
     std::vector<Slot> slots;
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t column = 0; column < learning.size(); ++column) {
@@ -297,6 +298,10 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
     if (!sort.empty()) {
         sort.add(ctes_, frame_);
         from.push_back(stage_ref(sort.stage()));
+    }
+    if (!mode.empty()) {
+        mode.add(ctes_, frame_);
+        from.push_back(stage_ref(mode.stage()));
     }
     node->from_table = cross(std::move(from));
     auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();

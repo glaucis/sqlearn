@@ -36,6 +36,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -281,6 +282,16 @@ TEST_CASE("a learned value written into the apply query reads back as the same t
              "MAP {CAST(1 AS TINYINT): CAST(2 AS TINYINT), CAST(3 AS TINYINT): NULL}",
              "CAST([1, 2, 3] AS TINYINT[3])",
              "CAST([0.5, -0.0] AS DOUBLE[2])",
+             "CAST('23:59:59.999999+05:30' AS TIMETZ)",
+             "CAST('2024-02-29 23:59:59' AS TIMESTAMP_S)",
+             "CAST('2024-02-29 23:59:59.123' AS TIMESTAMP_MS)",
+             "CAST('23:59:59.123456789' AS TIME_NS)",
+             "CAST('0101100' AS BIT)",
+             "CAST('-123456789012345678901234567890123456789012345678901234567890' AS BIGNUM)",
+             "CAST(union_value(k := CAST(2 AS TINYINT)) AS UNION(n VARCHAR, k TINYINT))",
+             "CAST(union_value(n := 'it''s') AS UNION(n VARCHAR, k TINYINT))",
+             "CAST(union_value(k := CAST(2 AS TINYINT)) AS UNION(k TINYINT))",
+             "CAST(NULL AS UNION(n VARCHAR, k TINYINT))",
          }) {
         cases.push_back(value_of(con, sql));
     }
@@ -303,6 +314,72 @@ TEST_CASE("a learned value written into the apply query reads back as the same t
         CHECK(back.IsNull() == value.IsNull());
         CHECK(back.ToString() == value.ToString());
     }
+}
+
+TEST_CASE("a learned value nested 250 levels deep reads back, written in time short of cubic "
+          "in its depth",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Written step({"x"}, false);
+    // A TINYINT leaf (G2's case of a text that did not read back) inside
+    // lists and structs, one level each in turn.
+    const auto nested = [](std::size_t depth) {
+        duckdb::Value value = duckdb::Value::TINYINT(-7);
+        for (std::size_t level = 0; level < depth; ++level) {
+            if (level % 2 == 0) {
+                value = duckdb::Value::LIST(value.type(), {value});
+            } else {
+                duckdb::child_list_t<duckdb::Value> fields;
+                fields.emplace_back("a", value);
+                value = duckdb::Value::STRUCT(std::move(fields));
+            }
+        }
+        return value;
+    };
+    const duckdb::Value deep = nested(250);
+    {
+        const std::vector<Values> values{{{.column = "x", .values = {{"v", deep}}}}};
+        const std::string text = apply_text(con, "SELECT 1 AS x", step, values);
+        INFO(text);
+        const auto result = con.Query(text);
+        REQUIRE_FALSE(result->HasError());
+        CHECK(result->GetTypes().at(0) == deep.type());
+        CHECK(row_of(*result).at(0).ToString() == deep.ToString());
+    }
+
+    // The compositor's own work, the apply statement built with the value
+    // written in and printed, timed apart from DuckDB's binding of the text:
+    // that grows about seven times a doubling for any value of so deep a
+    // type, a prepared parameter's too (0.012 s at 125 levels, 0.11 s at 250,
+    // on the Mac), and is DuckDB's, not the constant's. The fastest of 20 runs
+    // of 10 statements each.
+    const Input input = sq::compose::input(con, "SELECT 1 AS x");
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto seconds = [&](const duckdb::Value &value) {
+        const std::vector<Values> values{{{.column = "x", .values = {{"v", value}}}}};
+        auto fastest = std::chrono::steady_clock::duration::max();
+        std::size_t printed = 0;
+        for (int run = 0; run < 20; ++run) {
+            const auto start = std::chrono::steady_clock::now();
+            for (int statement = 0; statement < 10; ++statement) {
+                printed += sq::compose::apply_statement(input, chain, values)->ToString().size();
+            }
+            fastest = std::min(fastest, std::chrono::steady_clock::now() - start);
+        }
+        CHECK(printed > 0);
+        return std::chrono::duration<double>(fastest).count();
+    };
+    const double half = seconds(nested(125));
+    const double full = seconds(deep);
+    INFO("125 levels " << half << " s, 250 levels " << full << " s");
+    // G2's cost, cubic, gave eight times a doubling. DuckDB's own
+    // ConstantExpression::FromValue and ToString, which write and print the
+    // value, each look at a level's whole type or text, so the doubling
+    // takes about three to four times (3.0 on the Mac at these depths): six
+    // is the bound, between the two, with room for a slow runner's noise.
+    CHECK(full < 6 * half);
 }
 
 TEST_CASE("untouched columns pass through in their order", "[compose][apply]") {

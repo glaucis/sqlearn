@@ -148,10 +148,10 @@ one_row(duckdb::unique_ptr<duckdb::SelectNode> node) {
     return info;
 }
 
-/// Refuse a marker sqlearn does not learn yet (a mode), or one not as
-/// sq.agg builds it: one value a row for a standard deviation or a variance;
-/// the value sorted, `q` and the method for a quantile; never DISTINCT, a
-/// FILTER or an ORDER BY.
+/// Refuse a marker sqlearn does not learn yet (the target's statistics), or
+/// one not as sq.agg builds it: one value a row for a standard deviation, a
+/// variance or a mode; the value sorted, `q` and the method for a quantile;
+/// never DISTINCT, a FILTER or an ORDER BY.
 /// @param node The marker's call.
 /// @param marker Its name.
 /// @param placed The step learning it.
@@ -159,14 +159,16 @@ one_row(duckdb::unique_ptr<duckdb::SelectNode> node) {
 void refuse_shape(const duckdb::ParsedExpression &node, std::string_view marker,
                   const Placed &placed) {
     const bool quantile = marker == expr::quantile_marker;
-    if (!quantile && marker != expr::std_marker && marker != expr::var_marker) {
+    const bool mode = marker == expr::mode_marker;
+    if (!quantile && !mode && marker != expr::std_marker && marker != expr::var_marker) {
         throw core::StepError(
             std::format("{} (step {}) learns {}, which sqlearn does not learn yet.", placed.name,
                         placed.position, marker),
-            std::format("{} is computed by stages of its own (a count), which this build does "
-                        "not have yet.",
+            std::format("{} is learned from the target, by stages of its own, which this build "
+                        "does not have yet.",
                         marker),
-            "learn it with DuckDB's own aggregate (mode) for now.", placed.name, placed.position);
+            "learn the column's statistics with sq.agg's aggregates for now.", placed.name,
+            placed.position);
     }
     const auto &function = node.Cast<duckdb::FunctionExpression>();
     const std::size_t arity = quantile ? 3 : 1;
@@ -178,6 +180,7 @@ void refuse_shape(const duckdb::ParsedExpression &node, std::string_view marker,
             std::format("{} takes {} as sq.agg builds it, and nothing else.", marker,
                         quantile ? "a value a row, q and the method" : "one value a row"),
             quantile ? "build it with sq.agg.quantile, sq.agg.median or sq.agg.iqr."
+            : mode   ? "build it with sq.agg.mode."
                      : "build it with sq.agg.std or sq.agg.var.",
             placed.name, placed.position);
     }
@@ -185,8 +188,9 @@ void refuse_shape(const duckdb::ParsedExpression &node, std::string_view marker,
 
 } // namespace
 
-Passes::Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage, Sort &sort)
-    : context_(&context), placed_(&placed), stage_(std::move(stage)), sort_(&sort) {}
+Passes::Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage, Sort &sort,
+               Mode &mode)
+    : context_(&context), placed_(&placed), stage_(std::move(stage)), sort_(&sort), mode_(&mode) {}
 
 std::string Passes::var_stage() const {
     return stage_ + "_var";
@@ -251,6 +255,9 @@ expr::Tree Passes::read(const duckdb::ParsedExpression &node, std::string_view m
     }
     if (marker == expr::quantile_marker) {
         return sort_->read(node, in_aggregate);
+    }
+    if (marker == expr::mode_marker) {
+        return mode_->read(node, in_aggregate);
     }
     const duckdb::ParsedExpression &argument = function.GetArguments().front().GetExpression();
     // One column of the passes a distinct argument, so a variance and a

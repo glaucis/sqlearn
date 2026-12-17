@@ -61,6 +61,7 @@ cc_binary(
     srcs = [
         "test_apply.cpp",
         "test_learn.cpp",
+        "test_mode.cpp",
         "test_passes.cpp",
         "test_sort.cpp",
     ],
@@ -138,6 +139,7 @@ sq_tidy_tests(
     srcs = [
         "test_apply.cpp",
         "test_learn.cpp",
+        "test_mode.cpp",
         "test_passes.cpp",
         "test_sort.cpp",
     ],
