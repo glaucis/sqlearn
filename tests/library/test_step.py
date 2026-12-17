@@ -285,3 +285,52 @@ def test_no_learned_object_outlives_its_last_reference():
     del made, clip
     gc.collect()
     assert engine._live_learned() == before
+
+
+def test_keep_adds_the_output_beside_the_column_named_by_the_step():
+    """`keep=True` keeps the column under its own name and adds the output
+    beside it, named after the step (ADR 0035, rule 5).
+    Break: `Stages::apply` labels with keep false: the output replaces `age`.
+    """
+    clip = Clip(["age"], keep=True).learn(ages(1, 100))
+    out = clip.apply(engine._connection().sql("SELECT 500 AS age, 7 AS other"))
+    assert out.columns == ["age", "age_Clip", "other"]
+    assert out.fetchall() == [(500, 100, 7)]
+
+
+def test_a_suffix_names_the_kept_output():
+    """`suffix="z"` names the output `keep` adds `<column>_z`."""
+    clip = Clip(["age"], keep=True, suffix="z").learn(ages(1, 100))
+    out = clip.apply(ages(500))
+    assert out.columns == ["age", "age_z"]
+    assert out.fetchall() == [(500, 100)]
+
+
+def test_a_kept_output_clashing_with_a_column_is_numbered():
+    """A kept output whose name the data has is numbered; the data's column
+    keeps its name (ADR 0035, rule 1)."""
+    clip = Clip(["age"], keep=True, suffix="z").learn(ages(1, 100))
+    out = clip.apply(engine._connection().sql("SELECT 500 AS age, 3 AS AGE_Z"))
+    assert out.columns == ["age", "age_z_2", "AGE_Z"]
+    assert out.fetchall() == [(500, 100, 3)]
+
+
+def test_a_suffix_without_keep_is_refused():
+    """A suffix names the output `keep` adds: alone it is refused, not
+    ignored."""
+    with pytest.raises(StepError) as raised:
+        Clip(["age"], suffix="z").learn(ages(1, 100))
+    assert str(raised.value).startswith("Clip has suffix='z' without keep=True.")
+    assert raised.value.position == 1
+
+
+def test_a_missing_file_is_refused_as_any_read_refuses_it():
+    """A string naming no table and no file is refused with G2's message, by
+    `learn` as by every read.
+    Break: the unkeyed read writes `SELECT * FROM` itself: DuckDB's IOException.
+    """
+    with pytest.raises(sq.errors.SqlearnError) as raised:
+        Clip(["age"]).learn("missing.csv")
+    assert str(raised.value).startswith(
+        "'missing.csv' is not a file or a table on the connection."
+    )

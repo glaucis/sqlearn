@@ -433,6 +433,11 @@ public:
         if (!cols.is_none()) {
             cols_ = selector_of(cols);
         }
+        keep_ = nb::cast<bool>(nb::bool_(nb::getattr(object, "keep", nb::bool_(false))));
+        const nb::object suffix = nb::getattr(object, "suffix", nb::none());
+        if (!suffix.is_none()) {
+            suffix_ = utf8(suffix, "suffix");
+        }
         to_learn_ = nb::getattr(object, "to_learn", nb::none());
         to_apply_ = nb::getattr(object, "to_apply", nb::none());
         two_ = to_apply_.is_none() || takes_learned(to_apply_);
@@ -552,6 +557,10 @@ public:
 
     [[nodiscard]] bool learns() const override { return !to_learn_.is_none(); }
 
+    [[nodiscard]] bool keep() const override { return keep_; }
+
+    [[nodiscard]] std::optional<std::string> suffix() const override { return suffix_; }
+
 private:
     /// Return one column's learned values as `to_apply` reads them: each an
     /// expression, a LIST a Python list. The GIL must be held.
@@ -590,6 +599,8 @@ private:
     std::string name_;
     std::optional<std::vector<std::string>> columns_;
     std::optional<select::Selector> cols_;
+    bool keep_ = false;
+    std::optional<std::string> suffix_;
     nb::object to_learn_;
     nb::object to_apply_;
     bool two_ = true;

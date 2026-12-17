@@ -59,7 +59,6 @@
 #include <string_view>
 #include <unordered_map> // IWYU pragma: keep
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace sq::compose {
@@ -137,19 +136,6 @@ expr::Tree reference(const Frame &frame, std::size_t column) {
 bool has_values(const Learning &learning) {
     return std::ranges::any_of(learning,
                                [](const step::Learns &learns) { return !learns.empty(); });
-}
-
-/// Return what `to_apply` gave for a column as outputs: one expression
-/// replacing the column is the output with an empty label.
-/// @param applied What `to_apply` gave.
-/// @return Its outputs, in order.
-std::vector<step::Output> outputs_of(step::Applied applied) {
-    if (auto *replaced = std::get_if<expr::Tree>(&applied)) {
-        std::vector<step::Output> outputs;
-        outputs.push_back({.label = "", .expression = std::move(*replaced)});
-        return outputs;
-    }
-    return std::move(std::get<std::vector<step::Output>>(applied));
 }
 
 } // namespace
@@ -329,8 +315,16 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
         }
         const auto index = static_cast<std::size_t>(chosen - placed.columns.begin());
         const step::Learned values = learned(index);
-        for (step::Output &output :
-             outputs_of(as_step(placed, [&] { return placed.step->to_apply(field, values); }))) {
+        const bool keep = placed.step->keep();
+        if (keep) {
+            // Kept under its own name, the outputs beside it (ADR 0035).
+            named.push_back({.column = field.name, .label = "", .place = at});
+            items.push_back(reference(frame_, at));
+        }
+        for (step::Output &output : as_step(placed, [&] {
+                 return step::labelled(placed.step->to_apply(field, values), placed.name, keep,
+                                       placed.step->suffix());
+             })) {
             refuse_markers(*output.expression, placed);
             named.push_back({.column = field.name, .label = output.label, .place = at});
             items.push_back(std::move(output.expression));
@@ -527,7 +521,10 @@ std::vector<Placed> place(duckdb::Connection &con, const Input &input,
                       .name = step->name(),
                       .columns = {},
                       .schema = schema};
-        placed.columns = detail::as_step(placed, [&] { return step->inputs(placed.schema); });
+        placed.columns = detail::as_step(placed, [&] {
+            step::refuse_suffix_without_keep(placed.name, step->keep(), step->suffix());
+            return step->inputs(placed.schema);
+        });
         refuse_missing(placed);
         if (at + 1 < steps.size()) {
             const Learning learning = detail::learning_of(placed);

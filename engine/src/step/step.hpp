@@ -159,6 +159,18 @@ public:
     /// Return whether the step learns anything.
     /// @return False for a step with no `to_learn`.
     [[nodiscard]] virtual bool learns() const = 0;
+
+    /// Return whether the step keeps each column it reads under its own name
+    /// and adds its outputs beside it (ADR 0035, rule 5). False unless
+    /// overridden.
+    /// @return The `keep` setting.
+    [[nodiscard]] virtual bool keep() const { return false; }
+
+    /// Return the label of the output a kept column gets, in place of the
+    /// step's name (ADR 0035, rule 5: `suffix="z"` gives `age_z`). Nothing
+    /// unless overridden.
+    /// @return The `suffix` setting, or nothing.
+    [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
 };
 
 /// Return the error for reading a learned name nothing learned: the one
@@ -169,6 +181,30 @@ public:
 ///     whoever knows the step names it.
 [[nodiscard]] core::StepError nothing_learned(std::string_view name,
                                               std::span<const std::string> names);
+
+/// Return a column's outputs, labelled as a step's `keep` and `suffix` say
+/// (ADR 0035, rules 1 and 5; the old `output_labels`): one expression is the
+/// column itself (label ""), or, with `keep`, the output labelled `suffix`,
+/// else the step's name; outputs keep their own labels, the column itself's
+/// ("") becoming `suffix` or the step's name with `keep`, since the kept
+/// column is then the column itself.
+/// @param applied What `to_apply` gave for the column.
+/// @param step The step's name, the default label of a kept column's output.
+/// @param keep Whether the column is kept.
+/// @param suffix The label replacing the step's name with `keep`.
+/// @return The outputs, in order.
+[[nodiscard]] std::vector<Output> labelled(Applied applied, std::string_view step, bool keep,
+                                           const std::optional<std::string> &suffix);
+
+/// Refuse a `suffix` given without `keep`: it names the column `keep` adds,
+/// so alone it would be ignored.
+/// @param step The step's name.
+/// @param keep The `keep` setting.
+/// @param suffix The `suffix` setting.
+/// @throws core::StepError When `suffix` is given without `keep`, naming no
+///     position (0): whoever knows the step's position names it.
+void refuse_suffix_without_keep(std::string_view step, bool keep,
+                                const std::optional<std::string> &suffix);
 
 /// Refuse a step's class that defines `learn` or `apply`, the actions on
 /// data, which are sqlearn's own.

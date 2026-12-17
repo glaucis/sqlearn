@@ -179,6 +179,14 @@ inline constexpr std::chrono::seconds kFreshMargin{10};
 file_key(duckdb::Connection &con, std::string_view pattern,
          std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
 
+/// Refuse a path or glob that matches no file, reading no file: what
+/// `file_key` refuses, without the facts.
+/// @param con The connection.
+/// @param pattern The path or glob.
+/// @throws core::UserError When nothing matches; a folder, FIFO, device or
+///         socket matches nothing.
+void check_files(duckdb::Connection &con, std::string_view pattern);
+
 /// Key one local file a query reads through DuckDB's file readers (spec 4.5,
 /// E1): as `file_key` keys one match, its path never expanded as a glob, but a
 /// file too fresh now gives nothing, not its bytes' hash, so the query is in
@@ -327,6 +335,23 @@ struct NamedData {
     /// The changed-in-place warning, when one is due.
     std::optional<std::string> warning;
 };
+
+/// Check what a string names and write the query reading it, keying
+/// nothing: a table or view, a base table of a database file (its changed-in-
+/// place warning when `learning`, from its row count, columns and storage),
+/// a remote file, or a local file or glob that matches a file DuckDB reads.
+/// `key_named` checks so first, then keys.
+/// @param con The connection `classify` ran on.
+/// @param kind What `classify` answered.
+/// @param text The string.
+/// @param is_path Whether it came as a path, for the message when nothing
+///        matches.
+/// @param learning Whether the read is for learning, which a table of a
+///        database file edited in place warns of.
+/// @return `from`, and `table` and `warning` when they apply; no key.
+/// @throws core::UserError When it names nothing, or DuckDB cannot read it.
+[[nodiscard]] NamedData check_named(duckdb::Connection &con, Named kind, std::string_view text,
+                                    bool is_path, bool learning);
 
 /// Read and key what a string names: a local file or glob by each match's
 /// facts (`file_key`), or by the content hash when a match has none; any

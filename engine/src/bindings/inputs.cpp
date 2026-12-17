@@ -735,27 +735,32 @@ void warn_changed_since_saved(const nb::handle &origin, const nb::handle &now,
     });
 }
 
-/// Read a string or a path without a key: what it names, read where it is.
+/// Read a string or a path without a key: what it names, checked and read
+/// where it is, as `read_text` reads it.
 /// @param con The session's connection.
 /// @param text The string.
+/// @param learning Whether the read is for learning.
 /// @return The source, its key and stable key None.
 std::unique_ptr<Source> read_text_unkeyed(const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
-                                          const Text &text) {
-    std::string from;
+                                          const Text &text, bool learning) {
+    session::NamedData named;
     {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
-        // The lookups read the catalogue: no Python object is touched
-        // meanwhile.
+        // The check reads the catalogue and the glob: no Python object is
+        // touched meanwhile.
         const nb::gil_scoped_release release;
         const auto kind = session::classify(connection, text.text, text.is_path);
-        from = "SELECT * FROM " + session::from_sql(connection, kind, text.text);
+        named = session::check_named(connection, kind, text.text, text.is_path, learning);
     }
     const nb::object py_con = nb::cast(con);
-    nb::object relation = py_con.attr("sql")(nb::str(from.c_str(), from.size()));
+    nb::object relation = py_con.attr("sql")(nb::str(named.from.c_str(), named.from.size()));
     nb::object schema = schema_of(relation);
+    if (named.warning) {
+        warn(core::WarningKind::general, *named.warning);
+    }
     return std::make_unique<Source>(std::move(relation), nb::none(), std::move(schema),
-                                    nb::object(), nb::object(), nullptr, nullptr);
+                                    nb::object(), origin_of(named, text.text), nullptr, nullptr);
 }
 
 /// Read a string or a path: what it names, read where it is.
@@ -907,7 +912,8 @@ std::unique_ptr<Source> read(const nb::object &data, bool learning, bool keyed) 
         refuse_busy(nb::cast(con));
         drop_pending();
         if (const auto text = text_of(data)) {
-            return keyed ? read_text(con, *text, learning) : read_text_unkeyed(con, *text);
+            return keyed ? read_text(con, *text, learning)
+                         : read_text_unkeyed(con, *text, learning);
         }
         return read_object(con, data, keyed);
     });

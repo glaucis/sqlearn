@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -31,9 +32,13 @@
 namespace {
 
 using sq::core::StepError;
+using sq::step::Applied;
 using sq::step::ColumnValues;
+using sq::step::labelled;
 using sq::step::Learned;
+using sq::step::Output;
 using sq::step::refuse_reserved;
+using sq::step::refuse_suffix_without_keep;
 
 /// A mean, as a step learns one.
 constexpr double mean = 41.2;
@@ -54,6 +59,34 @@ duckdb::Value value_of(const std::string &sql) {
     const auto chunk = result->Fetch();
     REQUIRE(chunk);
     return chunk->GetValue(0, 0);
+}
+
+/// Return the labels of what `labelled` gives.
+/// @param applied What `to_apply` gave.
+/// @param keep The `keep` setting.
+/// @param suffix The `suffix` setting.
+/// @return Each output's label, in order.
+std::vector<std::string> labels_of(Applied applied, bool keep,
+                                   const std::optional<std::string> &suffix) {
+    std::vector<std::string> labels;
+    auto given = labelled(std::move(applied), "scale", keep, suffix);
+    labels.reserve(given.size());
+    for (const Output &output : given) {
+        labels.push_back(output.label);
+    }
+    return labels;
+}
+
+/// Return outputs of the given labels, each the column `a`.
+/// @param labels The labels.
+/// @return The outputs.
+Applied outputs(const std::vector<std::string> &labels) {
+    std::vector<Output> out;
+    out.reserve(labels.size());
+    for (const std::string &label : labels) {
+        out.push_back({.label = label, .expression = sq::expr::column("a")});
+    }
+    return out;
 }
 
 } // namespace
@@ -140,4 +173,35 @@ TEST_CASE("a step defining apply is refused too", "[step]") {
     }
     const std::array<std::string, 2> allowed{"to_learn", "to_apply"};
     CHECK_NOTHROW(refuse_reserved("Clip", allowed));
+}
+
+TEST_CASE("one expression replaces the column, or with keep is labelled by the step's name",
+          "[step][keep]") {
+    CHECK(labels_of(sq::expr::column("a"), false, std::nullopt) == std::vector<std::string>{""});
+    CHECK(labels_of(sq::expr::column("a"), true, std::nullopt) ==
+          std::vector<std::string>{"scale"});
+}
+
+TEST_CASE("with keep a suffix labels the output in place of the step's name", "[step][keep]") {
+    CHECK(labels_of(sq::expr::column("a"), true, "z") == std::vector<std::string>{"z"});
+    // Outputs keep their own labels; the column itself's becomes the suffix.
+    CHECK(labels_of(outputs({"", "low"}), true, "z") == std::vector<std::string>{"z", "low"});
+    CHECK(labels_of(outputs({"", "low"}), false, std::nullopt) ==
+          std::vector<std::string>{"", "low"});
+}
+
+TEST_CASE("a suffix without keep is refused", "[step][keep]") {
+    try {
+        refuse_suffix_without_keep("scale", false, "z");
+        FAIL("refuse_suffix_without_keep did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "scale has suffix='z' without keep=True. Why: suffix names the column keep adds "
+              "beside each column it reads; without keep the output replaces the column under "
+              "its own name, so the suffix would be ignored. Fix: pass keep=True to keep the "
+              "column and add the output beside it, or leave suffix out.");
+        CHECK(error.position() == 0);
+    }
+    CHECK_NOTHROW(refuse_suffix_without_keep("scale", true, "z"));
+    CHECK_NOTHROW(refuse_suffix_without_keep("scale", false, std::nullopt));
 }

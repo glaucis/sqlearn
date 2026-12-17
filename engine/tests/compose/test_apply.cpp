@@ -36,6 +36,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <optional>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -135,6 +136,42 @@ public:
 private:
     std::vector<std::string> names_;
     std::vector<std::string> labels_;
+};
+
+/// A step learning nothing that adds one to each column it reads, with the
+/// `keep` and `suffix` it is given.
+class Kept final : public sq::step::Step {
+public:
+    Kept(std::vector<std::string> names, bool keep, std::optional<std::string> suffix)
+        : names_(std::move(names)), keep_(keep), suffix_(std::move(suffix)) {}
+
+    [[nodiscard]] std::string name() const override { return "kept"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return names_;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return binary("+", sq::expr::column(x.name), sq::expr::constant(duckdb::Value::INTEGER(1)));
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+    [[nodiscard]] bool keep() const override { return keep_; }
+
+    [[nodiscard]] std::optional<std::string> suffix() const override { return suffix_; }
+
+private:
+    std::vector<std::string> names_;
+    bool keep_;
+    std::optional<std::string> suffix_;
 };
 
 /// Return a query result's first row.
@@ -334,6 +371,50 @@ TEST_CASE("a created column clashing without regard to case is numbered, as ADR 
         seen.push_back(field.name);
     }
     CHECK(seen == std::vector<std::string>{"city_Oslo", "city_oslo_2", "city_NULL"});
+}
+
+TEST_CASE("keep keeps the column under its own name and adds the output beside it",
+          "[compose][apply][keep]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const std::vector<Values> none{{}};
+
+    // The output is named after the step, the column kept as it was.
+    const Kept named({"age"}, true, std::nullopt);
+    const auto first = con.Query(apply_text(con, "SELECT 1 AS age, 7 AS other", named, none));
+    REQUIRE_FALSE(first->HasError());
+    CHECK(names_of(*first) == std::vector<std::string>{"age", "age_kept", "other"});
+    const auto row = row_of(*first);
+    CHECK(row.at(0).GetValue<int>() == 1);
+    CHECK(row.at(1).GetValue<int>() == 2);
+    CHECK(row.at(2).GetValue<int>() == 7);
+
+    // A suffix names it instead.
+    const Kept suffixed({"age"}, true, "z");
+    const auto second = con.Query(apply_text(con, "SELECT 1 AS age", suffixed, none));
+    REQUIRE_FALSE(second->HasError());
+    CHECK(names_of(*second) == std::vector<std::string>{"age", "age_z"});
+
+    // A clash with a column the data has is numbered; the data's keeps its name.
+    const auto third = con.Query(apply_text(con, "SELECT 1 AS age, 5 AS AGE_Z", suffixed, none));
+    REQUIRE_FALSE(third->HasError());
+    CHECK(names_of(*third) == std::vector<std::string>{"age", "age_z_2", "AGE_Z"});
+}
+
+TEST_CASE("a suffix without keep is refused, naming the step and its position",
+          "[compose][apply][keep]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1 AS age");
+    const Kept step({"age"}, false, "z");
+    const std::vector<const sq::step::Step *> steps{&step};
+    try {
+        (void)sq::compose::place(con, input, steps);
+        FAIL("place did not refuse a suffix without keep");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "kept");
+        CHECK(error.position() == 1);
+    }
 }
 
 TEST_CASE("a marker in a step's to_apply is a bug", "[compose][apply]") {

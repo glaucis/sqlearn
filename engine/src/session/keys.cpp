@@ -466,8 +466,13 @@ void set_after_bytes_hook(std::function<void()> hook) {
     after_bytes_hook = std::move(hook);
 }
 
-std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern,
-                               std::chrono::sys_time<std::chrono::nanoseconds> now) {
+namespace {
+
+/// Return the paths a glob matches, sorted, as DuckDB's glob gives them.
+/// @param con The connection.
+/// @param pattern The path or glob.
+/// @return The matches.
+std::vector<std::filesystem::path> matches_of(duckdb::Connection &con, std::string_view pattern) {
     const auto found =
         run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
     std::vector<std::filesystem::path> matches;
@@ -479,6 +484,36 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
             matches.emplace_back(std::u8string(text.begin(), text.end()));
         }
     }
+    return matches;
+}
+
+/// Return the refusal of a path or glob that matches no file.
+/// @param pattern The path or glob.
+/// @return The error.
+core::UserError no_file(std::string_view pattern) {
+    return {std::format("No file matches '{}'.", pattern),
+            "The path or glob names no file that exists.",
+            "Check the path or glob; it must point at existing .parquet, .csv or .json files."};
+}
+
+} // namespace
+
+void check_files(duckdb::Connection &con, std::string_view pattern) {
+    for (const auto &match : matches_of(con, pattern)) {
+        std::error_code ec;
+        const auto status = std::filesystem::status(match, ec);
+        // A folder, FIFO, device or socket matches nothing; anything else,
+        // one whose status cannot be read included, is a file to read.
+        if (ec || !std::filesystem::exists(status) || std::filesystem::is_regular_file(status)) {
+            return;
+        }
+    }
+    throw no_file(pattern);
+}
+
+std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern,
+                               std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    const auto matches = matches_of(con, pattern);
     const bool remember_old = matches.size() <= FileMemory::kBound;
     std::vector<FileStat> stats;
     bool unknown = false;
@@ -504,10 +539,7 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
         }
     }
     if (stats.empty() && !unknown) {
-        throw core::UserError(std::format("No file matches '{}'.", pattern),
-                              "The path or glob names no file that exists.",
-                              "Check the path or glob; it must point at existing .parquet, .csv "
-                              "or .json files.");
+        throw no_file(pattern);
     }
     if (unknown) {
         return {};
