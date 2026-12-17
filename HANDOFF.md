@@ -16,26 +16,26 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G3 (#82), steps, the compositor and the planner: Part 1 built
-on `g3-part-1`, not merged, not pushed** (2026-12-17, his "yes lets do g3",
+**Phase 4's G3 (#82), steps, the compositor and the planner: Part 1 built and
+merged into `main` (`9b29f409`, his "Merge locally"), not pushed; the branch
+`g3-part-1` kept until he says to delete it** (2026-12-17, his "yes lets do g3",
 "yes i approve", "Subagent-driven"). Spec
 `docs/specs/native-engine-g3-steps.md`, index plan
-`docs/plans/2026-12-17-native-engine-g3.md` (four parts; its "Carried to
-later parts" lists what Part 1's reviews left for Parts 2 to 4), Part 1's
-plan `docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks, ticked).
-Built: ADR 0102 (the API's names), `docs/architecture/api.md` and its check;
-the C++ step contract (`engine/src/step`); the compositor on DuckDB's own
-trees (`engine/src/compose`: the learn query run as a tree, the standard
-deviation's two passes, the apply query checked to read back); `sq.Step`
-with `to_learn`, `to_apply`, `.learned`, `learn`, `apply`, `keep`,
-`suffix`, the guard; `out=` and `sq.out`; `sq.scale.standard` in C++,
-validated against scikit-learn (worst 1 ULP, bounds 1 and 2). Every task
-reviewed, the branch reviewed whole, its fix wave re-reviewed. Checks:
-`just check local all`, `just validate local preprocessing`,
-`just verify local` at `95bb75f6`; `just loop` at the branch's tip. Filed
-with it: #118 (a JIT or AOT apply pass), #119 (G2's read renames a column
-differing only in case, `Age`, `age_1`). Waits on him: the merge, the
-rulings below, then Part 2's plan.
+`docs/plans/2026-12-17-native-engine-g3.md` (four parts; its "Carried to later
+parts" lists what Part 1's reviews left for Parts 2 to 4), Part 1's plan
+`docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks, ticked). Built: ADR
+0102 (the API's names), `docs/architecture/api.md` and its check; the C++ step
+contract (`engine/src/step`); the compositor on DuckDB's own trees
+(`engine/src/compose`: the learn query run as a tree, the standard deviation's
+two passes, the apply query checked to read back); `sq.Step` with `to_learn`,
+`to_apply`, `.learned`, `learn`, `apply`, `keep`, `suffix`, the guard; `out=`
+and `sq.out`; `sq.scale.standard` in C++, validated against scikit-learn (worst
+1 ULP, bounds 1 and 2). Every task reviewed, the branch reviewed whole, its fix
+wave re-reviewed. Checks: `just check local all`,
+`just validate local preprocessing`, `just verify local` at `95bb75f6`;
+`just loop` at the branch's tip. Filed with it: #118 (a JIT or AOT apply
+pass), #119 (G2's read renames a column differing only in case, `Age`, `age_1`).
+Waits on him: the push, the rulings below, then Part 2's plan.
 
 **#115, knowing that data changed without a hash: all six parts built,
 merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
