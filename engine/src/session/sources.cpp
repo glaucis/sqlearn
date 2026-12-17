@@ -81,7 +81,6 @@
 // it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
-#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -114,6 +113,11 @@ DatabaseId identity(duckdb::ClientContext &context, const duckdb::AttachedDataba
 /// scalar macro leaves its body alone (the trial's T8), checked as any
 /// other, and its database's count is in the sign (T7); a table macro leaves
 /// no trace either, so a database holding one is a doubt (`table_macros`).
+/// Accepted as it is: the content key follows the rows' order
+/// (`row_number() OVER ()`), and a join, a window, a LIMIT or `any_value`
+/// with no ORDER BY may give another order at each read; while nobody
+/// writes, the key remembered is given back, the key of one of those orders
+/// (#116).
 struct Allowed {
     static constexpr auto nodes = std::to_array<duckdb::LogicalOperatorType>({
         duckdb::LogicalOperatorType::LOGICAL_GET,
@@ -158,7 +162,11 @@ struct Allowed {
 /// (`ClientContext::RegisterFunction`: a Python or C API function) is made in
 /// the connection's transaction, and its entry carries that commit's id; so
 /// does a built-in set a user's function was merged into, which
-/// `RegisterFunction` replaces.
+/// `RegisterFunction` replaces (ruling 3 as amended). Accepted as they are:
+/// a function of an extension the user loads (`LOAD`, also made in the
+/// system transaction) counts as DuckDB's own; and a cast is the built-in
+/// `__cast` whatever cast it runs, so a cast a user registers through the C
+/// API is not told apart.
 /// @param context The connection, in the binding's transaction.
 /// @param type The entry's kind.
 /// @param name The function's name.
@@ -515,6 +523,48 @@ std::string part_of(const WriteCount &count) {
     return std::format("db:{}:{}:{}", count.id.instance, count.id.oid, count.count);
 }
 
+/// Add the write count of every database attached to the connection, its
+/// temporary and system databases included (ruling 7), not only those the
+/// query reads: counts only go up, so an object made anywhere during a read
+/// (one that changes what a name means, on the search path, then dropped)
+/// moves a count, and the next read misses. A cost: a write to any database
+/// hashes every source once more, sqlearn's own copy of a stream in
+/// `__sqlearn_feed` too.
+/// @param context The connection, in a transaction.
+/// @param databases The databases attached now.
+/// @param resolved What the query reads; each of its databases must still be
+///        attached.
+/// @param sign The sign so far.
+/// @return The sign; `std::nullopt` in doubt.
+std::optional<Sign>
+count_every_database(duckdb::ClientContext &context,
+                     const duckdb::vector<duckdb::shared_ptr<duckdb::AttachedDatabase>> &databases,
+                     const Resolved &resolved, Sign sign) {
+    const auto attached = [&](const DatabaseId &id) {
+        return std::ranges::any_of(databases, [&](const auto &db) { return db->oid == id.oid; });
+    };
+    if (!std::ranges::all_of(resolved.read_databases, attached) ||
+        !std::ranges::all_of(resolved.tables,
+                             [&](const TableRef &table) { return attached(table.db); })) {
+        return std::nullopt; // detached since it was bound
+    }
+    for (const auto &db : databases) {
+        const auto counted = write_count(context, *db);
+        if (!counted || written_elsewhere(*db)) {
+            return std::nullopt;
+        }
+#ifdef _WIN32
+        // DuckDB's lock on a file attached read-only was not tried on
+        // Windows (the trial's T5): another process may write it there.
+        if (!db->IsSystem() && !db->IsTemporary() && db->IsReadOnly()) {
+            return std::nullopt;
+        }
+#endif
+        sign.parts.push_back(part_of(*counted));
+    }
+    return sign;
+}
+
 } // namespace
 
 Resolved resolve(duckdb::ClientContext &context, std::string_view sql) {
@@ -551,17 +601,18 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
     if (!resolved.doubts.empty() || !context.transaction.IsAutoCommit()) {
         return std::nullopt;
     }
-    std::vector<DatabaseId> wanted = resolved.read_databases;
-    for (const auto &table : resolved.tables) {
-        wanted.push_back(table.db);
+    // Read before the settings' values, and after them when checked again
+    // (`settings_unchanged`), so a statement setting something between the
+    // two reads is seen.
+    const auto generation = settings_generation(context);
+    if (!generation) {
+        return std::nullopt;
     }
-    std::ranges::sort(wanted);
-    const auto [last, end] = std::ranges::unique(wanted);
-    wanted.erase(last, end);
     auto parts = connection_parts(context, resolved.kind);
     if (!parts) {
         return std::nullopt;
     }
+    parts->push_back(std::format("settings-generation:{}", *generation));
     for (const auto &table : resolved.tables) {
         parts->push_back(source_of(table));
     }
@@ -570,29 +621,7 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
     // committed now; the counts themselves are read outside any snapshot.
     context.RunFunctionInTransaction([&] {
         const auto databases = duckdb::DatabaseManager::Get(context).GetDatabases(context);
-        for (const auto &id : wanted) {
-            const auto found =
-                std::ranges::find_if(databases, [&](const auto &db) { return db->oid == id.oid; });
-            if (found == databases.end()) {
-                sign.reset(); // detached since it was bound
-                return;
-            }
-            auto &db = **found;
-            const auto counted = write_count(context, db);
-            if (!counted || counted->id != id || written_elsewhere(db)) {
-                sign.reset();
-                return;
-            }
-#ifdef _WIN32
-            // DuckDB's lock on a file attached read-only was not tried on
-            // Windows (the trial's T5): another process may write it there.
-            if (db.IsReadOnly()) {
-                sign.reset();
-                return;
-            }
-#endif
-            sign->parts.push_back(part_of(*counted));
-        }
+        sign = count_every_database(context, databases, resolved, *std::move(sign));
     });
     if (sign) {
         std::ranges::sort(sign->parts);
@@ -605,7 +634,15 @@ bool remote_database_path(std::string_view path) {
 }
 
 bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign) {
-    return held(sign, "setting:", settings(context));
+    if (!held(sign, "setting:", settings(context))) {
+        return false;
+    }
+    // Last, after the values: a setting changed and changed back during the
+    // read leaves the values equal and the generation moved (ruling 8).
+    const auto generation = settings_generation(context);
+    return generation &&
+           std::ranges::find(sign.parts, std::format("settings-generation:{}", *generation)) !=
+               sign.parts.end();
 }
 
 bool variables_unchanged(duckdb::ClientContext &context, const Sign &sign) {

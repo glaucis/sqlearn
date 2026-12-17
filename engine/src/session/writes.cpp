@@ -17,6 +17,11 @@
 #include "duckdb/common/unique_ptr.hpp"
 // duckdb::vector, the list OpenedTransactions returns: include-what-you-use
 // counts it used, misc-include-cleaner does not.
+// duckdb::PreparedStatementMode, in OnFinalizePrepare's signature:
+// misc-include-cleaner counts it used, include-what-you-use takes it from
+// client_context_state.hpp.
+#include "duckdb/common/enums/prepared_statement_mode.hpp" // IWYU pragma: keep
+#include "duckdb/common/enums/statement_type.hpp"
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/main/attached_database.hpp"
 #include "duckdb/main/client_context.hpp"
@@ -25,11 +30,14 @@
 #include "duckdb/main/connection_manager.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/extension_callback_manager.hpp"
+#include "duckdb/main/prepared_statement_data.hpp"
 #include "duckdb/planner/extension_callback.hpp"
 #include "duckdb/transaction/meta_transaction.hpp"
 #include "duckdb/transaction/transaction.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -68,7 +76,42 @@ struct Counts {
     const std::uint64_t instance = new_instance_id();
     std::mutex lock;
     std::map<DatabaseId, std::uint64_t> writes;
+    /// The settings generation (ruling 8): moved by each statement that may
+    /// set or reset a setting or a variable, on any hooked connection.
+    std::atomic<std::uint64_t> settings{0};
 };
+
+/// Say whether a statement of this type may set or reset a setting or a
+/// variable, in any scope. A list of what cannot, not of what can: any other
+/// type (`SET`, `RESET`, `USE`, `SET VARIABLE`, `PRAGMA`, `CALL`, `LOAD`,
+/// `EXECUTE`, `EXPLAIN ANALYZE`, a statement of an extension, ...) moves the
+/// generation, so one DuckDB adds later moves it too.
+/// @param type The statement's type.
+/// @return True when it may.
+bool may_set(duckdb::StatementType type) {
+    using enum duckdb::StatementType;
+    constexpr auto cannot = std::to_array<duckdb::StatementType>({
+        SELECT_STATEMENT,
+        INSERT_STATEMENT,
+        UPDATE_STATEMENT,
+        DELETE_STATEMENT,
+        CREATE_STATEMENT,
+        ALTER_STATEMENT,
+        DROP_STATEMENT,
+        TRANSACTION_STATEMENT,
+        COPY_STATEMENT,
+        ANALYZE_STATEMENT,
+        VACUUM_STATEMENT,
+        ATTACH_STATEMENT,
+        DETACH_STATEMENT,
+        MERGE_INTO_STATEMENT,
+        RELATION_STATEMENT,
+        CREATE_FUNC_STATEMENT,
+        EXPORT_STATEMENT,
+        COPY_DATABASE_STATEMENT,
+    });
+    return std::ranges::find(cannot, type) == cannot.end();
+}
 
 /// The hook on one connection. DuckDB calls a connection's hooks from the
 /// thread running its query, one at a time, so `noted_` needs no lock.
@@ -76,8 +119,32 @@ class WriteHook : public duckdb::ClientContextState {
 public:
     explicit WriteHook(std::shared_ptr<Counts> counts) : counts_(std::move(counts)) {}
 
+    /// Asked for so that DuckDB calls `OnFinalizePrepare`, the one hook that
+    /// names a statement's type; it binds each statement on a copy for it.
+    bool CanRequestRebind() override { return true; }
+
+    /// A statement that may set something moves the generation when it is
+    /// prepared and again when the next statement ends: through `Query` the
+    /// next end is its own, after the change. One prepared now and executed
+    /// much later (the C++ or C API's `Prepare`, then `Execute`) moved it
+    /// only when prepared, and the end of whatever ran next: see
+    /// `settings_generation` for what is left.
+    duckdb::RebindQueryInfo OnFinalizePrepare(duckdb::ClientContext & /*context*/,
+                                              duckdb::PreparedStatementData &prepared,
+                                              duckdb::PreparedStatementMode /*mode*/) override {
+        if (may_set(prepared.statement_type)) {
+            ++counts_->settings;
+            setting_ = true;
+        }
+        return duckdb::RebindQueryInfo::DO_NOT_REBIND;
+    }
+
     void StatementEnd(duckdb::ClientContext &context,
                       duckdb::optional_ptr<duckdb::ErrorData> /*error*/) override {
+        if (setting_) {
+            ++counts_->settings;
+            setting_ = false;
+        }
         if (!context.transaction.HasActiveTransaction()) {
             return;
         }
@@ -118,6 +185,7 @@ public:
 private:
     std::shared_ptr<Counts> counts_;
     std::set<std::uint64_t> noted_; // the oids written in the open transaction
+    bool setting_ = false;          // a statement that may set something is running
 };
 
 /// The callback that puts the hook on each new connection of its instance.
@@ -172,6 +240,18 @@ std::optional<WriteCount> write_count(duckdb::ClientContext &context,
     const std::scoped_lock guard(counts.lock);
     const auto found = counts.writes.find(id);
     return WriteCount{.id = id, .count = found == counts.writes.end() ? 0 : found->second};
+}
+
+} // namespace sq::session
+
+namespace sq::session {
+
+std::optional<std::uint64_t> settings_generation(duckdb::ClientContext &context) {
+    const auto *ours = find(*context.db);
+    if (ours == nullptr) {
+        return std::nullopt;
+    }
+    return ours->counts().settings.load();
 }
 
 } // namespace sq::session

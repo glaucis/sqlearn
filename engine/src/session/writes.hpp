@@ -56,4 +56,17 @@ void install_write_count(duckdb::DatabaseInstance &db);
 [[nodiscard]] std::optional<WriteCount> write_count(duckdb::ClientContext &context,
                                                     const duckdb::AttachedDatabase &db);
 
+/// The instance's settings generation (ruling 8): it only goes up, moved
+/// by every statement that may set or reset a setting or a variable, in any
+/// scope, on any connection of the instance, so a setting changed and
+/// changed back during one read is seen. What it does not see: a setting or
+/// variable changed without a statement (`DBConfig::SetOption`,
+/// `ClientConfig::SetUserVariable` from C++) and changed back within one
+/// hash, and a statement prepared before a read and executed during it
+/// (the C++ or C API's `Prepare`, then `Execute`): it moved the generation
+/// when prepared, not when executed.
+/// @param context A connection of the instance.
+/// @return The generation; `std::nullopt` when the hook is not installed.
+[[nodiscard]] std::optional<std::uint64_t> settings_generation(duckdb::ClientContext &context);
+
 } // namespace sq::session

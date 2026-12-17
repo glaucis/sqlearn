@@ -77,7 +77,9 @@ struct Resolved {
 [[nodiscard]] Resolved resolve(duckdb::ClientContext &context, std::string_view sql);
 
 /// The sign of what a query reads, read now, sorted: `"db:<instance>:<oid>:<count>"`
-/// for each of its databases, `source_of` of each table, and
+/// for every database attached to the connection, not only the query's
+/// (ruling 7), `"settings-generation:<n>"` (ruling 8), `source_of` of each
+/// table, and
 /// `"setting:<name>=<value>"` for each of the connection's settings; for any
 /// query but a table's, also `variable_part` of each of its variables
 /// (`getvariable` is folded into a constant at bind, T8). Read before the
@@ -104,7 +106,8 @@ struct Resolved {
 /// @param context The connection.
 /// @param sign A sign `sign_of` gave on it.
 /// @return True when `duckdb_settings()` gives exactly the sign's
-///         `"setting:..."` parts; false when any differs or DuckDB refuses the
+///         `"setting:..."` parts and the settings generation, read after
+///         them, is the sign's; false when any differs or DuckDB refuses the
 ///         query.
 [[nodiscard]] bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign);
 
@@ -144,6 +147,12 @@ struct Resolved {
 /// it.
 /// @param hook What to run.
 void set_before_hash_hook(std::function<void()> hook);
+
+/// For the tests alone: run `hook` on this thread in each read by a sign
+/// that hashes, after the hash and before the settings are read again; an
+/// empty function removes it.
+/// @param hook What to run.
+void set_after_hash_hook(std::function<void()> hook);
 
 /// The name a table is filed under in the memory of signs: its database's
 /// identity, its schema and its name, never the text the user typed.

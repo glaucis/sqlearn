@@ -257,6 +257,10 @@ def test_use_another_schema_keys_the_table_it_resolves_to(con):
     second = assert_key("t", changed=True, before=first, reads=1)
     assert second == assert_key("s2.t", changed=False, before=second, reads=0)
     con.execute("USE s1")
+    # USE is a setting's statement: it moves the settings generation every
+    # sign holds (#115 part 3, ruling 8), so one read hashes, with the first
+    # key, and the next recalls it.
+    assert_key("t", changed=False, before=first, reads=1)
     assert_key("t", changed=False, before=first, reads=0)
 
 
@@ -340,7 +344,10 @@ def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     shadow = assert_key("t", changed=True, before=real)
     assert shadow == _key_of_rows(8, 9)
     con.execute("DROP TABLE temp.main.t")
-    # Nobody wrote to the real table: its key is recalled, no read.
+    # The drop wrote to the temporary database, whose count every sign holds
+    # (#115 part 3, ruling 7): one read hashes, with the real table's key,
+    # and the next recalls it.
+    assert_key("t", changed=False, before=real, reads=1)
     assert_key("t", changed=False, before=real, reads=0)
 
 

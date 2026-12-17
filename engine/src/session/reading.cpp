@@ -48,6 +48,10 @@ duckdb::unique_ptr<duckdb::QueryResult> must_read(duckdb::Connection &con, const
 thread_local std::function<void()>
     before_hash_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+/// The tests' hook, run after the hash and before the settings are read again.
+thread_local std::function<void()>
+    after_hash_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
 /// read before it, unless the sign is in doubt (spec 4.1, 4.2).
@@ -92,6 +96,9 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
         before_hash_hook();
     }
     auto key = content_key(con, from);
+    if (after_hash_hook) {
+        after_hash_hook();
+    }
     // The counts are read once, before the data: they only go up, so a write
     // during the hash leaves a count the next read sees moved. A setting can
     // go back to an earlier value (another connection's SET GLOBAL, then
@@ -128,6 +135,10 @@ void key_file_table(duckdb::Connection &con, const FileTable &table, NamedData &
 
 void set_before_hash_hook(std::function<void()> hook) {
     before_hash_hook = std::move(hook);
+}
+
+void set_after_hash_hook(std::function<void()> hook) {
+    after_hash_hook = std::move(hook);
 }
 
 NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, bool is_path,

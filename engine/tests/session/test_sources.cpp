@@ -47,6 +47,7 @@ using sq::session::key_named;
 using sq::session::Named;
 using sq::session::remote_database_path;
 using sq::session::resolve;
+using sq::session::set_after_hash_hook;
 using sq::session::set_before_hash_hook;
 using sq::session::settings_unchanged;
 using sq::session::sign_of;
@@ -112,6 +113,19 @@ Read read(duckdb::Connection &con, const std::string &name) {
     INFO(name);
     CHECK(same(key, content_key(con, named.from)));
     return {.key = key, .reads = reads};
+}
+
+/// Read a table by name as `read` does, with no oracle: for a read during
+/// which the tests' hooks change what the name gives, so no read after it
+/// can equal it.
+/// @param con The connection.
+/// @param name The table's name.
+/// @return The full reads it took.
+std::uint64_t read_racing(duckdb::Connection &con, const std::string &name) {
+    const auto before = full_reads();
+    const auto named = key_named(con, Named::table, name, false, false);
+    REQUIRE(named.content.has_value());
+    return full_reads() - before;
 }
 
 /// The sum of `t`'s `x` on a connection, which also starts its snapshot.
@@ -202,9 +216,12 @@ TEST_CASE("a temporary table over a real one is another entry", "[sources]") {
     CHECK_FALSE(same(shadow.key, real.key));
     CHECK(read(x.con, "t").reads == 0);
     run(x.con, "DROP TABLE temp.main.t");
+    // The drop wrote to the temporary database, whose count every sign
+    // holds (ruling 7): hashed once, with the real table's key.
     const auto again = read(x.con, "t");
-    CHECK(again.reads == 0); // nobody wrote to the real one
+    CHECK(again.reads == 1);
     CHECK(same(again.key, real.key));
+    CHECK(read(x.con, "t").reads == 0);
 }
 
 TEST_CASE("USE resolves to another entry", "[sources]") {
@@ -220,9 +237,12 @@ TEST_CASE("USE resolves to another entry", "[sources]") {
     CHECK(two.reads == 1);
     CHECK_FALSE(same(two.key, one.key));
     run(x.con, "USE s1");
+    // USE is a setting's statement: it moves the settings generation
+    // (ruling 8), so the first read back hashes once, with the first key.
     const auto back = read(x.con, "t");
-    CHECK(back.reads == 0);
+    CHECK(back.reads == 1);
     CHECK(same(back.key, one.key));
+    CHECK(read(x.con, "t").reads == 0);
 }
 
 TEST_CASE("a file detached and another attached under its name is hashed", "[sources]") {
@@ -431,8 +451,11 @@ TEST_CASE("a query reading a table resolves to it, with no doubt", "[sources]") 
     const auto sign = sign_of(*x.con.context, resolved);
     REQUIRE(sign.has_value());
     const auto parts = sign.value_or(sq::session::Sign{}).parts;
-    // One database, and every setting of the connection.
-    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 1);
+    // Every database attached (memory, system and temp: ruling 7), the
+    // settings generation, and every setting of the connection.
+    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 3);
+    CHECK(std::ranges::count_if(
+              parts, [](const auto &p) { return p.starts_with("settings-generation:"); }) == 1);
     CHECK(std::ranges::any_of(parts,
                               [](const auto &p) { return p.starts_with("setting:TimeZone="); }));
 }
@@ -566,4 +589,53 @@ TEST_CASE("settings read twice tell a change between them", "[sources]") {
     CHECK(settings_unchanged(*x.con.context, held));
     run(x.con, "SET enable_progress_bar = true");
     CHECK_FALSE(settings_unchanged(*x.con.context, held));
+}
+
+TEST_CASE("an object made during a read on the search path and dropped after is never recalled",
+          "[sources]") {
+    // Ruling 7: `t` resolves to `memory.main.t` before the read; another
+    // connection makes `o.main.t`, first on the search path, so the hash
+    // reads it; it is dropped after. A sign counting only the databases the
+    // first binding read would file `o.main.t`'s key under `memory.main.t`.
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "ATTACH ':memory:' AS o");
+    run(x.con, "SET search_path = 'o.main,memory.main'");
+    run(x.con, "CREATE TABLE memory.main.t AS SELECT range AS x FROM range(5)");
+    run(x.con, "CREATE VIEW memory.main.v AS SELECT x FROM t");
+
+    for (const std::string name : {"t", "v"}) {
+        INFO(name);
+        set_before_hash_hook([&] { run(other, "CREATE TABLE o.main.t AS SELECT 42 AS x"); });
+        CHECK(read_racing(x.con, name) == 1);
+        set_before_hash_hook({});
+        run(other, "DROP TABLE o.main.t");
+        // `o`'s count moved twice during the read: hashed, never recalled
+        // with `o.main.t`'s key.
+        CHECK(read(x.con, "memory.main.t").reads == 1);
+        // `t` shares `memory.main.t`'s entry, hashed just now; `v` has its own.
+        CHECK(read(x.con, name).reads == (name == "t" ? 0U : 1U));
+        CHECK(read(x.con, name).reads == 0);
+    }
+}
+
+TEST_CASE("a global setting changed and changed back during one read is never recalled",
+          "[sources]") {
+    // Ruling 8: the values before and after the hash are equal, but the hash
+    // ran under the other time zone; the settings generation moved.
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "SET GLOBAL TimeZone = 'UTC'");
+    run(x.con, "CREATE TABLE t AS SELECT {'a': TIMESTAMPTZ '2024-01-01 00:00:00+00'} AS s");
+    run(x.con, "CREATE VIEW v AS SELECT * FROM t");
+    for (const std::string name : {"t", "v"}) {
+        INFO(name);
+        set_before_hash_hook([&] { run(other, "SET GLOBAL TimeZone = 'Asia/Tokyo'"); });
+        set_after_hash_hook([&] { run(other, "SET GLOBAL TimeZone = 'UTC'"); });
+        CHECK(read_racing(x.con, name) == 1);
+        set_before_hash_hook({});
+        set_after_hash_hook({});
+        CHECK(read(x.con, name).reads == 1);
+        CHECK(read(x.con, name).reads == 0);
+    }
 }
