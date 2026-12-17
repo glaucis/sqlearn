@@ -16,6 +16,20 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
+**Phase 4's G3 (#82), steps, the compositor and the planner: spec approved,
+plans written, not started** (2026-12-17, his "yes lets do g3", "yes i
+approve"). Spec `docs/specs/native-engine-g3-steps.md`, index plan
+`docs/plans/2026-12-17-native-engine-g3.md` (four parts), part 1's plan
+`docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks); parts 2 to 4's
+plans are written as each part before them merges. Decided with him: a step
+works alone (`step.learn(t).apply(t)`), `sq.Pipeline` in G5; learned values
+under `.learned`, no underscores; `to_learn` and `to_apply` inside a user's
+step, a class defining `learn` or `apply` refused; a step that learns nothing
+applies without `learn`; the compositor on DuckDB's own trees (approach A);
+the API's names in ADR 0102, a rules page `docs/architecture/api.md` and a
+check. Idea filed with it: #118 (a JIT or AOT apply pass). Waits on him: the
+plan's review and the way to run it (subagent-driven or native).
+
 **#115, knowing that data changed without a hash: all six parts built,
 merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
 2026-12-16: "Approve", after going through every case one at a time). The rule:
