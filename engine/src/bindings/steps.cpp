@@ -39,7 +39,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -666,90 +665,48 @@ bool is_default(nb::handle value) {
     return nb::isinstance<nb::str>(value) && value.equal(py_str(default_setting));
 }
 
-/// Return the centre or spread a scaler's setting stands for (the old
-/// `_part`): None and `"default"` as they are, a built-in aggregate's name
-/// as that aggregate (`sq.agg.median`), an aggregate but `sq.agg.distinct`
-/// as itself; any of these equal to the method's own as `"default"`. The
-/// GIL must be held.
+/// Return a centre or spread as the step stores it, checked by the engine
+/// (steps::check_part): None, `"default"`, or the aggregate, the one of
+/// `sq.agg` for a name. The GIL must be held.
 /// @param setting `center` or `spread`.
 /// @param value The value given.
-/// @param own The name of the method's own aggregate: `mean`, `std`.
-/// @return The setting as the step stores it.
-/// @throws core::UserError For any other value, with the old message.
-nb::object part_setting(std::string_view setting, nb::handle value, std::string_view own) {
-    if (value.is_none() || is_default(value)) {
-        return nb::borrow(value);
+/// @return The setting.
+nb::object part_setting(std::string_view setting, nb::handle value) {
+    const steps::GivenPart given{
+        .none = value.is_none(), .item = classify(value), .aggregate = aggregate_of(value)};
+    const steps::CheckedPart checked = steps::check_part(setting, given);
+    switch (checked.is) {
+    case steps::CheckedPart::Is::none:
+        return nb::none();
+    case steps::CheckedPart::Is::method:
+        return py_str(default_setting);
+    case steps::CheckedPart::Is::aggregate:
+        break;
     }
-    nb::object given = nb::borrow(value);
-    if (nb::isinstance<nb::str>(value)) {
-        std::optional<std::string> name;
-        try {
-            name = utf8(value, "aggregate name");
-        } catch (const core::UserError &) {
-            name = std::nullopt; // no name of an aggregate: refused below
-        }
-        if (name && agg::lookup(*name) != nullptr) {
-            given = nb::module_::import_("sqlearn.agg").attr(py_str(*name));
-        }
+    if (checked.named && checked.aggregate) {
+        return nb::module_::import_("sqlearn.agg").attr(py_str(checked.aggregate->name()));
     }
-    if (const auto aggregate = aggregate_of(given); aggregate && aggregate->name() != "distinct") {
-        const agg::Aggregate *mine = agg::lookup(own);
-        SQ_EXPECTS(mine != nullptr);
-        return *aggregate == *mine ? nb::object(py_str(default_setting)) : given;
-    }
-    throw core::UserError(
-        std::format("sq.scale got {}={}, which is not a {}.", setting, repr_text(given), setting),
-        std::format("a {} is an aggregate learned from the column (such as sq.agg.median), its "
-                    "name ('median'), or None.",
-                    setting),
-        "give one of those; sq.agg.distinct is a list, not a number.");
+    return nb::borrow(value);
 }
 
-/// Say whether a Python value is a number a range takes: an int or a float,
-/// not a bool, finite (an int too large for a float raises, as `math.isfinite`
-/// did).
-/// @param value The value.
-/// @return True for such a number.
-bool is_finite_number(nb::handle value) {
-    if (nb::isinstance<nb::bool_>(value) ||
-        !(nb::isinstance<nb::int_>(value) || nb::isinstance<nb::float_>(value))) {
-        return false;
-    }
-    return std::isfinite(nb::cast<double>(nb::float_(value)));
-}
-
-/// Return the feature range a scaler's setting stands for (the old
-/// `_feature_range`): `"default"` as it is, a list or tuple of two finite
-/// numbers, the first below the second, as a tuple; None, the standard
-/// method's own, as `"default"`. The GIL must be held.
+/// Return a feature range as the step stores it, checked by the engine
+/// (steps::check_range): `"default"`, or a tuple of the two numbers given.
+/// The GIL must be held.
 /// @param value The value given.
-/// @return The setting as the step stores it.
-/// @throws core::UserError For any other value, with the old message.
+/// @return The setting.
 nb::object range_setting(nb::handle value) {
-    if (value.is_none() || is_default(value)) {
+    steps::GivenRange given{.none = value.is_none(), .item = classify(value), .items = {}};
+    std::vector<nb::object> items;
+    if (given.item.is == agg::Given::Is::sequence) {
+        for (const nb::handle item : value) {
+            items.push_back(nb::borrow(item));
+            given.items.push_back(classify(item));
+        }
+    }
+    if (!steps::check_range(given)) {
         return py_str(default_setting);
     }
-    std::vector<nb::object> pair;
-    if (nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value)) {
-        for (const nb::handle item : value) {
-            pair.push_back(nb::borrow(item));
-        }
-    }
-    bool numbers = pair.size() == 2 && std::ranges::all_of(pair, is_finite_number);
-    if (numbers) {
-        const int below = PyObject_RichCompareBool(pair.front().ptr(), pair.back().ptr(), Py_LT);
-        if (below < 0) {
-            throw nb::python_error();
-        }
-        numbers = below == 1;
-    }
-    if (!numbers) {
-        throw core::UserError(
-            std::format("sq.scale got feature_range={}, which is not a range.", repr_text(value)),
-            "the scaled values are stretched onto (a, b), and a must be below b.",
-            "give two numbers, such as feature_range=(0, 1).");
-    }
-    return nb::make_tuple(pair.front(), pair.back());
+    return nb::make_tuple(items.front(), items.back());
 }
 
 /// A scaler's centre, spread and feature range as the step stores them.
@@ -768,8 +725,8 @@ struct ScaleSettings {
 /// @return The three.
 ScaleSettings checked_settings(nb::handle center, nb::handle spread, nb::handle feature_range) {
     ScaleSettings out;
-    out.center = part_setting("center", center, "mean");
-    out.spread = part_setting("spread", spread, "std");
+    out.center = part_setting("center", center);
+    out.spread = part_setting("spread", spread);
     out.feature_range = range_setting(feature_range);
     return out;
 }

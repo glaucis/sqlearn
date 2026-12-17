@@ -157,7 +157,97 @@ duckdb::Value learned_value(const step::ColumnValues &values, std::string_view n
     return found == values.values.end() ? duckdb::Value() : found->second;
 }
 
+/// The setting that takes the method's own centre, spread or feature range
+/// (the old `DEFAULT`).
+constexpr std::string_view default_setting = "default";
+
+/// Say whether a value given is the text `"default"`.
+/// @param item The value.
+/// @return True for it.
+bool is_default(const agg::Given::Item &item) {
+    return item.is == agg::Given::Is::text && item.text == default_setting;
+}
+
+/// Refuse a centre or spread (the old `_part`'s message).
+/// @param setting `center` or `spread`.
+/// @param repr The value's `repr`.
+[[noreturn]] void refuse_part(std::string_view setting, const std::string &repr) {
+    throw core::UserError(
+        std::format("sq.scale got {}={}, which is not a {}.", setting, repr, setting),
+        std::format("a {} is an aggregate learned from the column (such as sq.agg.median), its "
+                    "name ('median'), or None.",
+                    setting),
+        "give one of those; sq.agg.distinct is a list, not a number.");
+}
+
+/// Refuse a feature range (the old `_feature_range`'s message).
+/// @param repr The value's `repr`.
+[[noreturn]] void refuse_range(const std::string &repr) {
+    throw core::UserError(std::format("sq.scale got feature_range={}, which is not a range.", repr),
+                          "the scaled values are stretched onto (a, b), and a must be below b.",
+                          "give two numbers, such as feature_range=(0, 1).");
+}
+
+/// Say whether a range's ends are two finite numbers, the low one first.
+/// @param a The low end.
+/// @param b The high end.
+/// @return True for a range.
+bool is_range(double a, double b) {
+    return std::isfinite(a) && std::isfinite(b) && a < b;
+}
+
+/// Return the aggregate the standard method takes as a setting's own.
+/// @param setting `center` or `spread`.
+/// @return The mean, or the standard deviation.
+const agg::Aggregate &own(std::string_view setting) {
+    const agg::Aggregate *found = agg::lookup(setting == "center" ? "mean" : "std");
+    SQ_EXPECTS(found != nullptr);
+    return *found;
+}
+
 } // namespace
+
+CheckedPart check_part(std::string_view setting, const GivenPart &given) {
+    if (given.none) {
+        return {.is = CheckedPart::Is::none, .aggregate = std::nullopt, .named = false};
+    }
+    if (is_default(given.item)) {
+        return {.is = CheckedPart::Is::method, .aggregate = std::nullopt, .named = false};
+    }
+    std::optional<agg::Aggregate> aggregate = given.aggregate;
+    bool named = false;
+    if (given.item.is == agg::Given::Is::text) {
+        if (const agg::Aggregate *found = agg::lookup(given.item.text)) {
+            aggregate = *found;
+            named = true;
+        }
+    }
+    if (!aggregate) {
+        refuse_part(setting, given.item.repr());
+    }
+    if (aggregate->name() == "distinct") {
+        refuse_part(setting, aggregate->repr());
+    }
+    if (*aggregate == own(setting)) {
+        return {.is = CheckedPart::Is::method, .aggregate = std::nullopt, .named = false};
+    }
+    return {.is = CheckedPart::Is::aggregate, .aggregate = std::move(aggregate), .named = named};
+}
+
+std::optional<std::pair<double, double>> check_range(const GivenRange &given) {
+    if (given.none || is_default(given.item)) {
+        return std::nullopt;
+    }
+    const auto number = [](const agg::Given::Item &item) {
+        return item.is == agg::Given::Is::number;
+    };
+    if (given.item.is != agg::Given::Is::sequence || given.items.size() != 2 ||
+        !std::ranges::all_of(given.items, number) ||
+        !is_range(given.items.front().number, given.items.back().number)) {
+        refuse_range(given.item.repr());
+    }
+    return std::pair{given.items.front().number, given.items.back().number};
+}
 
 select::Schema selectable(const step::Schema &schema) {
     select::Schema typed;
@@ -182,7 +272,21 @@ Parts Parts::standard() {
 
 Scale::Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix,
              Parts parts)
-    : cols_(std::move(cols)), keep_(keep), suffix_(std::move(suffix)), parts_(std::move(parts)) {}
+    : cols_(std::move(cols)), keep_(keep), suffix_(std::move(suffix)), parts_(std::move(parts)) {
+    // The bindings check what a user gives; these hold for any caller.
+    for (const auto &[setting, part] :
+         {std::pair{"center", &parts_.center}, std::pair{"spread", &parts_.spread}}) {
+        if (*part && (*part)->aggregate.name() == "distinct") {
+            refuse_part(setting, (*part)->aggregate.repr());
+        }
+    }
+    if (parts_.feature_range) {
+        const auto [a, b] = *parts_.feature_range;
+        if (!is_range(a, b)) {
+            refuse_range(agg::python_repr(agg::Value{agg::Pair{a, b}}));
+        }
+    }
+}
 
 std::string Scale::name() const {
     return "standard";

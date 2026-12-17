@@ -18,7 +18,9 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace sq::steps {
 
@@ -58,6 +60,67 @@ struct Parts {
     [[nodiscard]] static Parts standard();
 };
 
+/// A centre or spread as the user gave it, classified by the bindings.
+struct GivenPart {
+    /// Whether it is None.
+    bool none = false;
+    /// The value: a str (a name, or `"default"`), or anything else, with its
+    /// `repr`.
+    agg::Given::Item item;
+    /// The aggregate it is, when it is one.
+    std::optional<agg::Aggregate> aggregate;
+};
+
+/// What a centre or spread setting is kept as (the old `_part`).
+struct CheckedPart {
+    /// What it is.
+    enum class Is : unsigned char {
+        /// None: no centre (0), no spread (1).
+        none,
+        /// The method's own, given as `"default"` or equal to it.
+        method,
+        /// An aggregate of the user's choice.
+        aggregate,
+    };
+
+    /// What it is.
+    Is is = Is::method;
+    /// The aggregate, for `Is::aggregate`.
+    std::optional<agg::Aggregate> aggregate;
+    /// Whether it was given by its name (`"median"`), so it is kept as the
+    /// aggregate of that name, not as given.
+    bool named = false;
+};
+
+/// Check a centre or spread as given (the old `_part`): None, `"default"`, a
+/// built-in aggregate's name or an aggregate, any but `sq.agg.distinct`; one
+/// equal to the standard method's own (the mean, the standard deviation) is
+/// the method's.
+/// @param setting `center` or `spread`.
+/// @param given The value given.
+/// @return What it is kept as.
+/// @throws core::UserError For any other value, with the old message.
+[[nodiscard]] CheckedPart check_part(std::string_view setting, const GivenPart &given);
+
+/// A feature range as the user gave it, classified by the bindings.
+struct GivenRange {
+    /// Whether it is None.
+    bool none = false;
+    /// The value: `"default"`, a list or tuple, or anything else, with its
+    /// `repr`.
+    agg::Given::Item item;
+    /// A list's or tuple's items, in order.
+    std::vector<agg::Given::Item> items;
+};
+
+/// Check a feature range as given (the old `_feature_range`): None and
+/// `"default"` are the standard method's own, none; otherwise two finite
+/// numbers, not bools, the first below the second.
+/// @param given The value given.
+/// @return Nothing for the method's own; the range otherwise.
+/// @throws core::UserError For any other value, with the old message.
+[[nodiscard]] std::optional<std::pair<double, double>> check_range(const GivenRange &given);
+
 /// Centre numeric columns, divide them by their spread and stretch them onto
 /// a range: by default on their mean and by their population standard
 /// deviation. A static step: what it applies is one expression a column,
@@ -71,6 +134,9 @@ public:
     ///     the step's name.
     /// @param parts Its centre, spread and feature range; the standard
     ///     method's by default.
+    /// @throws core::UserError For `sq.agg.distinct` as a centre or spread,
+    ///     or a range that is not finite, its low end first, with the
+    ///     messages of `check_part` and `check_range`.
     Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix,
           Parts parts = Parts::standard());
 

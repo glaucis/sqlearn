@@ -643,6 +643,10 @@ void drop_without_gil(nb::handle make) {
 
 } // namespace
 
+agg::Given::Item classify(nb::handle value) {
+    return item_of(value);
+}
+
 std::optional<agg::Aggregate> aggregate_of(nb::handle value) {
     if (!nb::isinstance<BoundAggregate>(value)) {
         return std::nullopt;
