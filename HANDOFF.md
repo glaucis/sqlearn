@@ -3,11 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, pushed at `62855f14` (`push.yml` green on
-all five places, run 50026940773; Checks and Site green), #115's six parts in
-it; the branches `change-detection-part-3` to `-part-6` kept until he says to
-delete them · Checks: `just loop` passed on all three at `62855f14`; this
-file's commit (docs only) passed `just check local all`
+Updated: 2026-12-17 · Branch: `main`, pushed at `811f1fcd` (`push.yml` green on
+all five places, run 50033368976; Checks and Site green), #115's six parts in
+it and #115 closed; the branches `change-detection-part-2` to `-part-6` kept
+until he says to delete them · Not pushed: this file's commit (docs only),
+which passed `just check local all`; a push needs one more `just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -16,8 +16,8 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**#115, knowing that data changed without a hash: all six parts built and
-merged into `main`, none pushed** (Tomas,
+**#115, knowing that data changed without a hash: all six parts built,
+merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
 2026-12-16: "Approve", after going through every case one at a time). The rule:
 the cheapest question first, the hash only when in doubt, never a stale answer.
 DuckDB tables by a count of writing commits (a commit hook), local files by the
@@ -121,37 +121,36 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   on him: the push.
 - **Part 6, the documents, built and merged into `main`** (`6787ccf1`, his
   "Merge locally"; **not pushed**) (2026-12-17, his "Start part 6";
-  `docs/plans/archived/2026-12-16-change-detection-part-6-documents.md`).
-  ADR 0101 (how sqlearn knows that data changed: each kind's sign, why it is
-  exact, its doubts and the test that shows it, the costs, the residual
-  windows, what is untried); ADRs 0076 and 0100 amended to point at it; the
-  glossary (**Data key**, **Stable key** rewritten; **Sign**, **Write
-  count**, **Memory of signs**, **Too fresh** added); the inventory; the
-  spec, the index plan, part 6's plan and the research archived; `CLAUDE.md`
-  saying #115 is built. A Task 0 first fixed the parked warning (it names a
-  bytes hash taken only when saved, or only now) and explained the frame
-  observation (duckdb-python keeps a copy of the frame a relation resolved,
-  and pandas 3.1's copy-on-write sends `df.loc` to a new buffer, so the key
-  follows what the relation returns; a test pins it). Every task reviewed;
-  the ADR's 122 cited tests and 14 quotes checked. Checks: `just loop` on all
-  three at `6b61e385`; `just check local all` at `15fff0d0` (docs and a
-  comment since). **With it, #115's six parts are built.** Pushed 2026-12-17
-  (his "Loop and push"; `62855f14` green on the five places). Waits on him:
-  the comment on #115 and its closing (draft below, ruling P6-2).
-- **The draft comment for #115** (post on his word, after the push, then
-  close the issue): "Built in six parts and merged into `main`: the trial
-  (part 1), the tests proving today's hash (2), DuckDB tables, views and
-  temporary tables by a write count kept by a commit hook (3), local files
-  by every fact their file system keeps, a too-fresh file by its bytes, a
-  Parquet file by its footer (4), relations over those (5), and ADR 0101
-  with the documents (6). The rule: the cheapest question first, the hash
-  only in doubt, never a stale answer; frames, streams, LazyFrames, Arrow
-  datasets, remote files and other databases' tables stay hashed. ADR 0101
-  lists each kind's sign, its doubts, the costs, the residual windows and
-  what is untried; the spec's later parts (the hash during the learning
-  pass, only the columns read, a count per table, raw memory hashed in
-  C++, a LazyFrame over files, a remote file by its server's tag) each wait
-  on a measurement and his go-ahead."
+  `docs/plans/archived/2026-12-16-change-detection-part-6-documents.md`). ADR
+  0101 (how sqlearn knows that data changed: each kind's sign, why it is exact,
+  its doubts and the test that shows it, the costs, the residual windows, what
+  is untried); ADRs 0076 and 0100 amended to point at it; the glossary
+  (**Data key**, **Stable key** rewritten; **Sign**, **Write count**,
+  **Memory of signs**, **Too fresh** added); the inventory; the spec, the index
+  plan, part 6's plan and the research archived; `CLAUDE.md` saying #115 is
+  built. A Task 0 first fixed the parked warning (it names a bytes hash taken
+  only when saved, or only now) and explained the frame observation
+  (duckdb-python keeps a copy of the frame a relation resolved, and pandas 3.1's
+  copy-on-write sends `df.loc` to a new buffer, so the key follows what the
+  relation returns; a test pins it). Every task reviewed; the ADR's 122 cited
+  tests and 14 quotes checked. Checks: `just loop` on all three at `6b61e385`;
+  `just check local all` at `15fff0d0` (docs and a comment since).
+  **With it, #115's six parts are built.** Pushed 2026-12-17 (his "Loop and
+  push"; `62855f14` green on the five places). #115 commented on and closed
+  2026-12-17 (his "Post and close"; the comment is the draft below).
+- **The comment on #115** (posted 2026-12-17, the issue closed): "Built in six
+  parts and merged into `main`: the trial (part 1), the tests proving today's
+  hash (2), DuckDB tables, views and temporary tables by a write count kept by a
+  commit hook (3), local files by every fact their file system keeps, a
+  too-fresh file by its bytes, a Parquet file by its footer (4), relations over
+  those (5), and ADR 0101 with the documents (6). The rule: the cheapest
+  question first, the hash only in doubt, never a stale answer; frames, streams,
+  LazyFrames, Arrow datasets, remote files and other databases' tables stay
+  hashed. ADR 0101 lists each kind's sign, its doubts, the costs, the residual
+  windows and what is untried; the spec's later parts (the hash during the
+  learning pass, only the columns read, a count per table, raw memory hashed in
+  C++, a LazyFrame over files, a remote file by its server's tag) each wait on a
+  measurement and his go-ahead."
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -299,19 +298,18 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **#115 part 6: the push, the comment on #115, and the agent's rulings,
-  his to overrule** (2026-12-17). A Task 0 of code came first in a
-  documents part, because parts 3 to 5 parked the warning's fix and the
-  frame observation there. #115 is commented on and closed only after the
-  push, on his word, so the draft waits under "In progress". ADR 0076's
-  file, relation and fingerprint lines were corrected too, beyond the two
-  rows the plan named, since they had become false. The glossary gained
-  **Sign** and **Too fresh** beside the plan's two terms, as ADR 0101 defines
-  them. Untried, as ADR 0101 lists: part 2's shared-folder test (the Linux
-  machine's `.venv` has no pytest: installing it is a download, his word),
-  pyarrow-backed frames under a relation, another kind of database, an
-  Arrow table, dict or list changed in place, and five doubts in `resolve`
-  with no test of their own. (since 2026-12-17)
+- **#115 part 6: the agent's rulings, his to overrule** (2026-12-17). A Task 0
+  of code came first in a documents part, because parts 3 to 5 parked the
+  warning's fix and the frame observation there. #115 is commented on and closed
+  only after the push, on his word, so the draft waits under "In progress". ADR
+  0076's file, relation and fingerprint lines were corrected too, beyond the two
+  rows the plan named, since they had become false. The glossary gained **Sign**
+  and **Too fresh** beside the plan's two terms, as ADR 0101 defines them.
+  Untried, as ADR 0101 lists: part 2's shared-folder test (the Linux machine's
+  `.venv` has no pytest: installing it is a download, his word), pyarrow-backed
+  frames under a relation, another kind of database, an Arrow table, dict or
+  list changed in place, and five doubts in `resolve` with no test of their own.
+  (since 2026-12-17)
 - **#115 part 5: the agent's rulings, his to overrule**
   (2026-12-17; the commit messages carry each one's reason). A relation is
   filed as a view is (its text, settings and variables, the temporary
@@ -650,8 +648,6 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: comment on and close it on his word** (the draft under "In
-   progress"; pushed and green since 2026-12-17).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
