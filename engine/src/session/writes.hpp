@@ -62,9 +62,11 @@ void install_write_count(duckdb::DatabaseInstance &db);
 /// changed back during one read is seen. What it does not see: a setting or
 /// variable changed without a statement (`DBConfig::SetOption`,
 /// `ClientConfig::SetUserVariable` from C++) and changed back within one
-/// hash, and a statement prepared before a read and executed during it
-/// (the C++ or C API's `Prepare`, then `Execute`): it moved the generation
-/// when prepared, not when executed.
+/// hash; for an option set so, DuckDB's own settings version, also in each
+/// sign, moves (ruling 12). A prepared statement's `Execute` runs a statement
+/// again, its written copy or an `EXECUTE` (`PreparedStatement::Execute`),
+/// prepared anew, so it moves the generation as one run through `Query`
+/// does.
 /// @param context A connection of the instance.
 /// @return The generation; `std::nullopt` when the hook is not installed.
 [[nodiscard]] std::optional<std::uint64_t> settings_generation(duckdb::ClientContext &context);

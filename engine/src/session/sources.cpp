@@ -30,20 +30,25 @@
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/typedefs.hpp"
+#include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/function/aggregate_function.hpp"
 #include "duckdb/function/function.hpp"
+#include "duckdb/function/lambda_functions.hpp"
 #include "duckdb/function/scalar_function.hpp"
 #include "duckdb/function/table_function.hpp"
 #include "duckdb/function/window_function.hpp"
 #include "duckdb/main/attached_database.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/main/database_manager.hpp"
 #include "duckdb/main/query_parameters.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/main/user_settings.hpp"
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -56,6 +61,7 @@
 #include "duckdb/planner/expression.hpp"
 #include "duckdb/planner/expression/bound_aggregate_expression.hpp"
 #include "duckdb/planner/expression/bound_function_expression.hpp"
+#include "duckdb/planner/expression/bound_lambda_expression.hpp"
 #include "duckdb/planner/expression/bound_window_expression.hpp"
 #include "duckdb/planner/expression_iterator.hpp"
 #include "duckdb/planner/logical_operator.hpp"
@@ -114,10 +120,11 @@ DatabaseId identity(duckdb::ClientContext &context, const duckdb::AttachedDataba
 /// other, and its database's count is in the sign (T7); a table macro leaves
 /// no trace either, so a database holding one is a doubt (`table_macros`).
 /// Accepted as it is: the content key follows the rows' order
-/// (`row_number() OVER ()`), and a join, a window, a LIMIT or `any_value`
-/// with no ORDER BY may give another order at each read; while nobody
-/// writes, the key remembered is given back, the key of one of those orders
-/// (#116).
+/// (`row_number() OVER ()`), and a join or a window with no ORDER BY may give
+/// another order at each read, and a LIMIT with no ORDER BY, `first`,
+/// `any_value` or an unordered `list` other rows or values; while nobody
+/// writes, the key remembered is given back, the key of one of those
+/// answers: the same class as #116, not a stale answer.
 struct Allowed {
     static constexpr auto nodes = std::to_array<duckdb::LogicalOperatorType>({
         duckdb::LogicalOperatorType::LOGICAL_GET,
@@ -140,6 +147,8 @@ struct Allowed {
     });
     static constexpr auto expressions = std::to_array<duckdb::ExpressionClass>({
         duckdb::ExpressionClass::BOUND_COLUMN_REF,
+        // A lambda body's reference to its own input (ruling 10).
+        duckdb::ExpressionClass::BOUND_REF,
         duckdb::ExpressionClass::BOUND_CONSTANT,
         duckdb::ExpressionClass::BOUND_CONJUNCTION,
         duckdb::ExpressionClass::BOUND_OPERATOR,
@@ -205,6 +214,92 @@ std::optional<std::string> function_doubt(duckdb::ClientContext &context, duckdb
     return std::format("{} {}", what, name.GetIdentifierName());
 }
 
+/// Push a lambda function's body for the walk: it lives in the function's
+/// bind data (`ListLambdaBindData::lambda_expr`), not among its children, so
+/// DuckDB's iterator never reaches it (ruling 10).
+/// @param function A bound function.
+/// @param stack The walk's stack, where the body goes.
+/// @return A doubt when the function takes a lambda whose body sqlearn
+///         cannot reach; `std::nullopt` otherwise.
+std::optional<std::string> lambda_doubt(const duckdb::BoundFunctionExpression &function,
+                                        std::vector<duckdb::Expression *> &stack) {
+    const auto &info = function.BindInfo();
+    const bool takes_lambda =
+        function.Function().HasBindLambdaCallback() ||
+        dynamic_cast<const duckdb::LambdaFunctionData *>(info.get()) != nullptr;
+    if (!takes_lambda) {
+        return std::nullopt;
+    }
+    const auto *data = dynamic_cast<const duckdb::ListLambdaBindData *>(info.get());
+    if (data == nullptr || !data->lambda_expr) {
+        return "a lambda of " + function.Function().GetName().GetIdentifierName() +
+               " whose body is out of reach";
+    }
+    stack.push_back(data->lambda_expr.get());
+    return std::nullopt;
+}
+
+/// The doubt a window raises: its aggregate's or its own function's.
+/// @param context The connection, in the binding's transaction.
+/// @param window The window.
+/// @return The doubt; `std::nullopt` when it is allowed.
+std::optional<std::string> window_doubt(duckdb::ClientContext &context,
+                                        const duckdb::BoundWindowExpression &window) {
+    if (const auto &function = window.AggregateFunction()) {
+        return function_doubt(context, duckdb::CatalogType::AGGREGATE_FUNCTION_ENTRY, "aggregate",
+                              function->GetName(), function->GetCatalogName(),
+                              function->GetStability());
+    }
+    if (const auto &own = window.WindowFunction()) {
+        return function_doubt(context, duckdb::CatalogType::WINDOW_FUNCTION_ENTRY,
+                              "window function", own->GetName(), own->GetCatalogName(),
+                              own->GetStability());
+    }
+    return "a window with no function";
+}
+
+/// The doubts one expression raises by itself, its children apart; a
+/// lambda's body and captures go on the stack.
+/// @param context The connection, in the binding's transaction.
+/// @param expression The expression.
+/// @param stack The walk's stack.
+/// @param doubts Where the doubts go.
+void one_expression(duckdb::ClientContext &context, duckdb::Expression &expression,
+                    std::vector<duckdb::Expression *> &stack, std::vector<std::string> &doubts) {
+    std::optional<std::string> doubt;
+    const auto kind = expression.GetExpressionClass();
+    if (kind == duckdb::ExpressionClass::BOUND_FUNCTION) {
+        const auto &bound = expression.Cast<duckdb::BoundFunctionExpression>();
+        const auto &function = bound.Function();
+        doubt =
+            function_doubt(context, duckdb::CatalogType::SCALAR_FUNCTION_ENTRY, "function",
+                           function.GetName(), function.GetCatalogName(), function.GetStability());
+        if (auto lambda = lambda_doubt(bound, stack)) {
+            doubts.push_back(*std::move(lambda));
+        }
+    } else if (kind == duckdb::ExpressionClass::BOUND_LAMBDA) {
+        // Its body and captures are no children to DuckDB's iterator
+        // (expression_iterator.cpp): walked here.
+        auto &lambda = expression.Cast<duckdb::BoundLambdaExpression>();
+        if (lambda.LambdaExprMutable()) {
+            stack.push_back(lambda.LambdaExprMutable().get());
+        }
+        for (auto &capture : lambda.CapturesMutable()) {
+            stack.push_back(capture.get());
+        }
+    } else if (kind == duckdb::ExpressionClass::BOUND_AGGREGATE) {
+        const auto &function = expression.Cast<duckdb::BoundAggregateExpression>().Function();
+        doubt =
+            function_doubt(context, duckdb::CatalogType::AGGREGATE_FUNCTION_ENTRY, "aggregate",
+                           function.GetName(), function.GetCatalogName(), function.GetStability());
+    } else if (kind == duckdb::ExpressionClass::BOUND_WINDOW) {
+        doubt = window_doubt(context, expression.Cast<duckdb::BoundWindowExpression>());
+    }
+    if (doubt) {
+        doubts.push_back(*std::move(doubt));
+    }
+}
+
 /// Name each expression of a node outside the allowed list, its children
 /// and the expressions a node keeps outside `expressions` (a join's
 /// conditions, a group, an order, a limit) included, with an explicit stack.
@@ -224,34 +319,7 @@ std::vector<std::string> expression_doubts(duckdb::ClientContext &context,
         if (std::ranges::find(Allowed::expressions, kind) == Allowed::expressions.end()) {
             doubts.push_back("expression " + duckdb::ExpressionClassToString(kind));
         }
-        std::optional<std::string> doubt;
-        if (kind == duckdb::ExpressionClass::BOUND_FUNCTION) {
-            const auto &function = expression->Cast<duckdb::BoundFunctionExpression>().Function();
-            doubt = function_doubt(context, duckdb::CatalogType::SCALAR_FUNCTION_ENTRY, "function",
-                                   function.GetName(), function.GetCatalogName(),
-                                   function.GetStability());
-        } else if (kind == duckdb::ExpressionClass::BOUND_AGGREGATE) {
-            const auto &function = expression->Cast<duckdb::BoundAggregateExpression>().Function();
-            doubt = function_doubt(context, duckdb::CatalogType::AGGREGATE_FUNCTION_ENTRY,
-                                   "aggregate", function.GetName(), function.GetCatalogName(),
-                                   function.GetStability());
-        } else if (kind == duckdb::ExpressionClass::BOUND_WINDOW) {
-            const auto &window = expression->Cast<duckdb::BoundWindowExpression>();
-            if (const auto &function = window.AggregateFunction()) {
-                doubt = function_doubt(context, duckdb::CatalogType::AGGREGATE_FUNCTION_ENTRY,
-                                       "aggregate", function->GetName(), function->GetCatalogName(),
-                                       function->GetStability());
-            } else if (const auto &own = window.WindowFunction()) {
-                doubt = function_doubt(context, duckdb::CatalogType::WINDOW_FUNCTION_ENTRY,
-                                       "window function", own->GetName(), own->GetCatalogName(),
-                                       own->GetStability());
-            } else {
-                doubt = "a window with no function";
-            }
-        }
-        if (doubt) {
-            doubts.push_back(*std::move(doubt));
-        }
+        one_expression(context, *expression, stack, doubts);
         duckdb::ExpressionIterator::EnumerateChildren(
             *expression, [&](duckdb::Expression &child) { stack.push_back(&child); });
     }
@@ -417,6 +485,7 @@ void classify(duckdb::ClientContext &context, const duckdb::BaseTableRef &ref, R
         return; // a doubt already, from the walk or `sign_of`
     }
     resolved.kind = kind;
+    resolved.named_catalog = catalog.GetName().GetIdentifierName();
     resolved.named = TableRef{
         .db = identity(context, catalog.GetAttached(), resolved.doubts),
         .schema = entry->ParentSchema().name.GetIdentifierName(),
@@ -424,25 +493,18 @@ void classify(duckdb::ClientContext &context, const duckdb::BaseTableRef &ref, R
     };
 }
 
-/// The connection's variables as parts of a sign: every row of
-/// `duckdb_variables()`.
+/// The connection's variables as parts of a sign: each of
+/// `ClientConfig::user_variables`, what `duckdb_variables()` lists, its value
+/// written by `Value::ToSQLString`, which keeps NULL and the type
+/// (`duckdb_variables()` gives `ToString`'s text, so a NULL there is the
+/// text 'NULL').
 /// @param context The connection.
-/// @return `variable_part` of each; `std::nullopt` when DuckDB refuses the
-///         query.
-std::optional<std::vector<std::string>> variables(duckdb::ClientContext &context) {
-    auto result = context.Query("SELECT name, type, value FROM duckdb_variables()",
-                                duckdb::QueryParameters());
-    if (result->HasError()) {
-        return std::nullopt;
-    }
+/// @return `variable_part` of each.
+std::vector<std::string> variables(duckdb::ClientContext &context) {
     std::vector<std::string> parts;
-    for (auto chunk = result->Fetch(); chunk && chunk->size() != 0; chunk = result->Fetch()) {
-        for (duckdb::idx_t row = 0; row < chunk->size(); ++row) {
-            const auto value = chunk->GetValue(2, row);
-            parts.push_back(variable_part(
-                chunk->GetValue(0, row).ToString(), chunk->GetValue(1, row).ToString(),
-                value.IsNull() ? std::string("NULL") : "'" + value.ToString() + "'"));
-        }
+    for (const auto &[name, value] : duckdb::ClientConfig::GetConfig(context).user_variables) {
+        parts.push_back(
+            variable_part(name.GetIdentifierName(), value.type().ToString(), value.ToSQLString()));
     }
     return parts;
 }
@@ -486,22 +548,36 @@ std::optional<std::vector<std::string>> settings(duckdb::ClientContext &context)
     return parts;
 }
 
-/// The connection's part of a sign: its settings, and its variables for any
-/// query but a table's (a table's rows hold no variable).
+/// DuckDB's own version of its global settings: it moves with each option
+/// set, a statement's or not (`DBConfig::SetOption` from C++), and only goes
+/// up (ruling 12).
 /// @param context The connection.
-/// @param kind What the query names.
-/// @return The parts; `std::nullopt` when DuckDB refuses a query.
-std::optional<std::vector<std::string>> connection_parts(duckdb::ClientContext &context,
-                                                         Kind kind) {
-    auto parts = settings(context);
-    if (!parts || kind == Kind::table) {
-        return parts;
-    }
-    auto variable_parts = variables(context);
-    if (!variable_parts) {
+/// @return `"settings-version:<n>"`.
+std::string settings_version(duckdb::ClientContext &context) {
+    return std::format("settings-version:{}",
+                       duckdb::DBConfig::GetConfig(context).user_settings.GetSettings().version);
+}
+
+/// The connection's part of a sign: the settings generation and DuckDB's
+/// settings version (read first, so a change between them and the values
+/// is seen when they are read again after), its settings and its variables
+/// (any query's: a table's generated column may read a variable).
+/// @param context The connection.
+/// @return The parts; `std::nullopt` when DuckDB refuses a query or the
+///         write count is not installed.
+std::optional<std::vector<std::string>> connection_parts(duckdb::ClientContext &context) {
+    const auto generation = settings_generation(context);
+    if (!generation) {
         return std::nullopt;
     }
-    std::ranges::move(*variable_parts, std::back_inserter(*parts));
+    const auto version = settings_version(context);
+    auto parts = settings(context);
+    if (!parts) {
+        return std::nullopt;
+    }
+    parts->push_back(std::format("settings-generation:{}", *generation));
+    parts->push_back(version);
+    std::ranges::move(variables(context), std::back_inserter(*parts));
     return parts;
 }
 
@@ -523,13 +599,15 @@ std::string part_of(const WriteCount &count) {
     return std::format("db:{}:{}:{}", count.id.instance, count.id.oid, count.count);
 }
 
-/// Add the write count of every database attached to the connection, its
-/// temporary and system databases included (ruling 7), not only those the
-/// query reads: counts only go up, so an object made anywhere during a read
-/// (one that changes what a name means, on the search path, then dropped)
-/// moves a count, and the next read misses. A cost: a write to any database
-/// hashes every source once more, sqlearn's own copy of a stream in
-/// `__sqlearn_feed` too.
+/// Add the write counts a sign holds. A table is hashed by its resolved,
+/// qualified name (ruling 9), whatever its name means meanwhile, so its sign
+/// counts its own database alone. Any other query rebinds its names through
+/// the search path at the hash, so its sign counts every database attached
+/// to the connection, its temporary and system databases included (ruling
+/// 7): counts only go up, so an object made anywhere during a read (one that
+/// changes what a name means, then dropped) moves a count, and the next read
+/// misses. A cost of the second: a write to any database, sqlearn's own copy
+/// of a stream in `__sqlearn_feed` too, hashes every view once more.
 /// @param context The connection, in a transaction.
 /// @param databases The databases attached now.
 /// @param resolved What the query reads; each of its databases must still be
@@ -537,9 +615,9 @@ std::string part_of(const WriteCount &count) {
 /// @param sign The sign so far.
 /// @return The sign; `std::nullopt` in doubt.
 std::optional<Sign>
-count_every_database(duckdb::ClientContext &context,
-                     const duckdb::vector<duckdb::shared_ptr<duckdb::AttachedDatabase>> &databases,
-                     const Resolved &resolved, Sign sign) {
+count_databases(duckdb::ClientContext &context,
+                const duckdb::vector<duckdb::shared_ptr<duckdb::AttachedDatabase>> &databases,
+                const Resolved &resolved, Sign sign) {
     const auto attached = [&](const DatabaseId &id) {
         return std::ranges::any_of(databases, [&](const auto &db) { return db->oid == id.oid; });
     };
@@ -548,7 +626,11 @@ count_every_database(duckdb::ClientContext &context,
                              [&](const TableRef &table) { return attached(table.db); })) {
         return std::nullopt; // detached since it was bound
     }
+    const bool table = resolved.kind == Kind::table;
     for (const auto &db : databases) {
+        if (table && db->oid != resolved.named.db.oid) {
+            continue;
+        }
         const auto counted = write_count(context, *db);
         if (!counted || written_elsewhere(*db)) {
             return std::nullopt;
@@ -601,18 +683,10 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
     if (!resolved.doubts.empty() || !context.transaction.IsAutoCommit()) {
         return std::nullopt;
     }
-    // Read before the settings' values, and after them when checked again
-    // (`settings_unchanged`), so a statement setting something between the
-    // two reads is seen.
-    const auto generation = settings_generation(context);
-    if (!generation) {
-        return std::nullopt;
-    }
-    auto parts = connection_parts(context, resolved.kind);
+    auto parts = connection_parts(context);
     if (!parts) {
         return std::nullopt;
     }
-    parts->push_back(std::format("settings-generation:{}", *generation));
     for (const auto &table : resolved.tables) {
         parts->push_back(source_of(table));
     }
@@ -621,7 +695,7 @@ std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &reso
     // committed now; the counts themselves are read outside any snapshot.
     context.RunFunctionInTransaction([&] {
         const auto databases = duckdb::DatabaseManager::Get(context).GetDatabases(context);
-        sign = count_every_database(context, databases, resolved, *std::move(sign));
+        sign = count_databases(context, databases, resolved, *std::move(sign));
     });
     if (sign) {
         std::ranges::sort(sign->parts);
@@ -638,11 +712,14 @@ bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign) {
         return false;
     }
     // Last, after the values: a setting changed and changed back during the
-    // read leaves the values equal and the generation moved (ruling 8).
+    // read leaves the values equal and the generation or the version moved
+    // (rulings 8 and 12).
     const auto generation = settings_generation(context);
-    return generation &&
-           std::ranges::find(sign.parts, std::format("settings-generation:{}", *generation)) !=
-               sign.parts.end();
+    const auto has = [&](const std::string &part) {
+        return std::ranges::find(sign.parts, part) != sign.parts.end();
+    };
+    return generation && has(std::format("settings-generation:{}", *generation)) &&
+           has(settings_version(context));
 }
 
 bool variables_unchanged(duckdb::ClientContext &context, const Sign &sign) {
@@ -665,6 +742,23 @@ std::string view_source_of(std::string_view sql, const Resolved &resolved, const
     }
     return std::format("view:{}:{:016x}:{}", source_of(resolved.named),
                        std::hash<std::string>{}(connection), sql);
+}
+
+std::string qualified_sql(const Resolved &resolved) {
+    return std::format("SELECT * FROM {}.{}.{}",
+                       duckdb::SQLQuotedIdentifier::ToString(resolved.named_catalog),
+                       duckdb::SQLQuotedIdentifier::ToString(resolved.named.schema),
+                       duckdb::SQLQuotedIdentifier::ToString(resolved.named.table));
+}
+
+bool still_attached(duckdb::ClientContext &context, const Resolved &resolved) {
+    bool same = false;
+    context.RunFunctionInTransaction([&] {
+        const auto db = duckdb::DatabaseManager::Get(context).GetDatabase(
+            context, duckdb::Identifier(resolved.named_catalog));
+        same = db && db->oid == resolved.named.db.oid;
+    });
+    return same;
 }
 
 std::string source_of(const TableRef &table) {

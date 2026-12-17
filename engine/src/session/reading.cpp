@@ -68,7 +68,7 @@ thread_local std::function<void()>
 /// @param con The connection.
 /// @param from The query reading it.
 /// @return Its content's key.
-ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
+ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
     if (!con.context->transaction.IsAutoCommit()) {
         // A transaction the user left open: in doubt, and nothing of sqlearn's
         // own runs in it beyond the hash today's read makes.
@@ -76,11 +76,15 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
     }
     const auto resolved = resolve(*con.context, from);
     auto sign = sign_of(*con.context, resolved);
-    // A table is filed by its identity, a view by its query and the
-    // connection's settings and variables; any other name is in doubt.
+    // A table is filed by its identity and hashed by its resolved, qualified
+    // name, which `from` becomes for the reads after (ruling 9); a view is
+    // filed by its query and the connection's settings and variables; any
+    // other name is in doubt.
+    const bool table = resolved.kind == Kind::table && resolved.tables.size() == 1 &&
+                       resolved.tables.front() == resolved.named;
     std::string source;
-    if (resolved.kind == Kind::table && resolved.tables.size() == 1 &&
-        resolved.tables.front() == resolved.named) {
+    if (table) {
+        from = qualified_sql(resolved);
         source = source_of(resolved.named);
     } else if (resolved.kind == Kind::view && sign) {
         source = view_source_of(from, resolved, *sign);
@@ -100,14 +104,16 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
         after_hash_hook();
     }
     // The counts are read once, before the data: they only go up, so a write
-    // during the hash leaves a count the next read sees moved. A setting can
-    // go back to an earlier value (another connection's SET GLOBAL, then
-    // again), so a key hashed under a value changed meanwhile could be filed
-    // under a sign that comes back: the settings are read again after the
-    // hash, and the key is remembered only when they did not change.
-    // A view's sign holds the variables too, which also go back.
+    // during the hash leaves a count the next read sees moved. A setting or a
+    // variable can go back to an earlier value (another connection's SET
+    // GLOBAL, then again), so a key hashed under a value changed meanwhile
+    // could be filed under a sign that comes back: they are read again after
+    // the hash, with the settings generation and version, and the key is
+    // remembered only when none changed. A table's database must still be
+    // attached under the name the hash read it by.
     if (sign && settings_unchanged(*con.context, *sign) &&
-        (resolved.kind == Kind::table || variables_unchanged(*con.context, *sign))) {
+        variables_unchanged(*con.context, *sign) &&
+        (!table || still_attached(*con.context, resolved))) {
         signs().remember(source, *std::move(sign), key);
     }
     return key;

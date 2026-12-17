@@ -14,6 +14,8 @@
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_config.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -27,6 +29,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 // std::default_delete, the deleter of a query result: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -216,12 +219,11 @@ TEST_CASE("a temporary table over a real one is another entry", "[sources]") {
     CHECK_FALSE(same(shadow.key, real.key));
     CHECK(read(x.con, "t").reads == 0);
     run(x.con, "DROP TABLE temp.main.t");
-    // The drop wrote to the temporary database, whose count every sign
-    // holds (ruling 7): hashed once, with the real table's key.
+    // A table's sign counts its own database alone (ruling 9): nobody wrote
+    // to the real one, so its key is recalled.
     const auto again = read(x.con, "t");
-    CHECK(again.reads == 1);
+    CHECK(again.reads == 0);
     CHECK(same(again.key, real.key));
-    CHECK(read(x.con, "t").reads == 0);
 }
 
 TEST_CASE("USE resolves to another entry", "[sources]") {
@@ -379,6 +381,13 @@ TEST_CASE("a setting or a variable changed under a view hashes it", "[sources]")
         const auto text = read(x.con, "k");
         CHECK(text.reads == 1);
         CHECK_FALSE(same(text.key, integer.key));
+        // NULL is not the text 'NULL'.
+        run(x.con, "SET VARIABLE k = 'NULL'");
+        const auto word = read(x.con, "k");
+        run(x.con, "SET VARIABLE k = NULL::VARCHAR");
+        const auto null = read(x.con, "k");
+        CHECK(null.reads == 1);
+        CHECK_FALSE(same(null.key, word.key));
     }
     SECTION("a setting") {
         run(x.con, "SET TimeZone = 'UTC'");
@@ -451,9 +460,9 @@ TEST_CASE("a query reading a table resolves to it, with no doubt", "[sources]") 
     const auto sign = sign_of(*x.con.context, resolved);
     REQUIRE(sign.has_value());
     const auto parts = sign.value_or(sq::session::Sign{}).parts;
-    // Every database attached (memory, system and temp: ruling 7), the
-    // settings generation, and every setting of the connection.
-    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 3);
+    // The table's own database alone (ruling 9), the settings generation,
+    // and every setting of the connection.
+    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 1);
     CHECK(std::ranges::count_if(
               parts, [](const auto &p) { return p.starts_with("settings-generation:"); }) == 1);
     CHECK(std::ranges::any_of(parts,
@@ -593,10 +602,12 @@ TEST_CASE("settings read twice tell a change between them", "[sources]") {
 
 TEST_CASE("an object made during a read on the search path and dropped after is never recalled",
           "[sources]") {
-    // Ruling 7: `t` resolves to `memory.main.t` before the read; another
-    // connection makes `o.main.t`, first on the search path, so the hash
-    // reads it; it is dropped after. A sign counting only the databases the
-    // first binding read would file `o.main.t`'s key under `memory.main.t`.
+    // `t` resolves to `memory.main.t` before the read; another connection
+    // makes `o.main.t`, first on the search path, during it, and drops it
+    // after. A table is hashed by its resolved name (ruling 9), so its key is
+    // `memory.main.t`'s whatever the name means meanwhile; a view rebinds
+    // its names, so its sign counts every database (ruling 7) and the next
+    // read misses.
     Counted x;
     duckdb::Connection other(x.db);
     run(x.con, "ATTACH ':memory:' AS o");
@@ -610,10 +621,9 @@ TEST_CASE("an object made during a read on the search path and dropped after is 
         CHECK(read_racing(x.con, name) == 1);
         set_before_hash_hook({});
         run(other, "DROP TABLE o.main.t");
-        // `o`'s count moved twice during the read: hashed, never recalled
-        // with `o.main.t`'s key.
-        CHECK(read(x.con, "memory.main.t").reads == 1);
-        // `t` shares `memory.main.t`'s entry, hashed just now; `v` has its own.
+        // Nobody wrote to `memory.main.t`: recalled, its own key.
+        CHECK(read(x.con, "memory.main.t").reads == 0);
+        // `t` shares its entry; `v` saw `o`'s count move twice.
         CHECK(read(x.con, name).reads == (name == "t" ? 0U : 1U));
         CHECK(read(x.con, name).reads == 0);
     }
@@ -638,4 +648,105 @@ TEST_CASE("a global setting changed and changed back during one read is never re
         CHECK(read(x.con, name).reads == 1);
         CHECK(read(x.con, name).reads == 0);
     }
+}
+
+TEST_CASE("a variable's part tells NULL from the text 'NULL'", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    const auto variable_parts = [&] {
+        const auto sign = sign_of(*x.con.context, resolve(*x.con.context, "SELECT * FROM t"));
+        REQUIRE(sign.has_value());
+        std::vector<std::string> parts;
+        std::ranges::copy_if(sign.value_or(sq::session::Sign{}).parts, std::back_inserter(parts),
+                             [](const std::string &p) { return p.starts_with("variable:"); });
+        return parts;
+    };
+    run(x.con, "SET VARIABLE k = NULL::VARCHAR");
+    const auto null = variable_parts();
+    run(x.con, "SET VARIABLE k = 'NULL'");
+    const auto word = variable_parts();
+    REQUIRE(null.size() == 1);
+    CHECK(null != word);
+}
+
+TEST_CASE("a variable a table's generated column reads hashes the table", "[sources]") {
+    Counted x;
+    run(x.con, "SET VARIABLE k = 1");
+    run(x.con, "CREATE TABLE g (a INTEGER, b INTEGER AS (a + getvariable('k')))");
+    run(x.con, "INSERT INTO g (a) VALUES (1), (2)");
+    const auto first = read(x.con, "g");
+    CHECK(read(x.con, "g").reads == 0);
+    // Set from C++, with no statement: no generation moves, the value tells.
+    constexpr std::int32_t five = 5;
+    duckdb::ClientConfig::GetConfig(*x.con.context)
+        .SetUserVariable("k", duckdb::Value::INTEGER(five));
+    const auto moved = read(x.con, "g");
+    CHECK(moved.reads == 1);
+    CHECK_FALSE(same(moved.key, first.key));
+    CHECK(read(x.con, "g").reads == 0);
+}
+
+TEST_CASE("two connections reading one table share its entry", "[sources]") {
+    // Each connection has a temporary database of its own; a table's sign
+    // counts its own database alone (ruling 9), so neither undoes the other.
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(5)");
+    CHECK(read(x.con, "t").reads == 1);
+    for (int round = 0; round < 3; ++round) {
+        CHECK(read(other, "t").reads == 0);
+        CHECK(read(x.con, "t").reads == 0);
+    }
+}
+
+TEST_CASE("a write to another database leaves a table recalled", "[sources]") {
+    // As sqlearn's own copy of a stream into `__sqlearn_feed` does.
+    Counted x;
+    run(x.con, "ATTACH ':memory:' AS feed");
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    CHECK(read(x.con, "t").reads == 1);
+    run(x.con, "CREATE TABLE feed.copy AS SELECT 2 AS y");
+    run(x.con, "DROP TABLE feed.copy");
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("an option set without a statement and set back during one read is never recalled",
+          "[sources]") {
+    // Ruling 12: no statement moves the settings generation; DuckDB's own
+    // version of its global settings moves.
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    auto &config = duckdb::DBConfig::GetConfig(*x.db.instance);
+    // Set once first, so its text after the read is the text before it.
+    config.SetOptionByName("default_order", duckdb::Value("asc"));
+    set_before_hash_hook([&] { config.SetOptionByName("default_order", duckdb::Value("desc")); });
+    set_after_hash_hook([&] { config.SetOptionByName("default_order", duckdb::Value("asc")); });
+    CHECK(read(x.con, "t").reads == 1);
+    set_before_hash_hook({});
+    set_after_hash_hook({});
+    CHECK(read(x.con, "t").reads == 1);
+    CHECK(read(x.con, "t").reads == 0);
+}
+
+TEST_CASE("a lambda's body is walked as any expression", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(3)");
+    run(x.con, "CREATE MACRO plus(a) AS a + 1");
+    run(x.con, "CREATE VIEW built AS SELECT list_transform([x], lambda z: z * 2) AS y FROM t");
+    run(x.con, "CREATE VIEW macro AS SELECT list_transform([x], lambda z: plus(z)) AS y FROM t");
+    run(x.con,
+        "CREATE VIEW moving AS SELECT list_transform([x], lambda z: random() < 2) AS y FROM t");
+    CHECK(read(x.con, "built").reads == 1);
+    CHECK(read(x.con, "built").reads == 0);
+    const auto first = read(x.con, "macro");
+    CHECK(read(x.con, "macro").reads == 0);
+    run(x.con, "CREATE OR REPLACE MACRO plus(a) AS a + 2");
+    const auto moved = read(x.con, "macro");
+    CHECK(moved.reads == 1);
+    CHECK_FALSE(same(moved.key, first.key));
+    CHECK(read(x.con, "moving").reads == 1);
+    CHECK(read(x.con, "moving").reads == 1);
+    const auto resolved = resolve(*x.con.context, "SELECT * FROM moving");
+    CHECK(std::ranges::find(resolved.doubts, std::string("function random")) !=
+          resolved.doubts.end());
 }

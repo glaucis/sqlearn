@@ -42,7 +42,7 @@ enum class Kind : std::uint8_t {
     /// Any other query, or a name that is neither a table nor a view (a
     /// replacement scan, a frame): its sign is never filed.
     query,
-    /// A table: filed by the table's identity.
+    /// A table: filed by its identity, hashed by its qualified name.
     table,
     /// A view: filed by the query's text, the view's identity and the
     /// connection's settings and variables (ruling 4).
@@ -66,6 +66,9 @@ struct Resolved {
     Kind kind = Kind::query;
     /// The table or view named, when `kind` is not `query`.
     TableRef named;
+    /// The name of its database now, when `kind` is not `query`: a table is
+    /// hashed by `qualified_sql`, and checked still attached under it after.
+    std::string named_catalog;
 };
 
 /// Resolve what a query reads, binding it in a transaction of its own (no
@@ -77,12 +80,13 @@ struct Resolved {
 [[nodiscard]] Resolved resolve(duckdb::ClientContext &context, std::string_view sql);
 
 /// The sign of what a query reads, read now, sorted: `"db:<instance>:<oid>:<count>"`
-/// for every database attached to the connection, not only the query's
-/// (ruling 7), `"settings-generation:<n>"` (ruling 8), `source_of` of each
-/// table, and
-/// `"setting:<name>=<value>"` for each of the connection's settings; for any
-/// query but a table's, also `variable_part` of each of its variables
-/// (`getvariable` is folded into a constant at bind, T8). Read before the
+/// for a table's own database alone, or for every database attached to the
+/// connection for any other query (rulings 9 and 7),
+/// `"settings-generation:<n>"` (ruling 8), `"settings-version:<n>"`
+/// (DuckDB's own, ruling 12), `source_of` of each table, and
+/// `"setting:<name>=<value>"` for each of the connection's settings, and
+/// `variable_part` of each of its variables (`getvariable` is folded into a
+/// constant at bind, T8; a table's generated column may read one). Read before the
 /// data, so a write in between costs a needless hash later, never a stale
 /// answer.
 /// @param context The connection the query runs on.
@@ -106,14 +110,14 @@ struct Resolved {
 /// @param context The connection.
 /// @param sign A sign `sign_of` gave on it.
 /// @return True when `duckdb_settings()` gives exactly the sign's
-///         `"setting:..."` parts and the settings generation, read after
-///         them, is the sign's; false when any differs or DuckDB refuses the
+///         `"setting:..."` parts and the settings generation and version,
+///         read after them, are the sign's; false when any differs or DuckDB refuses the
 ///         query.
 [[nodiscard]] bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign);
 
 /// Say whether the connection's variables now are those a sign holds.
 /// @param context The connection.
-/// @param sign A sign `sign_of` gave on it for a query but a table's.
+/// @param sign A sign `sign_of` gave on it.
 /// @return True when `duckdb_variables()` gives exactly the sign's
 ///         `"variable:..."` parts; false when any differs or DuckDB refuses the
 ///         query.
@@ -140,6 +144,21 @@ struct Resolved {
 /// @return Its filing.
 [[nodiscard]] std::string view_source_of(std::string_view sql, const Resolved &resolved,
                                          const Sign &sign);
+
+/// The query a table is hashed by: `SELECT * FROM "<db>"."<schema>"."<table>"`,
+/// its name as it resolved, so the hash reads that table whatever the name
+/// the user gave means meanwhile (ruling 9).
+/// @param resolved What `resolve` gave, `kind` a table.
+/// @return The query.
+[[nodiscard]] std::string qualified_sql(const Resolved &resolved);
+
+/// Say whether the database a table was resolved in is still attached under
+/// the name it had: checked after the hash, since `qualified_sql` names it by
+/// that name and an `oid` is never given twice.
+/// @param context The connection.
+/// @param resolved What `resolve` gave, `kind` a table.
+/// @return True when it is.
+[[nodiscard]] bool still_attached(duckdb::ClientContext &context, const Resolved &resolved);
 
 /// For the tests alone: run `hook` on this thread in each read of a table by
 /// its sign that hashes, after the sign is read and before the content is

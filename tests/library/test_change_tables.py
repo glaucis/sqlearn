@@ -344,10 +344,8 @@ def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     shadow = assert_key("t", changed=True, before=real)
     assert shadow == _key_of_rows(8, 9)
     con.execute("DROP TABLE temp.main.t")
-    # The drop wrote to the temporary database, whose count every sign holds
-    # (#115 part 3, ruling 7): one read hashes, with the real table's key,
-    # and the next recalls it.
-    assert_key("t", changed=False, before=real, reads=1)
+    # Nobody wrote to the real table, and a table's sign counts its own
+    # database alone (#115 part 3, ruling 9): its key is recalled, no read.
     assert_key("t", changed=False, before=real, reads=0)
 
 
@@ -440,6 +438,29 @@ def test_a_view_holding_a_python_function_is_hashed_on_every_read(con):
     assert_key("v", changed=False, before=first, reads=1)
     step["by"] = 5
     assert_key("v", changed=True, before=first, reads=1)
+
+
+def test_a_python_function_inside_a_lambda_is_hashed_on_every_read(con):
+    """A lambda's body is in its function's bind data, not among its
+    children: a user's function there is a doubt as anywhere else.
+    Break: `expression_doubts` (sources.cpp) skips a lambda's body.
+    """
+    step = {"by": 1}
+    con.create_function(
+        "bump",
+        lambda x: x + step["by"],
+        [duckdb.sqltypes.BIGINT],
+        duckdb.sqltypes.BIGINT,
+        side_effects=False,
+    )
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3) v(x)")
+    con.execute(
+        "CREATE VIEW lam AS SELECT list_transform([x], lambda z: bump(z)) AS y FROM t"
+    )
+    first = assert_key("lam", changed=False, before=None, reads=1)
+    assert_key("lam", changed=False, before=first, reads=1)
+    step["by"] = 5
+    assert_key("lam", changed=True, before=first, reads=1)
 
 
 def test_a_setting_changed_under_a_view_gets_a_new_key(con):

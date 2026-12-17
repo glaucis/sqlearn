@@ -125,10 +125,9 @@ public:
 
     /// A statement that may set something moves the generation when it is
     /// prepared and again when the next statement ends: through `Query` the
-    /// next end is its own, after the change. One prepared now and executed
-    /// much later (the C++ or C API's `Prepare`, then `Execute`) moved it
-    /// only when prepared, and the end of whatever ran next: see
-    /// `settings_generation` for what is left.
+    /// next end is its own, after the change, and a prepared statement's
+    /// `Execute` runs a statement prepared anew. See `settings_generation`
+    /// for what is left.
     duckdb::RebindQueryInfo OnFinalizePrepare(duckdb::ClientContext & /*context*/,
                                               duckdb::PreparedStatementData &prepared,
                                               duckdb::PreparedStatementMode /*mode*/) override {
