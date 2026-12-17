@@ -5,15 +5,19 @@
 /// unchanged, with the connection's settings and variables as they were, is
 /// keyed with no read of its data; anything else is hashed, and a key read in
 /// doubt is never remembered. Every key is compared with a fresh full read.
+#include "session/facts.hpp"
 #include "session/session.hpp"
 #include "session/signs.hpp"
 #include "session/sources.hpp"
 #include "session/writes.hpp"
 
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
 #include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
@@ -22,7 +26,9 @@
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/sql_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
 #include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
@@ -1059,14 +1065,20 @@ TEST_CASE("a relation over an unchanged table and file is keyed with no read", "
     run(x.con, "INSERT INTO t VALUES (7)");
     CHECK(read_relation(x.con, sql).reads == 1);
     CHECK(read_relation(x.con, sql).reads == 0);
-    // A file rewritten moves its facts.
+    // A file rewritten moves its facts: another size, so no test rests on
+    // two writes getting two times.
+    const auto csv_before = sq::session::file_facts(csv);
     write_text(csv, "x,z\n0,a\n1,bb\n2,c\n");
+    REQUIRE(sq::session::file_facts(csv) != csv_before);
     const auto moved = read_relation(x.con, sql);
     CHECK(moved.reads == 1);
     CHECK_FALSE(same(moved.key, first.key));
     CHECK(read_relation(x.con, sql).reads == 0);
-    // The Parquet file under the view, written again with other values.
-    run(x.con, "COPY (SELECT range AS x, range * 100 AS y FROM range(5)) TO '" + parquet + "'");
+    // The Parquet file under the view, written again with another row
+    // count, so another size.
+    const auto parquet_before = sq::session::file_facts(parquet);
+    run(x.con, "COPY (SELECT range AS x, range * 100 AS y FROM range(6)) TO '" + parquet + "'");
+    REQUIRE(sq::session::file_facts(parquet) != parquet_before);
     const auto under = read_relation(x.con, sql);
     CHECK(under.reads == 1);
     CHECK_FALSE(same(under.key, moved.key));
