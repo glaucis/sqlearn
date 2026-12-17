@@ -319,6 +319,8 @@
 //engine/tests/session:test_session_includes_test_writes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:session_includes_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_session_includes_test_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/session:session_includes_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 
 [dev]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -662,6 +664,8 @@
 //engine/tests/session:test_session_includes_test_writes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:session_includes_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_session_includes_test_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/session:session_includes_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]

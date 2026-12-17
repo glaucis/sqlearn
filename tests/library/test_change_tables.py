@@ -2,9 +2,10 @@
 
 Each test reads before and after a change with `assert_key`: the key must be
 the key a fresh full read gives (never stale), and must differ from the key
-before exactly when the content differs. Today each read hashes the content,
-so each `read` is one full read; the later parts of #115 replace the hash by
-cheaper questions, and these tests hold them to the same answers.
+before exactly when the content differs. A read hashes the content, or, for
+a table nobody wrote to since its last key, recalls that key (#115 part 3);
+the later parts of #115 replace more hashes by cheaper questions, and these
+tests hold them to the same answers.
 """
 
 import threading
@@ -248,10 +249,13 @@ def test_use_another_schema_keys_the_table_it_resolves_to(con):
     con.execute("CREATE TABLE s2.t AS SELECT * FROM (VALUES (3), (4)) v(x)")
     con.execute("USE s1")
     first = assert_key("t", changed=False, before=None)
-    assert first == assert_key("s1.t", changed=False, before=first)
+    # The same table under another name: one entry, nobody wrote, no read.
+    assert first == assert_key("s1.t", changed=False, before=first, reads=0)
     con.execute("USE s2")
-    second = assert_key("t", changed=True, before=first)
-    assert second == assert_key("s2.t", changed=False, before=second)
+    second = assert_key("t", changed=True, before=first, reads=1)
+    assert second == assert_key("s2.t", changed=False, before=second, reads=0)
+    con.execute("USE s1")
+    assert_key("t", changed=False, before=first, reads=0)
 
 
 def test_a_file_detached_and_another_attached_under_its_name_gets_a_new_key(
@@ -334,7 +338,8 @@ def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     shadow = assert_key("t", changed=True, before=real)
     assert shadow == _key_of_rows(8, 9)
     con.execute("DROP TABLE temp.main.t")
-    assert_key("t", changed=False, before=real)
+    # Nobody wrote to the real table: its key is recalled, no read.
+    assert_key("t", changed=False, before=real, reads=0)
 
 
 def test_a_view_redefined_gets_a_new_key(con):
@@ -454,7 +459,9 @@ def test_a_table_and_a_view_over_it_share_a_key(con):
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE VIEW v AS FROM t")
     table_key = assert_key("t", changed=False, before=None)
-    assert_key("v", changed=False, before=table_key)
+    # A view is hashed at every read until views are trusted (#115 part 3).
+    assert_key("v", changed=False, before=table_key, reads=1)
+    assert_key("v", changed=False, before=table_key, reads=1)
     con.execute("INSERT INTO t VALUES (3)")
     moved = assert_key("t", changed=True, before=table_key)
     assert_key("v", changed=False, before=moved)

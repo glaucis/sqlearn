@@ -5,7 +5,11 @@
 /// database's identity is never used again in the process.
 #pragma once
 
-#include <compare>
+#include "session/session.hpp"
+
+// std::strong_ordering, the result of the defaulted <=>: include-what-you-use
+// takes it from another header in some translation units.
+#include <compare> // IWYU pragma: keep
 #include <cstdint>
 #include <optional>
 

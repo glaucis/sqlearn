@@ -1,0 +1,80 @@
+/// @file
+/// What a query reads, and its sign (#115, spec 4.2): the tables and databases
+/// DuckDB's binder resolves a query to, and the write count of each, so a read
+/// whose sources nobody wrote to since its last key is keyed without reading
+/// its data. Anything sqlearn cannot name is a doubt, and a doubt is hashed.
+#pragma once
+
+#include "session/signs.hpp"
+#include "session/writes.hpp"
+
+// std::strong_ordering, the result of the defaulted <=>: include-what-you-use
+// takes it from another header.
+#include <compare> // IWYU pragma: keep
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// IWYU pragma: begin_keep
+namespace duckdb {
+class ClientContext;
+} // namespace duckdb
+// IWYU pragma: end_keep
+
+namespace sq::session {
+
+/// A table a query reads, as the binder resolved it.
+struct TableRef {
+    /// Its database.
+    DatabaseId db;
+    /// Its schema's name.
+    std::string schema;
+    /// Its name.
+    std::string table;
+    auto operator<=>(const TableRef &) const = default;
+};
+
+/// What a query reads, from its bound plan (never the optimized one, which
+/// folds `now()` into a constant: the trial's T8).
+struct Resolved {
+    /// Each DuckDB table a plan node reads, in the order the walk met them.
+    std::vector<TableRef> tables;
+    /// Each database the binder records the query reading
+    /// (`StatementProperties::read_databases`): the tables' and the views'.
+    std::vector<DatabaseId> read_databases;
+    /// Each node, expression or function outside the allowed list, by name;
+    /// any one makes the query's sign untrusted. For now the list allows a
+    /// table scan of DuckDB's own storage directly under a projection of its
+    /// columns: what `SELECT * FROM t` binds to for a table `t`. A view or a subquery
+    /// (a projection over a projection) is a doubt.
+    std::vector<std::string> doubts;
+};
+
+/// Resolve what a query reads, binding it in a transaction of its own (no
+/// row is read). A query DuckDB refuses to bind is a doubt, not an error: the
+/// read that follows names the refusal.
+/// @param context The connection the query runs on.
+/// @param sql One `SELECT` statement.
+/// @return Its tables, databases and doubts.
+[[nodiscard]] Resolved resolve(duckdb::ClientContext &context, std::string_view sql);
+
+/// The sign of what a query reads, read now: `"db:<instance>:<oid>:<count>"`
+/// for each of its databases, sorted. Read before the data, so a write in
+/// between costs a needless hash later, never a stale answer.
+/// @param context The connection the query runs on.
+/// @param resolved What `resolve` gave for it.
+/// @return The sign; `std::nullopt` in doubt (spec 4.2), when nothing may be
+///         remembered: any of `resolved.doubts`, a transaction left open on
+///         the connection, a database whose catalog is not DuckDB's own, the
+///         write count not installed on its instance, a database detached
+///         since `resolve`, or, on Windows, a file attached read-only.
+[[nodiscard]] std::optional<Sign> sign_of(duckdb::ClientContext &context, const Resolved &resolved);
+
+/// The name a table is filed under in the memory of signs: its database's
+/// identity, its schema and its name, never the text the user typed.
+/// @param table The table.
+/// @return Its filing.
+[[nodiscard]] std::string source_of(const TableRef &table);
+
+} // namespace sq::session

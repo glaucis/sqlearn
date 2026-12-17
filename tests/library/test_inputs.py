@@ -982,14 +982,15 @@ def test_a_table_that_changed_since_saved_says_how(tmp_path):
         _native.warn_changed_since_saved(origin, saved, "p.json", unschemed)
 
 
-def test_each_read_of_a_table_is_one_full_read(reads):
-    """Reading a table twice hashes its content twice: the count is what the
-    later parts' memory of signs must lower."""
+def test_a_table_read_twice_is_hashed_once(reads):
+    """Reading a table twice hashes its content once: nobody wrote to it
+    between, so the memory of signs gives the second read its key (#115
+    part 3; the count was 2 while every read hashed)."""
     engine._connection().sql("CREATE TABLE counted AS SELECT 1 AS a")
     assert reads() == 0
     first = _native.read("counted").key
     second = _native.read("counted").key
-    assert reads() == 2
+    assert reads() == 1
     assert first == second
 
 

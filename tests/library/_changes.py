@@ -9,12 +9,13 @@ from sqlearn import _native
 _engine = _native.load(_duckdb.__file__)
 
 
-def assert_key(data, *, changed, before):
+def assert_key(data, *, changed, before, reads=None):
     """Read `data` and check its key.
 
     The key must equal the oracle's (a fresh full read), so it is never
     stale; and it must equal `before` exactly when `changed` is false. The
-    one `read` call is measured alone: it makes one full read today.
+    one `read` call is measured alone: it makes one full read, or none when
+    the memory of signs knew the source unwritten since its last key.
 
     Parameters
     ----------
@@ -24,6 +25,8 @@ def assert_key(data, *, changed, before):
         Whether the key must differ from `before`.
     before : tuple or None
         The key of an earlier read, or None when there is none to compare.
+    reads : int or None
+        The full reads the `read` call must make exactly; None allows 0 or 1.
 
     Returns
     -------
@@ -32,7 +35,13 @@ def assert_key(data, *, changed, before):
     """
     start = _engine._full_reads()
     key = _native.read(data).key
-    assert _engine._full_reads() - start == 1  # today each read hashes
+    # A table nobody wrote to since its last key is recalled, not hashed
+    # (#115 part 3); every other read hashes once. The key itself is checked
+    # against the oracle below either way.
+    made = _engine._full_reads() - start
+    assert made in (0, 1)
+    if reads is not None:
+        assert made == reads
     assert key == _engine._fresh_key(data)
     if before is not None:
         assert (key != before) == changed

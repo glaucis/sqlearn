@@ -2,11 +2,16 @@
 /// Reading what a string names: the choice of its key, and the key.
 #include "core/error.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
+#include "session/sources.hpp"
 
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/transaction/transaction_context.hpp"
 
 #include <format>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
@@ -38,6 +43,37 @@ duckdb::unique_ptr<duckdb::QueryResult> must_read(duckdb::Connection &con, const
     return result;
 }
 
+/// Key a table or view by its sign when nobody wrote to it since its last
+/// key, else by its content, remembering the content's key under the sign
+/// read before it, unless the sign is in doubt (spec 4.1, 4.2).
+/// @param con The connection.
+/// @param from The query reading it.
+/// @return Its content's key.
+ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
+    if (!con.context->transaction.IsAutoCommit()) {
+        // A transaction the user left open: in doubt, and nothing of sqlearn's
+        // own runs in it beyond the hash today's read makes.
+        return content_key(con, from);
+    }
+    const auto resolved = resolve(*con.context, from);
+    auto sign = sign_of(*con.context, resolved);
+    // Only a name resolved to one table is filed: a view is in doubt.
+    if (resolved.tables.size() != 1) {
+        sign.reset();
+    }
+    const auto source = sign ? source_of(resolved.tables.front()) : std::string();
+    if (sign) {
+        if (auto key = signs().recall(source, *sign)) {
+            return *std::move(key);
+        }
+    }
+    auto key = content_key(con, from);
+    if (sign) {
+        signs().remember(source, *std::move(sign), key);
+    }
+    return key;
+}
+
 /// Key a base table of a database file by its content, as every table (its
 /// block list is no key: DuckDB reuses block ids), and say when it changed in
 /// place since sqlearn last learned from it.
@@ -49,7 +85,7 @@ void key_file_table(duckdb::Connection &con, const FileTable &table, NamedData &
                     bool learning) {
     (void)must_read(con, named.from + " LIMIT 0", std::format("the table {}", table.qualified),
                     "Check that the table still exists.");
-    named.content = content_key(con, named.from);
+    named.content = key_by_sign(con, named.from);
     if (learning) {
         named.warning = notice_edit(table, named.content->rows, named.content->schema,
                                     storage(con, table.sql_name));
@@ -69,7 +105,7 @@ NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, 
             named.table = std::move(table);
             return named;
         }
-        named.content = content_key(con, named.from);
+        named.content = key_by_sign(con, named.from);
         return named;
     }
     if (kind == Named::remote_file) {
