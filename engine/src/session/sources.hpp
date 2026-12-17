@@ -66,6 +66,9 @@ struct Resolved {
     Kind kind = Kind::query;
     /// The table or view named, when `kind` is not `query`.
     TableRef named;
+    /// Whether the plan is a bare scan of one table: a projection of column
+    /// references over a table scan, no generated column, nothing else.
+    bool bare = false;
     /// The name of its database now, when `kind` is not `query`: a table is
     /// hashed by `qualified_sql`, and checked still attached under it after.
     std::string named_catalog;
@@ -80,8 +83,9 @@ struct Resolved {
 [[nodiscard]] Resolved resolve(duckdb::ClientContext &context, std::string_view sql);
 
 /// The sign of what a query reads, read now, sorted: `"db:<instance>:<oid>:<count>"`
-/// for a table's own database alone, or for every database attached to the
-/// connection for any other query (rulings 9 and 7),
+/// for a table's own database alone when its plan is a bare scan, or for
+/// every database attached to the connection for any other query, a table
+/// with a generated column among them (rulings 9, narrowed, and 7),
 /// `"settings-generation:<n>"` (ruling 8), `"settings-version:<n>"`
 /// (DuckDB's own, ruling 12), `source_of` of each table, and
 /// `"setting:<name>=<value>"` for each of the connection's settings, and
@@ -134,20 +138,24 @@ struct Resolved {
 [[nodiscard]] std::string variable_part(std::string_view name, std::string_view type,
                                         std::string_view value);
 
-/// The name a view's read is filed under in the memory of signs: the query's
-/// text, the view's identity, and a digest of the sign's settings and
-/// variables, so two connections with different settings keep two entries
-/// (ruling 4); the sign itself holds them whole.
+/// The name a read whose sign counts every database (a view, a table that is
+/// not a bare scan) is filed under in the memory of signs: the source's
+/// identity, the connection's temporary database (whose count the sign
+/// holds), a digest of the sign's settings and variables, so two connections
+/// keep two entries (ruling 4), and the query's text; the sign itself holds
+/// them whole.
+/// @param context The connection.
 /// @param sql The query.
-/// @param resolved What `resolve` gave for it, `kind` a view.
+/// @param resolved What `resolve` gave for it, `kind` not `query`.
 /// @param sign Its sign.
 /// @return Its filing.
-[[nodiscard]] std::string view_source_of(std::string_view sql, const Resolved &resolved,
-                                         const Sign &sign);
+[[nodiscard]] std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,
+                                            const Resolved &resolved, const Sign &sign);
 
 /// The query a table is hashed by: `SELECT * FROM "<db>"."<schema>"."<table>"`,
 /// its name as it resolved, so the hash reads that table whatever the name
-/// the user gave means meanwhile (ruling 9).
+/// the user gave means meanwhile (ruling 9); a generated column's
+/// expression is still bound again, which a bare scan's sign alone ignores.
 /// @param resolved What `resolve` gave, `kind` a table.
 /// @return The query.
 [[nodiscard]] std::string qualified_sql(const Resolved &resolved);

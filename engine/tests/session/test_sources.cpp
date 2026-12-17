@@ -750,3 +750,64 @@ TEST_CASE("a lambda's body is walked as any expression", "[sources]") {
     CHECK(std::ranges::find(resolved.doubts, std::string("function random")) !=
           resolved.doubts.end());
 }
+
+TEST_CASE("a table whose generated column calls a macro elsewhere counts every database",
+          "[sources]") {
+    // The generated expression is bound again at every read: a macro it
+    // calls in another database, a temporary one, or one a name finds first
+    // on the search path changes the answer with no write to the table's
+    // own database (ruling 9, narrowed).
+    Counted x;
+    run(x.con, "ATTACH ':memory:' AS o");
+
+    SECTION("a macro in another database, redefined") {
+        run(x.con, "CREATE MACRO o.main.m(v) AS v + 1");
+        run(x.con, "CREATE TABLE g (a INTEGER, b INTEGER AS (o.main.m(a)))");
+        run(x.con, "INSERT INTO g (a) VALUES (1), (2)");
+        const auto first = read(x.con, "g");
+        CHECK(read(x.con, "g").reads == 0);
+        run(x.con, "CREATE OR REPLACE MACRO o.main.m(v) AS v + 100");
+        const auto moved = read(x.con, "g");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read(x.con, "g").reads == 0);
+    }
+    SECTION("a temporary macro, redefined") {
+        run(x.con, "CREATE TEMP MACRO tm(v) AS v + 1");
+        run(x.con, "CREATE TABLE g (a INTEGER, b INTEGER AS (tm(a)))");
+        run(x.con, "INSERT INTO g (a) VALUES (1), (2)");
+        const auto first = read(x.con, "g");
+        CHECK(read(x.con, "g").reads == 0);
+        run(x.con, "CREATE OR REPLACE TEMP MACRO tm(v) AS v + 100");
+        const auto moved = read(x.con, "g");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read(x.con, "g").reads == 0);
+    }
+    SECTION("a macro made first on the search path") {
+        run(x.con, "CREATE MACRO memory.main.m(v) AS v + 1");
+        run(x.con, "SET search_path = 'o.main,memory.main'");
+        run(x.con, "CREATE TABLE memory.main.g (a INTEGER, b INTEGER AS (m(a)))");
+        run(x.con, "INSERT INTO memory.main.g (a) VALUES (1), (2)");
+        const auto first = read(x.con, "memory.main.g");
+        CHECK(read(x.con, "memory.main.g").reads == 0);
+        run(x.con, "CREATE MACRO o.main.m(v) AS v + 100");
+        const auto moved = read(x.con, "memory.main.g");
+        CHECK(moved.reads == 1);
+        CHECK(read(x.con, "memory.main.g").reads == 0);
+    }
+    SECTION("two connections keep an entry each") {
+        // Its sign holds each connection's temporary database; its filing
+        // keeps the two apart, so neither undoes the other.
+        duckdb::Connection other(x.db);
+        run(x.con, "CREATE MACRO o.main.m(v) AS v + 1");
+        run(x.con, "CREATE TABLE g (a INTEGER, b INTEGER AS (o.main.m(a)))");
+        run(x.con, "INSERT INTO g (a) VALUES (1), (2)");
+        CHECK(read(x.con, "g").reads == 1);
+        CHECK(read(other, "g").reads == 1);
+        for (int round = 0; round < 3; ++round) {
+            CHECK(read(x.con, "g").reads == 0);
+            CHECK(read(other, "g").reads == 0);
+        }
+    }
+}

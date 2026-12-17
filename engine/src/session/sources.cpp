@@ -44,6 +44,7 @@
 #include "duckdb/main/attached_database.hpp"
 #include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/main/client_data.hpp"
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/database_manager.hpp"
 #include "duckdb/main/query_parameters.hpp"
@@ -380,6 +381,27 @@ void walk(duckdb::ClientContext &context, duckdb::LogicalOperator &plan, Resolve
     }
 }
 
+/// Say whether a bound plan is a bare scan of one table: a projection of
+/// column references alone directly over a table scan with no expression.
+/// A generated column's expression is bound again at every read, and may
+/// call a macro of another database, a temporary one, or one a name finds
+/// first on the search path (ruling 9, narrowed).
+/// @param plan The plan's root.
+/// @return True when it is.
+bool bare_scan(duckdb::LogicalOperator &plan) {
+    if (plan.type != duckdb::LogicalOperatorType::LOGICAL_PROJECTION || plan.children.size() != 1) {
+        return false;
+    }
+    const auto &scan = *plan.children.front();
+    if (scan.type != duckdb::LogicalOperatorType::LOGICAL_GET || !scan.children.empty() ||
+        !scan.expressions.empty()) {
+        return false;
+    }
+    return std::ranges::all_of(plan.expressions, [](const auto &expression) {
+        return expression->GetExpressionClass() == duckdb::ExpressionClass::BOUND_COLUMN_REF;
+    });
+}
+
 /// The databases the binder records the query reading.
 /// @param context The connection, in the binding's transaction.
 /// @param properties The binding's properties.
@@ -599,15 +621,18 @@ std::string part_of(const WriteCount &count) {
     return std::format("db:{}:{}:{}", count.id.instance, count.id.oid, count.count);
 }
 
-/// Add the write counts a sign holds. A table is hashed by its resolved,
-/// qualified name (ruling 9), whatever its name means meanwhile, so its sign
-/// counts its own database alone. Any other query rebinds its names through
-/// the search path at the hash, so its sign counts every database attached
-/// to the connection, its temporary and system databases included (ruling
-/// 7): counts only go up, so an object made anywhere during a read (one that
-/// changes what a name means, then dropped) moves a count, and the next read
-/// misses. A cost of the second: a write to any database, sqlearn's own copy
-/// of a stream in `__sqlearn_feed` too, hashes every view once more.
+/// Add the write counts a sign holds. A table whose bound plan is a bare scan
+/// (`Resolved::bare`) is hashed by its resolved, qualified name (ruling 9)
+/// and reads nothing but its own storage, so its sign counts its own
+/// database alone. Any other query, a table with a generated column among
+/// them, binds names again at the hash (a view's body, a generated column's
+/// macro, through the search path), so its sign counts every database
+/// attached to the connection, its temporary and system databases included
+/// (ruling 7): counts only go up, so an object made or changed anywhere (a
+/// macro redefined, one made first on the search path) moves a count, and
+/// the next read misses. A cost of the second: a write to any database,
+/// sqlearn's own copy of a stream in `__sqlearn_feed` too, hashes every such
+/// source once more.
 /// @param context The connection, in a transaction.
 /// @param databases The databases attached now.
 /// @param resolved What the query reads; each of its databases must still be
@@ -626,9 +651,9 @@ count_databases(duckdb::ClientContext &context,
                              [&](const TableRef &table) { return attached(table.db); })) {
         return std::nullopt; // detached since it was bound
     }
-    const bool table = resolved.kind == Kind::table;
+    const bool own_only = resolved.kind == Kind::table && resolved.bare;
     for (const auto &db : databases) {
-        if (table && db->oid != resolved.named.db.oid) {
+        if (own_only && db->oid != resolved.named.db.oid) {
             continue;
         }
         const auto counted = write_count(context, *db);
@@ -667,6 +692,7 @@ Resolved resolve(duckdb::ClientContext &context, std::string_view sql) {
             duckdb::Planner planner(context);
             planner.CreatePlan(std::move(parser.statements.front()));
             walk(context, *planner.plan, resolved);
+            resolved.bare = bare_scan(*planner.plan);
             read_databases(context, planner.properties, resolved);
             if (resolved.kind != Kind::table) {
                 table_macros(context, planner.properties, resolved);
@@ -730,7 +756,8 @@ std::string variable_part(std::string_view name, std::string_view type, std::str
     return std::format("variable:{}:{}={}:{}:{}", name.size(), name, type.size(), type, value);
 }
 
-std::string view_source_of(std::string_view sql, const Resolved &resolved, const Sign &sign) {
+std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,
+                              const Resolved &resolved, const Sign &sign) {
     // The settings and variables enter as a digest: the sign holds them
     // whole, so two connections sharing a digest share an entry and only
     // hash more, never answer stale.
@@ -740,7 +767,10 @@ std::string view_source_of(std::string_view sql, const Resolved &resolved, const
             connection += std::format("{}:{}", part.size(), part);
         }
     }
-    return std::format("view:{}:{:016x}:{}", source_of(resolved.named),
+    // Each connection has a temporary database of its own, whose count the
+    // sign holds: its oid keeps two connections' entries apart.
+    return std::format("rebound:{}:temp {}:{:016x}:{}", source_of(resolved.named),
+                       context.client_data->temporary_objects->oid,
                        std::hash<std::string>{}(connection), sql);
 }
 

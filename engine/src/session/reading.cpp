@@ -52,6 +52,27 @@ thread_local std::function<void()>
 thread_local std::function<void()>
     after_hash_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+/// The name a read is filed under, or none when it is in doubt.
+/// @param context The connection.
+/// @param from The query, a table's qualified.
+/// @param resolved What `resolve` gave for it.
+/// @param table Whether it reads one table by its name.
+/// @param sign Its sign; reset when the read is not filed.
+/// @return The filing; empty when `sign` was reset.
+std::string filing(duckdb::ClientContext &context, const std::string &from,
+                   const Resolved &resolved, bool table, std::optional<Sign> &sign) {
+    if (table && resolved.bare) {
+        return source_of(resolved.named);
+    }
+    if ((table || resolved.kind == Kind::view) && sign) {
+        // A view, or a table with a generated column: its sign counts every
+        // database, the connection's temporary one among them.
+        return rebound_source_of(context, from, resolved, *sign);
+    }
+    sign.reset();
+    return {};
+}
+
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
 /// read before it, unless the sign is in doubt (spec 4.1, 4.2).
@@ -76,21 +97,16 @@ ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
     }
     const auto resolved = resolve(*con.context, from);
     auto sign = sign_of(*con.context, resolved);
-    // A table is filed by its identity and hashed by its resolved, qualified
-    // name, which `from` becomes for the reads after (ruling 9); a view is
-    // filed by its query and the connection's settings and variables; any
-    // other name is in doubt.
+    // A table is hashed by its resolved, qualified name, which `from` becomes
+    // for the reads after (ruling 9); a bare scan of it is filed by its
+    // identity, a table with a generated column or a view by its query, the
+    // connection and its settings and variables; any other name is in doubt.
     const bool table = resolved.kind == Kind::table && resolved.tables.size() == 1 &&
                        resolved.tables.front() == resolved.named;
-    std::string source;
     if (table) {
         from = qualified_sql(resolved);
-        source = source_of(resolved.named);
-    } else if (resolved.kind == Kind::view && sign) {
-        source = view_source_of(from, resolved, *sign);
-    } else {
-        sign.reset();
     }
+    const auto source = filing(*con.context, from, resolved, table, sign);
     if (sign) {
         if (auto key = signs().recall(source, *sign)) {
             return *std::move(key);
