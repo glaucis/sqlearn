@@ -53,9 +53,9 @@ _IN_COVERAGE = ["@platforms//os:macos"] + select({
 
 # The folders of engine/src/ the report leaves out (_coverage.py's LEFT_OUT
 # and -ignore-filename-regex): the bindings, built in the wheel alone and
-# run from Python, and the expression and session libraries, whose test
+# run from Python, and the expression, session and step libraries, whose test
 # programs link DuckDB, not built in the coverage flavour (engine/bazel/duckdb/library.bzl).
-_LEFT_OUT = ["bindings", "expr", "session"]
+_LEFT_OUT = ["bindings", "expr", "session", "step"]
 
 def _groups():
     """Return the groups: the subpackages of src/ but those left out, by name."""

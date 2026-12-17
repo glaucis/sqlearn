@@ -51,7 +51,9 @@ cc_library(
     tags = ["manual"],
     visibility = [
         "//engine/src/bindings:__pkg__",
+        "//engine/src/step:__pkg__",
         "//engine/tests/expr:__pkg__",
+        "//engine/tests/step:__pkg__",
     ],
     deps = [
         "//engine/src/agg:agg_module",

@@ -24,13 +24,14 @@ load(":release.bzl", "sq_release_transition")
 _MODULE = "_module"
 
 # The folders under engine/src/ that hold no group: the bindings and the
-# expression and session libraries, which have one copy, the module's alone
-# (engine/src/bindings/BUILD.bazel, engine/src/expr/BUILD.bazel,
-# engine/src/session/BUILD.bazel).
+# expression, session and step libraries, which have one copy, the module's
+# alone (engine/src/bindings/BUILD.bazel, engine/src/expr/BUILD.bazel,
+# engine/src/session/BUILD.bazel, engine/src/step/BUILD.bazel).
 _NOT_GROUPS = [
     "bindings",
     "expr",
     "session",
+    "step",
 ]
 
 def _owner(base):

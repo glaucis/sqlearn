@@ -1,0 +1,170 @@
+/// @file
+/// The step contract (spec §4.2 of docs/specs/native-engine-g3-steps.md, ADR
+/// 0075): what a C++ or Python step implements so the compositor can build
+/// its SQL. `to_learn` describes, for one column, the aggregates to learn;
+/// `to_apply` the expression that applies them, reading each learned value
+/// through `Learned`, a reference to its slot while a chain learns and a
+/// constant once known. `learn` and `apply`, the actions on data, are
+/// sqlearn's own: `refuse_reserved` refuses a step that defines them.
+#pragma once
+
+#include "expr/tree.hpp"
+
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+
+// std::default_delete, the deleter of a Tree: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace sq::step {
+
+/// A column as a step sees it: its name and its type.
+struct Field {
+    std::string name;
+    duckdb::LogicalType type;
+};
+
+/// The columns reaching a step, in their order.
+using Schema = std::vector<Field>;
+
+/// One value a step learns for a column: its name and the aggregate over the
+/// column that computes it.
+struct Learn {
+    std::string name;
+    expr::Tree aggregate;
+};
+
+/// A column's learned values, in the order `to_learn` gave them.
+using Learns = std::vector<Learn>;
+
+/// One output of `to_apply`: the column `<column>_<label>`, or the column
+/// itself when the label is empty, and its expression.
+struct Output {
+    std::string label;
+    expr::Tree expression;
+};
+
+/// What `to_apply` gives: one expression, which replaces the column, or
+/// outputs (a mapping's items in order, or pairs).
+using Applied = std::variant<expr::Tree, std::vector<Output>>;
+
+/// What a step learned for one column: each name and its value, in the order
+/// `to_learn` gave them.
+struct ColumnValues {
+    std::string column;
+    std::vector<std::pair<std::string, duckdb::Value>> values;
+};
+
+/// What a step learned, by column in its input order.
+using Values = std::vector<ColumnValues>;
+
+/// A column's learned values as `to_apply` sees them: each an expression,
+/// by its name.
+class Learned {
+public:
+    /// Return learned values that are references into a learn stage, as a
+    /// chain sees them while it learns.
+    /// @param stage The learn stage's name.
+    /// @param slots Each learned name and the stage's column holding it.
+    /// @return Each name reading as `"<stage>"."<slot>"`.
+    [[nodiscard]] static Learned
+    references(std::string_view stage, std::span<const std::pair<std::string, std::string>> slots);
+
+    /// Return learned values that are known, as an apply query writes them
+    /// in.
+    /// @param values A column's learned values.
+    /// @return Each name reading as a constant of its value's exact type; a
+    ///     LIST value is also kept as a value, for the bindings to give as a
+    ///     list.
+    [[nodiscard]] static Learned constants(const ColumnValues &values);
+
+    /// Return a learned value's expression.
+    /// @param name The learned name.
+    /// @return Its expression, owned by this object.
+    /// @throws core::StepError When nothing of that name was learned.
+    [[nodiscard]] const duckdb::ParsedExpression &operator[](std::string_view name) const;
+
+    /// Return a learned value itself, when it is known.
+    /// @param name The learned name.
+    /// @return The value, owned by this object; null for a reference or a
+    ///     name nothing learned.
+    [[nodiscard]] const duckdb::Value *value(std::string_view name) const;
+
+    /// Return the learned names.
+    /// @return Each name, in the order given.
+    [[nodiscard]] std::vector<std::string> names() const;
+
+private:
+    /// One learned value: its name, its expression and, when known, itself.
+    struct Entry {
+        std::string name;
+        expr::Tree expression;
+        std::optional<duckdb::Value> value;
+    };
+
+    /// Return the entry of a name.
+    /// @param name The learned name.
+    /// @return Its entry, or null.
+    [[nodiscard]] const Entry *find(std::string_view name) const;
+
+    std::vector<Entry> entries_;
+};
+
+/// The contract a C++ or Python step implements.
+class Step {
+public:
+    Step() = default;
+    Step(const Step &) = delete;
+    Step(Step &&) = delete;
+    Step &operator=(const Step &) = delete;
+    Step &operator=(Step &&) = delete;
+    virtual ~Step() = default;
+
+    /// Return the step's default name.
+    /// @return The name a pipeline gives it unless told otherwise.
+    [[nodiscard]] virtual std::string name() const = 0;
+
+    /// Return the columns the step reads.
+    /// @param schema The columns reaching it.
+    /// @return The names of those it reads, in their order.
+    [[nodiscard]] virtual std::vector<std::string> inputs(const Schema &schema) const = 0;
+
+    /// Return what to learn for one column.
+    /// @param x The column.
+    /// @return Each learned name and its aggregate; empty when the step
+    ///     learns nothing.
+    [[nodiscard]] virtual Learns to_learn(const Field &x) const = 0;
+
+    /// Return how to apply the step to one column.
+    /// @param x The column.
+    /// @param learned The column's learned values.
+    /// @return One expression replacing the column, or its outputs.
+    [[nodiscard]] virtual Applied to_apply(const Field &x, const Learned &learned) const = 0;
+
+    /// Be told what the step learned, once after learning; a step checks
+    /// its values here. Does nothing unless overridden.
+    /// @param values What it learned, by column.
+    virtual void after_learn(const Values &values) const { (void)values; }
+
+    /// Return whether the step learns anything.
+    /// @return False for a step with no `to_learn`.
+    [[nodiscard]] virtual bool learns() const = 0;
+};
+
+/// Refuse a step's class that defines `learn` or `apply`, the actions on
+/// data, which are sqlearn's own.
+/// @param class_name The class's name.
+/// @param defined The names the class defines.
+/// @throws core::StepError For the first of `learn`, `apply` it defines.
+void refuse_reserved(std::string_view class_name, std::span<const std::string> defined);
+
+} // namespace sq::step
