@@ -33,6 +33,7 @@ def test_the_package_gives_only_the_bindings_names():
         "errors",
         "fn",
         "get_config",
+        "impute",
         "out",
         "scale",
         "set_config",

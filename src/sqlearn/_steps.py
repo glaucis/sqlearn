@@ -12,10 +12,14 @@ from typing import cast
 
 import duckdb
 
-from sqlearn._group import Group, columns_arg
+from sqlearn import agg
+from sqlearn._group import Group, Unset, columns_arg, refuse_setting_beside_dict
 from sqlearn._native import (
+    Aggregate,
     Learned,
     Selector,
+    impute_settings,
+    scale_settings,
     step_apply,
     step_class,
     step_learn,
@@ -25,7 +29,16 @@ from sqlearn._native import (
     step_repr,
 )
 
-__all__ = ["Learned", "Scale", "ScaleGroup", "Step", "scale"]
+__all__ = [
+    "Impute",
+    "ImputeGroup",
+    "Learned",
+    "Scale",
+    "ScaleGroup",
+    "Step",
+    "impute",
+    "scale",
+]
 
 
 class Step:
@@ -265,7 +278,10 @@ class Step:
     def after_learn(self, learned: Learned) -> None:
         """Be told what the step learned, once after ``learn``; does nothing.
 
-        Override it to check the values, raising to refuse them.
+        Override it to check the values, raising to refuse them. In a
+        pipeline every step's values are read first, then each step is told,
+        the last step first, so a later step's refusal leaves no earlier step
+        told.
 
         Parameters
         ----------
@@ -292,21 +308,34 @@ class Step:
 
 
 class Scale(Step):
-    """Centre numeric columns on their mean and divide them by their spread.
+    """Centre numeric columns and divide them by their spread.
 
     Build it with ``sq.scale.standard``. Each column becomes
-    ``(x - center) / scale``, as DOUBLE, as scikit-learn's
-    ``StandardScaler``: the centre is the mean and the spread the population
+    ``(x - center) / scale`` and then, with `feature_range` ``(a, b)``,
+    ``* (b - a) + a``, as DOUBLE. By default, as scikit-learn's
+    ``StandardScaler``, the centre is the mean and the spread the population
     standard deviation, learned over the column's present values (neither
     NULL nor NaN). A spread at the level of rounding counts as 1, as
     scikit-learn judges it (the standard deviation by its variance's rounding
-    bound), so a constant column scales to 0. A column every value of which
-    is missing, or one holding infinity, is refused at ``learn``.
+    bound, any other spread below ten machine epsilons), so a constant
+    column scales to 0. A column every value of which is missing, or one
+    holding infinity, is refused at ``learn``.
 
     Parameters
     ----------
     cols : Selector or str or sequence of str, optional
         The columns to scale; by default the numeric ones.
+    center : Aggregate, str or None, default "default"
+        What to subtract: an aggregate (``sq.agg.median``), its name
+        (``"median"``), or None for 0. ``"default"`` takes the mean. A value
+        equal to the method's own is stored as ``"default"``, so a step
+        prints and compares as the plain one.
+    spread : Aggregate, str or None, default "default"
+        What to divide by, as `center`; None for 1. ``"default"`` takes the
+        population standard deviation.
+    feature_range : tuple of (float, float) or None, default "default"
+        The range ``(a, b)``, ``a`` below ``b``, to stretch the scaled values
+        onto; None, as ``"default"``, leaves them.
     keep : bool, default False
         Keep the input column and add the scaled one beside it.
     suffix : str, optional
@@ -323,6 +352,10 @@ class Scale(Step):
     {'x': 2.5}
     >>> scaler.apply(data, out="numpy")["x"].round(3).tolist()
     [-1.342, -0.447, 0.447, 1.342]
+    >>> robust = sq.scale.standard(center=sq.agg.median, spread="iqr")
+    >>> robust.learn(data).learned
+    column  center  scale
+    x       2.5     1.5
     """
 
     _sqlearn_native = "scale.standard"
@@ -331,10 +364,16 @@ class Scale(Step):
         self,
         cols: Selector | str | Sequence[str] | None = None,
         *,
+        center: Aggregate | str | None = "default",
+        spread: Aggregate | str | None = "default",
+        feature_range: tuple[float, float] | list[float] | str | None = "default",
         keep: bool = False,
         suffix: str | None = None,
     ) -> None:
         super().__init__(cols, keep=keep, suffix=suffix)
+        self.center, self.spread, self.feature_range = scale_settings(
+            center, spread, feature_range
+        )
 
 
 class ScaleGroup(Group):
@@ -353,6 +392,9 @@ class ScaleGroup(Group):
         self,
         *names: object,
         cols: Selector | str | Sequence[str] | None = None,
+        center: Aggregate | str | None = "default",
+        spread: Aggregate | str | None = "default",
+        feature_range: tuple[float, float] | list[float] | str | None = "default",
         keep: bool = False,
         suffix: str | None = None,
     ) -> Scale:
@@ -368,6 +410,12 @@ class ScaleGroup(Group):
             The columns; by default the numeric ones.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
+        center : Aggregate, str or None, default "default"
+            What to subtract (see `Scale`); the mean by default.
+        spread : Aggregate, str or None, default "default"
+            What to divide by; the standard deviation by default.
+        feature_range : tuple of (float, float) or None, default "default"
+            The range to stretch the result onto; none by default.
         keep : bool, default False
             Keep the input column beside the scaled one.
         suffix : str, optional
@@ -377,6 +425,12 @@ class ScaleGroup(Group):
         -------
         Scale
             The step.
+
+        Raises
+        ------
+        SqlearnError
+            If `center` or `spread` is no aggregate, its name or None, or
+            `feature_range` is no pair of finite numbers, the low one first.
 
         Examples
         --------
@@ -388,8 +442,316 @@ class ScaleGroup(Group):
             "Selector | str | Sequence[str] | None",
             columns_arg(names, cols, allow_dict=False),
         )
-        return Scale(chosen, keep=keep, suffix=suffix)
+        return Scale(
+            chosen,
+            center=center,
+            spread=spread,
+            feature_range=feature_range,
+            keep=keep,
+            suffix=suffix,
+        )
 
 
 scale = ScaleGroup("scale")
 """The scaling steps: ``sq.scale.standard(...)``."""
+
+
+class Impute(Step):
+    """Fill the missing values (NULL, or NaN in a float column) of columns.
+
+    Build it with ``sq.impute`` or one of its shortcuts. The fill value is
+    learned with an aggregate (the median, mean or mode of the present
+    values) or is a constant; a dict gives each column its own. Filled by an
+    aggregate of numbers or by a number, the column comes out DOUBLE, as
+    scikit-learn returns floats; filled by text, a date, a bool, a timestamp,
+    the mode, ``min`` or ``max``, it keeps its type, an ENUM included. NaN is
+    missing only in FLOAT and DOUBLE columns; text is filled where it is
+    NULL. A column filled by an aggregate every value of which is missing,
+    or one holding infinity filled by an aggregate of numbers, is refused at
+    ``learn``.
+
+    Parameters
+    ----------
+    cols : Selector or str or sequence of str, optional
+        The columns to fill; by default those the value suits: numbers for
+        an aggregate of numbers or a number, columns of its own type for any
+        other constant (text, a bool, a date, a timestamp), every column for
+        the mode, ``min``, ``max`` or None. With a dict, its keys.
+    value : Aggregate, str, constant, None or dict, default "median"
+        What to fill with: an aggregate (``sq.agg.median``), a string naming
+        one (``"median"``), a constant (any other string, a number, a bool,
+        a date, a timestamp, or ``sq.fn.const(...)``), or None to leave the
+        values missing. A dict maps each column to its own value. Stored
+        resolved: ``"median"`` is kept as ``sq.agg.median``.
+    keep : bool, default False
+        Keep the input column and add the filled one beside it.
+    suffix : str, optional
+        Suffix of the filled column when `keep` is True; defaults to the
+        step's name. Refused empty.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import sqlearn as sq
+    >>> data = {"age": np.array([10.0, np.nan, 30.0, 40.0])}
+    >>> imputer = sq.impute.median().learn(data)
+    >>> imputer.learned.value
+    {'age': 30.0}
+    >>> imputer.apply(data, out="numpy")["age"].tolist()
+    [10.0, 30.0, 30.0, 40.0]
+    """
+
+    _sqlearn_native = "impute"
+
+    def __init__(
+        self,
+        cols: Selector | str | Sequence[str] | None = None,
+        *,
+        value: object = "median",
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> None:
+        chosen, value = impute_settings(cols, value, False)
+        super().__init__(
+            cast("Selector | str | Sequence[str] | None", chosen),
+            keep=keep,
+            suffix=suffix,
+        )
+        self.value = value
+
+
+_MEDIAN = Unset("median")
+"""The default value of `sq.impute`, told apart from ``value="median"`` given."""
+
+
+class ImputeGroup(Group):
+    """Fill missing values: ``sq.impute(*names, value=...)`` and its shortcuts.
+
+    Called, it is the general form: ``value`` is an aggregate, its name, a
+    constant or None, and a dict as the first argument gives each column its
+    own. Each shortcut is a preset of ``value``, and builds exactly the step
+    the general form builds with it.
+
+    Examples
+    --------
+    >>> import sqlearn as sq
+    >>> sq.impute.median("age")
+    sq.impute.median(cols='age')
+    >>> sq.impute("age", value="median")
+    sq.impute.median(cols='age')
+    >>> sq.impute({"age": "median", "city": "unknown"})
+    sq.impute({'age': sq.agg.median, 'city': 'unknown'})
+    """
+
+    def __call__(
+        self,
+        *names: object,
+        value: object = _MEDIAN,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Impute:
+        """Build the step that fills missing values with `value`.
+
+        Parameters
+        ----------
+        *names : str, list of str or dict
+            The columns: names, one list, or one dict of column to value.
+        value : Aggregate, str, constant or None, default "median"
+            The fill value (see `Impute`); not given with a dict.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the filled one.
+        suffix : str, optional
+            Suffix of the filled column when `keep` is True; refused empty.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Raises
+        ------
+        SqlearnError
+            If names and `cols` are both given, a dict and `value`, or a
+            value that is no fill value.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute("age", value=sq.agg.quantile(q=0.9))
+        sq.impute(cols='age', value=sq.agg.quantile(q=0.9))
+        """
+        chosen = columns_arg(names, cols, allow_dict=True)
+        if isinstance(chosen, dict):
+            refuse_setting_beside_dict("sq.impute", "value", chosen, value, _MEDIAN)
+            return Impute(value=chosen, keep=keep, suffix=suffix)
+        return Impute(
+            cast("Selector | str | Sequence[str] | None", chosen),
+            value=value,
+            keep=keep,
+            suffix=suffix,
+        )
+
+    def mean(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Impute:
+        """Fill with the mean of the present values (``value=sq.agg.mean``).
+
+        As scikit-learn's ``SimpleImputer(strategy="mean")``.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default the numeric ones.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the filled one.
+        suffix : str, optional
+            Suffix of the filled column when `keep` is True; refused empty.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.mean("age")
+        sq.impute.mean(cols='age')
+        """
+        return self(*names, value=agg.mean, cols=cols, keep=keep, suffix=suffix)
+
+    def median(
+        self,
+        *names: object,
+        approx: bool = False,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Impute:
+        """Fill with the median of the present values (``sq.agg.median``).
+
+        As scikit-learn's ``SimpleImputer(strategy="median")``: exact, by
+        sorting, unless ``approx=True``.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default the numeric ones.
+        approx : bool, default False
+            Use DuckDB's approximate median: constant memory, close but not
+            equal to the exact one; never chosen for you.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the filled one.
+        suffix : str, optional
+            Suffix of the filled column when `keep` is True; refused empty.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.median(approx=True)
+        sq.impute.median(approx=True)
+        """
+        value = agg.median(approx=approx)
+        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+
+    def mode(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Impute:
+        """Fill with the most frequent value, text too (``sq.agg.mode``).
+
+        As scikit-learn's ``SimpleImputer(strategy="most_frequent")``: a tie
+        goes to the smallest value in the column's own order, which for an
+        ENUM is its declared order; the column keeps its type.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default every column.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the filled one.
+        suffix : str, optional
+            Suffix of the filled column when `keep` is True; refused empty.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.mode("city")
+        sq.impute.mode(cols='city')
+        """
+        return self(*names, value=agg.mode, cols=cols, keep=keep, suffix=suffix)
+
+    def constant(
+        self,
+        v: object,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Impute:
+        """Fill with the constant `v`.
+
+        As scikit-learn's ``SimpleImputer(strategy="constant", fill_value=v)``.
+        A string here is always text, even one naming an aggregate.
+
+        Parameters
+        ----------
+        v : str, number or other constant
+            The fill value.
+        *names : str or list of str
+            The columns; by default those of `v`'s kind (numbers or text).
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the filled one.
+        suffix : str, optional
+            Suffix of the filled column when `keep` is True; refused empty.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Raises
+        ------
+        SqlearnError
+            If `v` is an aggregate, or no fill value.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.constant("unknown", "city")
+        sq.impute.constant('unknown', cols='city')
+        """
+        _, value = impute_settings(None, v, True)
+        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+
+
+impute = ImputeGroup("impute")
+"""The imputing steps: ``sq.impute(...)``, ``sq.impute.median(...)`` and so on."""

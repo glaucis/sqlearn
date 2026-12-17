@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners]
-summary: "Describes sqlearn's validation system: how each numeric result is compared against exact values and reference libraries in ULPs, the result categories, datasets, the gram/linalg/dist/agg runners, and how to run them under just and Bazel."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel]
-mdindex: [type=4ca303, tags=7e8a15, summary=a92151, related=f8485d, qmd=7372a6]
-qmd: {metadata: {type: architecture, tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners], archived: false}}
+tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries]
+summary: "Describes sqlearn's validation system: how each result is compared in ULPs against exact canonical values and reference libraries, the five runners, result categories, datasets, and how to run it with just and Bazel."
+related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel, just/validate.just, engine/bazel/validate.bzl]
+mdindex: [type=4ca303, tags=735b7e, summary=e506b7, related=4cb80a, qmd=5c3fcd]
+qmd: {metadata: {type: architecture, tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries], archived: false}}
 ---
 # Validation
 
@@ -164,7 +164,15 @@ divisor learned from the numeric datasets, against the exact mean (`Fraction`)
 and the population standard deviation at 50 digits (mpmath), a spread of 0
 counted as 1, with scikit-learn's `StandardScaler` and numpy beside them. The
 bounds are the old runner's: 1 ULP for the centre, 2 for the divisor (ADR
-0078); the dataset with no rows is refused.
+0078); the dataset with no rows is refused. Its centre on the median and
+divisor the interquartile range are held to exact `Fraction`s with
+scikit-learn's `RobustScaler` beside them (bounds 1 and 32). `validate_impute`
+holds `sq.impute`'s median and mean fill values to the exact median and mean
+(`Fraction`), 1 ULP each, with DuckDB alone, numpy, scikit-learn's
+`SimpleImputer` and pandas beside them, and its mode and constant value by
+value to `SimpleImputer`'s fills, on numbers and text, a bound of 0; the median,
+the mean and the mode refuse no rows.
+`tests/validation/test_validate_preprocessing.py` tests the area's rules.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

@@ -4,10 +4,10 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-17 · Branch: `main`, pushed at `a9078237`; ahead of GitHub
-by G3's spec and plans, G3 Part 1 (merged at `9b29f409`), Part 2's plan and
-this file, not pushed (a push needs one more `just loop`, which passed at
-Part 1's branch tip); the branch `g3-part-1` and the branches
-`change-detection-part-2` to `-part-6` kept until he says to delete them
+by G3's spec and plans, G3 Parts 1 and 2 (merged locally) and Part 3's plan,
+not pushed (Tomas, 2026-12-17: "do NOT push. we will push after all G3 is
+done"); the branches `g3-part-1`, `g3-part-2` and `change-detection-part-2`
+to `-part-6` kept until he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -16,10 +16,33 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G3 (#82), steps, the compositor and the planner: Part 1 built and
-merged into `main` (`9b29f409`, his "Merge locally"), not pushed; the branch
-`g3-part-1` kept until he says to delete it** (2026-12-17, his "yes lets do g3",
-"yes i approve", "Subagent-driven"). Spec
+**Phase 4's G3 (#82), steps, the compositor and the planner: Parts 1 and 2
+built and merged into `main`, not pushed (the push after all of G3, his
+word); Part 3 next, in a fresh session** (2026-12-17, his "yes lets do g3",
+"yes i approve", "Subagent-driven"; Part 2: "yes start g2 part 2 and if
+possible as subagents", then "when part 2 is finished. merge all to main,
+run just local. but do NOT push ... after merge write next part plan ...
+part 3 will go in fresh session").
+
+- **Part 2 built** (2026-12-17, on `g3-part-2`,
+  `docs/plans/2026-12-17-native-engine-g3-part-2.md`, 7 tasks, ticked):
+  the exact quantiles by one sort a learn stage (`engine/src/compose/sort.cpp`,
+  numpy's `linear` and `averaged_inverted_cdf`, 200 medians in one sort),
+  the mode (`mode.cpp`, the smallest value wins a tie, the column's type
+  kept, every type read back), aggregates nested at any depth in levels
+  (`levels.cpp`, ADR 0078; a RapidCheck property against DuckDB's own
+  aggregates), the scaler's `center`, `spread` and `feature_range` (checked
+  in `steps/scale`, validated against `RobustScaler`), a learned value a step
+  keeps hidden (`step::Learn::hidden`: `infinite` no longer in `.learned`,
+  his "yes hide it then"), and `sq.impute` with `mean`, `median`, `mode` and
+  `constant` (`steps/impute`, validated against `SimpleImputer`; the
+  indicator is Part 3's). Subagent-driven: every task reviewed, four fix
+  rounds, the branch reviewed whole and its fix wave re-reviewed. Checks on
+  the branch: `just check local all`, `just validate local preprocessing`,
+  `just verify local`; on `main` after the merge: see "Just finished".
+  What the reviews left for Parts 3 and 4: the index plan's "Carried to
+  later parts". Filed: #121 (an opt-in that repairs refused data and warns,
+  his idea), #122 (the quantiles' gather, quadratic in the quantiles). Spec
 `docs/specs/native-engine-g3-steps.md`, index plan
 `docs/plans/2026-12-17-native-engine-g3.md` (four parts; its "Carried to later
 parts" lists what Part 1's reviews left for Parts 2 to 4), Part 1's plan
@@ -328,8 +351,27 @@ run; both stay unarchived until it runs), ADR 0089.
   two columns of exactly one name refused; a subclass of a built-in step
   refused when made, and its inherited `to_apply`/`after_learn` refuse;
   `learn` reads its input unkeyed (`read(..., keyed=False)`), G2's refusals
-  and warnings kept; the scaler's `.learned` shows `infinite` (0.0) beside
-  `center` and `scale`, as the old step did: keep it public? (since
+  and warnings kept. (`infinite` in `.learned`: answered 2026-12-17, hidden.)
+  (since 2026-12-17)
+
+- **G3 Part 2's rulings, his to overrule** (2026-12-17; the index plan's
+  "Carried to later parts", Part 4, lists each for ADR 0103):
+  `after_learn` runs last step first, so a later step's refusal leaves no
+  earlier step told (an earlier step's refusal finds later ones told); an
+  interrupt pending before `learn` fails that learn once (DuckDB's lookup
+  transaction would clear it silently); a deep nested constant's cost
+  bounded at 6× a doubling, not linear (DuckDB's own `FromValue` and
+  `ToString`; 250 levels 0.12 s against G2's 7.4 s); the quantile sort holds
+  a second, small window over its per-tag counts; every column a step reads
+  keeps an entry when learned (a fix: a column that learned nothing was
+  never applied), so a dict imputer's constant column shows an empty row in
+  `.learned` and `.learned["city"]` says "impute learns nothing.": keep
+  the row, word it, or leave it out?; the scaler's `feature_range` in
+  doubles; the imputer takes a numpy integer as a constant; the messages
+  keep "sq.scale got …"; a scaler with neither centre nor spread learns
+  nothing, as before; an ENUM's mode tie goes to its declared order;
+  the validation results written by the preprocessing runner alone, so
+  `gram.results.json` (which changes every run) stays out. (since
   2026-12-17)
 
 - **#115 part 6: the agent's rulings, his to overrule** (2026-12-17). A Task 0
@@ -440,7 +482,11 @@ run; both stay unarchived until it runs), ADR 0089.
   restored, each project's `CLAUDE.md` saying how. The SessionStart hook
   tags docs changed by hand at each session's start, a model call each.
   (since 2026-12-16)
-- **Idea filed 2026-12-17**: #120 (users extend sqlearn's own steps with
+- **Ideas filed 2026-12-17**: #121 (an opt-in, on a step, a pipeline or
+  the session, that repairs refused data such as infinity as missing and
+  warns, so a pipeline runs through; his idea, for later); #122 (the
+  quantiles' gather, quadratic in the quantiles a stage asks, inherited);
+  #120 (users extend sqlearn's own steps with
   `to_learn`/`to_apply`, `super()` giving the C++ step's expressions; today
   refused by ADR 0102's guard; its own spec after G3, before G6). (since
   2026-12-17)
@@ -696,10 +742,12 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G3 Part 2** (#82), in a fresh session, subagent-driven, on a branch
-   `g3-part-2` from `main`: `docs/plans/2026-12-17-native-engine-g3-part-2.md`
-   (7 tasks); then Parts 3 and 4, each plan written when the part before it
-   merges. G4 to G12 after G3, one spec each. Phase 3b's
+2. **G3 Part 3** (#82), in a fresh session (his word), subagent-driven, on
+   a plain branch `g3-part-3` from `main`, no worktrees, one writing agent at
+   a time (`docs/agents/working-with-tomas.md`, "One branch, one writer"):
+   `docs/plans/2026-12-17-native-engine-g3-part-3.md`; then Part 4, its plan
+   written when Part 3 merges; the push of `main` after all of G3, on his
+   word. G4 to G12 after G3, one spec each. Phase 3b's
    follow-ups filed earlier: #104 (the review's later items), #105 (a check
    that `mull.yml` parses).
 3. **The audit of what still runs twice**

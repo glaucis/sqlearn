@@ -46,11 +46,12 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
   trees for a chain of static steps, the standard deviation's two passes, the
   constants that read back; `sq.Step`, `.learned`, `learn` and `apply`, the
   guard; the output kinds and `sq.out`; `sq.scale.standard` and its validation.
-- [ ] **Part 2, quantiles, modes and levels** (Tasks 1 to 7):
+- [x] **Part 2, quantiles, modes and levels** (Tasks 1 to 7):
   [2026-12-17-native-engine-g3-part-2.md](2026-12-17-native-engine-g3-part-2.md):
   the one sort, the mode, nested aggregates in levels; the scaler's
   `center`, `spread` and `feature_range`; `sq.impute` without the indicator,
-  and its validation.
+  and its validation. Built and merged into `main` (2026-12-17), not pushed
+  (Tomas: the push after all of G3).
 - [ ] **Part 3, dynamic steps and the planner** (spec §6 item 3): inspection
   of undeclared steps, the column graph, runs and passes with their reasons,
   `keeps_inputs`, `copies_inputs`, `creates`; `sq.encode.onehot`, impute's
@@ -82,20 +83,29 @@ Calls of the plan's, against the spec's letter, for Tomas to overrule:
 
 ## Carried to later parts (from Part 1's reviews)
 
-- **Part 2:** the read-back type table widened to every type a mode can
-  learn (TIMETZ, TIMESTAMP_S and _MS, TIME_NS, BIT, BIGNUM, UNION, deep
-  nesting, its cost linear); the aggregate lookup catching only DuckDB's
-  "not found", not every `duckdb::Exception`; a test of the target-statistics
-  marker's refusal; an `after_learn` order test that can fail; a near-constant
-  column for the scaler's rounding bound (with `center`, `spread`,
-  `feature_range`); a test of the unkeyed read's warning for an edited
-  database file's table; a test of the validation runner's rules.
+- **Part 2:** all done (2026-12-17).
 - **Part 3:** one set of stages shared by `place` and `plan` (a step's
   `to_learn` and `to_apply` run twice per learn today); a lambda body's
   column references pointed at the stage (case); the learn stage's plain
   aggregates folded into the first pass (three reads today for a scaler);
   a file output binding its query once; the guard checking every class in
   the MRO, not `vars(cls)` alone.
+  From Part 2's reviews: the quantiles' final gather grows with the square
+  of the quantiles a stage asks (inherited from the old Python; #122);
+  refusal shapes untested (a quantile with DISTINCT or FILTER, a mode with
+  ORDER BY or two arguments, a marker inside a mode, the unknown method's own
+  message beside its shared `Fix:` line); nothing pins the linear tally (no
+  join on `_quantile_tally`); the Review Focus refusal of a nested missing
+  value through a refusing step's own message; `ClearInterrupt` clearing one
+  connection's flag (a comment); `drop_hidden`'s bound check; the
+  approximate median's test asserting the stored aggregate; the imputer's
+  `check_made` refusal tested in C++; `steps.cpp` (about 1,700 lines) split,
+  its settings readers in a file of their own, and `guard.hpp`'s includes
+  (a `names.hpp`); `call_of` building the C++ step on every `repr`; the
+  timing test of a deep constant (about 2 ms a run) widened if it flakes on
+  GitHub; the dict imputer's constant column shown as an empty row in
+  `.learned`, its `.learned["city"]` saying "impute learns nothing."
+  (Tomas's call: keep the row, word it, or leave it out).
 - **Part 4:** `.learned` read before `learn` worded for `.learned`; the
   learned table padded by code points; a `COPY` failing at run time given
   its own `Fix:`; `default_name` not building a C++ step each call; the
@@ -107,6 +117,20 @@ Calls of the plan's, against the spec's letter, for Tomas to overrule:
   messages in the what/Why/Fix form (no rows, all missing, infinity),
   `suffix` without `keep` and an empty `suffix` refused, #119 until fixed,
   the scaler's bound overflowing near 1e200 as scikit-learn's does.
+  From Part 2: `infinite` hidden from `.learned` (Tomas, 2026-12-17: "yes
+  hide it then"; the refusal at `learn` kept), so the item above on whether
+  it belongs is settled; `after_learn` run last step first (so a later
+  step's refusal leaves no earlier step told; Tomas's to overrule); an
+  interrupt pending before `learn` failing that learn once; the quantile
+  sort holding two windows (the sort, and a running sum over the small
+  per-tag tally), not one; the scaler's `feature_range` computed in
+  doubles (integers past 2^53 compared as doubles; an integer too large
+  for a double now a `SqlearnError`, not `OverflowError`); the imputer
+  taking a numpy integer as a constant, printing `value=NULL` for
+  `sq.fn.const(None)`, its `value` keyword-only, and one message gaining a
+  `Why:` line; the messages saying `sq.scale got …` and a scaler with
+  neither centre nor spread learning nothing (the old text and behaviour,
+  Tomas's to change); an ENUM's mode tie going to its declared order.
 
 ## Global Constraints
 

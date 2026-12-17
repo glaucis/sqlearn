@@ -3,7 +3,9 @@
 /// inside guarded().
 #pragma once
 
+#include "agg/agg.hpp"
 #include "core/error.hpp"
+#include "group/group.hpp"
 #include "raw/demangle.hpp"
 #include "select/select.hpp"
 
@@ -19,6 +21,7 @@
 
 #include <exception>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -101,6 +104,20 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
 /// @param m The _native module.
 void add_agg(nanobind::module_ &m);
 
+/// Return a Python value as the engine's checks read it: a number (an int
+/// or a float, not a bool), a bool, a str, a list or tuple, or anything
+/// else, with its `repr` (as `sq.agg`'s params are read). The GIL must be
+/// held, also when the `repr` is asked.
+/// @param value Any Python value.
+/// @return Its classification; a sequence's items are not read.
+[[nodiscard]] agg::Given::Item classify(nanobind::handle value);
+
+/// Return the aggregate a Python value is, when it is a bound `Aggregate`
+/// (`sq.agg.median`, or one of the user's own). The GIL must be held.
+/// @param value Any Python value.
+/// @return A copy of its aggregate; nothing for any other value.
+[[nodiscard]] std::optional<agg::Aggregate> aggregate_of(nanobind::handle value);
+
 /// Add the column functions of `sq.fn` (fn_ln, fn_coalesce, fn_const, ...) to
 /// the module.
 /// @param m The _native module.
@@ -133,6 +150,14 @@ void add_selectors(nanobind::module_ &m);
 /// @return Its selector.
 /// @throws nanobind::type_error When a name is no str.
 [[nodiscard]] select::Selector selector_of(nanobind::handle cols);
+
+/// Return a value as group::column_names reads it: a str, any
+/// `collections.abc.Sequence` (each item a str, or nothing for the first that
+/// is not), or anything else. The GIL must be held.
+/// @param cols The value.
+/// @return Its classification.
+/// @throws core::UserError When a name's text UTF-8 cannot hold.
+[[nodiscard]] group::NamesGiven names_given(nanobind::handle cols);
 
 /// Add `columns_arg`, `refuse_positionals`, `refuse_setting_beside_dict`,
 /// `column_names` and `call_repr`, what the step groups share, to the module.

@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [cpp-port, engine, inventory, phase-4, profiling, migration, module-map]
-summary: "Per-module map of the sqlearn rewrite from Python to a native C++ engine, assigning each old module to a phase and group (G1 to G12), noting what stays in the bindings, import dependencies, profiling evidence, and the order of Phase 4's groups."
-related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md]
-mdindex: [type=4ca303, tags=df5b5e, summary=2e031f, related=37f784, qmd=4e23b1]
-qmd: {metadata: {type: architecture, tags: [cpp-port, engine, inventory, phase-4, profiling, migration, module-map], archived: false}}
+tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings]
+summary: "Map of the sqlearn C++ rewrite: assigns every old Python module to a port phase and group (G1-G12), says what stays in the bindings, lists import dependencies, and orders the groups using profiling evidence."
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/native-engine-g3-steps.md]
+mdindex: [type=4ca303, tags=e7a5a0, summary=83695b, related=c58e24, qmd=becb1a]
+qmd: {metadata: {type: architecture, tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings], archived: false}}
 ---
 # The native engine's inventory
 
@@ -69,8 +69,8 @@ confirms is its §5.3.
 | `_pipeline.py` | 4 | G5: the pipeline's learn and apply | `sq.Pipeline`'s names and docstrings | `_compose.py`, `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_feed.py`, `_gram.py`, `_inputs.py`, `_model.py`, `_output.py`, `_plan.py`, `_selectors.py`, `_step.py`, `_store.py` | [Gram learn](../benchmarks/engine-profile.md) and [widest steps](../benchmarks/engine-profile.md): every learn profiled runs through it |
 | `preprocessing/_missing.py` | 4 | G6: the helpers of the steps that learn over present numbers; the standard scaler's refusals of an all-missing column and of infinity are C++ since G3 (`steps::Scale::after_learn`, `engine/src/steps`), with these words | Nothing | `_errors.py`, `_expr.py`, `_step.py` | Not profiled |
 | `preprocessing/_lookup.py` | 4 | G6: finding a value among learned categories | Nothing | `_errors.py`, `_expr.py` | Not profiled |
-| `preprocessing/scale.py` | 4 | G6: the scaling steps. `scale.standard` is built in G3 (`steps::Scale`, `engine/src/steps`; `sq.scale.standard`, validated by `validate_preprocessing`); the general form, the other methods, `center`, `spread` and `feature_range` stay here until G6 (Part 2 of G3 brings the sort they need) | The `sq.scale` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `scale`: about 3.7 s and 13.8 s at 200 and 500 columns, one statement, Python's share 25% and 19% |
-| `preprocessing/impute.py` | 4 | G6: the imputing steps | The `sq.impute` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `median`: about 21 s and 187 s at 200 and 500 columns, Python's share 1%; its sort is the compositor's |
+| `preprocessing/scale.py` | 4 | G6: the scaling steps. `scale.standard` is built in G3 (`steps::Scale`, `engine/src/steps`; `sq.scale.standard`, validated by `validate_preprocessing`); its `center`, `spread` and `feature_range` too (G3 Part 2); the general form and the other methods stay here until G6 | The `sq.scale` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `scale`: about 3.7 s and 13.8 s at 200 and 500 columns, one statement, Python's share 25% and 19% |
+| `preprocessing/impute.py` | 4 | G6: the imputing steps. `sq.impute` and its shortcuts are built in G3 Part 2 (`steps::Impute`, `engine/src/steps`, validated by `validate_impute`); its indicator is G3 Part 3's, so this file stays until then | The `sq.impute` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `median`: about 21 s and 187 s at 200 and 500 columns, Python's share 1%; its sort is the compositor's |
 | `preprocessing/bin.py` | 4 | G6: the binning steps | The `sq.bin` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py`, `preprocessing/scale.py` | Not profiled |
 | `preprocessing/features.py` | 4 | G6: the feature steps | The `sq.features` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py`, `preprocessing/scale.py` | Not profiled |
 | `preprocessing/transform.py` | 4 | G6: the transforming steps | The `sq.transform` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `fn.py`, `preprocessing/scale.py` | Not profiled |
@@ -202,7 +202,12 @@ the groups into numbered phases; that is theirs to decide.
    step contract (`engine/src/step`), the compositor on DuckDB's trees
    (`engine/src/compose`), `sq.Step`, `sq.out` and `sq.scale.standard`
    (`engine/src/steps`); `_output.py` and `out.py` deleted from
-   `old_python/`. The other rows wait for Parts 2 to 4.
+   `old_python/`. Part 2 built and merged (2026-12-17): the exact
+   quantiles by one sort, the mode, aggregates nested in levels
+   (`engine/src/compose`), the scaler's `center`, `spread` and
+   `feature_range`, and `sq.impute` without its indicator
+   (`engine/src/steps`), validated against scikit-learn. The other rows wait
+   for Parts 3 and 4.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

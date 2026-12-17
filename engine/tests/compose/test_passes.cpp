@@ -233,11 +233,12 @@ TEST_CASE("a standard deviation is found anywhere in a learned value", "[compose
     CHECK(learned_value(values.front(), "x", "plain") == duckdb::Value::DOUBLE(2.5));
 }
 
-TEST_CASE("a quantile marker is refused until Part 2", "[compose][passes]") {
+TEST_CASE("a marker sqlearn does not learn yet is refused, naming it", "[compose][passes]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
-    for (const std::string_view marker : {sq::expr::quantile_marker, sq::expr::mode_marker}) {
+    // The target's statistics wait for a step that learns from the target.
+    for (const std::string_view marker : {sq::expr::target_stats_marker}) {
         const Spread step({{"q", [marker](const Field &x) {
                                 return binary("+", unary(marker, present(x)), mean_of(x));
                             }}});
@@ -253,26 +254,22 @@ TEST_CASE("a quantile marker is refused until Part 2", "[compose][passes]") {
     }
 }
 
-TEST_CASE("an aggregate inside a standard deviation is refused until Part 2", "[compose][passes]") {
+TEST_CASE("an aggregate inside a standard deviation learns", "[compose][passes]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
-    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
-    // DuckDB's own catalogue says favg and the user's sum are aggregates.
+    // DuckDB's own catalogue says favg and the user's sum are aggregates:
+    // each learned in level 1, the standard deviation of x minus it in
+    // level 2 (ADR 0078). np.std(x - c) = np.std(x) for x = 1, 2, 3, 4.
     for (const std::string_view inner : {"favg", "sum"}) {
         const Spread step({{"nested", [inner](const Field &x) {
                                 return unary(sq::expr::std_marker,
                                              binary("-", present(x), unary(inner, present(x))));
                             }}});
-        const std::vector<const sq::step::Step *> steps{&step};
-        const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-        try {
-            (void)sq::compose::learn(con, input, chain);
-            FAIL("learn did not refuse an aggregate inside " << inner);
-        } catch (const sq::core::UserError &error) {
-            INFO(error.message());
-            CHECK(error.message().find("Part 2") == std::string::npos);
-            CHECK(error.message().find("inside") != std::string::npos);
-        }
+        INFO(inner);
+        const auto values =
+            learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0)) t(x)", step);
+        CHECK(learned_value(values.front(), "x", "nested") ==
+              duckdb::Value::DOUBLE(std::sqrt(1.25)));
     }
 }
 

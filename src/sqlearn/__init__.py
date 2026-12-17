@@ -23,7 +23,7 @@ _native.load(_duckdb.__file__)
 from sqlearn import agg, errors, fn, out
 from sqlearn._config import Config, get_config, set_config
 from sqlearn._selectors import cols
-from sqlearn._steps import Step, scale
+from sqlearn._steps import Step, impute, scale
 
 __all__ = [
     "Config",
@@ -34,6 +34,7 @@ __all__ = [
     "errors",
     "fn",
     "get_config",
+    "impute",
     "out",
     "scale",
     "set_config",

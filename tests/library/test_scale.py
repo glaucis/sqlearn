@@ -41,6 +41,14 @@ def relation(result: object) -> duckdb.DuckDBPyRelation:
     return result
 
 
+def column_x(result: object) -> list[float]:
+    """Return column x of what `apply` handed back with out="numpy"."""
+    assert isinstance(result, dict)
+    column = result["x"]
+    assert isinstance(column, np.ndarray)
+    return [float(v) for v in column]
+
+
 def test_scaling_matches_the_learned_values():
     """Each numeric column becomes (x - center) / scale, center the mean and
     scale the population standard deviation; text passes through.
@@ -123,9 +131,7 @@ def test_learned_is_a_table_of_center_and_scale():
     data = {"a": np.array([1, 3]), "b": np.array([5.0, 5.0])}
     scaler = sq.scale.standard().learn(data)
     assert repr(scaler.learned) == (
-        "column  center  scale  infinite\n"
-        "a       2.0     1.0    0.0\n"
-        "b       5.0     1.0    0.0"
+        "column  center  scale\na       2.0     1.0\nb       5.0     1.0"
     )
     assert scaler.learned["b"].scale == 1.0
     assert relation(scaler.apply(data)).fetchall() == [(-1.0, 0.0), (1.0, 0.0)]
@@ -143,9 +149,164 @@ def test_the_scaler_prints_as_the_call_that_builds_it():
     assert sq.scale.standard().default_name() == "standard"
     learned = sq.scale.standard().learn({"a": np.array([1.0, 3.0])})
     assert repr(learned) == (
-        "sq.scale.standard()\n"
-        "column  center  scale  infinite\n"
-        "a       2.0     1.0    0.0"
+        "sq.scale.standard()\ncolumn  center  scale\na       2.0     1.0"
+    )
+
+
+def test_infinite_is_hidden_from_learned_and_infinity_still_refused():
+    """The check for infinity is learned with the rest, refuses a column
+    holding it, and is never shown: not in the table, not by name, not by
+    column (Tomas's ruling, 2026-12-17).
+    Break: infinite kept in what is learned: learned.infinite is {'x': 0.0}."""
+    scaler = sq.scale.standard().learn({"x": np.array([1.0, 3.0])})
+    assert not hasattr(scaler.learned, "infinite")
+    assert not hasattr(scaler.learned["x"], "infinite")
+    assert "infinite" not in repr(scaler)
+    with pytest.raises(StepError, match="it contains infinity"):
+        sq.scale.standard().learn({"x": np.array([1.0, math.inf])})
+
+
+def test_center_median_and_spread_iqr():
+    """center= and spread= take an aggregate or its name: the median and the
+    interquartile range learned as numpy computes them, then applied.
+    Break: the settings ignored: the centre is the mean, 5.1."""
+    values = np.array([3.0, 1.0, 10.0, 4.0, 7.5])
+    data = {"x": values}
+    scaler = sq.scale.standard(center=sq.agg.median, spread="iqr").learn(data)
+    median = float(np.median(values))
+    iqr = float(np.quantile(values, 0.75) - np.quantile(values, 0.25))
+    assert (median, iqr) == (4.0, 4.5)
+    assert scaler.learned.center == {"x": median}
+    assert scaler.learned.scale == {"x": iqr}
+    got = sq.scale.standard(center="median", spread=sq.agg.iqr).learn(data)
+    assert column_x(got.apply(data, out="numpy")) == ((values - 4.0) / 4.5).tolist()
+
+
+def test_center_none_divides_only():
+    """center=None subtracts nothing: the column is only divided, and no
+    centre is learned.
+    Break: None taken as the default: (x - 4) / 2 gives -1 and 1."""
+    data = {"x": np.array([2.0, 6.0])}
+    scaler = sq.scale.standard(center=None).learn(data)
+    assert repr(scaler.learned) == "column  scale\nx       2.0"
+    assert not hasattr(scaler.learned, "center")
+    assert column_x(scaler.apply(data, out="numpy")) == [1.0, 3.0]
+    centred = sq.scale.standard(spread=None).learn(data)
+    assert column_x(centred.apply(data, out="numpy")) == [-2.0, 2.0]
+
+
+def test_feature_range_stretches_onto_a_b():
+    """feature_range=(a, b) stretches the scaled values: * (b - a) + a.
+    Break: the range ignored: -1 and 1."""
+    data = {"x": np.array([1.0, 3.0])}
+    scaler = sq.scale.standard(feature_range=(2, 6)).learn(data)
+    assert column_x(scaler.apply(data, out="numpy")) == [-2.0, 6.0]
+    assert repr(sq.scale.standard(feature_range=[2, 6])) == (
+        "sq.scale.standard(feature_range=(2, 6))"
+    )
+
+
+def test_a_value_equal_to_the_default_is_stored_as_default():
+    """A centre, spread or range equal to the method's own is stored as
+    "default", so the step prints and compares as the plain one; a name is
+    stored as its aggregate.
+    Break: kept as given: it prints center=sq.agg.mean."""
+    plain = sq.scale.standard(center=sq.agg.mean, spread="std", feature_range=None)
+    assert (plain.center, plain.spread, plain.feature_range) == ("default",) * 3
+    assert repr(plain) == "sq.scale.standard()"
+    named = sq.scale.standard(center="median", spread=None)
+    assert named.center == sq.agg.median
+    assert repr(named) == "sq.scale.standard(center=sq.agg.median, spread=None)"
+
+
+def test_a_users_own_aggregate_is_a_centre():
+    """An aggregate of the user's own is a centre too, built by its build.
+    Break: refused as no centre."""
+    double_mean = sq.agg.Aggregate(
+        "double_mean", build=lambda x: 2 * duckdb.FunctionExpression("avg", x)
+    )
+    data = {"x": np.array([1.0, 3.0])}
+    scaler = sq.scale.standard(center=double_mean, spread=None).learn(data)
+    assert scaler.learned.center == {"x": 4.0}
+    assert column_x(scaler.apply(data, out="numpy")) == [-3.0, -1.0]
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        (
+            {"center": "middle"},
+            "sq.scale got center='middle', which is not a center. Why: a center is "
+            "an aggregate learned from the column (such as sq.agg.median), its "
+            "name ('median'), or None. Fix: give one of those; sq.agg.distinct is "
+            "a list, not a number.",
+        ),
+        (
+            {"spread": sq.agg.distinct},
+            "sq.scale got spread=sq.agg.distinct, which is not a spread. Why: a "
+            "spread is an aggregate learned from the column (such as "
+            "sq.agg.median), its name ('median'), or None. Fix: give one of "
+            "those; sq.agg.distinct is a list, not a number.",
+        ),
+        (
+            {"center": 0},
+            "sq.scale got center=0, which is not a center. Why: a center is an "
+            "aggregate learned from the column (such as sq.agg.median), its name "
+            "('median'), or None. Fix: give one of those; sq.agg.distinct is a "
+            "list, not a number.",
+        ),
+        (
+            {"feature_range": (1, 0)},
+            "sq.scale got feature_range=(1, 0), which is not a range. Why: the "
+            "scaled values are stretched onto (a, b), and a must be below b. Fix: "
+            "give two numbers, such as feature_range=(0, 1).",
+        ),
+        (
+            {"feature_range": (0, math.inf)},
+            "sq.scale got feature_range=(0, inf), which is not a range. Why: the "
+            "scaled values are stretched onto (a, b), and a must be below b. Fix: "
+            "give two numbers, such as feature_range=(0, 1).",
+        ),
+        (
+            {"feature_range": (True, 2)},
+            "sq.scale got feature_range=(True, 2), which is not a range. Why: the "
+            "scaled values are stretched onto (a, b), and a must be below b. Fix: "
+            "give two numbers, such as feature_range=(0, 1).",
+        ),
+    ],
+)
+def test_a_setting_that_is_no_aggregate_is_refused(settings, message):
+    """A centre or spread that is no aggregate, its name or None, and a range
+    that is no pair of finite numbers, low first, are refused when the step
+    is made, with the old messages.
+    Break: no check: the step is made, and learn fails later."""
+    with pytest.raises(sq.errors.SqlearnError) as error:
+        sq.scale.standard(**settings)
+    assert str(error.value) == message
+
+
+def test_a_setting_changed_to_one_refused_still_prints():
+    """A centre changed after the step was made to one refused still prints,
+    as the plain call with its settings. Break: repr builds the step and
+    raises the refusal."""
+    scaler = sq.scale.standard()
+    scaler.center = object()
+    assert repr(scaler).startswith("sq.scale.standard(center=<object object at ")
+
+
+def test_a_setting_changed_to_one_refused_is_refused_at_learn():
+    """A centre changed after the step was made is checked again by learn,
+    with the message given when made. Break: not checked again: learn fails
+    later, or learns."""
+    scaler = sq.scale.standard()
+    scaler.center = 0
+    with pytest.raises(sq.errors.SqlearnError) as error:
+        scaler.learn(rows("SELECT 1.0 AS x"))
+    assert str(error.value) == (
+        "sq.scale got center=0, which is not a center. Why: a center is an "
+        "aggregate learned from the column (such as sq.agg.median), its name "
+        "('median'), or None. Fix: give one of those; sq.agg.distinct is a "
+        "list, not a number."
     )
 
 

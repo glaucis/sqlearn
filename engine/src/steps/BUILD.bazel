@@ -29,8 +29,16 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 
 cc_library(
     name = "steps",
-    srcs = ["scale.cpp"],
-    hdrs = ["scale.hpp"],
+    srcs = [
+        "impute.cpp",
+        "scale.cpp",
+        "shared.cpp",
+    ],
+    hdrs = [
+        "impute.hpp",
+        "scale.hpp",
+        "shared.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
@@ -44,6 +52,7 @@ cc_library(
         "//engine/src/agg:agg_module",
         "//engine/src/core:core_module",
         "//engine/src/expr",
+        "//engine/src/group:group_module",
         "//engine/src/select:select_module",
         "//engine/src/step",
         "@duckdb_python//:duckdb_headers",
@@ -54,7 +63,11 @@ cc_library(
 # from the library's compile through the transition to release, the one
 # flavour it is built in.
 sq_tidy_tests(
-    srcs = ["scale.cpp"],
+    srcs = [
+        "impute.cpp",
+        "scale.cpp",
+        "shared.cpp",
+    ],
     in_release = True,
     target = ":steps",
 )

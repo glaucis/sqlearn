@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [steps, custom-steps, static-dynamic, step-contract, error-reporting, consolidation, cpp-rewrite]
-summary: "Consolidates the rules for user-written pipeline steps (static/dynamic classification, inspection, failure diagnosis, extra declarations like keeps_inputs) from four earlier ADRs into one accepted record."
-related: [docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, tests/public_api.txt]
-mdindex: [type=0fc814, tags=9703a3, related=082538, qmd=1cb058, summary=dbf07a]
-qmd: {metadata: {type: adr, tags: [steps, custom-steps, static-dynamic, step-contract, error-reporting, consolidation, cpp-rewrite], archived: false}}
+tags: [custom-steps, step-contract, static-dynamic, error-reporting, pipeline, sql]
+summary: "Consolidates earlier ADRs into one accepted contract for user-written steps: static/dynamic classification, declaration and inspection rules, failure diagnosis, and the declared properties keeps_inputs and copies_inputs."
+related: [docs/adr/0102-the-apis-names.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, old_python/src/sqlearn/_step.py, old_python/src/sqlearn/_diagnose.py]
+mdindex: [type=0fc814, tags=c96e1d, related=52a370, qmd=6a38d6, summary=98019a]
+qmd: {metadata: {type: adr, tags: [custom-steps, step-contract, static-dynamic, error-reporting, pipeline, sql], archived: false}}
 ---
 # 0075: The contract of a user's own step
 

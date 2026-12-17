@@ -1,0 +1,331 @@
+/// @file
+/// The exact quantiles' one sort (ADR 0078): every quantile marker of a
+/// learn stage, `__sqlearn_quantile(present(x), q, method)`, is learned by one
+/// sort of tagged values, one window with no partition, in a stage
+/// `lNN_<name>_quantile`; each value is checked against numpy's, written
+/// out here.
+#include "compose/compose.hpp"
+
+#include "agg/agg.hpp"
+#include "expr/aggregates.hpp"
+#include "expr/tree.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
+#include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/main/profiler/profiler_print_format.hpp"
+#include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/statement/explain_statement.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <functional>
+// std::default_delete, the deleter of a Tree: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using sq::compose::Input;
+using sq::compose::Placed;
+using sq::step::Applied;
+using sq::step::Field;
+using sq::step::Learned;
+using sq::step::Learns;
+using sq::step::Schema;
+using sq::step::Values;
+
+/// What a stub learns for a column: each name and how to build its value
+/// from the column.
+using Builders = std::vector<std::pair<std::string, std::function<sq::expr::Tree(const Field &)>>>;
+
+/// Return `sq.agg.<name>` over a column, with params given, as G1 builds it.
+sq::expr::Tree agg_of(std::string_view name, const Field &x,
+                      const std::vector<sq::agg::Given> &given = {}) {
+    const sq::agg::Aggregate *found = sq::agg::lookup(name);
+    REQUIRE(found != nullptr);
+    return sq::expr::build(found->with(given), sq::expr::column(x.name));
+}
+
+/// `sq.agg.median(x)`.
+sq::expr::Tree median_of(const Field &x) {
+    return agg_of("median", x);
+}
+
+/// `sq.agg.quantile(x, q=q, method=method)`.
+std::function<sq::expr::Tree(const Field &)> quantile_of(double q, std::string method) {
+    return [q, method = std::move(method)](const Field &x) {
+        return agg_of("quantile", x, {sq::agg::given("q", q), sq::agg::given("method", method)});
+    };
+}
+
+/// A call of one argument.
+sq::expr::Tree unary(std::string_view function, sq::expr::Tree x) {
+    std::vector<sq::expr::Tree> args;
+    args.push_back(std::move(x));
+    return sq::expr::call(function, std::move(args));
+}
+
+/// A call of two arguments.
+sq::expr::Tree binary(std::string_view function, sq::expr::Tree left, sq::expr::Tree right) {
+    std::vector<sq::expr::Tree> args;
+    args.push_back(std::move(left));
+    args.push_back(std::move(right));
+    return sq::expr::call(function, std::move(args));
+}
+
+/// A step learning what it is given for every column, and applying the
+/// column as it is.
+class Spread final : public sq::step::Step {
+public:
+    explicit Spread(Builders builders) : builders_(std::move(builders)) {}
+
+    [[nodiscard]] std::string name() const override { return "spread"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        std::vector<std::string> all;
+        all.reserve(schema.size());
+        for (const Field &field : schema) {
+            all.push_back(field.name);
+        }
+        return all;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        for (const auto &[name, build] : builders_) {
+            learns.push_back({.name = name, .aggregate = build(x)});
+        }
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+private:
+    Builders builders_;
+};
+
+/// Return the value a step learned for a column under a name.
+duckdb::Value learned_value(const Values &values, std::string_view column, std::string_view name) {
+    for (const auto &column_values : values) {
+        if (column_values.column != column) {
+            continue;
+        }
+        for (const auto &[learned, value] : column_values.values) {
+            if (learned == name) {
+                return value;
+            }
+        }
+    }
+    FAIL("nothing learned for " << column << " under " << name);
+    return duckdb::Value();
+}
+
+/// Learn one step over a query.
+std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
+                              const sq::step::Step &step) {
+    const Input input = sq::compose::input(con, sql);
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    return sq::compose::learn(con, input, chain);
+}
+
+/// Return the names of a statement's stages, in order.
+std::vector<std::string> stages_of(const duckdb::SelectStatement &statement) {
+    std::vector<std::string> stages;
+    for (const auto &[name, info] : statement.node->cte_map.map) {
+        stages.push_back(name.GetIdentifierName());
+    }
+    return stages;
+}
+
+/// Return how many window operators of DuckDB's physical plan of a statement
+/// number rows (`row_number`), the one sort of the values: read from its plan
+/// as JSON, each such operator printing its projection once. A window over
+/// the small tally of counts (each tag's start) is not one of them.
+std::size_t windows_in_plan(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
+    auto explain = duckdb::make_uniq<duckdb::ExplainStatement>(
+        statement.Copy(), duckdb::ExplainType::EXPLAIN_STANDARD,
+        duckdb::ProfilerPrintFormat::JSON());
+    const auto result = con.Query(std::move(explain));
+    INFO((result->HasError() ? result->GetError() : std::string()));
+    REQUIRE_FALSE(result->HasError());
+    std::size_t windows = 0;
+    for (auto chunk = result->Fetch(); chunk && chunk->size() > 0; chunk = result->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            const std::string plan = chunk->GetValue(1, row).ToString();
+            const std::string_view operator_name = R"("Projections": "row_number() OVER)";
+            for (auto at = plan.find(operator_name); at != std::string::npos;
+                 at = plan.find(operator_name, at + 1)) {
+                ++windows;
+            }
+        }
+    }
+    return windows;
+}
+
+} // namespace
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): each value is numpy's
+// for the rows its test writes.
+
+TEST_CASE("the median of an even count averages the two middle values", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of}});
+    const auto values =
+        learn_one(con, "SELECT * FROM (VALUES (3.0), (1.0), (4.0), (2.0)) t(x)", step);
+    CHECK(learned_value(values.front(), "x", "median") == duckdb::Value::DOUBLE(2.5));
+}
+
+TEST_CASE("the median of one value is that value", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of},
+                       {"low", quantile_of(0.1, "averaged_inverted_cdf")},
+                       {"high", quantile_of(0.9, "linear")}});
+    const auto values = learn_one(con, "SELECT 5.0 AS x", step);
+    CHECK(learned_value(values.front(), "x", "median") == duckdb::Value::DOUBLE(5.0));
+    CHECK(learned_value(values.front(), "x", "low") == duckdb::Value::DOUBLE(5.0));
+    CHECK(learned_value(values.front(), "x", "high") == duckdb::Value::DOUBLE(5.0));
+}
+
+TEST_CASE("NULL and NaN are left out of a quantile", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of}});
+    const auto values = learn_one(
+        con, "SELECT * FROM (VALUES (1.0), (NULL), (2.0), ('NaN'::DOUBLE), (3.0), (4.0)) t(x)",
+        step);
+    CHECK(learned_value(values.front(), "x", "median") == duckdb::Value::DOUBLE(2.5));
+}
+
+TEST_CASE("the linear and averaged_inverted_cdf methods match numpy", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"l10", quantile_of(0.1, "linear")},
+                       {"l25", quantile_of(0.25, "linear")},
+                       {"l90", quantile_of(0.9, "linear")},
+                       {"a10", quantile_of(0.1, "averaged_inverted_cdf")},
+                       {"a25", quantile_of(0.25, "averaged_inverted_cdf")},
+                       {"a90", quantile_of(0.9, "averaged_inverted_cdf")},
+                       {"a50", quantile_of(0.5, "averaged_inverted_cdf")}});
+    const auto values =
+        learn_one(con, "SELECT CAST(i AS DOUBLE) AS x FROM range(7, 0, -1) r(i)", step);
+    // numpy.quantile([1, 2, 3, 4, 5, 6, 7], q, method=...).
+    CHECK(learned_value(values.front(), "x", "l10") == duckdb::Value::DOUBLE(1.6));
+    CHECK(learned_value(values.front(), "x", "l25") == duckdb::Value::DOUBLE(2.5));
+    CHECK(learned_value(values.front(), "x", "l90") == duckdb::Value::DOUBLE(6.4));
+    CHECK(learned_value(values.front(), "x", "a10") == duckdb::Value::DOUBLE(1.0));
+    CHECK(learned_value(values.front(), "x", "a25") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.front(), "x", "a90") == duckdb::Value::DOUBLE(7.0));
+    CHECK(learned_value(values.front(), "x", "a50") == duckdb::Value::DOUBLE(4.0));
+
+    // A whole n * q averages two ranks: numpy.quantile([1, 2, 3, 4], 0.5,
+    // method='averaged_inverted_cdf') is 2.5.
+    const Spread half({{"a50", quantile_of(0.5, "averaged_inverted_cdf")}});
+    const auto even =
+        learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0)) t(x)", half);
+    CHECK(learned_value(even.front(), "x", "a50") == duckdb::Value::DOUBLE(2.5));
+}
+
+TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    constexpr int columns = 200;
+    // Column c<k> holds k + 1 to k + 5, in no order: its median is k + 3.
+    std::string select = "SELECT ";
+    for (int k = 0; k < columns; ++k) {
+        select += std::format("{}(i * 7 % 5) + {} AS c{}", k == 0 ? "" : ", ", k + 1, k);
+    }
+    select += " FROM range(5) r(i)";
+    const Input input = sq::compose::input(con, select);
+    const Spread step({{"median", median_of}});
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+
+    const auto statement = sq::compose::learn_statement(con, input, chain);
+    REQUIRE(statement);
+    const auto stages = stages_of(*statement);
+    CHECK(std::ranges::count(stages, std::string("l01_spread_quantile")) == 1);
+    CHECK(windows_in_plan(con, *statement) == 1);
+
+    const auto values = sq::compose::learn(con, input, chain);
+    for (int k = 0; k < columns; ++k) {
+        INFO("column c" << k);
+        CHECK(learned_value(values.front(), std::format("c{}", k), "median") ==
+              duckdb::Value::DOUBLE(k + 3));
+    }
+}
+
+TEST_CASE("a quantile of a column with only missing values is NULL", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of}});
+    // The rows reach the step, so it learns; what it does with a NULL is its
+    // own (a scaler refuses it).
+    const auto values = learn_one(
+        con, "SELECT * FROM (VALUES (1.0, NULL::DOUBLE), (2.0, 'NaN'::DOUBLE)) t(a, b)", step);
+    CHECK(learned_value(values.front(), "a", "median") == duckdb::Value::DOUBLE(1.5));
+    CHECK(learned_value(values.front(), "b", "median").IsNull());
+
+    const auto alone = learn_one(con, "SELECT * FROM (VALUES (NULL::DOUBLE), (NULL)) t(b)", step);
+    CHECK(learned_value(alone.front(), "b", "median").IsNull());
+}
+
+TEST_CASE("iqr learns as two quantiles of one sort", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, "SELECT CAST(i AS DOUBLE) AS x FROM range(8, 0, -1) r(i)");
+    const Spread step({{"iqr", [](const Field &x) { return agg_of("iqr", x); }}});
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto statement = sq::compose::learn_statement(con, input, chain);
+    REQUIRE(statement);
+    CHECK(std::ranges::count(stages_of(*statement), std::string("l01_spread_quantile")) == 1);
+    CHECK(windows_in_plan(con, *statement) == 1);
+    // numpy.quantile([1, ..., 8], 0.75) - numpy.quantile([1, ..., 8], 0.25).
+    const auto values = sq::compose::learn(con, input, chain);
+    CHECK(learned_value(values.front(), "x", "iqr") == duckdb::Value::DOUBLE(6.25 - 2.75));
+}
+
+TEST_CASE("a quantile is found anywhere in a learned value", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // Beside an aggregate, and inside one, where it is read on every row.
+    const Spread step(
+        {{"sum", [](const Field &x) { return binary("+", median_of(x), agg_of("mean", x)); }},
+         {"centred", [](const Field &x) {
+              return unary("favg",
+                           binary("-", sq::expr::present(sq::expr::column(x.name)), median_of(x)));
+          }}});
+    const auto values =
+        learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (10.0)) t(x)", step);
+    CHECK(learned_value(values.front(), "x", "sum") == duckdb::Value::DOUBLE(2.5 + 4.0));
+    CHECK(learned_value(values.front(), "x", "centred") == duckdb::Value::DOUBLE(1.5));
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

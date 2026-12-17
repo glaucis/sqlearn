@@ -37,11 +37,15 @@ struct Field {
 /// The columns reaching a step, in their order.
 using Schema = std::vector<Field>;
 
-/// One value a step learns for a column: its name and the aggregate over the
-/// column that computes it.
+/// One value a step learns for a column: its name, the aggregate over the
+/// column that computes it, and whether the step keeps it to itself.
 struct Learn {
     std::string name;
     expr::Tree aggregate;
+    /// Kept to the step: its `after_learn` reads it, then it is dropped, so
+    /// nothing learned after (`.learned`, the values `apply` writes in)
+    /// holds it. A check's value, such as the scaler's `infinite`.
+    bool hidden = false;
 };
 
 /// A column's learned values, in the order `to_learn` gave them.
@@ -152,7 +156,9 @@ public:
     [[nodiscard]] virtual Applied to_apply(const Field &x, const Learned &learned) const = 0;
 
     /// Be told what the step learned, once after learning; a step checks
-    /// its values here. Does nothing unless overridden.
+    /// its values here. Does nothing unless overridden. In a pipeline every
+    /// step's values are read first, then each step is told, the last step
+    /// first, so a later step's refusal leaves no earlier step told.
     /// @param values What it learned, by column.
     virtual void after_learn(const Values &values) const { (void)values; }
 
@@ -171,6 +177,19 @@ public:
     /// unless overridden.
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
+
+    /// Return the shortest call that rebuilds the step, for its `repr`, when
+    /// the step picks it (`sq.impute.median(cols='age')`). Nothing unless
+    /// overridden: the step prints as its kind called with its settings by
+    /// keyword.
+    /// @param settings The settings differing from their defaults, each its
+    ///     name and `repr`, in the order of the step's parameters.
+    /// @return The call, or nothing.
+    [[nodiscard]] virtual std::optional<std::string>
+    call(std::span<const std::pair<std::string, std::string>> settings) const {
+        (void)settings;
+        return std::nullopt;
+    }
 };
 
 /// Return the error for reading a learned name nothing learned: the one
