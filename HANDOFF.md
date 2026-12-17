@@ -3,13 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-16 · Branch: `main`, the last push `a72feed2` (`push.yml`
-green on all five places, run 49809478601) · Since then, **not pushed**: 29
-commits, #115's spec, plans, the trial's findings (docs only) and part 2,
-merged at `0fe5bea9` (tests only, no production change) · Checks: `just loop`
-passed on all three at part 2's tip `8a536fbb`, the merge's content; the two
-docs commits after it (`e2213d39` and this file's) passed `just check local
-all`, so a push needs one more `just loop`
+Updated: 2026-12-17 · Branch: `change-detection-part-3` (part 3 of #115,
+built, **not merged**, not pushed), off `main` at `12fcba1c` · `main`'s last
+push `a72feed2` (`push.yml` green on all five places, run 49809478601); since
+then, not pushed: #115's spec, plans, the trial's findings and part 2, merged
+at `0fe5bea9` · Checks: `just loop` passed on all three at part 3's fix wave
+tip `e877b1d2` (content `072f8261`); this file's commit (docs only) passed
+`just check local all`, so a push needs one more `just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -58,27 +58,36 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   the C++ and C APIs, files, relations, datasets and generated sequences;
   two file cases today's key gets wrong are strict expected failures
   (part 4 fixes them). Waits on him: the push.
-- **Where a fresh session starts: part 3, tables and views** (he continues
-  there, as he asked on 2026-12-16). Read the spec, the
-  index plan, then `docs/plans/2026-12-16-change-detection-part-3-tables.md`
-  (6 tasks), and the research page's "The trial" T1 to T8 with its appendix
-  "The trial's code" (`trial_writes.cpp` and `trial_sources.cpp`, the
-  starting point of Tasks 1 and 4). Nothing of part 3 is started. Ask him
-  how to carry it out (part 2 was subagent-driven, his choice; a plain
-  branch in the main checkout, as he asked for the trial, e.g.
-  `change-detection-part-3`). Then parts 4, 5, 6, each with its plan beside
-  the index plan.
-- **What part 3 must know from part 2:** every change test reads through
-  `tests/library/_changes.py`'s `assert_key`, which asserts exactly one full
-  read per read: part 3 relaxes that one line when a sign saves the read,
-  and lowers `test_each_read_of_a_table_is_one_full_read`'s count with a
-  reason. The oracle `_fresh_key` must bypass part 3's memory (part 3's Task
-  2 makes it call `forget_all` around its read). A new Python test file
-  needs `conftest.py` and `_changes.py` as Bazel `data`, and its `_py313` and
-  `_py314` twins in `engine/bazel/skipped_on_windows.txt`'s `[dev]` and
-  `[release]`. Three table tests (rolled-back write, same file twice,
-  read-only file) no change to today's code fails: they pin today's
-  answers against part 3's shortcut.
+- **Part 3, group A (tables and views), built on `change-detection-part-3`, not
+  merged, not pushed** (2026-12-16 to 2026-12-17, his "yes subagents";
+  `docs/plans/archived/2026-12-16-change-detection-part-3-tables.md`, 21 commits
+  after `12fcba1c`, this one included). A DuckDB table or view nobody wrote to
+  since its last key is keyed with no read. In `engine/src/session`: the write
+  count (`writes.*`, a commit hook per database, plus an instance-wide settings
+  generation moved by every statement that may set something), the memory of
+  signs (`signs.*`, 4096 entries, least recently used dropped; the oracle
+  `_fresh_key` bypasses it, `_forget_signs` and `_reset_session` empty it), the
+  sign of a name from its bound plan (`sources.*`: an allowed list of plan nodes
+  and DuckDB's own consistent functions, lambda bodies walked, every setting,
+  every variable, DuckDB's settings version, the doubts), and `reading.cpp`'s
+  `key_by_sign`. A plain table counts its own database and is hashed by its
+  fully qualified name; a view, or a table with a generated column, counts every
+  attached database. Subagent-driven: every task reviewed, 9 fix rounds in all
+  (each a stale-answer hole the reviewers reproduced and closed), the branch
+  reviewed whole, its fix wave re-reviewed clean. Checks at `e877b1d2`:
+  `just check local all`, `just verify local`, `session_test_sanitized` (99
+  cases, no report; its size now medium), `just loop` on all three.
+  **A2 withdrawn**: a database file attached again is hashed once (the
+  cross-attachment recall gave a stale key when a copy was renamed over the path
+  while attached; spec §4.2's note). Waits on him: the merge into `main` and the
+  push; the rulings below.
+- **Where a fresh session starts: part 4, files**
+  (`docs/plans/2026-12-16-change-detection-part-4-files.md`), once part 3 is
+  merged, or on the branch if he says so. Part 5 must know: `filing()` gives
+  a `Kind::query` no sign, so a relation's SQL is never remembered (part 5
+  files it by its text and every count); a relation's `sql_query()` now
+  shows the qualified name. Part 6 must correct the spec's sentence that
+  `nextval` moves no count (it moves the count by 1, a needless hash).
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -222,6 +231,38 @@ run; both stay unarchived until it runs), ADR 0089.
   starts `push.yml`, so the ref runs `bazel.yml` twice at once.
 
 ## Waiting on the user
+
+- **#115 part 3: the merge into `main`, and the agent's rulings, his to
+  overrule** (2026-12-17; the commit messages carry each one's reason).
+  The oracle bypasses the memory instead of emptying it. A function is
+  trusted only when DuckDB's own (made by its system transaction) and
+  consistent: `internal` is true for a Python function too. A view is filed
+  by its text, settings and variables, so two connections keep two entries.
+  A table's sign holds every setting (a `TIMESTAMPTZ` inside a struct keys
+  differently after `SET TimeZone`), read again after the hash; variables
+  too (a generated column reads them); DuckDB's settings version. A plain
+  table is hashed by its qualified name and counts its own database; a view
+  or a table with a generated column counts every attached database (a name
+  whose meaning shifts during the read). A settings generation, moved by
+  every statement that may set something (`SET`, `USE`, `EXECUTE`, `CALL`,
+  `LOAD`, `set_config`'s memory `SET`): it needs DuckDB's
+  `CanRequestRebind()`, so **every statement on a hooked connection is
+  planned from a copy of its parse tree** (one deep copy each, a cost on a
+  huge `INSERT … VALUES`; DuckDB's own tests never run a plan made that
+  way). Every sign holds all 168 settings (about 6 KB, up to about 50 MB
+  at 4096 entries), and each read queries `duckdb_settings()` once or
+  twice, unmeasured. Any attached database not DuckDB's own or remote, and
+  on Windows one attached read-only, puts every view (and generated-column
+  table) of the connection in doubt. A file attached again hashes once
+  (A2 withdrawn). `set_config` on a busy connection skips the count (its
+  reads always hash). `nextval` in a `SELECT` moves the count. The
+  sanitized session test is size medium. Residual: a setting changed from
+  C++ without a statement and set back within one hash. Not stale, costs
+  only: an unordered view keeps one key while unwritten (#116); sqlearn's
+  stream copy rehashes every view. Older than #115, his to decide: G2's
+  content key itself follows `TimeZone` for a `TIMESTAMPTZ` inside a nested
+  value; `read("g")` under `search_path = 'o.main,memory.main'` refuses a
+  table DuckDB resolves. (since 2026-12-17)
 
 - **G2's departures and rulings, his to overrule**: ADR 0100's "Departures
   from the old Python" (the message form, DuckDB's size parser and its
@@ -499,8 +540,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 3, tables and views** (part 2 merged, not pushed)
-   ("In progress" above; part 2's plan need not wait).
+0. **#115: merge part 3 into `main` on his word, then part 4, files**
+   ("In progress" above), then parts 5 and 6.
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.

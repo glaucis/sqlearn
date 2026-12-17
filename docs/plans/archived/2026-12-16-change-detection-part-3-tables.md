@@ -29,14 +29,14 @@ today's `content_key`, remembered unless in doubt.
 (`ExtensionCallback`, `ClientContextState`, `MetaTransaction`, `Planner`,
 `StatementProperties`), Catch2, RapidCheck, nanobind, pytest.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md) §4.1,
-§4.2, §4.5 (E1 uses Task 5's sign), §8; the trial's T1 to T8 and their code in
-[the research](../questions/change-detection-metadata.md)'s appendix, "The
-trial's code", the starting point for Tasks 1 and 4.
+**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
+§4.1, §4.2, §4.5 (E1 uses Task 5's sign), §8; the trial's T1 to T8 and their
+code in [the research](../../questions/change-detection-metadata.md)'s appendix,
+"The trial's code", the starting point for Tasks 1 and 4.
 
 ## Global Constraints
 
-The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
 
 - Part 2's tests pass unchanged after every task; only their counts of full
   reads go down, and each lowered count is asserted.
@@ -266,14 +266,18 @@ hashed once (the spec's A2 note).*
 
 ### Task 6: The five places
 
-- [ ] **Step 1:** `just check local all`, `just test local engine python`,
+- [x] **Step 1:** `just check local all`, `just test local engine python`,
   `just verify local`, `just loop`; skip lists as part 2's Task 7 says.
   Under MSVC, `writes.cpp` and `sources.cpp` call DuckDB core only (the
   bindings rule in the index plan's constraints).
-- [ ] **Step 2:** A fresh reviewer of the whole part against this plan's
+- [x] **Step 2:** A fresh reviewer of the whole part against this plan's
   Review Focus; its fixes tested red then green. Tick this plan, set the
   index plan's state, `HANDOFF.md`; commit. A push on Tomas's word.
 - The final review's fix wave ran (2026-12-17, ruling 14): the build under
   the locked Clang, a session reset forgetting the signs, each lowered count
   asserted, a plain table filed by its connection's settings, no lock on a
   commit that wrote nothing, and these documents.
+- Checks at the fix wave's tip (2026-12-17): `just check local all`,
+  `just verify local`, `//engine/tests/session:session_test_sanitized` (99
+  cases, no report) and `just loop` on macOS, Linux arm64 and Windows arm64,
+  all passed. Not pushed, not merged.
