@@ -563,19 +563,19 @@ std::string named_origin(const nb::handle &origin) {
     }
 }
 
-/// A file key's matches: real path to (size, modification time).
-using Stats = std::map<std::string, std::pair<std::int64_t, std::int64_t>>;
+/// A file key's matches: real path to its fields, as the key holds them.
+using Stats = std::map<std::string, std::vector<nb::object>>;
 
-/// Read a file key's matches: the first three fields of each, all a saved
-/// key and today's share.
+/// Read a file key's matches: at least the first three fields of each (path,
+/// size, modification time), all a saved key and today's share.
 /// @param key `("file", ((path, size, mtime_ns, ...), ...))`.
 /// @return The matches.
 Stats file_stats(const nb::handle &key) {
     Stats files;
     for (const nb::handle entry : nb::cast<nb::sequence>(fields(key, 2).at(1))) {
-        const auto stat = fields(entry, 3);
-        files[nb::cast<std::string>(stat.at(0))] = {nb::cast<std::int64_t>(stat.at(1)),
-                                                    nb::cast<std::int64_t>(stat.at(2))};
+        auto stat = fields(entry, 3);
+        auto path = nb::cast<std::string>(stat.at(0));
+        files[std::move(path)] = std::move(stat);
     }
     return files;
 }
@@ -602,11 +602,35 @@ std::optional<std::string> matches_clause(std::string_view verb, const Stats &fr
     return std::format("it {} {}", verb, names);
 }
 
+/// Say whether two matches of one path differ in the fields `[first, last)`
+/// both hold; a field one key's form lacks is no fact that changed.
+/// @param a One match's fields.
+/// @param b The other's.
+/// @param first The first field compared.
+/// @param last One past the last.
+/// @return True when any of them differs.
+bool fields_differ(const std::vector<nb::object> &a, const std::vector<nb::object> &b,
+                   std::size_t first, std::size_t last) {
+    const auto end = std::min({last, a.size(), b.size()});
+    for (std::size_t i = first; i < end; ++i) {
+        if (!a.at(i).equal(b.at(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Say what differs between two file keys of the same source.
 /// @param saved The key the saved file holds.
 /// @param now The key now.
 /// @return The reasons, as the old `_why_changed`.
 std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
+    // A match's fields: path, size and modification time, the other facts
+    // (change time, birth time, identity, identity's high half, device),
+    // then the bytes' hash and the footer.
+    constexpr std::size_t kOtherFacts = 3;
+    constexpr std::size_t kBytes = 8;
+    constexpr std::size_t kFooter = 9;
     const auto before = file_stats(saved);
     const auto after = file_stats(now);
     std::vector<std::string> said;
@@ -616,16 +640,27 @@ std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
             said.push_back(std::move(*clause));
         }
     }
-    const bool differs = std::ranges::any_of(before, [&after](const auto &entry) {
-        const auto found = after.find(entry.first);
-        return found != after.end() && found->second != entry.second;
-    });
-    if (differs) {
+    const auto any_differ = [&before, &after](std::size_t first, std::size_t last) {
+        return std::ranges::any_of(before, [&](const auto &entry) {
+            const auto found = after.find(entry.first);
+            return found != after.end() && fields_differ(entry.second, found->second, first, last);
+        });
+    };
+    // The plainest reason alone: a rewrite moves the change time with the
+    // size or time, and the bytes and footer with any fact.
+    if (any_differ(1, kOtherFacts)) {
         said.emplace_back("its size or modification time differs");
+    } else if (any_differ(kOtherFacts, kBytes)) {
+        said.emplace_back("its file system's facts differ: its change time, identity or device");
+    } else if (any_differ(kBytes, kFooter)) {
+        said.emplace_back("its bytes differ");
+    } else if (any_differ(kFooter, kFooter + 1)) {
+        said.emplace_back("its Parquet footer differs");
     }
     if (said.empty()) {
-        // The keys differ in the facts the clauses above do not read.
-        said.emplace_back("its file system's facts differ: its change time, identity or device");
+        // Equal in every field both hold: a key of another form (one saved
+        // before sqlearn read every fact).
+        said.emplace_back("sqlearn now keys its files another way");
     }
     std::string text;
     for (const auto &one : said) {

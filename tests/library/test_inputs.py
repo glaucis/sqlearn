@@ -1008,6 +1008,60 @@ def test_a_file_whose_other_facts_changed_since_saved_says_so(tmp_path, monkeypa
     )
 
 
+def test_a_file_whose_bytes_alone_changed_since_saved_says_so(tmp_path, monkeypatch):
+    """Every fact equal, only the bytes' hash differs (a file saved while
+    too fresh, rewritten within its clock's tick): the reason names the
+    bytes, never the file system's facts."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, "b" * 64, None),)),
+            "p.json",
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, "a" * 64, None),)),
+        )
+    assert str(caught[0].message) == (
+        "c.csv changed since the values in p.json were learned (its bytes "
+        "differ), so sqlearn learned them again. Fix: save the pipeline again "
+        "to keep the new values."
+    )
+
+
+@pytest.mark.parametrize(
+    ("saved", "now", "reason"),
+    [
+        # A key saved before every fact was read: its form, not a fact.
+        (
+            (1, 1),
+            (1, 1, 4, None, 7, 0, 1, None, None),
+            "sqlearn now keys its files another way",
+        ),
+        # Facts and bytes equal, the footer's digest not.
+        (
+            (1, 1, 4, None, 7, 0, 1, None, (3, "a" * 64)),
+            (1, 1, 4, None, 7, 0, 1, None, (3, "b" * 64)),
+            "its Parquet footer differs",
+        ),
+    ],
+)
+def test_a_file_key_of_another_form_or_footer_says_so(
+    tmp_path, monkeypatch, saved, now, reason
+):
+    """No fact differs: the reason says what does, never the facts."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin, ("file", ((real, *now),)), "p.json", ("file", ((real, *saved),))
+        )
+    assert f"were learned ({reason}), so" in str(caught[0].message)
+
+
 def test_a_glob_that_matches_other_files_says_which(tmp_path):
     """Files that now match or no longer match are named."""
     origin = ("file", str(tmp_path), "d*.csv")
