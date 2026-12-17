@@ -157,7 +157,13 @@ inline constexpr std::chrono::seconds kFreshMargin{10};
 /// fresh under equal facts, no longer fresh, is hashed once more: the same
 /// bytes and facts are remembered as no longer fresh, and from then on its
 /// key, bytes' hash included, comes from the memory with no read. Any other
-/// match is keyed by its facts alone, with no read.
+/// match is keyed by its facts alone, with no byte read: a Parquet file's
+/// footer is read, and the match remembered (its facts read again after the
+/// footer, and equal), so a later read recalls it with no read at all;
+/// unless the glob has more matches than the memory holds, when none of its
+/// matches not fresh is remembered and each read reads their footers again.
+/// A match gone since the glob, or whose facts or bytes cannot be read,
+/// keys the whole input by its content.
 /// @param con The connection whose `glob` finds them.
 /// @param pattern A path or glob.
 /// @param now The moment sqlearn looks: the clock, or a moment a test

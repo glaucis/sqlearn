@@ -3,9 +3,10 @@
 /// source to the sign it had and the data key computed for it, so a later read
 /// whose sign is equal gives the remembered key without hashing the data. It
 /// holds signs and keys only: no data and no reference to a user's object.
-/// Two such memories: one of tables and views, whose sign is a `Sign` and
-/// whose key a `ContentKey`; one of local files learned too fresh (spec
-/// 4.3), whose sign is the file's facts and whose key its bytes' hash.
+/// Two such memories, of `kBound` entries each: one of tables and views,
+/// whose sign is a `Sign` and whose key a `ContentKey`; one of local files
+/// (spec 4.3), whose sign is the file's facts and whose key its bytes' hash
+/// when it was learned too fresh, and its Parquet footer.
 #pragma once
 
 #include "session/facts.hpp"
@@ -29,10 +30,11 @@ struct Sign {
     auto operator<=>(const Sign &) const = default;
 };
 
-/// What the memory of files keeps of a file learned too fresh, under its
-/// facts: its bytes' hash, and whether the facts were still too fresh when
-/// it was remembered (then the bytes are hashed once more before the entry
-/// is trusted).
+/// What the memory of files keeps of a file, under its facts: its bytes'
+/// hash when it was learned too fresh (none for a file not fresh when first
+/// read, which its facts alone key), whether the facts were still too fresh
+/// when it was remembered (then the bytes are hashed once more before the
+/// entry is trusted), and its Parquet footer.
 struct FileMemo {
     /// The lowercase hex SHA-256 of its bytes, or nothing for a file never
     /// learned fresh, which its facts alone key.
@@ -88,8 +90,7 @@ private:
 
 /// The memory of tables and views.
 using SignMemory = Memory<Sign, ContentKey>;
-/// The memory of local files learned too fresh, filed by `"file:"` and the
-/// file's real path.
+/// The memory of local files, filed by `"file:"` and the file's real path.
 using FileMemory = Memory<FileFacts, FileMemo>;
 
 // Both are compiled once, in signs.cpp.

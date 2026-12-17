@@ -205,7 +205,7 @@ TEST_CASE("a name with a lone surrogate is a UserError, never a crash") {
 }
 #endif
 
-TEST_CASE("a birth time is given on macOS and Linux") {
+TEST_CASE("a birth time is given on every place, where its file system keeps one") {
     const Folder folder;
     const auto file = folder.path / "a.csv";
     write(file, "x\n1\n");

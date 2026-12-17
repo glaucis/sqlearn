@@ -42,6 +42,9 @@ namespace sq::session {
 namespace {
 
 constexpr std::int64_t billion = 1'000'000'000;
+// A time past these ends is held at the nearest: two such times compare
+// equal though they differ, and the change time, which the system sets to
+// the moment of a write, still moves when the file is written.
 constexpr std::int64_t most = std::numeric_limits<std::int64_t>::max();
 constexpr std::int64_t least = std::numeric_limits<std::int64_t>::min();
 #if defined(__linux__)
