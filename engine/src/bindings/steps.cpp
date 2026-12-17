@@ -388,16 +388,36 @@ std::string kind_of(nb::handle value) {
 /// Return a step's name, as a pipeline names a step given alone: its
 /// `default_name()`, "step" for `sq.Step` itself (the old
 /// `Step.default_name`), a subclass's own when it overrides it; "step" for an
-/// object with none.
+/// object with none. What the method raises passes through unchanged, as
+/// for its other methods.
 /// @param step The step.
 /// @return The name.
-/// @throws nanobind::type_error When `default_name()` gives no str.
+/// @throws core::StepError When `default_name()` gives no str, or text
+///     UTF-8 cannot hold, naming the step's class (position 0: no chain
+///     holds it yet).
 std::string default_name(nb::handle step) {
     const nb::object method = nb::getattr(step, "default_name", nb::none());
     if (method.is_none()) {
         return "step";
     }
-    return utf8(method(), "step's default name");
+    const nb::object given = method();
+    const auto cls = kind_of(step);
+    if (!nb::isinstance<nb::str>(given)) {
+        const auto kind = kind_of(given);
+        constexpr std::string_view vowels = "aeiouAEIOU";
+        const std::string_view article =
+            !kind.empty() && vowels.contains(kind.front()) ? "an" : "a";
+        throw core::StepError(
+            std::format("{}.default_name returned {} {}, not a str.", cls, article, kind),
+            "a step's name labels the output keep adds and names the step in its errors.",
+            "return a str, such as \"clip\".", cls, 0);
+    }
+    try {
+        return utf8(given, "step's default name");
+    } catch (const core::UserError &error) {
+        throw core::StepError(std::format("{}.default_name returned text UTF-8 cannot hold.", cls),
+                              error.why(), error.fix(), cls, 0);
+    }
 }
 
 /// Say whether a callable takes a second positional argument, as the old

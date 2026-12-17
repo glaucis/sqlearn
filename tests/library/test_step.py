@@ -350,3 +350,37 @@ def test_a_plain_steps_kept_output_is_named_step():
     out = step.apply(ages(1))
     assert out.columns == ["age", "age_step"]
     assert out.fetchall() == [(1, 2)]
+
+
+def test_a_default_name_that_is_not_a_str_is_refused_naming_the_class():
+    """A `default_name()` returning anything but a str is the step's error,
+    naming its class.
+    Break: the bindings convert the return with `utf8` alone: a bare
+    TypeError that names no class.
+    """
+
+    class Numbered(sq.Step):
+        def default_name(self):
+            return 7
+
+    with pytest.raises(StepError) as raised:
+        Numbered(to_apply=lambda x: x).apply(ages(1))
+    assert str(raised.value) == (
+        "Numbered.default_name returned an int, not a str. Why: a step's name "
+        "labels the output keep adds and names the step in its errors. Fix: "
+        'return a str, such as "clip".'
+    )
+    assert raised.value.step == "Numbered"
+    assert raised.value.position == 0
+
+
+def test_a_default_name_that_raises_passes_its_error_through():
+    """What `default_name()` raises reaches the caller unchanged, as what
+    `to_learn` raises does."""
+
+    class Broken(sq.Step):
+        def default_name(self):
+            raise ValueError("no name")
+
+    with pytest.raises(ValueError, match="no name"):
+        Broken(to_apply=lambda x: x).apply(ages(1))
