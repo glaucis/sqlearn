@@ -56,7 +56,7 @@ confirms is its §5.3.
 | `agg/__init__.py` | 4 | G1: none, it re-exports | All of it: `sq.agg`'s names | `agg/aggregates.py` | Not profiled |
 | `_config.py` | 4 | G2: the configuration and the connection | `sq.set_config`, `sq.get_config`; the user's connection passed through | `_errors.py`, `_memory.py` (in a function), `_output.py` (types only) | Not profiled |
 | `_memory.py` | 4 | G2: the memory budget | Nothing | `_config.py`, `_errors.py` | Not profiled |
-| `_inputs.py` | 4 | G2: reading an input into a relation and its data key | Data frames handed to DuckDB | `_config.py`, `_errors.py`, `_expr.py`, `_selectors.py` | Not profiled |
+| `_inputs.py` | 4 | G2: reading an input into a relation and its data key (a sign first, the hash only in doubt: ADR 0101) | Data frames handed to DuckDB | `_config.py`, `_errors.py`, `_expr.py`, `_selectors.py` | Not profiled |
 | `_step.py` | 4 | G3: the step contract the C++ steps implement | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
 | `_compose.py` | 4 | G3: the compositor, the one place SQL is rendered (ADR 0015), with the quantiles' sort (`_quantile_ctes`) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
 | `_plan.py` | 4 | G3: the run planner | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |

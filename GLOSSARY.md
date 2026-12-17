@@ -23,19 +23,40 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   learned (each step's learned values, the columns and types `apply` needs)
   and the fingerprint of the data they came from. Absent from a recipe.
 - **Data key:** what the engine's reading of an input gives to say whether data
-  changed: a local file or glob by every fact each match's file system keeps
-  (real path, size, modification, change and birth times, identity and
-  device; #115), with its bytes' hash when it is too fresh to trust its facts
-  and a Parquet file's footer digest, everything else (a data frame, an array,
-  Arrow, Polars, a relation, a table, a remote file) by its **content hash**,
-  the row count and DuckDB's hash of each row with its row number, with the
-  column names and types. The learning store files a step's learned values by
-  it. _Avoid_: fingerprint (the old word for the hash).
+  changed. Known first by a **sign**, a fact that costs no read of the data, and
+  hashed only in doubt (ADR 0101, #115): a DuckDB table, view or relation by
+  its database's **write count** (with its settings and variables), a local
+  file or glob by every fact each match's file system keeps (real path, size,
+  modification, change and birth times, identity and device), with its bytes'
+  hash when it is **too fresh** and a Parquet file's footer digest. Whatever
+  has no sign (a data frame, an array, Arrow, Polars, a stream, a remote file,
+  a table of another kind of database) is keyed by its **content hash**, the
+  row count and DuckDB's hash of each row with its row number, with the column
+  names and types. The learning store files a step's learned values by it.
+  _Avoid_: fingerprint (the old word for the hash).
 - **Stable key:** a data key made of facts that mean the same in every process
   (a file's facts, its bytes' hash and footer digest, or a content hash), so a
   saved pipeline can be loaded and found again. Since G2 (ADR 0100) every data
   key is stable: the old live key held a connection token that only one
-  process knows. Loading a saved pipeline fills the store by it.
+  process knows. A table's, view's or relation's key is its content hash, as
+  the write count is a sign of one process alone and is never in the key (ADR
+  0101). Loading a saved pipeline fills the store by it.
+- **Write count:** the number of writing commits of one attached database
+  (`write_count`, kept by a commit hook sqlearn installs). It only goes up and
+  moves for every committed write of any kind and from any connection, never
+  for a read, a rollback or a write to another database. It is the sign of a
+  table, view or relation: unchanged, the remembered key is given with no read
+  (ADR 0101).
+- **Memory of signs:** the session's record, process-wide, of the sign each
+  table, view, relation and local file was read with and the key it gave
+  (`signs()`, `SignMemory`; `file_signs()` for files), at most 4096 entries a
+  part, the least recently used forgotten first. The sign is read before the
+  data; equal to the remembered one, the remembered key is given. Holds signs
+  and keys, never data; empty after a restart (ADR 0101).
+- **Too fresh:** a local file whose modification or change time is within 10
+  seconds of the moment sqlearn looks, so it could be written again with every
+  fact unchanged. Its bytes are hashed and kept in its key until it is not
+  fresh (ADR 0101).
 - **Stream:** an input DuckDB can read only once (an Arrow reader, a Polars
   LazyFrame): sqlearn copies it once into its own private database, so it can
   be hashed and read again, and the user's stream is theirs again.
