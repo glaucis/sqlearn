@@ -16,8 +16,12 @@
 #include "select/select.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/parser/expression/columnref_expression.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -44,8 +48,9 @@ using From = std::shared_ptr<const std::vector<int>>;
 
 /// A column at some point of the chain, as the planner sees it. A name of
 /// nothing stands for a group of columns a dynamic step creates, whose names
-/// are known only once it learns; a type of nothing for any type. A column
-/// known by name is known by type.
+/// are known only once it learns; a type of nothing for any type, as when a
+/// static step writes a column and its type cannot be known without data
+/// (ADR 0074: a wrong guess costs a run, never a wrong result).
 struct Column {
     std::optional<std::string> name;
     std::optional<duckdb::LogicalType> type;
@@ -107,14 +112,34 @@ bool may_read(const select::Selector &cols, const Column &column, const Names &n
     return !column.type || cols.may_match(step::selectable(*column.type));
 }
 
+/// Return the type of a static step's output, when it is known without data:
+/// the column itself, unchanged, keeps its type; any other expression (a
+/// cast, a call, a constant) is of a type only binding knows.
+/// @param output The output's expression.
+/// @param x The column, its type nothing when not known.
+/// @return The type, or nothing for any.
+std::optional<duckdb::LogicalType> type_of(const duckdb::ParsedExpression &output,
+                                           const Column &x) {
+    if (output.GetExpressionClass() != duckdb::ExpressionClass::COLUMN_REF) {
+        return std::nullopt;
+    }
+    const auto &reference = output.Cast<duckdb::ColumnRefExpression>();
+    if (reference.IsQualified() || !x.name ||
+        reference.GetColumnName().GetIdentifierName() != *x.name) {
+        return std::nullopt;
+    }
+    return x.type;
+}
+
 /// Return a static step's outputs for a column, as the compositor labels
 /// them: its `to_apply` called once, with references in place of its
 /// learned values.
 /// @param placed The step.
 /// @param x The column.
-/// @param declared Whether it declares itself static, so a failure is
-///     raised; an undeclared step whose apply cannot be read here is planned
-///     as one output, as learning will find what it gives.
+/// @param declared Whether it declares itself static and the column's type
+///     is known, so a failure is raised; any other step whose apply cannot
+///     be read here is planned as one output, as learning will find what it
+///     gives.
 /// @return Whether `to_apply` gave one expression, and the outputs.
 std::pair<bool, std::vector<step::Output>> static_outputs(const Placed &placed,
                                                           const step::Field &x, bool declared) {
@@ -167,37 +192,35 @@ public:
         columns_.push_back(std::move(column));
     }
 
-    /// Add a static step's outputs for a column known by name: a column
-    /// itself replaced, of its type; a labelled output created, of the type
-    /// of a kept column's one output or, for outputs, the type the step
-    /// creates.
+    /// Add a static step's outputs for a column known by name: the column
+    /// itself, replaced, and a kept column's one output, of the type its
+    /// expression has when known without data (`type_of`); a labelled output
+    /// of outputs, of the type the step creates.
     /// @param x The column.
     /// @param given Whether `to_apply` gave one expression, and the outputs.
     /// @param creates The type the step creates.
     /// @param made The outputs' ready run and the steps they come from.
     /// @param place The column's place among the step's inputs.
-    void outputs(const step::Field &x, const std::pair<bool, std::vector<step::Output>> &given,
+    void outputs(const Column &x, const std::pair<bool, std::vector<step::Output>> &given,
                  const std::optional<duckdb::LogicalType> &creates, const Column &made,
                  std::size_t place) {
         const auto &[one, outputs] = given;
         for (const step::Output &output : outputs) {
+            const auto type = one ? type_of(*output.expression, x) : creates;
             if (output.label.empty()) {
-                passed({.name = x.name, .type = x.type, .ready = made.ready, .from = made.from},
+                passed({.name = x.name, .type = type, .ready = made.ready, .from = made.from},
                        place);
             } else {
-                created({.name = std::nullopt,
-                         .type = one ? std::optional(x.type) : creates,
-                         .ready = made.ready,
-                         .from = made.from},
-                        x.name, output.label, place);
+                created(
+                    {.name = std::nullopt, .type = type, .ready = made.ready, .from = made.from},
+                    x.name.value_or(""), output.label, place);
             }
         }
     }
 
     /// Return the columns, the created ones named as the compositor names
     /// them (ADR 0035). While an unknown group might hold any name, so might
-    /// they, and they stay unknown; a column of unknown type is not known by
-    /// name either.
+    /// they, and they stay unknown.
     /// @param placed The step.
     /// @return The columns, in order.
     /// @throws core::StepError When the step gives one column itself twice.
@@ -205,7 +228,7 @@ public:
         if (all_known_) {
             const auto names = detail::output_names(named_, placed);
             for (std::size_t at = 0; at < columns_.size(); ++at) {
-                if (created_.at(at) && columns_.at(at).type) {
+                if (created_.at(at)) {
                     columns_.at(at).name = names.at(at);
                 }
             }
@@ -342,14 +365,9 @@ Placed Planner::place(const step::Step &step) const {
                   .name = step.name(),
                   .columns = {},
                   .schema = known()};
-    if (auto columns = unless_refused([&] { return step.inputs(placed.schema); })) {
-        placed.columns = std::move(*columns);
-    } else {
-        placed.columns.reserve(placed.schema.size());
-        for (const step::Field &field : placed.schema) {
-            placed.columns.push_back(field.name);
-        }
-    }
+    // The known columns' types are exact, so a refusal of them repeats on
+    // the real schema: it is raised here, naming the step.
+    placed.columns = detail::as_step(placed, [&] { return step.inputs(placed.schema); });
     return placed;
 }
 
@@ -360,8 +378,11 @@ Planner::Reading Planner::read(const Placed &placed, const Names &names) const {
     const Names chosen(placed.columns.begin(), placed.columns.end());
     for (std::size_t at = 0; at < columns_.size(); ++at) {
         const Column &column = columns_.at(at);
-        const bool writes = column.name ? chosen.contains(*column.name)
-                                        : !reading.cols || may_read(*reading.cols, column, names);
+        // A column known by name and type is chosen by `inputs`; one of a
+        // type not known, or an unknown group, by what the selector may read.
+        const bool writes = column.name && column.type
+                                ? chosen.contains(*column.name)
+                                : !reading.cols || may_read(*reading.cols, column, names);
         reading.writes.at(at) = writes;
         // With no cols, it reads every column reaching it.
         reading.reads.at(at) = writes || !reading.cols;
@@ -403,8 +424,10 @@ void Planner::add(const step::Step &step) {
     const step::Kind kind =
         detail::as_step(placed, [&] { return kind_of(step, placed.schema, *memory_); });
     Names names;
-    for (const step::Field &field : placed.schema) {
-        names.insert(field.name);
+    for (const Column &column : columns_) {
+        if (column.name) {
+            names.insert(*column.name);
+        }
     }
     const Reading reading = read(placed, names);
     auto [learn, depends] = learning(reading, names);
@@ -486,16 +509,20 @@ void Planner::write_static(const Placed &placed, const Reading &reading, int rea
         if (!writes) {
             continue;
         }
-        if (!column.name || !column.type) {
-            // An unknown group written stays unknown; with `keep`, beside it.
+        if (!column.name) {
+            // An unknown group written stays unknown, of a type now unknown
+            // too (the step may cast it); with `keep`, beside it.
             written.passed(
-                {.name = std::nullopt, .type = column.type, .ready = ready, .from = from}, at);
+                {.name = std::nullopt, .type = std::nullopt, .ready = ready, .from = from}, at);
             continue;
         }
-        const step::Field field{.name = *column.name, .type = *column.type};
-        written.outputs(field, static_outputs(placed, field, declared), step.creates(),
-                        {.name = std::nullopt, .type = std::nullopt, .ready = ready, .from = from},
-                        at);
+        // A column of a type not known is shown to `to_apply` as SQLNULL,
+        // and a failure on it is never raised: the type is the planner's.
+        const step::Field field{.name = *column.name,
+                                .type = column.type.value_or(duckdb::LogicalType::SQLNULL)};
+        written.outputs(
+            column, static_outputs(placed, field, declared && column.type), step.creates(),
+            {.name = std::nullopt, .type = std::nullopt, .ready = ready, .from = from}, at);
     }
     columns_ = std::move(written).columns(placed);
 }

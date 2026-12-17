@@ -22,8 +22,10 @@ struct StepRuns {
     /// The run from which its outputs reach later steps: its learn run for a
     /// static step, the run after for a dynamic one.
     int apply_run;
-    /// The earlier steps whose outputs it reads, followed back through the
-    /// graph of columns, as their indices in the chain from 0, ascending.
+    /// The earlier steps whose outputs or removals decide what it reads,
+    /// followed back through the graph of columns, as their indices in the
+    /// chain from 0, ascending; not an ordering of runs (a step it depends
+    /// on may apply in a run after this one learns).
     std::vector<int> depends_on;
     /// Its kind, declared or inspected.
     step::Kind kind;
@@ -53,20 +55,22 @@ struct Runs {
 /// adds an unknown copy of each input, of its type. A static step's created
 /// columns are named by the compositor's one naming (ADR 0035), from its
 /// `to_apply` called once a column with references in place of its learned
-/// values; a replaced column keeps its type, a created one has the type the
-/// step `creates`, and is unknown, name and type, when it declares none. The
-/// schema reaching each step is computed here, never by preparing SQL.
+/// values. A column the step returns unchanged keeps its type; any other
+/// output of one expression, and any unknown group a static step writes, is
+/// of a type not known (a cast changes it), which any selector may match; a
+/// labelled output has the type the step `creates`, any when it declares
+/// none. The schema reaching each step is computed here, never by preparing
+/// SQL.
 /// @param input The columns of the chain's input.
 /// @param chain The steps, in order.
 /// @param memory The session's inspections, for an undeclared step's kind.
 /// @return Each step's runs, the run feeding the output, and the count.
-/// @throws core::StepError For a step declaring both kinds, from an
-///     undeclared step's `inputs` while it is inspected, from a declared
-///     static step's `to_learn` or `to_apply`, or for a step giving one
-///     column itself twice, naming the step and its position. A step's
-///     `inputs` refusing the planned columns is not raised here: learning
-///     refuses it on the real schema, and the planner counts the step as
-///     reading every column.
+/// @throws core::StepError For a step declaring both kinds, from a step's
+///     `inputs` (the known columns' types are exact, so its refusal repeats
+///     on the real schema), from a declared static step's `to_learn` or
+///     `to_apply` on a column of a known type, or for a step giving one
+///     column itself twice, naming the step and its position.
+/// @throws core::Error From a step's `inputs`, a bug.
 /// @throws duckdb::InterruptException When the connection is interrupted
 ///     during a step's method.
 /// @throws core::Stop When a step's method was stopped (the user's

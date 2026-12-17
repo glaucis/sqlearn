@@ -13,7 +13,9 @@
 #include "select/select.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/parser/expression/cast_expression.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
@@ -56,6 +58,7 @@ enum class Gives : unsigned char {
     expression, ///< One expression: the column itself.
     outputs,    ///< Two outputs, labelled `low` and `high`.
     stops,      ///< A stop the bindings raise for Python's KeyboardInterrupt.
+    casts,      ///< The column cast to VARCHAR.
 };
 
 /// A test step: its kind, its `cols` and its declarations as it is told.
@@ -67,6 +70,8 @@ struct Spec {
     bool keep = false;
     bool keeps_inputs = false;
     bool copies_inputs = false;
+    /// Whether `inputs` is stopped, as by Python's KeyboardInterrupt.
+    bool inputs_stop = false;
     Gives gives = Gives::expression;
     std::optional<std::string> identity;
 };
@@ -79,6 +84,9 @@ public:
     [[nodiscard]] std::string name() const override { return spec_.name; }
 
     [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        if (spec_.inputs_stop) {
+            throw sq::core::Stop(std::make_exception_ptr(std::runtime_error("interrupted")));
+        }
         if (spec_.cols) {
             return spec_.cols->resolve(sq::step::selectable(schema));
         }
@@ -112,6 +120,9 @@ public:
         }
         case Gives::stops:
             throw sq::core::Stop(std::make_exception_ptr(std::runtime_error("interrupted")));
+        case Gives::casts:
+            return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::VARCHAR,
+                                                             sq::expr::column(x.name));
         }
         return sq::expr::column(x.name);
     }
@@ -235,7 +246,7 @@ TEST_CASE("a chain of static steps is one run", "[compose][plan]") {
     CHECK(runs.steps.at(2).depends_on == std::vector{0, 1});
 }
 
-TEST_CASE("a dynamic step alone is one run", "[compose][plan]") {
+TEST_CASE("a dynamic step alone learns in one run, its output in the next", "[compose][plan]") {
     const auto runs = plan({dynamic(named("city"), duckdb::LogicalType::INTEGER)});
     // It learns in one run; its columns are ready in the run after, which an
     // apply builds after learning anyway (spec §4.4, "A step alone").
@@ -360,11 +371,67 @@ TEST_CASE("a static step's created column is known by its name", "[compose][plan
     const auto after = plan({dynamic(named("city"), duckdb::LogicalType::INTEGER), split,
                              stable(Selector::cols({"age_low"}))});
     CHECK(learn_runs(after) == std::vector{0, 0, 1});
-    // Of no type declared, they are not known by name or type either.
+    // Of no type declared, they are known by name, of any type: a text
+    // selector reads them, and the city the encoder took away.
     split.creates = std::nullopt;
     const auto untyped = plan({split, dynamic(named("city"), duckdb::LogicalType::INTEGER),
-                               stable(Selector::cols({"age_low"}))});
-    CHECK(learn_runs(untyped) == std::vector{0, 0, 1});
+                               stable(Selector::cols({"age_low"})), stable(Selector::string())});
+    CHECK(learn_runs(untyped) == std::vector{0, 0, 0, 0});
+    CHECK(untyped.steps.at(2).depends_on == std::vector{0});
+    CHECK(untyped.steps.at(3).depends_on == std::vector{0, 1, 2});
+}
+
+TEST_CASE("a static step writing an unknown group makes its type unknown", "[compose][plan]") {
+    // The encoder creates integers; a static step casts them to text: a text
+    // selector after it must wait for the encoder, or it would miss them.
+    Spec cast = stable(Selector::numeric());
+    cast.gives = Gives::casts;
+    const auto runs = plan(
+        {dynamic(named("city"), duckdb::LogicalType::INTEGER), cast, stable(Selector::string())});
+    CHECK(learn_runs(runs) == std::vector{0, 1, 1});
+    CHECK(runs.steps.at(2).depends_on == std::vector{0, 1});
+    // A known column cast is of a type not known: a text selector reads it.
+    Spec age = stable(named("age"));
+    age.gives = Gives::casts;
+    const auto known = plan({age, stable(Selector::string())});
+    CHECK(known.steps.at(1).depends_on == std::vector{0});
+    // Returned unchanged, it keeps its type: the text selector does not.
+    const auto kept = plan({stable(named("age")), stable(Selector::string())});
+    CHECK(kept.steps.at(1).depends_on.empty());
+}
+
+TEST_CASE("a step whose inputs refuse the known columns is refused by the planner",
+          "[compose][plan]") {
+    class Refuses final : public sq::step::Step {
+    public:
+        [[nodiscard]] std::string name() const override { return "refuses"; }
+        [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+            (void)schema;
+            throw sq::core::StepError("cannot scale column 'city', which is VARCHAR.", "why", "fix",
+                                      "refuses", 0);
+        }
+        [[nodiscard]] Learns to_learn(const Field &x) const override {
+            (void)x;
+            return {};
+        }
+        [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+            (void)learned;
+            return sq::expr::column(x.name);
+        }
+        [[nodiscard]] bool learns() const override { return false; }
+        [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+    };
+    const Fake first(stable(named("age")));
+    const Refuses refuses;
+    const std::array<const sq::step::Step *, 2> chain{&first, &refuses};
+    Inspections memory;
+    try {
+        (void)plan_runs(input(), chain, memory);
+        FAIL("planned a step whose inputs refused");
+    } catch (const sq::core::StepError &error) {
+        CHECK(std::string(error.what()) == "cannot scale column 'city', which is VARCHAR.");
+        CHECK(error.position() == 2);
+    }
 }
 
 TEST_CASE("a static step's to_apply is called once a column it reads", "[compose][plan]") {
@@ -440,6 +507,12 @@ TEST_CASE("a stop inside a step's method passes through the planner", "[compose]
     // An undeclared one too: never read as "it cannot be applied".
     stops.declared = std::nullopt;
     CHECK_THROWS_AS(plan({stops}), sq::core::Stop);
+    // A stop inside `inputs`, declared or not.
+    Spec choosing = stable(named("age"));
+    choosing.inputs_stop = true;
+    CHECK_THROWS_AS(plan({choosing}), sq::core::Stop);
+    choosing.declared = std::nullopt;
+    CHECK_THROWS_AS(plan({choosing}), sq::core::Stop);
 }
 
 TEST_CASE("an empty chain is one run", "[compose][plan]") {
@@ -516,9 +589,9 @@ bool reads(const Drawn &step, const Seen &column, const std::vector<Seen> &colum
 }
 
 /// Return the columns after a drawn step: a static step rewrites what it
-/// reads in place; a dynamic step takes away what it certainly reads (a
-/// selector may read only part of an unknown group, whose rest stays), then
-/// adds one unknown group of the type it creates when it read anything.
+/// reads in place (an unknown group then of any type); a dynamic step takes away what it certainly
+/// reads (a selector may read only part of an unknown group, whose rest stays), then adds one
+/// unknown group of the type it creates when it read anything.
 /// @param step The step.
 /// @param me Its index.
 /// @param columns The columns reaching it.
@@ -534,6 +607,10 @@ std::vector<Seen> after(const Drawn &step, int me, const std::vector<Seen> &colu
         Seen column = columns.at(c);
         if (read.at(c) && !step.is_dynamic) {
             column.writer = me;
+            if (column.name.empty()) {
+                // A static step may change an unknown group's type.
+                column.type = std::nullopt;
+            }
         }
         const bool taken =
             read.at(c) && step.is_dynamic && (!column.name.empty() || step.reads == 0);
