@@ -45,6 +45,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <format>
 #include <functional>
 #include <memory>
@@ -598,53 +599,101 @@ bool keyed_by_repr(nb::handle value) {
     return !value.type().attr("__repr__").is(object_repr);
 }
 
-/// Return a Python step's identity: its class's module, qualified name and
-/// number, and the repr of each `__init__` setting as the instance holds it;
-/// nothing when a setting cannot key it, or Python cannot read it. The GIL
-/// must be held.
+/// Return a step's class as its identity names it: its module, qualified
+/// name and number. The GIL must be held.
+/// @param cls The class.
+/// @return `<module>.<qualname>#<number>`, no number for `sq.Step` itself.
+std::string class_key(nb::handle cls) {
+    std::string out = printable(nb::str(cls.attr("__module__"))) + "." +
+                      printable(nb::str(cls.attr("__qualname__")));
+    const nb::object own = cls.attr("__dict__");
+    if (nb::cast<bool>(own.attr("__contains__")(identity_attribute))) {
+        // str() of the number, as a handle: nb::str of an object takes it as
+        // a str already.
+        const nb::object number = own.attr("__getitem__")(identity_attribute);
+        out += "#" + printable(nb::str(nb::handle(number)));
+    }
+    return out;
+}
+
+/// Return a setting as the instance holds it under its parameter's name.
+/// One held otherwise (kept as `self._mode`, a property, a slot) cannot be
+/// read, so the step has no identity and is inspected each time, never
+/// answered for another setting. sq.Step's own `__init__` holds `to_learn`
+/// and `to_apply` only when given: absent, the class's method is the
+/// setting, its default. The GIL must be held.
+/// @param held The instance's `__dict__`.
+/// @param one The `__init__` parameter.
+/// @param own_init Whether `__init__` is sq.Step's own.
+/// @return The value, or nothing when it cannot be read.
+std::optional<nb::object> held_setting(const nb::object &held, nb::handle one, bool own_init) {
+    const nb::object name = one.attr("name");
+    if (nb::cast<bool>(held.attr("__contains__")(name))) {
+        return held.attr("__getitem__")(name);
+    }
+    if (own_init && (name.equal(py_str("to_learn")) || name.equal(py_str("to_apply")))) {
+        return one.attr("default");
+    }
+    return std::nullopt;
+}
+
+/// Return a Python step's identity: its class (`class_key`), and the repr
+/// of each `__init__` setting as the instance holds it under the
+/// parameter's name; nothing when a setting is not held so
+/// (`held_setting`), cannot key it (`keyed_by_repr`), or Python cannot read
+/// it. The GIL must be held.
 /// @param object The step.
 /// @return The identity, or nothing.
 std::optional<std::string> identity_of(nb::handle object) {
     try {
         const nb::handle cls = object.type();
-        std::string out = printable(nb::str(cls.attr("__module__"))) + "." +
-                          printable(nb::str(cls.attr("__qualname__")));
-        const nb::object own = cls.attr("__dict__");
-        if (nb::cast<bool>(own.attr("__contains__")(identity_attribute))) {
-            // str() of the number, as a handle: nb::str of an object takes it
-            // as a str already.
-            const nb::object number = own.attr("__getitem__")(identity_attribute);
-            out += "#" + printable(nb::str(nb::handle(number)));
-        }
+        std::string out = class_key(cls) + "(";
         const nb::module_ inspect = nb::module_::import_("inspect");
         const nb::object parameter = inspect.attr("Parameter");
         const nb::object held = nb::getattr(object, "__dict__", nb::dict());
-        out += '(';
+        const nb::object init = cls.attr("__init__");
+        const bool own_init =
+            nb::getattr(init, "__module__", nb::none()).equal(py_str("sqlearn._steps")) &&
+            nb::getattr(init, "__qualname__", nb::none()).equal(py_str("Step.__init__"));
         std::string_view separator;
         bool first = true;
         for (const nb::handle one :
-             inspect.attr("signature")(cls.attr("__init__")).attr("parameters").attr("values")()) {
-            if (std::exchange(first, false)) {
-                continue; // self
-            }
+             inspect.attr("signature")(init).attr("parameters").attr("values")()) {
             const nb::object kind = one.attr("kind");
-            if (kind.is(parameter.attr("VAR_POSITIONAL")) ||
+            if (std::exchange(first, false) || kind.is(parameter.attr("VAR_POSITIONAL")) ||
                 kind.is(parameter.attr("VAR_KEYWORD"))) {
-                continue;
+                continue; // self, *args, **kwargs
             }
-            const nb::object value = held.attr("get")(one.attr("name"), one.attr("default"));
-            if (!keyed_by_repr(value)) {
+            const auto value = held_setting(held, one, own_init);
+            if (!value || !keyed_by_repr(*value)) {
                 return std::nullopt;
             }
             out += std::exchange(separator, ", ");
-            out += printable(nb::str(one.attr("name"))) + "=" + repr_text(value);
+            out += printable(nb::str(one.attr("name"))) + "=" + repr_text(*value);
         }
         return out + ')';
     } catch (nb::python_error &error) {
-        if (!error.matches(PyExc_Exception)) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
             throw; // KeyboardInterrupt and its kind stop it
         }
         return std::nullopt; // never remembered: inspected each time
+    }
+}
+
+/// Call a step's own Python method: a KeyboardInterrupt, a SystemExit or a
+/// MemoryError it raises becomes `core::Stop`, which no catch of a step's
+/// failures takes (an inspection would read it as a dynamic step), and
+/// `guarded` raises it again as Python raised it. The GIL must be held.
+/// @param call The call.
+/// @return What it returns.
+template <class Call> nb::object stoppable(const Call &call) {
+    try {
+        return call();
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw core::Stop(std::current_exception());
+        }
+        throw;
     }
 }
 
@@ -683,7 +732,7 @@ public:
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
         const nb::gil_scoped_acquire acquire;
-        const nb::object given = to_learn_(column(x));
+        const nb::object given = stoppable([&] { return to_learn_(column(x)); });
         if (!is_mapping(given)) {
             throw core::StepError(
                 std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
@@ -722,7 +771,8 @@ public:
         if (to_apply_.is_none()) {
             return from_python(xs);
         }
-        const nb::object given = two_ ? to_apply_(xs, inside_of(x, learned)) : to_apply_(xs);
+        const nb::object given =
+            stoppable([&] { return two_ ? to_apply_(xs, inside_of(x, learned)) : to_apply_(xs); });
         const nb::object type = expression_type();
         if (is_expression(given, type)) {
             return from_python(given);

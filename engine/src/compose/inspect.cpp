@@ -6,6 +6,7 @@
 /// identity until the session forgets it.
 #include "compose/compose.hpp"
 
+#include "core/error.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <format>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -36,6 +38,9 @@ namespace {
 ///     anything thrown.
 /// @throws core::StepError From the step's `inputs`.
 /// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws core::Stop When the step's method was stopped (the user's
+///     interrupt in Python).
+/// @throws std::bad_alloc When memory ran out.
 step::Kind inspect(const step::Step &step, const step::Schema &reaching) {
     const auto columns = step.inputs(reaching);
     step::Field x{.name = "x", .type = duckdb::LogicalType::SQLNULL};
@@ -61,6 +66,10 @@ step::Kind inspect(const step::Step &step, const step::Schema &reaching) {
                                                            : step::Kind::dynamic;
     } catch (const duckdb::InterruptException &) {
         throw; // an interrupt stops the inspection; it says nothing of the step
+    } catch (const core::Stop &) {
+        throw; // the user's interrupt, raised inside a Python step
+    } catch (const std::bad_alloc &) {
+        throw; // memory ran out: nothing to learn of the step
     } catch (...) {
         // A failure on a reference means the step needs a value only learning
         // knows (ADR 0075): never shown, it makes the step dynamic.

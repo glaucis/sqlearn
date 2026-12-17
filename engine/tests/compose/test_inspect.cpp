@@ -9,6 +9,7 @@
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/exception.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
@@ -18,9 +19,11 @@
 
 #include <array>
 #include <cstddef>
+#include <exception>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <new>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -44,10 +47,13 @@ using sq::step::Schema;
 
 /// What a probe's `to_apply` gives.
 enum class Gives : unsigned char {
-    expression,     ///< One expression: the column minus its learned `low`.
-    outputs,        ///< A mapping of fixed labels: `low` and `high`.
-    throws,         ///< A failure, whatever it is given.
-    needs_the_value ///< A failure when `low` is not a known value.
+    expression,      ///< One expression: the column minus its learned `low`.
+    outputs,         ///< A mapping of fixed labels: `low` and `high`.
+    throws,          ///< A failure, whatever it is given.
+    needs_the_value, ///< A failure when `low` is not a known value.
+    interrupts,      ///< DuckDB's interrupt.
+    stops,           ///< A stop the bindings raise for Python's KeyboardInterrupt.
+    exhausts         ///< Memory running out.
 };
 
 /// A step whose `to_apply` gives what it is told to, and counts its calls.
@@ -92,6 +98,12 @@ public:
         }
         case Gives::throws:
             throw std::runtime_error("this step cannot be applied");
+        case Gives::interrupts:
+            throw duckdb::InterruptException();
+        case Gives::stops:
+            throw sq::core::Stop(std::make_exception_ptr(std::runtime_error("interrupted")));
+        case Gives::exhausts:
+            throw std::bad_alloc();
         case Gives::needs_the_value:
             if (learned.value("low") == nullptr) {
                 throw std::runtime_error("low is not known yet");
@@ -251,4 +263,25 @@ TEST_CASE("declaring both kinds is refused", "[compose][inspect]") {
         CHECK(error.step() == "both");
         CHECK(error.position() == 2);
     }
+}
+
+TEST_CASE("an interrupt during an inspection stops it and is not remembered",
+          "[compose][inspect]") {
+    Inspections memory;
+    const Probe interrupted(Gives::interrupts, std::nullopt, "interrupted()");
+    CHECK_THROWS_AS(kind_of(interrupted, reaching(), memory), duckdb::InterruptException);
+    const Probe stopped(Gives::stops, std::nullopt, "stopped()");
+    try {
+        (void)kind_of(stopped, reaching(), memory);
+        FAIL("kind_of did not let the stop through");
+    } catch (const sq::core::Stop &stop) {
+        // What the bindings stopped with is kept, to be raised again.
+        CHECK_THROWS_AS(std::rethrow_exception(stop.inner()), std::runtime_error);
+    }
+    const Probe exhausted(Gives::exhausts, std::nullopt, "exhausted()");
+    CHECK_THROWS_AS(kind_of(exhausted, reaching(), memory), std::bad_alloc);
+    CHECK(memory.size() == 0);
+    // Asked again, each is inspected again, never answered from memory.
+    CHECK_THROWS_AS(kind_of(stopped, reaching(), memory), sq::core::Stop);
+    CHECK(stopped.calls() == 2);
 }

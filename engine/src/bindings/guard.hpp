@@ -65,7 +65,8 @@ namespace sq::bindings {
 /// @throws nanobind::python_error When the value's `__repr__` raises.
 [[nodiscard]] std::string repr_text(nanobind::handle value);
 
-/// Run `body`, letting what Python and DuckDB raise pass as they are, and
+/// Run `body`, letting what Python and DuckDB raise pass as they are (a
+/// `core::Stop` raising again what it holds), and
 /// turning a user's error into sqlearn.errors.SqlearnError (StepError for a
 /// step's), sqlearn's own errors and any other C++ exception into
 /// sqlearn.errors.InternalError, so nothing crashes the interpreter.
@@ -74,6 +75,8 @@ namespace sq::bindings {
 template <typename Body> decltype(auto) guarded(Body &&body) {
     try {
         return std::forward<Body>(body)();
+    } catch (const core::Stop &stop) {
+        std::rethrow_exception(stop.inner()); // what stopped, as Python raised it
     } catch (const nanobind::python_error &) {
         throw;
     } catch (const nanobind::builtin_exception &) {

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <exception>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -117,6 +118,26 @@ public:
 private:
     std::string step_;
     int position_;
+};
+
+/// A stop the user asked for, or one nothing should carry on past, raised
+/// inside a step's own method: Python's KeyboardInterrupt, SystemExit or
+/// MemoryError. Never a step's failure: whatever catches a step's failures
+/// lets it through, and the bindings raise what it holds again.
+class Stop : public std::exception {
+public:
+    /// Hold what stopped.
+    /// @param inner The exception to raise again.
+    explicit Stop(std::exception_ptr inner) noexcept : inner_(std::move(inner)) {}
+
+    /// Return what stopped.
+    /// @return The exception to raise again.
+    [[nodiscard]] const std::exception_ptr &inner() const noexcept { return inner_; }
+
+    [[nodiscard]] const char *what() const noexcept override { return "stopped"; }
+
+private:
+    std::exception_ptr inner_;
 };
 
 /// The warnings sqlearn's C++ can issue, each a class of sqlearn.errors.

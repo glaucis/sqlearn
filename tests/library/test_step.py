@@ -669,3 +669,56 @@ def test_two_classes_of_one_name_are_two_identities():
     )
     assert engine._step_kind(first(), ages(1)) == "static"
     assert engine._step_kind(second(), ages(1)) == "dynamic"
+
+
+class Interrupted(sq.Step):
+    """A step whose `to_apply` is interrupted, as by Ctrl-C."""
+
+    calls = 0
+
+    def to_apply(self, x, learned):
+        """Raise KeyboardInterrupt."""
+        type(self).calls += 1
+        raise KeyboardInterrupt
+
+
+def test_an_interrupt_during_an_inspection_reaches_the_user():
+    """A KeyboardInterrupt in `to_apply` stops the inspection, and is not
+    remembered as dynamic. Break: catch it as any failure: dynamic is
+    returned, and the second call answers from memory.
+    """
+    Interrupted.calls = 0
+    for _ in range(2):
+        with pytest.raises(KeyboardInterrupt):
+            engine._step_kind(Interrupted(["age"]), ages(1))
+    assert Interrupted.calls == 2
+
+
+class Encoder(sq.Step):
+    """A step keeping its setting under another name, `_mode`, whose kind
+    the setting decides."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, mode="fixed"):
+        super().__init__(cols)
+        self._mode = mode
+
+    def to_apply(self, x, learned):
+        """One expression for "fixed", outputs for "onehot"."""
+        type(self).calls += 1
+        if self._mode == "fixed":
+            return x
+        return {"a": x, "b": x}
+
+
+def test_a_setting_kept_under_another_name_leaves_no_identity():
+    """`mode` is not in the instance's attributes, so it cannot key the
+    answer: each step is inspected, and each gets its own kind. Break: key
+    by the parameter's default: "onehot" recalls "fixed"'s static.
+    """
+    Encoder.calls = 0
+    assert engine._step_kind(Encoder(["age"], mode="fixed"), ages(1)) == "static"
+    assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
+    assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
+    assert Encoder.calls == 3

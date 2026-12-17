@@ -106,8 +106,8 @@ private:
 /// `x` of no type when it reads none), then `to_apply` with references in
 /// place of its learned values (`step::Learned::references`, stage `learn`,
 /// slots `v0`, `v1`, ...). One expression back is static; outputs back, or
-/// anything thrown (caught and never shown, as a value only learning knows
-/// may be needed), is dynamic. A step declaring both kinds is refused by
+/// anything else thrown (caught and never shown, as a value only learning
+/// knows may be needed), is dynamic. A step declaring both kinds is refused by
 /// `place`, not here.
 /// @param step The step.
 /// @param reaching The columns reaching it.
@@ -117,6 +117,9 @@ private:
 ///     not catch.
 /// @throws duckdb::InterruptException When the connection is interrupted
 ///     during the inspection.
+/// @throws core::Stop When the step's method was stopped (the user's
+///     interrupt in Python); nothing is remembered.
+/// @throws std::bad_alloc When memory ran out; nothing is remembered.
 [[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
                                  Inspections &memory);
 
