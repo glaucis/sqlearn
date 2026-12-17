@@ -486,6 +486,10 @@ run; both stay unarchived until it runs), ADR 0089.
   the session, that repairs refused data such as infinity as missing and
   warns, so a pipeline runs through; his idea, for later); #122 (the
   quantiles' gather, quadratic in the quantiles a stage asks, inherited);
+  #123 (faster paths chosen by data type, accuracy first: quantiles by
+  counting values where few are distinct, the standard deviation of
+  integers in one pass, exact integer sums; after G3, each measured on his
+  go-ahead; his "accuracy is priority, then speed");
   #120 (users extend sqlearn's own steps with
   `to_learn`/`to_apply`, `super()` giving the C++ step's expressions; today
   refused by ADR 0102's guard; its own spec after G3, before G6). (since
