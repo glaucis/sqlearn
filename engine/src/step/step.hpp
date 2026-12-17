@@ -175,6 +175,19 @@ public:
     /// unless overridden.
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
+
+    /// Return the shortest call that rebuilds the step, for its `repr`, when
+    /// the step picks it (`sq.impute.median(cols='age')`). Nothing unless
+    /// overridden: the step prints as its kind called with its settings by
+    /// keyword.
+    /// @param settings The settings differing from their defaults, each its
+    ///     name and `repr`, in the order of the step's parameters.
+    /// @return The call, or nothing.
+    [[nodiscard]] virtual std::optional<std::string>
+    call(std::span<const std::pair<std::string, std::string>> settings) const {
+        (void)settings;
+        return std::nullopt;
+    }
 };
 
 /// Return the error for reading a learned name nothing learned: the one

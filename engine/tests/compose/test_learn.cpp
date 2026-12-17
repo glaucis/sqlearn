@@ -115,6 +115,46 @@ private:
     mutable std::vector<Values> told_;
 };
 
+/// A step reading every column and learning the mean of one alone, as an
+/// imputer with a dict of one aggregate and constants does.
+class MeanOfOne final : public sq::step::Step {
+public:
+    explicit MeanOfOne(std::string learned) : learned_(std::move(learned)) {}
+
+    [[nodiscard]] std::string name() const override { return "mean_of_one"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return chosen({}, schema);
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        if (x.name == learned_) {
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::present(sq::expr::column(x.name)));
+            learns.push_back(
+                {.name = "mean", .aggregate = sq::expr::call("favg", std::move(args))});
+        }
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    void after_learn(const Values &values) const override { told_ = values; }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    /// Return what `after_learn` was told.
+    [[nodiscard]] const Values &told() const { return told_; }
+
+private:
+    std::string learned_;
+    mutable Values told_;
+};
+
 /// A step that learns nothing: it applies `x + 1`.
 class AddOne final : public sq::step::Step {
 public:
@@ -402,6 +442,26 @@ TEST_CASE("a step learning from no rows is refused", "[compose]") {
         CHECK(error.position() == 2);
     }
     CHECK(mean.told().empty());
+}
+
+TEST_CASE("every column a step reads has its values, one that learned nothing too", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 3.0 AS y, 'a' AS z");
+    const MeanOfOne step("y");
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto values = sq::compose::learn(con, input, chain);
+    REQUIRE(values.size() == 1);
+    for (const Values &learned : {values.front(), step.told()}) {
+        REQUIRE(learned.size() == 3);
+        CHECK(learned.at(0).column == "x");
+        CHECK(learned.at(0).values.empty());
+        CHECK(learned.at(1).column == "y");
+        CHECK(learned_value(learned, "y", "mean") == duckdb::Value::DOUBLE(3.0));
+        CHECK(learned.at(2).column == "z");
+        CHECK(learned.at(2).values.empty());
+    }
 }
 
 TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {

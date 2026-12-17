@@ -13,7 +13,7 @@
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
 
-#include "core/error.hpp"
+#include "core/expects.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
@@ -59,7 +59,6 @@
 #include <ranges>
 #include <span>
 #include <string>
-#include <string_view>
 #include <unordered_map> // IWYU pragma: keep
 #include <utility>
 #include <vector>
@@ -526,7 +525,8 @@ void drop_hidden(step::Values &values, std::span<const Slot> slots) {
 ///     values.
 /// @param placed The step.
 /// @param slots Its learn stage's slots.
-/// @return Its values, by column.
+/// @return Its values, by column: every column it reads, in order, one that
+///     learned nothing with no value.
 /// @throws core::StepError When no rows reached it.
 step::Values unpack(duckdb::DataChunk &row, std::size_t &at, const Placed &placed,
                     std::span<const Slot> slots) {
@@ -536,13 +536,19 @@ step::Values unpack(duckdb::DataChunk &row, std::size_t &at, const Placed &place
             "the data reaching it is empty, so there is nothing to learn.",
             "pass data with at least one row.", placed.name, placed.position);
     }
+    // Every column the step reads has its entry, one that learned nothing
+    // (an imputer's constant) too: `apply` reads the columns learned on
+    // from them.
     step::Values values;
-    for (const Slot &slot : slots) {
-        if (values.empty() || values.back().column != slot.column) {
-            values.push_back({.column = slot.column, .values = {}});
+    values.reserve(placed.columns.size());
+    auto slot = slots.begin();
+    for (const std::string &column : placed.columns) {
+        values.push_back({.column = column, .values = {}});
+        for (; slot != slots.end() && slot->column == column; ++slot) {
+            values.back().values.emplace_back(slot->name, row.GetValue(at++, 0));
         }
-        values.back().values.emplace_back(slot.name, row.GetValue(at++, 0));
     }
+    SQ_EXPECTS(slot == slots.end());
     return values;
 }
 

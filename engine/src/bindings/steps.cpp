@@ -19,6 +19,7 @@
 #include "group/group.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+#include "steps/impute.hpp"
 #include "steps/scale.hpp"
 
 #include "duckdb/common/types.hpp"
@@ -794,6 +795,142 @@ steps::Parts parts_of(nb::handle object) {
     return parts;
 }
 
+/// Return a fill value as the engine's checks read it (steps::GivenFill):
+/// None, an aggregate, an expression and the constant it holds, or any other
+/// value and the constant DuckDB makes of it. The GIL must be held.
+/// @param value The value given.
+/// @return Its classification.
+steps::GivenFill given_fill(nb::handle value) {
+    steps::GivenFill given{.is = steps::GivenFill::Is::value,
+                           .item = classify(value),
+                           .aggregate = aggregate_of(value),
+                           .constant = std::nullopt,
+                           .text = {}};
+    if (value.is_none()) {
+        given.is = steps::GivenFill::Is::none;
+    } else if (given.aggregate) {
+        given.is = steps::GivenFill::Is::aggregate;
+    } else if (is_expression(value, expression_type())) {
+        given.is = steps::GivenFill::Is::expression;
+        given.constant = constant_of(*from_python(value));
+        given.text = printable(nb::str(value));
+    } else {
+        try {
+            given.constant = constant_of(*constant_from_python(value));
+        } catch (nb::python_error &e) {
+            // A value DuckDB makes no constant of: the engine refuses it.
+            if (!e.matches(PyExc_TypeError)) {
+                throw;
+            }
+        }
+    }
+    return given;
+}
+
+/// Return a fill value as the step stores it, checked by the engine
+/// (steps::check_fill): None, the aggregate (the one of `sq.agg` for a
+/// name), `sq.fn.const(...)` for a text given as a constant that names an
+/// aggregate, or the value as given. The GIL must be held.
+/// @param value The value given.
+/// @param constant Whether it was given to `sq.impute.constant`.
+/// @return The setting.
+nb::object fill_setting(nb::handle value, bool constant) {
+    const steps::Fill fill = steps::check_fill(given_fill(value), constant);
+    if (fill.named && fill.aggregate) {
+        return nb::module_::import_("sqlearn.agg").attr(py_str(fill.aggregate->aggregate.name()));
+    }
+    if (fill.literal && !is_expression(value, expression_type())) {
+        return to_python(*constant_from_python(value));
+    }
+    return nb::borrow(value);
+}
+
+/// Return `cols=` read as names, as the engine reads it (group::column_names).
+/// The GIL must be held.
+/// @param cols The setting.
+/// @return The names; nothing when it is not names (a selector).
+std::optional<std::vector<std::string>> names_of(nb::handle cols) {
+    group::NamesGiven given;
+    if (nb::isinstance<nb::str>(cols)) {
+        given.is = group::NamesGiven::Is::text;
+        given.items.emplace_back(utf8(cols, "column name"));
+    } else if (nb::isinstance<nb::list>(cols) || nb::isinstance<nb::tuple>(cols)) {
+        given.is = group::NamesGiven::Is::sequence;
+        for (const nb::handle item : cols) {
+            given.items.push_back(nb::isinstance<nb::str>(item)
+                                      ? std::optional(utf8(item, "column name"))
+                                      : std::nullopt);
+        }
+    }
+    return group::column_names(given);
+}
+
+/// Check an imputer's columns and fill value, and return each as the step
+/// stores it: a dict's keys as its columns (refused beside other `cols=`)
+/// and each of its values checked, or `cols` as given and the value checked.
+/// @param cols The columns given.
+/// @param value The fill value, or a dict of column to fill value.
+/// @param constant Whether the value was given to `sq.impute.constant`.
+/// @return `(cols, value)`.
+nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant) {
+    return guarded([&] {
+        if (constant || !is_mapping(value)) {
+            return nb::make_tuple(cols, fill_setting(value, constant));
+        }
+        std::vector<std::string> keys;
+        nb::list names;
+        nb::dict stored;
+        for (const auto &[key, one] : pairs_of(nb::borrow(value))) {
+            const nb::str name = nb::str(key);
+            keys.push_back(utf8(name, "column name"));
+            names.append(name);
+            stored[name] = fill_setting(one, false);
+        }
+        steps::check_dict_cols(
+            keys, cols.is_none() ? std::nullopt : names_of(cols), !cols.is_none(),
+            [value] { return repr_text(value); }, [cols] { return repr_text(cols); });
+        return nb::make_tuple(names, stored);
+    });
+}
+
+/// Return a fill value as the engine's imputer takes it, from a setting
+/// `fill_setting` stored, checked again (a setting changed after it was made
+/// is refused as when given). The GIL must be held.
+/// @param setting The setting.
+/// @return The fill value, built by the user's own build for one of the
+///     user's own aggregates.
+steps::Fill fill_of(nb::handle setting) {
+    steps::Fill fill = steps::check_fill(given_fill(setting), false);
+    if (fill.aggregate && fill.aggregate->aggregate.kind() == agg::Kind::user) {
+        // The user's own build, called with the GIL taken back (the
+        // compositor runs with it released), its expression bridged as G1's.
+        fill.aggregate->build = [called = nb::borrow(setting)](expr::Tree x) {
+            const nb::gil_scoped_acquire acquire;
+            return from_python(called(to_python(*x)));
+        };
+    }
+    return fill;
+}
+
+/// Return an imputer as the engine takes it, read from its settings. The
+/// GIL must be held.
+/// @param object The step.
+/// @param settings Its `cols`, `keep` and `suffix`.
+/// @return The C++ step.
+std::unique_ptr<step::Step> impute_of(nb::handle object, Settings settings) {
+    const nb::object value = nb::getattr(object, "value", py_str("median"));
+    if (!is_mapping(value)) {
+        return std::make_unique<steps::Impute>(std::move(settings.cols), fill_of(value),
+                                               settings.keep, std::move(settings.suffix));
+    }
+    std::vector<std::pair<std::string, steps::Fill>> by_column;
+    for (const auto &[key, one] : pairs_of(value)) {
+        by_column.emplace_back(utf8(nb::str(key), "column name"), fill_of(one));
+    }
+    return std::make_unique<steps::Impute>(std::move(by_column), settings.keep,
+                                           std::move(settings.suffix));
+}
+
 /// Return the engine's own step a step's class names, its settings read from
 /// the object. The GIL must be held.
 /// @param object The step.
@@ -801,6 +938,9 @@ steps::Parts parts_of(nb::handle object) {
 /// @return The C++ step.
 /// @throws core::Error For a kind the engine has no step of (a bug).
 std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind) {
+    if (kind == "impute") {
+        return impute_of(object, settings_of(object));
+    }
     auto [cols, keep, suffix] = settings_of(object);
     if (kind == "scale.standard") {
         return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix),
@@ -855,6 +995,11 @@ public:
     [[nodiscard]] bool keep() const override { return inner_->keep(); }
 
     [[nodiscard]] std::optional<std::string> suffix() const override { return inner_->suffix(); }
+
+    [[nodiscard]] std::optional<std::string>
+    call(std::span<const std::pair<std::string, std::string>> settings) const override {
+        return inner_->call(settings);
+    }
 
 private:
     std::unique_ptr<step::Step> inner_;
@@ -1372,6 +1517,24 @@ std::optional<std::pair<std::string, std::string>> setting(const nb::object &hel
     return std::make_pair(printable(name), repr_text(value));
 }
 
+/// Return the call that builds a step, for its `repr`: the engine's own
+/// step's choice, else its kind (`sq.scale.standard`) or a user's class
+/// called with its settings by keyword. The GIL must be held.
+/// @param step The step.
+/// @param settings The settings differing from their defaults.
+/// @return The call.
+std::string call_of(const nb::object &step,
+                    const std::vector<std::pair<std::string, std::string>> &settings) {
+    const auto kind = native_kind(step);
+    if (!kind) {
+        return group::call_repr(kind_of(step), {}, settings);
+    }
+    if (auto called = native_step(step, *kind)->call(settings)) {
+        return *std::move(called);
+    }
+    return group::call_repr("sq." + *kind, {}, settings);
+}
+
 /// Print a step: its class and the settings that differ from their
 /// defaults, read from its `__init__`'s parameters, then, once it has
 /// learned something, the table of what it learned.
@@ -1395,8 +1558,7 @@ std::string step_repr(const nb::object &step) {
         }
         // The engine's own step prints as the call that builds it,
         // `sq.scale.standard(...)`; a user's as its class.
-        const auto kind = native_kind(step);
-        auto text = group::call_repr(kind ? "sq." + *kind : kind_of(step), {}, settings);
+        auto text = call_of(step, settings);
         const BoundLearned *learned = learned_of(step);
         if (learned != nullptr && !learned->names().empty()) {
             text += "\n" + learned->repr();
@@ -1519,6 +1681,12 @@ void add_steps(nb::module_ &m) {
           nb::sig("def scale_settings(center: object, spread: object, feature_range: object) -> "
                   "tuple[object, object, object]"),
           "Check a scaler's center, spread and feature_range, each as the step stores it.");
+    m.def("impute_settings", &impute_settings, nb::arg("cols").none(), nb::arg("value").none(),
+          nb::arg("constant"),
+          nb::sig("def impute_settings(cols: object, value: object, constant: bool) -> "
+                  "tuple[object, object]"),
+          "Check an imputer's columns and fill value (a dict of them too), each as the step\n"
+          "stores it.");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
     m.def(

@@ -1278,6 +1278,10 @@ expr::Tree from_python(nb::handle expression) {
     }
 }
 
+std::optional<duckdb::Value> constant_of(const duckdb::ParsedExpression &node) {
+    return constant_value(node);
+}
+
 expr::Tree constant_from_python(nb::handle value) {
     return from_python(nb::module_::import_("duckdb").attr("ConstantExpression")(value));
 }

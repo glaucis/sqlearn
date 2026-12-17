@@ -4,6 +4,8 @@
 /// `center`, `spread` and `feature_range`.
 #include "steps/scale.hpp"
 
+#include "steps/shared.hpp"
+
 #include "agg/agg.hpp"
 #include "core/expects.hpp"
 #include "expr/aggregates.hpp"
@@ -17,10 +19,7 @@
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
-#include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
-#include "duckdb/parser/expression/case_expression.hpp"
-#include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/expression/comparison_expression.hpp"
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
@@ -28,7 +27,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <limits>
 #include <memory> // IWYU pragma: keep
 #include <optional>
 #include <string>
@@ -39,23 +37,16 @@ namespace sq::steps {
 
 namespace {
 
+using detail::as_double;
+using detail::built;
+using detail::infinite;
+using detail::learned_value;
+using detail::number;
+using detail::when;
+
 /// Ten machine epsilons: below it, any spread but the standard deviation is
 /// at the level of rounding (scikit-learn's `_handle_zeros_in_scale`).
 constexpr double ten_eps = 10 * eps;
-
-/// Return `x` cast to DOUBLE.
-/// @param x The expression.
-/// @return `CAST(x AS DOUBLE)`.
-expr::Tree as_double(expr::Tree x) {
-    return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE, std::move(x));
-}
-
-/// Return a DOUBLE constant.
-/// @param number The number.
-/// @return Its tree.
-expr::Tree number(double number) {
-    return expr::constant(duckdb::Value::DOUBLE(number));
-}
 
 /// Return DuckDB's arithmetic operator over two operands.
 /// @param op The operator: `+`, `-`, `*` or `/`.
@@ -78,30 +69,6 @@ expr::Tree aggregate(std::string_view name, const expr::Tree &x) {
     const agg::Aggregate *found = agg::lookup(name);
     SQ_EXPECTS(found != nullptr);
     return expr::build(*found, x->Copy());
-}
-
-/// Return `CASE WHEN when THEN then ELSE otherwise END`.
-/// @param when The condition.
-/// @param then The value where it holds.
-/// @param otherwise The value elsewhere.
-/// @return The CASE.
-expr::Tree when(expr::Tree when, expr::Tree then, expr::Tree otherwise) {
-    auto out = duckdb::make_uniq<duckdb::CaseExpression>();
-    duckdb::CaseCheck check;
-    check.when_expr = std::move(when);
-    check.then_expr = std::move(then);
-    out->CaseChecksMutable().push_back(std::move(check));
-    out->ElseMutable() = std::move(otherwise);
-    return out;
-}
-
-/// Return a centre's or spread's expression over a column.
-/// @param part The centre or spread.
-/// @param x The column.
-/// @return Its aggregate's expression: the user's build for one of the
-///     user's own, expr::build's otherwise.
-expr::Tree built(const Part &part, const expr::Tree &x) {
-    return part.build ? part.build(x->Copy()) : expr::build(part.aggregate, x->Copy());
 }
 
 /// Return whether a column's spread is at the level of rounding: none. As
@@ -131,30 +98,6 @@ expr::Tree constant(const expr::Tree &x, const agg::Aggregate &spread, expr::Tre
                    arithmetic("*", rounding(), rounding()));
     return duckdb::make_uniq<duckdb::ComparisonExpression>(
         duckdb::ExpressionType::COMPARE_LESSTHANOREQUALTO, aggregate("var", x), std::move(bound));
-}
-
-/// Return the aggregate saying whether a column holds infinity (the old
-/// `infinite`).
-/// @param x The column.
-/// @return `max(CASE WHEN isinf(x::DOUBLE) THEN 'inf'::DOUBLE ELSE 0.0 END)`.
-expr::Tree infinite(const expr::Tree &x) {
-    std::vector<expr::Tree> test;
-    test.push_back(as_double(x->Copy()));
-    auto flag = when(expr::call("isinf", std::move(test)),
-                     number(std::numeric_limits<double>::infinity()), number(0.0));
-    std::vector<expr::Tree> args;
-    args.push_back(std::move(flag));
-    return expr::call("max", std::move(args));
-}
-
-/// Return a column's learned value.
-/// @param values The column's values.
-/// @param name The learned name.
-/// @return The value; NULL when it learned no such name.
-duckdb::Value learned_value(const step::ColumnValues &values, std::string_view name) {
-    const auto found =
-        std::ranges::find(values.values, name, &std::pair<std::string, duckdb::Value>::first);
-    return found == values.values.end() ? duckdb::Value() : found->second;
 }
 
 /// The setting that takes the method's own centre, spread or feature range
@@ -347,20 +290,9 @@ void Scale::after_learn(const step::Values &values) const {
     const char *read = parts_.spread ? "scale" : parts_.center ? "center" : nullptr;
     for (const auto &column : values) {
         if (read != nullptr && learned_value(column, read).IsNull()) {
-            throw core::StepError(
-                std::format("cannot learn from column {}: every value is missing.",
-                            select::python_repr(column.column)),
-                "there is nothing to learn from.", "drop the column, or exclude it with cols=.",
-                name(), 0);
+            detail::refuse_all_missing(name(), column.column);
         }
-        const duckdb::Value flag = learned_value(column, "infinite");
-        if (!flag.IsNull() && !std::isfinite(flag.GetValue<double>())) {
-            throw core::StepError(std::format("cannot learn from column {}: it contains infinity.",
-                                              select::python_repr(column.column)),
-                                  "infinity makes what is learned meaningless.",
-                                  "replace the infinite values with NULL before this step.", name(),
-                                  0);
-        }
+        detail::refuse_infinite(name(), column);
     }
 }
 

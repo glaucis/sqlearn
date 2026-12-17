@@ -10,9 +10,12 @@
 
 #include "expr/tree.hpp"
 
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 
 #include <nanobind/nanobind.h>
+
+#include <optional>
 
 namespace sq::bindings {
 
@@ -61,6 +64,13 @@ namespace sq::bindings {
 /// @throws nanobind::attribute_error Always: "'int' object has no attribute
 ///     'isnull'".
 [[noreturn]] void refuse_not_expression(nanobind::handle value);
+
+/// Return the value a node holds, when it is a constant: a literal, a cast
+/// of a constant to a built-in type, a negative float, or a list or struct
+/// of constants.
+/// @param node The node.
+/// @return Its value, or nothing when the node is no constant.
+[[nodiscard]] std::optional<duckdb::Value> constant_of(const duckdb::ParsedExpression &node);
 
 /// Return the tree of a Python value as a constant.
 /// @param value Any value `duckdb.ConstantExpression` takes.

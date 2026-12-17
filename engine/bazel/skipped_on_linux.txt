@@ -338,7 +338,10 @@
 //engine/tests/compose:test_compose_includes_test_mode include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_shared include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/steps:test_steps_includes_test_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -704,7 +707,10 @@
 //engine/tests/compose:test_compose_includes_test_mode include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_shared include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/steps:test_steps_includes_test_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
