@@ -324,12 +324,13 @@ def _write(path, text, mtime_ns=None):
 
 def _file_entry(path):
     """The key's entry `read` gives one local file: `(path, size, mtime_ns,
-    ctime_ns, birth_ns, identity, identity_high, device, bytes)`, each fact
+    ctime_ns, birth_ns, identity, identity_high, device, bytes, footer)`, each fact
     Python's `os.stat` shows checked, the rest (the birth time everywhere,
     Windows' change time, identity and volume) left to the C++ test of the
     facts, which reads them as the system gives them. Each test's file is
     written just before it is read, so it is too fresh to be known by its
-    facts alone (#115): its key holds its bytes' SHA-256."""
+    facts alone (#115): its key holds its bytes' SHA-256, and no footer
+    (a CSV is not Parquet)."""
     stat = os.stat(path)
     real = os.path.realpath(path)
     content = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -345,6 +346,7 @@ def _file_entry(path):
             mock.ANY,
             mock.ANY,
             content,
+            None,
         )
     if sys.platform == "darwin":
         device = stat.st_dev & 0xFFFFFFFF
@@ -360,6 +362,7 @@ def _file_entry(path):
         0,
         device,
         content,
+        None,
     )
 
 

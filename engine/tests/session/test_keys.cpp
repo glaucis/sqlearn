@@ -26,12 +26,16 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
+// std::ios: misc-include-cleaner counts it used, include-what-you-use takes it
+// from <fstream>.
+#include <ios> // IWYU pragma: keep
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -857,4 +861,118 @@ TEST_CASE("a fresh file whose bytes cannot be read keys the whole input by its c
         CHECK(keys.empty());
         CHECK(byte_reads() == start);
     }
+}
+
+namespace {
+
+/// Write a Parquet file of 1000 rows and a few NULLs through DuckDB.
+/// @param f The connection.
+/// @param file Where.
+/// @param offset Added to every value, so two files differ in statistics.
+void write_parquet(Fixture &f, const std::filesystem::path &file, int offset) {
+    const auto result = f.con.Query(
+        std::format("COPY (SELECT range + {} AS a, CASE WHEN range % 10 = 0 THEN NULL ELSE "
+                    "'t' || range END AS b FROM range(1000)) TO '{}' (FORMAT parquet)",
+                    offset, file.string()));
+    REQUIRE(!result->HasError());
+}
+
+/// The footer's facts as DuckDB reports them.
+/// @param f The connection.
+/// @param file The Parquet file.
+/// @return Its row count, then each column's min, max and null count, as text.
+std::string footer_facts(Fixture &f, const std::filesystem::path &file) {
+    std::string out;
+    const auto rows =
+        f.con.Query("SELECT num_rows FROM parquet_file_metadata('" + file.string() + "')");
+    REQUIRE(!rows->HasError());
+    out += rows->Fetch()->GetValue(0, 0).ToString();
+    const auto stats = f.con.Query("SELECT path_in_schema, stats_min, stats_max, stats_null_count "
+                                   "FROM parquet_metadata('" +
+                                   file.string() + "') ORDER BY row_group_id, column_id");
+    REQUIRE(!stats->HasError());
+    while (const auto chunk = stats->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            for (std::size_t col = 0; col < 4; ++col) {
+                out += "|" + chunk->GetValue(col, row).ToString();
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+// Broken by: `file_key` giving no footer, or reading it for a file that is
+// not Parquet.
+TEST_CASE("a Parquet file's key holds its row count and statistics from the footer alone",
+          "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    const auto expected = footer_facts(f, file);
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    const auto footer = keys.at(0).footer.value_or("");
+    // The row count first, then every column's statistics, as DuckDB
+    // reports them.
+    CHECK(footer.starts_with("1000"));
+    CHECK(footer == expected);
+
+    const auto csv = folder.path / "d.csv";
+    std::ofstream(csv) << "x\n1\n";
+    CHECK_FALSE(file_key(f.con, csv.string()).at(0).footer.has_value());
+}
+
+// Broken by: the footer read taking the data pages: a file whose data pages
+// are destroyed and footer intact would then fail to key.
+TEST_CASE("a Parquet file's footer is read without its data pages", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    const auto before = file_key(f.con, file.string()).at(0);
+    const auto size = std::filesystem::file_size(file);
+    constexpr std::streamoff kPastMagic = 8;
+    constexpr std::size_t kDamaged = 64;
+    {
+        // Destroy the first bytes, the data pages, past the 4-byte magic.
+        std::fstream out(file, std::ios::in | std::ios::out | std::ios::binary);
+        out.seekp(kPastMagic);
+        out << std::string(kDamaged, '\x7f');
+    }
+    REQUIRE(std::filesystem::file_size(file) == size);
+    const auto fulls = full_reads();
+    const auto bytes = byte_reads();
+    const auto after = file_key(f.con, file.string());
+    REQUIRE(after.size() == 1);
+    CHECK(after.at(0).footer == before.footer);
+    CHECK(full_reads() == fulls);
+    CHECK(byte_reads() == bytes + 1); // fresh: its bytes, never its footer, are the read
+}
+
+// Broken by: two Parquet files of one size and times keyed alike whatever
+// their statistics.
+TEST_CASE("Parquet files of other statistics have other footers", "[keys]") {
+    constexpr int kOtherRange = 5000;
+    Fixture f;
+    const Folder folder;
+    write_parquet(f, folder.path / "a.parquet", 0);
+    write_parquet(f, folder.path / "b.parquet", kOtherRange);
+    const auto a = file_key(f.con, (folder.path / "a.parquet").string()).at(0);
+    const auto b = file_key(f.con, (folder.path / "b.parquet").string()).at(0);
+    CHECK(a.footer != b.footer);
+}
+
+// Broken by: a file named `.parquet` that is not Parquet failing the read, or
+// being keyed by its facts alone.
+TEST_CASE("a .parquet file whose footer cannot be read keys the whole input by its content",
+          "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    std::ofstream(file) << "not parquet at all\n";
+    CHECK(file_key(f.con, file.string()).empty());
 }

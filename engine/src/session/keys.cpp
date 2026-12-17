@@ -18,7 +18,9 @@
 #include "duckdb/main/query_result.hpp"
 #include "mbedtls/include/mbedtls_wrapper.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -268,26 +270,84 @@ bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanose
     return facts.mtime_ns > since || facts.ctime_ns > since;
 }
 
+/// Say whether DuckDB reads a path as Parquet: its suffix, as it decides for
+/// `FROM '<path>'` (a `.gz` or `.zst` after it ignored, case ignored).
+/// @param path The file's path.
+/// @return True for `.parquet`.
+bool is_parquet(const std::string &path) {
+    std::string lower(path);
+    std::ranges::transform(lower, lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const std::string_view compression : {".gz", ".zst"}) {
+        if (lower.ends_with(compression)) {
+            lower.resize(lower.size() - compression.size());
+            break;
+        }
+    }
+    return lower.ends_with(".parquet") || lower.contains(".parquet?");
+}
+
+/// Read a Parquet file's footer, which DuckDB reads at the file's end alone:
+/// the row count, then the statistics of each column of each row group. Never
+/// the data pages, and not a byte read.
+/// @param con The connection.
+/// @param path The file's path.
+/// @return The footer as text, equal for equal footers.
+/// @throws core::UserError When DuckDB cannot read it as Parquet.
+std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
+    std::string text;
+    const auto rows =
+        run(con, "SELECT num_rows FROM parquet_file_metadata(" + literal(path) + ")", "the footer");
+    const auto first = rows->Fetch();
+    if (!first || first->size() == 0) {
+        throw core::UserError(std::format("The file '{}' has no readable footer.", path),
+                              "DuckDB found no Parquet metadata in it.",
+                              "Check that the file is a Parquet file.");
+    }
+    text += first->GetValue(0, 0).ToString();
+    const auto stats = run(con,
+                           "SELECT path_in_schema, stats_min, stats_max, stats_null_count FROM "
+                           "parquet_metadata(" +
+                               literal(path) + ") ORDER BY row_group_id, column_id",
+                           "the footer");
+    while (const auto chunk = stats->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            for (std::size_t col = 0; col < 4; ++col) {
+                text += "|" + chunk->GetValue(col, row).ToString();
+            }
+        }
+    }
+    return text;
+}
+
 /// Key one match: by its facts, and its bytes' hash when too fresh or learned
 /// so (the rule at `file_key`).
 /// @param file The match.
 /// @param now The moment sqlearn looks.
 /// @return Its key.
 /// @throws core::UserError When its facts or bytes cannot be read.
-FileStat key_one(const std::filesystem::path &file,
+FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
                  std::chrono::sys_time<std::chrono::nanoseconds> now) {
     auto facts = file_facts(file);
+    // The footer is read after the facts, on every read: one read at the
+    // file's end, never a byte hash, so a recalled key reads no bytes still.
+    // It is read also when the facts alone would key the file, so a rewrite
+    // that kept every fact still shows in the statistics it changed.
+    std::optional<std::string> footer;
+    if (is_parquet(facts.path)) {
+        footer = parquet_footer(con, facts.path);
+    }
     const auto source = "file:" + facts.path;
     const bool fresh = too_fresh(facts, now);
     const auto memo = file_signs().recall(source, facts);
     if (!fresh && memo && !memo->fresh) {
         // Confirmed when no longer fresh, its facts unchanged since: no write
         // came after that hash without moving a fact.
-        return {.facts = std::move(facts), .bytes = memo->bytes};
+        return {.facts = std::move(facts), .bytes = memo->bytes, .footer = std::move(footer)};
     }
     if (!fresh && !memo) {
         // Never learned fresh: its facts alone are its key.
-        return {.facts = std::move(facts), .bytes = std::nullopt};
+        return {.facts = std::move(facts), .bytes = std::nullopt, .footer = std::move(footer)};
     }
     // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
     // and remember them only when its facts did not move during the read.
@@ -298,7 +358,7 @@ FileStat key_one(const std::filesystem::path &file,
     if (file_facts(file) == facts) {
         file_signs().remember(source, facts, FileMemo{.bytes = bytes, .fresh = fresh});
     }
-    return {.facts = std::move(facts), .bytes = std::move(bytes)};
+    return {.facts = std::move(facts), .bytes = std::move(bytes), .footer = std::move(footer)};
 }
 
 } // namespace
@@ -328,7 +388,7 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
             const auto text = chunk->GetValue(0, row).ToString();
             const std::filesystem::path match(std::u8string(text.begin(), text.end()));
             try {
-                stats.push_back(key_one(match, now));
+                stats.push_back(key_one(con, match, now));
             } catch (const core::UserError &) {
                 std::error_code ec;
                 const auto status = std::filesystem::status(match, ec);

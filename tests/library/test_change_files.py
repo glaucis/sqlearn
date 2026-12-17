@@ -79,6 +79,7 @@ def assert_same_as_oracle(key, oracle):
         if entry[8] != expected[8]:
             assert expected[8] is None, (entry, expected)
             assert entry[8] == _sha256(entry[0])
+        assert entry[9] == expected[9]
 
 
 _facts_alone = False  # set by `freshness`: no key may hold a hash

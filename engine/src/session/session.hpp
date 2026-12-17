@@ -117,6 +117,10 @@ struct FileStat {
     /// The lowercase hex SHA-256 of its bytes, or nothing when the facts
     /// alone key it.
     std::optional<std::string> bytes;
+    /// A Parquet file's footer: its row count, then each row group's per-column
+    /// path, minimum, maximum and null count, read from the footer alone;
+    /// nothing for a file DuckDB does not read as Parquet.
+    std::optional<std::string> footer;
 };
 
 /// How close to the moment sqlearn looks a file's modification or change
