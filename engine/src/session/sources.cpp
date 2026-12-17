@@ -29,6 +29,9 @@
 // counts it used, misc-include-cleaner does not.
 #include "duckdb/common/helper.hpp" // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp"
+#include "duckdb/common/multi_file/multi_file_list.hpp"
+#include "duckdb/common/multi_file/multi_file_states.hpp"
+#include "duckdb/common/open_file_info.hpp"
 #include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
@@ -344,14 +347,67 @@ std::vector<std::string> expression_doubts(duckdb::ClientContext &context,
     return doubts;
 }
 
-/// Read a table scan: the table it reads, or the doubt it is.
+/// The table functions a query may read local files through (spec 4.5, E1):
+/// DuckDB's own readers of Parquet, CSV and JSON, each of which reads its
+/// files and nothing else, under every name DuckDB gives them (a replacement
+/// scan of `'x.csv'` binds `read_csv_auto`). Their options (columns,
+/// filters, `union_by_name`, Hive partitions) are in the query's text, which
+/// files the read; the files they read are in the sign.
+constexpr auto kFileReaders = std::to_array<std::string_view>({
+    "read_parquet",
+    "parquet_scan",
+    "read_csv",
+    "read_csv_auto",
+    "read_json",
+    "read_json_auto",
+    "read_ndjson",
+    "read_ndjson_auto",
+});
+
+/// Read a table function's scan: the local files one of DuckDB's file
+/// readers reads, from its bound file list (`MultiFileBindData::file_list`,
+/// every glob expanded now), or the doubt it is: any other table function, a
+/// function of the same name that is not DuckDB's own, a list out of reach or
+/// empty, or a remote file.
+/// @param context The connection, in the binding's transaction.
+/// @param get The scan.
+/// @param resolved Where the files or the doubt go.
+void read_files(duckdb::ClientContext &context, const duckdb::LogicalGet &get, Resolved &resolved) {
+    const auto &name = get.function.GetName();
+    const auto text = name.GetIdentifierName();
+    if (std::ranges::find(kFileReaders, text) == kFileReaders.end() ||
+        !built_in(context, duckdb::CatalogType::TABLE_FUNCTION_ENTRY, name)) {
+        resolved.doubts.push_back("table function " + text);
+        return;
+    }
+    const auto *data = dynamic_cast<const duckdb::MultiFileBindData *>(get.bind_data.get());
+    if (data == nullptr || !data->file_list) {
+        resolved.doubts.push_back("the files of " + text + " out of reach");
+        return;
+    }
+    const auto files = data->file_list->GetAllFiles();
+    if (files.empty()) {
+        resolved.doubts.push_back("no file read by " + text);
+        return;
+    }
+    for (const auto &file : files) {
+        if (remote_database_path(file.path)) {
+            resolved.doubts.push_back("the remote file " + file.path);
+            return;
+        }
+        resolved.files.push_back(file.path);
+    }
+}
+
+/// Read a table scan: the table it reads, the files a file reader reads, or
+/// the doubt it is.
 /// @param context The connection.
 /// @param get The scan.
-/// @param resolved Where the table or the doubt goes.
+/// @param resolved Where the table, the files or the doubt goes.
 void read_get(duckdb::ClientContext &context, duckdb::LogicalGet &get, Resolved &resolved) {
     auto table = get.GetTable();
     if (!table) {
-        resolved.doubts.push_back("table function " + get.function.GetName().GetIdentifierName());
+        read_files(context, get, resolved);
         return;
     }
     if (get.at_clause) {
@@ -806,7 +862,9 @@ std::string rebound_source_of(duckdb::ClientContext &context, std::string_view s
                               const Resolved &resolved, const Sign &sign) {
     // Each connection has a temporary database of its own, whose count the
     // sign holds: its oid keeps two connections' entries apart.
-    return std::format("rebound:{}:temp {}:{:016x}:{}", source_of(resolved.named),
+    return std::format("rebound:{}:temp {}:{:016x}:{}",
+                       resolved.kind == Kind::query ? std::string("query")
+                                                    : source_of(resolved.named),
                        context.client_data->temporary_objects->oid, settings_digest(sign), sql);
 }
 

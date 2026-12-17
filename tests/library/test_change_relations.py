@@ -1,17 +1,20 @@
 """A DuckDB relation never gives a stale data key (#115, spec §4.6).
 
-A relation is keyed by its rows, so each read hashes them: each test reads
-before and after a change with `assert_key`, which holds the key to the key a
-fresh full read gives (never stale) and to differing exactly when the content
-does. The later parts of #115 keep relations hashed, and these tests hold
-them to the same answers. The Arrow dataset's tests are in
+Each test reads before and after a change with `assert_key`, which holds the
+key to the key a fresh full read gives (never stale), to differing exactly
+when the content does, and to the full reads stated. A relation over tables,
+views and local files nobody changed is keyed by its sign with no read (part
+5, E1); one over anything else (a frame, a table function, a file too fresh)
+is hashed on every read. The Arrow dataset's tests are in
 test_change_datasets.py, which needs pyarrow.
 """
 
 import _duckdb
+import duckdb
 import pandas as pd
 import pytest
 
+import sqlearn as sq
 from sqlearn import _native
 from tests.library._changes import assert_key
 
@@ -27,6 +30,15 @@ def _fresh_session():
     engine._reset_session()
 
 
+@pytest.fixture
+def facts_alone():
+    """No file written in the past is too fresh while the test runs: its
+    facts alone decide, as for a file left alone for a while."""
+    engine._set_fresh_margin(0)
+    yield
+    engine._set_fresh_margin(10.0)
+
+
 def test_a_relation_over_a_changed_table_gets_a_new_key():
     """A relation over a table: each write to the table moves the key.
     Break: `content_key` (keys.cpp) hashes only the row count and the schema
@@ -36,7 +48,8 @@ def test_a_relation_over_a_changed_table_gets_a_new_key():
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     relation = con.sql("SELECT x FROM t WHERE x > 0")
     first = assert_key(relation, changed=False, before=None)
-    assert_key(relation, changed=False, before=first)
+    # Nobody wrote to the table: its sign gives the key with no read.
+    assert_key(relation, changed=False, before=first, reads=0)
     con.execute("UPDATE t SET x = x + 10")
     second = assert_key(relation, changed=True, before=first)
     con.execute("INSERT INTO t VALUES (3)")
@@ -119,3 +132,83 @@ def test_a_relation_over_a_frame_edited_in_place_reads_and_keys_its_old_rows():
     frame.loc[1, "w"] = 99
     assert relation.fetchall() == old
     assert_key(relation, changed=False, before=first)
+
+
+@pytest.mark.parametrize("where", ["session", "user", "user's cursor"])
+def test_a_relation_over_an_unchanged_table_and_file_is_keyed_with_no_read(
+    where, tmp_path, facts_alone
+):
+    """A relation over a table and a Parquet file nobody changed is keyed by
+    its sign: no full read, no byte read, on sqlearn's own connection, a
+    user's, and a relation of a cursor of the user's; a write to the table
+    or the file moves the key.
+    Break: `key_relation` (reading.cpp) hashing on every read, or its sign
+    leaving out the file's facts, so the rewritten file is recalled stale.
+    """
+    if where == "session":
+        con = engine._connection()
+    else:
+        con = duckdb.connect()
+        sq.set_config(connection=con)
+    maker = con.cursor() if where == "user's cursor" else con
+    path = tmp_path / "p.parquet"
+    con.execute(f"COPY (SELECT range AS x, range * 10 AS y FROM range(4)) TO '{path}'")
+    con.execute("CREATE TABLE t AS SELECT range AS x FROM range(4)")
+    relation = maker.sql(
+        f"SELECT t.x, p.y FROM t JOIN read_parquet('{path}') p USING (x) ORDER BY t.x"
+    )
+    first = assert_key(relation, changed=False, before=None)
+    bytes_before = engine._byte_reads()
+    assert_key(relation, changed=False, before=first, reads=0)
+    assert engine._byte_reads() == bytes_before
+    con.execute("UPDATE t SET x = x + 1 WHERE x = 3")
+    second = assert_key(relation, changed=True, before=first)
+    assert_key(relation, changed=False, before=second, reads=0)
+    con.execute(f"COPY (SELECT range AS x, range * 99 AS y FROM range(5)) TO '{path}'")
+    assert_key(relation, changed=True, before=second)
+    if where != "session":
+        engine._reset_session()
+        con.close()
+
+
+def test_a_relation_over_a_frame_is_hashed_every_read(tmp_path, facts_alone):
+    """A relation over a frame, or joining a file to a frame, is hashed on
+    every read: nothing short of its values shows a frame changed.
+    Break: the walk (sources.cpp) allowing the frame's scan, so the frame
+    edited and registered again under its name is recalled stale.
+    """
+    con = engine._connection()
+    frame = pd.DataFrame({"x": [1, 2, 3]})
+    con.register("fr", frame)
+    relation = con.sql("SELECT x FROM fr ORDER BY x")
+    first = assert_key(relation, changed=False, before=None)
+    assert_key(relation, changed=False, before=first)
+    assert_key(con.from_df(frame), changed=False, before=None)
+    path = tmp_path / "d.csv"
+    path.write_text("x,w\n1,10\n2,20\n")
+    joined = con.sql(f"SELECT x, w FROM fr JOIN '{path}' USING (x) ORDER BY x")
+    before = assert_key(joined, changed=False, before=None)
+    con.register("fr", pd.DataFrame({"x": [1, 1, 2]}))
+    assert_key(joined, changed=True, before=before)
+
+
+def test_a_relation_of_a_cursor_in_an_open_transaction_is_keyed_by_what_is_committed():
+    """A relation made by a cursor whose transaction is open is read on the
+    session's connection, which sees what is committed: its key follows the
+    commit, never the cursor's own writes before it.
+    Break: binding the relation's text on its cursor, which sees the
+    uncommitted row, so the key names rows the read does not give.
+    """
+    con = engine._connection()
+    con.execute("CREATE TABLE t AS SELECT 1 AS x")
+    cursor = con.cursor()
+    cursor.execute("BEGIN")
+    cursor.execute("INSERT INTO t VALUES (2)")
+    relation = cursor.sql("SELECT x FROM t ORDER BY x")
+    first = assert_key(relation, changed=False, before=None)
+    assert first[2] == 1
+    assert_key(relation, changed=False, before=first, reads=0)
+    cursor.execute("COMMIT")
+    second = assert_key(relation, changed=True, before=first)
+    assert second[2] == 2
+    assert_key(relation, changed=False, before=second, reads=0)

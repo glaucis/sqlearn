@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <span>
@@ -178,6 +179,22 @@ inline constexpr std::chrono::seconds kFreshMargin{10};
 file_key(duckdb::Connection &con, std::string_view pattern,
          std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
 
+/// Key one local file a query reads through DuckDB's file readers (spec 4.5,
+/// E1): as `file_key` keys one match, its path never expanded as a glob, but a
+/// file too fresh now gives nothing, not its bytes' hash, so the query is in
+/// doubt and hashed whole. A file not fresh is known by its facts, its bytes'
+/// hash when it was learned fresh, and a Parquet file's footer; each is
+/// recalled from the memory of files with no read when its facts did not move.
+/// @param con The connection, which reads a Parquet footer.
+/// @param file The file, as DuckDB's file list names it.
+/// @param now The moment sqlearn looks.
+/// @return Its key; `std::nullopt` when it is too fresh.
+/// @throws core::UserError When its facts, bytes or footer cannot be read, or
+///         it is no regular file.
+[[nodiscard]] std::optional<FileStat>
+file_stat(duckdb::Connection &con, const std::filesystem::path &file,
+          std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
+
 /// The tests' seam: set the margin of the "too fresh" rule (0 makes no file
 /// written in the past fresh, so the facts alone decide); `kFreshMargin`
 /// puts it back. Process-wide.
@@ -321,5 +338,23 @@ struct NamedData {
 /// @throws core::UserError When it names nothing, or DuckDB cannot read it.
 [[nodiscard]] NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text,
                                   bool is_path, bool learning);
+
+/// Key a DuckDB relation's query by its sign when nothing it reads changed
+/// since its last key (spec 4.5, E1): filed as a view is, by its text, the
+/// connection's settings and variables and its temporary database; its sign
+/// counts every attached database, the settings and variables, and each local
+/// file a DuckDB file reader reads, by its facts. The sign is read first; an
+/// equal sign gives the remembered key with no read; else the query is hashed
+/// (`content_key`), and the key remembered when the settings, variables and
+/// files read again after the hash are those of the sign.
+/// @param con The connection the relation is read on: its text is bound there
+///        again on every read, so a name means what it means now.
+/// @param sql The relation's query.
+/// @return The key; `std::nullopt` in doubt (a transaction left open, a query
+///         that does not bind, anything outside the allowed list, a frame, a
+///         remote file, a file too fresh), when nothing was read, for the
+///         caller to hash the relation as before.
+/// @throws core::UserError When DuckDB refuses the hash.
+[[nodiscard]] std::optional<ContentKey> key_relation(duckdb::Connection &con, std::string_view sql);
 
 } // namespace sq::session
