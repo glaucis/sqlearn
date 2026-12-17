@@ -440,6 +440,10 @@ run; both stay unarchived until it runs), ADR 0089.
   restored, each project's `CLAUDE.md` saying how. The SessionStart hook
   tags docs changed by hand at each session's start, a model call each.
   (since 2026-12-16)
+- **Idea filed 2026-12-17**: #120 (users extend sqlearn's own steps with
+  `to_learn`/`to_apply`, `super()` giving the C++ step's expressions; today
+  refused by ADR 0102's guard; its own spec after G3, before G6). (since
+  2026-12-17)
 - **Idea filed 2026-12-16**: #117 (a DuckDB file another machine writes over
   a shared folder, the trial's T5). (since 2026-12-16)
 - **Ideas filed 2026-12-15, for his review later**: #114 (DuckDB's own signed
