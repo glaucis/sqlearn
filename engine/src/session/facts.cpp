@@ -78,6 +78,19 @@ core::UserError unreadable(const std::filesystem::path &path, std::string why) {
             "Check that the path names an existing file sqlearn may read."};
 }
 
+/// The real path as UTF-8 text for the facts.
+/// @param path The file, as the caller named it, for the message.
+/// @param real Its real path.
+/// @throws core::UserError When UTF-8 cannot spell the name (a lone
+///         surrogate in a Windows name): the file's facts cannot be given.
+std::string real_text(const std::filesystem::path &path, const std::filesystem::path &real) {
+    try {
+        return utf8(real);
+    } catch (const std::system_error &) {
+        throw unreadable(path, "Its name is not valid Unicode, so it cannot be given as UTF-8");
+    }
+}
+
 /// The error for a path that names something other than a file.
 core::UserError not_a_file(const std::filesystem::path &path) {
     return {std::format("'{}' is not a file.", shown(path)),
@@ -151,9 +164,9 @@ std::string last_error() {
 }
 #endif
 
-/// Read a file's facts, as `file_facts`; a name UTF-8 cannot spell throws
-/// `std::system_error`.
-FileFacts read_facts(const std::filesystem::path &path) {
+} // namespace
+
+FileFacts file_facts(const std::filesystem::path &path) {
     // canonical, not weakly_canonical: the file must exist, and every link
     // resolved names the file the system reads, not the link.
     std::error_code ec;
@@ -178,7 +191,7 @@ FileFacts read_facts(const std::filesystem::path &path) {
     }
     const auto identity = std::bit_cast<std::array<std::uint64_t, 2>>(id.FileId);
     const std::int64_t birth = basic.CreationTime.QuadPart;
-    return {.path = utf8(real),
+    return {.path = real_text(path, real),
             .size = static_cast<std::uint64_t>(standard.EndOfFile.QuadPart),
             .mtime_ns = nanoseconds(basic.LastWriteTime.QuadPart),
             .ctime_ns = nanoseconds(basic.ChangeTime.QuadPart),
@@ -198,7 +211,7 @@ FileFacts read_facts(const std::filesystem::path &path) {
     const auto at = [](const struct statx_timestamp &time) {
         return nanoseconds(time.tv_sec, time.tv_nsec);
     };
-    return {.path = utf8(real),
+    return {.path = real_text(path, real),
             .size = found.stx_size,
             .mtime_ns = at(found.stx_mtime),
             .ctime_ns = at(found.stx_ctime),
@@ -219,7 +232,7 @@ FileFacts read_facts(const std::filesystem::path &path) {
     const auto at = [](const struct timespec &time) {
         return nanoseconds(time.tv_sec, time.tv_nsec);
     };
-    return {.path = utf8(real),
+    return {.path = real_text(path, real),
             .size = static_cast<std::uint64_t>(found.st_size),
             .mtime_ns = at(found.st_mtimespec),
             .ctime_ns = at(found.st_ctimespec),
@@ -228,19 +241,6 @@ FileFacts read_facts(const std::filesystem::path &path) {
             .identity_high = 0,
             .device = static_cast<std::uint32_t>(found.st_dev)};
 #endif
-}
-
-} // namespace
-
-FileFacts file_facts(const std::filesystem::path &path) {
-    try {
-        return read_facts(path);
-    } catch (const std::system_error &) {
-        // The real path's name has no UTF-8 spelling (a lone surrogate in a
-        // Windows name): the facts cannot be given as text, so the caller
-        // treats the file as one whose facts cannot be read.
-        throw unreadable(path, "Its name is not valid Unicode, so it cannot be given as UTF-8");
-    }
 }
 
 } // namespace sq::session

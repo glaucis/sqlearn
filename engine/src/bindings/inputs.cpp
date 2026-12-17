@@ -615,6 +615,10 @@ std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
     if (differs) {
         said.emplace_back("its size or modification time differs");
     }
+    if (said.empty()) {
+        // The keys differ in the facts the clauses above do not read.
+        said.emplace_back("its file system's facts differ: its change time, identity or device");
+    }
     std::string text;
     for (const auto &one : said) {
         text += (text.empty() ? "" : "; ") + one;

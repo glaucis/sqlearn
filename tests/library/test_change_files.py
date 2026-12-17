@@ -129,7 +129,9 @@ def test_a_file_deleted_and_made_anew_gets_a_new_key(shape):
 
 
 def test_a_glob_gaining_or_losing_a_file_gets_a_new_key(tmp_path):
-    """A glob's key follows the set of files it matches.
+    """A glob's key follows the set of files it matches. A file made anew
+    with its old bytes and time is a new file (a new change time, perhaps a
+    new identity), so the last step's key may move; it is the oracle's.
     Break: `file_key` (keys.cpp) keeps only the first match in `stats`
     (returns after one file), so a second file leaves the key as it was.
     """

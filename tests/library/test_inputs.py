@@ -978,6 +978,29 @@ def test_a_file_that_changed_since_saved_says_how(tmp_path, monkeypatch):
     assert caught[0].filename == __file__
 
 
+def test_a_file_whose_other_facts_changed_since_saved_says_so(tmp_path, monkeypatch):
+    """Only the change time differs (a same-size rewrite, its modification
+    time put back): the reason names the file system's facts, never an
+    empty one."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 1, 1, 5, None, 7, 0, 1, None),)),
+            "p.json",
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, None),)),
+        )
+    assert str(caught[0].message) == (
+        "c.csv changed since the values in p.json were learned (its file "
+        "system's facts differ: its change time, identity or device), so "
+        "sqlearn learned them again. Fix: save the pipeline again to keep the "
+        "new values."
+    )
+
+
 def test_a_glob_that_matches_other_files_says_which(tmp_path):
     """Files that now match or no longer match are named."""
     origin = ("file", str(tmp_path), "d*.csv")
