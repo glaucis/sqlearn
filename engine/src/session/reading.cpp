@@ -73,6 +73,15 @@ std::string filing(duckdb::ClientContext &context, const std::string &from,
     return {};
 }
 
+/// A key and the query that reads its data from now on.
+struct Keyed {
+    /// The content's key.
+    ContentKey key;
+    /// The query: a table's resolved, qualified name (ruling 9), else the
+    /// query given.
+    std::string from;
+};
+
 /// Key a table or view by its sign when nobody wrote to it since its last
 /// key, else by its content, remembering the content's key under the sign
 /// read before it, unless the sign is in doubt (spec 4.1, 4.2).
@@ -88,12 +97,13 @@ std::string filing(duckdb::ClientContext &context, const std::string &from,
 /// read recalls the old key.
 /// @param con The connection.
 /// @param from The query reading it.
-/// @return Its content's key.
-ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
+/// @return Its content's key, and the query for the reads after.
+Keyed key_by_sign(duckdb::Connection &con, std::string from) {
     if (!con.context->transaction.IsAutoCommit()) {
         // A transaction the user left open: in doubt, and nothing of sqlearn's
         // own runs in it beyond the hash today's read makes.
-        return content_key(con, from);
+        auto key = content_key(con, from);
+        return {.key = std::move(key), .from = std::move(from)};
     }
     const auto resolved = resolve(*con.context, from);
     auto sign = sign_of(*con.context, resolved);
@@ -109,7 +119,7 @@ ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
     const auto source = filing(*con.context, from, resolved, table, sign);
     if (sign) {
         if (auto key = signs().recall(source, *sign)) {
-            return *std::move(key);
+            return {.key = *std::move(key), .from = std::move(from)};
         }
     }
     if (before_hash_hook) {
@@ -132,7 +142,7 @@ ContentKey key_by_sign(duckdb::Connection &con, std::string &from) {
         (!table || still_attached(*con.context, resolved))) {
         signs().remember(source, *std::move(sign), key);
     }
-    return key;
+    return {.key = std::move(key), .from = std::move(from)};
 }
 
 /// Key a base table of a database file by its content, as every table (its
@@ -146,7 +156,9 @@ void key_file_table(duckdb::Connection &con, const FileTable &table, NamedData &
                     bool learning) {
     (void)must_read(con, named.from + " LIMIT 0", std::format("the table {}", table.qualified),
                     "Check that the table still exists.");
-    named.content = key_by_sign(con, named.from);
+    auto keyed = key_by_sign(con, named.from);
+    named.content = std::move(keyed.key);
+    named.from = std::move(keyed.from);
     if (learning) {
         named.warning = notice_edit(table, named.content->rows, named.content->schema,
                                     storage(con, table.sql_name));
@@ -174,7 +186,9 @@ NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, 
             named.table = std::move(table);
             return named;
         }
-        named.content = key_by_sign(con, named.from);
+        auto keyed = key_by_sign(con, named.from);
+        named.content = std::move(keyed.key);
+        named.from = std::move(keyed.from);
         return named;
     }
     if (kind == Named::remote_file) {

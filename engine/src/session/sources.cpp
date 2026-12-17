@@ -264,14 +264,22 @@ std::optional<std::string> window_doubt(duckdb::ClientContext &context,
     return "a window with no function";
 }
 
-/// The doubts one expression raises by itself, its children apart; a
-/// lambda's body and captures go on the stack.
+/// What one expression raises by itself, its children apart.
+struct OneExpression {
+    /// Its doubts, by name.
+    std::vector<std::string> doubts;
+    /// The expressions DuckDB's iterator does not reach (a lambda's body and
+    /// captures), for the walk's stack.
+    std::vector<duckdb::Expression *> next;
+};
+
+/// The doubts one expression raises by itself, its children apart, and the
+/// lambda bodies and captures the walk must visit.
 /// @param context The connection, in the binding's transaction.
 /// @param expression The expression.
-/// @param stack The walk's stack.
-/// @param doubts Where the doubts go.
-void one_expression(duckdb::ClientContext &context, duckdb::Expression &expression,
-                    std::vector<duckdb::Expression *> &stack, std::vector<std::string> &doubts) {
+/// @return Its doubts and the expressions to push.
+OneExpression one_expression(duckdb::ClientContext &context, duckdb::Expression &expression) {
+    OneExpression found;
     std::optional<std::string> doubt;
     const auto kind = expression.GetExpressionClass();
     if (kind == duckdb::ExpressionClass::BOUND_FUNCTION) {
@@ -280,18 +288,18 @@ void one_expression(duckdb::ClientContext &context, duckdb::Expression &expressi
         doubt =
             function_doubt(context, duckdb::CatalogType::SCALAR_FUNCTION_ENTRY, "function",
                            function.GetName(), function.GetCatalogName(), function.GetStability());
-        if (auto lambda = lambda_doubt(bound, stack)) {
-            doubts.push_back(*std::move(lambda));
+        if (auto lambda = lambda_doubt(bound, found.next)) {
+            found.doubts.push_back(*std::move(lambda));
         }
     } else if (kind == duckdb::ExpressionClass::BOUND_LAMBDA) {
         // Its body and captures are no children to DuckDB's iterator
         // (expression_iterator.cpp): walked here.
         auto &lambda = expression.Cast<duckdb::BoundLambdaExpression>();
         if (lambda.LambdaExprMutable()) {
-            stack.push_back(lambda.LambdaExprMutable().get());
+            found.next.push_back(lambda.LambdaExprMutable().get());
         }
         for (auto &capture : lambda.CapturesMutable()) {
-            stack.push_back(capture.get());
+            found.next.push_back(capture.get());
         }
     } else if (kind == duckdb::ExpressionClass::BOUND_AGGREGATE) {
         const auto &function = expression.Cast<duckdb::BoundAggregateExpression>().Function();
@@ -302,8 +310,9 @@ void one_expression(duckdb::ClientContext &context, duckdb::Expression &expressi
         doubt = window_doubt(context, expression.Cast<duckdb::BoundWindowExpression>());
     }
     if (doubt) {
-        doubts.push_back(*std::move(doubt));
+        found.doubts.push_back(*std::move(doubt));
     }
+    return found;
 }
 
 /// Name each expression of a node outside the allowed list, its children
@@ -325,7 +334,9 @@ std::vector<std::string> expression_doubts(duckdb::ClientContext &context,
         if (std::ranges::find(Allowed::expressions, kind) == Allowed::expressions.end()) {
             doubts.push_back("expression " + duckdb::ExpressionClassToString(kind));
         }
-        one_expression(context, *expression, stack, doubts);
+        auto found = one_expression(context, *expression);
+        std::ranges::move(found.doubts, std::back_inserter(doubts));
+        std::ranges::copy(found.next, std::back_inserter(stack));
         duckdb::ExpressionIterator::EnumerateChildren(
             *expression, [&](duckdb::Expression &child) { stack.push_back(&child); });
     }
