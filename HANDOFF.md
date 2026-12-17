@@ -3,13 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `change-detection-part-3` (part 3 of #115,
-built, **not merged**, not pushed), off `main` at `12fcba1c` · `main`'s last
-push `a72feed2` (`push.yml` green on all five places, run 49809478601); since
-then, not pushed: #115's spec, plans, the trial's findings and part 2, merged
-at `0fe5bea9` · Checks: `just loop` passed on all three at part 3's fix wave
-tip `e877b1d2` (content `072f8261`); this file's commit (docs only) passed
-`just check local all`, so a push needs one more `just loop`
+Updated: 2026-12-17 · Branch: `main`, part 3 of #115 merged at `ee4b4d01` (not
+pushed; the branch `change-detection-part-3` kept until he says to delete it) ·
+`main`'s last push `a72feed2` (`push.yml` green on all five places, run
+49809478601); since then, not pushed: #115's spec, plans, the trial's findings
+and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
+part 3's fix wave tip `e877b1d2` (content `072f8261`); this file's commit (docs
+only) passed `just check local all`, so a push needs one more `just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -58,8 +58,9 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   the C++ and C APIs, files, relations, datasets and generated sequences;
   two file cases today's key gets wrong are strict expected failures
   (part 4 fixes them). Waits on him: the push.
-- **Part 3, group A (tables and views), built on `change-detection-part-3`, not
-  merged, not pushed** (2026-12-16 to 2026-12-17, his "yes subagents";
+- **Part 3, group A (tables and views), built and merged into `main`**
+  (`ee4b4d01`, his "Merge locally"; **not pushed**) (2026-12-16 to 2026-12-17,
+  his "yes subagents";
   `docs/plans/archived/2026-12-16-change-detection-part-3-tables.md`, 21 commits
   after `12fcba1c`, this one included). A DuckDB table or view nobody wrote to
   since its last key is keyed with no read. In `engine/src/session`: the write
@@ -79,15 +80,14 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   cases, no report; its size now medium), `just loop` on all three.
   **A2 withdrawn**: a database file attached again is hashed once (the
   cross-attachment recall gave a stale key when a copy was renamed over the path
-  while attached; spec §4.2's note). Waits on him: the merge into `main` and the
-  push; the rulings below.
+  while attached; spec §4.2's note). Waits on him: the push; the rulings below.
 - **Where a fresh session starts: part 4, files**
-  (`docs/plans/2026-12-16-change-detection-part-4-files.md`), once part 3 is
-  merged, or on the branch if he says so. Part 5 must know: `filing()` gives
-  a `Kind::query` no sign, so a relation's SQL is never remembered (part 5
-  files it by its text and every count); a relation's `sql_query()` now
-  shows the qualified name. Part 6 must correct the spec's sentence that
-  `nextval` moves no count (it moves the count by 1, a needless hash).
+  (`docs/plans/2026-12-16-change-detection-part-4-files.md`). Part 5 must know:
+  `filing()` gives a `Kind::query` no sign, so a relation's SQL is never
+  remembered (part 5 files it by its text and every count); a relation's
+  `sql_query()` now shows the qualified name. Part 6 must correct the spec's
+  sentence that `nextval` moves no count (it moves the count by 1, a needless
+  hash).
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -232,37 +232,34 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **#115 part 3: the merge into `main`, and the agent's rulings, his to
-  overrule** (2026-12-17; the commit messages carry each one's reason).
-  The oracle bypasses the memory instead of emptying it. A function is
-  trusted only when DuckDB's own (made by its system transaction) and
-  consistent: `internal` is true for a Python function too. A view is filed
-  by its text, settings and variables, so two connections keep two entries.
-  A table's sign holds every setting (a `TIMESTAMPTZ` inside a struct keys
-  differently after `SET TimeZone`), read again after the hash; variables
-  too (a generated column reads them); DuckDB's settings version. A plain
-  table is hashed by its qualified name and counts its own database; a view
-  or a table with a generated column counts every attached database (a name
-  whose meaning shifts during the read). A settings generation, moved by
-  every statement that may set something (`SET`, `USE`, `EXECUTE`, `CALL`,
-  `LOAD`, `set_config`'s memory `SET`): it needs DuckDB's
-  `CanRequestRebind()`, so **every statement on a hooked connection is
-  planned from a copy of its parse tree** (one deep copy each, a cost on a
-  huge `INSERT … VALUES`; DuckDB's own tests never run a plan made that
-  way). Every sign holds all 168 settings (about 6 KB, up to about 50 MB
-  at 4096 entries), and each read queries `duckdb_settings()` once or
-  twice, unmeasured. Any attached database not DuckDB's own or remote, and
-  on Windows one attached read-only, puts every view (and generated-column
-  table) of the connection in doubt. A file attached again hashes once
-  (A2 withdrawn). `set_config` on a busy connection skips the count (its
-  reads always hash). `nextval` in a `SELECT` moves the count. The
-  sanitized session test is size medium. Residual: a setting changed from
-  C++ without a statement and set back within one hash. Not stale, costs
-  only: an unordered view keeps one key while unwritten (#116); sqlearn's
-  stream copy rehashes every view. Older than #115, his to decide: G2's
-  content key itself follows `TimeZone` for a `TIMESTAMPTZ` inside a nested
-  value; `read("g")` under `search_path = 'o.main,memory.main'` refuses a
-  table DuckDB resolves. (since 2026-12-17)
+- **#115 part 3: the agent's rulings, his to overrule** (2026-12-17; the commit
+  messages carry each one's reason). The oracle bypasses the memory instead of
+  emptying it. A function is trusted only when DuckDB's own (made by its system
+  transaction) and consistent: `internal` is true for a Python function too. A
+  view is filed by its text, settings and variables, so two connections keep two
+  entries. A table's sign holds every setting (a `TIMESTAMPTZ` inside a struct
+  keys differently after `SET TimeZone`), read again after the hash; variables
+  too (a generated column reads them); DuckDB's settings version. A plain table
+  is hashed by its qualified name and counts its own database; a view or a table
+  with a generated column counts every attached database (a name whose meaning
+  shifts during the read). A settings generation, moved by every statement that
+  may set something (`SET`, `USE`, `EXECUTE`, `CALL`, `LOAD`, `set_config`'s
+  memory `SET`): it needs DuckDB's `CanRequestRebind()`, so **every statement on
+  a hooked connection is planned from a copy of its parse tree** (one deep copy
+  each, a cost on a huge `INSERT … VALUES`; DuckDB's own tests never run a plan
+  made that way). Every sign holds all 168 settings (about 6 KB, up to about 50
+  MB at 4096 entries), and each read queries `duckdb_settings()` once or twice,
+  unmeasured. Any attached database not DuckDB's own or remote, and on Windows
+  one attached read-only, puts every view (and generated-column table) of the
+  connection in doubt. A file attached again hashes once (A2 withdrawn).
+  `set_config` on a busy connection skips the count (its reads always hash).
+  `nextval` in a `SELECT` moves the count. The sanitized session test is size
+  medium. Residual: a setting changed from C++ without a statement and set back
+  within one hash. Not stale, costs only: an unordered view keeps one key while
+  unwritten (#116); sqlearn's stream copy rehashes every view. Older than #115,
+  his to decide: G2's content key itself follows `TimeZone` for a `TIMESTAMPTZ`
+  inside a nested value; `read("g")` under `search_path = 'o.main,memory.main'`
+  refuses a table DuckDB resolves. (since 2026-12-17)
 
 - **G2's departures and rulings, his to overrule**: ADR 0100's "Departures
   from the old Python" (the message form, DuckDB's size parser and its
@@ -540,7 +537,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: merge part 3 into `main` on his word, then part 4, files**
+0. **#115, part 4, files** (part 3 merged, not pushed)
    ("In progress" above), then parts 5 and 6.
 
 The order recommended. Each task: tests seen failing first, deliberate
