@@ -1,10 +1,10 @@
 ---
 type: note
-tags: [adr, index, decisions, sqlearn, duckdb, cpp, bazel, api]
-summary: "Index of sqlearn's numbered architecture decision records, grouped by topic (tooling, execution in DuckDB, native C++ engine, API, models, numerics) with an archive of superseded records."
-mdindex: [type=edb465, tags=52925f, summary=4001f1, related=db71ea, qmd=f5af0b]
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md]
-qmd: {metadata: {type: note, tags: [adr, index, decisions, sqlearn, duckdb, cpp, bazel, api], archived: false}}
+tags: [adr, decision-records, index, sqlearn, duckdb, bazel, cpp, architecture]
+summary: "Index of sqlearn's architecture decision records, grouped by topic (tooling, execution in DuckDB, native C++ engine, API, models, numerics) with an archive of superseded records."
+mdindex: [type=edb465, tags=36fc97, summary=43f3b0, related=ec7e3c, qmd=8db3cd]
+related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0077-the-search.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0101-knowing-that-data-changed.md, docs/adr/0003-scikit-learn-style-api.md]
+qmd: {metadata: {type: note, tags: [adr, decision-records, index, sqlearn, duckdb, bazel, cpp, architecture], archived: false}}
 ---
 
 # Decision records

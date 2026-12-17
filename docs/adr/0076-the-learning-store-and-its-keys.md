@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [learning-store, cache, keys, fingerprint, folds, duckdb, cross-validation]
-summary: "Consolidates the rules of the in-process learning store: entries are keyed by data, fold and the steps a step reads, with how inputs are recognised and which settings stay out of the learn key."
-related: [docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md]
-mdindex: [type=0fc814, tags=8a9245, related=5223d4, qmd=f17791, summary=77571c]
-qmd: {metadata: {type: adr, tags: [learning-store, cache, keys, fingerprint, folds, duckdb, cross-validation], archived: false}}
+tags: [learning-store, cache-keys, fingerprint, cross-validation, duckdb, folds, search]
+summary: "Consolidates the rules of the learning store: entry keys of data, fold and steps parts, how inputs are recognised and fingerprinted, which settings stay out of the learn key, and how searches loop folds."
+related: [docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0101-knowing-that-data-changed.md, docs/adr/archived/0014-learning-store.md, docs/adr/archived/0021-inputs-and-how-the-store-knows-them.md, docs/adr/archived/0024-store-keys-follow-what-a-step-reads.md, docs/adr/archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0040-fold-schemes-as-sql-over-rows.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0039-the-search-names-as-groups.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md]
+mdindex: [type=0fc814, tags=31695b, related=566d19, qmd=1fbff4, summary=e6d5bb]
+qmd: {metadata: {type: adr, tags: [learning-store, cache-keys, fingerprint, cross-validation, duckdb, folds, search], archived: false}}
 ---
 # 0076: The learning store and its keys
 

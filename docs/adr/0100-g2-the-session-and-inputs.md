@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, cpp]
-summary: "Accepted decision for G2 of the native engine: a process-wide C++ session, reading user inputs in place through duckdb-python, a content-hash data key for the learning store, a memory budget, and listed departures from the old Python."
-related: [docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/specs/archived/native-engine-g2-session-and-inputs.md]
-mdindex: [type=0fc814, tags=2ba2d0, summary=9cd0b7, related=442b47, qmd=b48b92]
-qmd: {metadata: {type: adr, tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, cpp], archived: false}}
+tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, learning-store]
+summary: "ADR 0100 decides G2 of the native engine: a process-wide C++ session, DuckDB-supported inputs read in place via duckdb-python, a content-hash data key for the learning store, and the memory budget, with listed departures from the old Python."
+related: [docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0029-relations-from-another-connection-are-refused.md, docs/adr/0101-knowing-that-data-changed.md, docs/specs/archived/native-engine-g2-session-and-inputs.md]
+mdindex: [type=0fc814, tags=de81dc, summary=fce45c, related=f2b2eb, qmd=7b81a1]
+qmd: {metadata: {type: adr, tags: [duckdb, session, inputs, data-key, memory-budget, native-engine, hashing, learning-store], archived: false}}
 ---
 # 0100: G2, the session and the inputs
 
