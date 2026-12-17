@@ -1,0 +1,364 @@
+/// @file
+/// The apply query: each step's `to_apply` with its learned values written in
+/// as constants, its outputs named as ADR 0035 says, the columns it does not
+/// touch passed through in their order, and no learn stage. Its text, printed
+/// once by DuckDB, reads back as the same query.
+#include "compose/compose.hpp"
+
+#include "core/error.hpp"
+#include "expr/tree.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/enums/cte_materialize.hpp"
+#include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
+#include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <limits>
+// std::default_delete, the deleter of a Tree: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using sq::compose::Input;
+using sq::compose::Placed;
+using sq::step::Applied;
+using sq::step::Field;
+using sq::step::Learned;
+using sq::step::Learns;
+using sq::step::Output;
+using sq::step::Schema;
+using sq::step::Values;
+
+/// A call of two arguments.
+sq::expr::Tree binary(std::string_view function, sq::expr::Tree left, sq::expr::Tree right) {
+    std::vector<sq::expr::Tree> args;
+    args.push_back(std::move(left));
+    args.push_back(std::move(right));
+    return sq::expr::call(function, std::move(args));
+}
+
+/// A step over the columns it is given that replaces each by its learned
+/// value `v`, or, given an offset, by `x + v`.
+class Written final : public sq::step::Step {
+public:
+    Written(std::vector<std::string> names, bool offset)
+        : names_(std::move(names)), offset_(offset) {}
+
+    [[nodiscard]] std::string name() const override { return "written"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return names_;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        Learns learns;
+        learns.push_back({.name = "v", .aggregate = sq::expr::call("any_value", std::move(args))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        if (offset_) {
+            return binary("+", sq::expr::column(x.name), learned["v"].Copy());
+        }
+        return learned["v"].Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+private:
+    std::vector<std::string> names_;
+    bool offset_;
+};
+
+/// A step learning nothing that gives, for each column it reads, one output
+/// a label, each the column itself.
+class Labelled final : public sq::step::Step {
+public:
+    Labelled(std::vector<std::string> names, std::vector<std::string> labels)
+        : names_(std::move(names)), labels_(std::move(labels)) {}
+
+    [[nodiscard]] std::string name() const override { return "labelled"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return names_;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        std::vector<Output> outputs;
+        outputs.reserve(labels_.size());
+        for (const std::string &label : labels_) {
+            outputs.push_back({.label = label, .expression = sq::expr::column(x.name)});
+        }
+        return outputs;
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+private:
+    std::vector<std::string> names_;
+    std::vector<std::string> labels_;
+};
+
+/// Return a query result's first row.
+std::vector<duckdb::Value> row_of(duckdb::QueryResult &result) {
+    const auto chunk = result.Fetch();
+    REQUIRE(chunk);
+    std::vector<duckdb::Value> row;
+    row.reserve(chunk->ColumnCount());
+    for (std::size_t column = 0; column < chunk->ColumnCount(); ++column) {
+        row.push_back(chunk->GetValue(column, 0));
+    }
+    return row;
+}
+
+/// Return the value of a one-value query.
+duckdb::Value value_of(duckdb::Connection &con, const std::string &sql) {
+    INFO(sql);
+    const auto result = con.Query("SELECT " + sql);
+    REQUIRE_FALSE(result->HasError());
+    return row_of(*result).at(0);
+}
+
+/// Return the names of a statement's stages, in order.
+std::vector<std::string> stages_of(const duckdb::SelectStatement &statement) {
+    std::vector<std::string> stages;
+    for (const auto &[name, info] : statement.node->cte_map.map) {
+        stages.push_back(name.GetIdentifierName());
+    }
+    return stages;
+}
+
+/// Return the column names of a query's result.
+std::vector<std::string> names_of(duckdb::QueryResult &result) {
+    std::vector<std::string> names;
+    for (const auto &name : result.GetNames()) {
+        names.push_back(name.GetIdentifierName());
+    }
+    return names;
+}
+
+/// Return the apply query of one step over a query, as text.
+std::string apply_text(duckdb::Connection &con, std::string_view sql, const sq::step::Step &step,
+                       std::span<const Values> values) {
+    const Input input = sq::compose::input(con, sql);
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto statement = sq::compose::apply_statement(input, chain, values);
+    REQUIRE(statement);
+    return sq::compose::apply_sql(*statement, con);
+}
+
+} // namespace
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): each value is read off
+// the rows its test writes.
+
+TEST_CASE("a learned value written into the apply query reads back as the same type",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE TYPE mood AS ENUM ('sad', 'ok', 'it''s')")->HasError());
+
+    std::vector<duckdb::Value> cases;
+    for (const std::string sql : {
+             "true",
+             "CAST(-128 AS TINYINT)",
+             "CAST(-32768 AS SMALLINT)",
+             "CAST(-2147483648 AS INTEGER)",
+             "CAST(-9223372036854775808 AS BIGINT)",
+             "CAST('-170141183460469231731687303715884105728' AS HUGEINT)",
+             "CAST(255 AS UTINYINT)",
+             "CAST(65535 AS USMALLINT)",
+             "CAST(4294967295 AS UINTEGER)",
+             "CAST('18446744073709551615' AS UBIGINT)",
+             "CAST('340282366920938463463374607431768211455' AS UHUGEINT)",
+             "CAST(1.5 AS FLOAT)",
+             "CAST('NaN' AS FLOAT)",
+             "CAST('-0.0' AS FLOAT)",
+             "CAST(0.1 AS DOUBLE)",
+             "CAST('NaN' AS DOUBLE)",
+             "CAST('-0.0' AS DOUBLE)",
+             "CAST('-inf' AS DOUBLE)",
+             "CAST(1.7976931348623157e308 AS DOUBLE)",
+             "CAST('-123456789012345.678' AS DECIMAL(18,3))",
+             "CAST('-1234567890123456789012345678.0123456789' AS DECIMAL(38,10))",
+             "CAST(NULL AS INTEGER)",
+             "DATE '2024-02-29'",
+             "TIME '23:59:59.999999'",
+             "TIMESTAMP '2024-02-29 23:59:59.999999'",
+             "CAST('2024-02-29 23:59:59.123456789' AS TIMESTAMP_NS)",
+             "CAST('2024-02-29 12:00:00+05' AS TIMESTAMPTZ)",
+             "INTERVAL '-1 month 2 days 3 microseconds'",
+             "CAST('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' AS UUID)",
+             "CAST('ok' AS ENUM('sad', 'ok'))",
+             "CAST('it''s' AS mood)",
+             "CAST([1, 2, NULL] AS TINYINT[])",
+             "CAST([] AS TINYINT[])",
+             "CAST([[1], [2, 3], []] AS TINYINT[][])",
+             "{'a': CAST(1 AS TINYINT), 'b': 'x', 'c': CAST([1] AS TINYINT[])}",
+             "MAP {CAST(1 AS TINYINT): CAST(2 AS TINYINT), CAST(3 AS TINYINT): NULL}",
+             "CAST([1, 2, 3] AS TINYINT[3])",
+             "CAST([0.5, -0.0] AS DOUBLE[2])",
+         }) {
+        cases.push_back(value_of(con, sql));
+    }
+    cases.push_back(duckdb::Value::FLOAT(std::numeric_limits<float>::denorm_min()));
+    cases.push_back(duckdb::Value::DOUBLE(std::numeric_limits<double>::denorm_min()));
+    cases.emplace_back("it's a \\ back-slash, ünïcödé, 日本, \"quoted\"");
+    cases.push_back(duckdb::Value::BLOB_RAW(std::string("\0\xff'\\\"", 5)));
+
+    const Written step({"x"}, false);
+    for (const duckdb::Value &value : cases) {
+        INFO(value.type().ToString() << " " << value.ToString());
+        const std::vector<Values> values{{{.column = "x", .values = {{"v", value}}}}};
+        const std::string text = apply_text(con, "SELECT 1 AS x", step, values);
+        INFO(text);
+        const auto result = con.Query(text);
+        REQUIRE_FALSE(result->HasError());
+        CHECK(result->GetTypes().at(0) == value.type());
+        const duckdb::Value back = row_of(*result).at(0);
+        CHECK(back.type() == value.type());
+        CHECK(back.IsNull() == value.IsNull());
+        CHECK(back.ToString() == value.ToString());
+    }
+}
+
+TEST_CASE("untouched columns pass through in their order", "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Written step({"x"}, true);
+    const std::vector<Values> values{
+        {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(0.5)}}}}};
+    const std::string text =
+        apply_text(con, R"(SELECT 'a' AS "A", 1.0 AS x, 2 AS "my col", 3 AS a_1)", step, values);
+    const auto result = con.Query(text);
+    REQUIRE_FALSE(result->HasError());
+    CHECK(names_of(*result) == std::vector<std::string>{"A", "x", "my col", "a_1"});
+    const auto row = row_of(*result);
+    CHECK(row.at(0) == duckdb::Value("a"));
+    CHECK(row.at(1).GetValue<double>() == 1.5);
+    CHECK(row.at(2) == duckdb::Value::INTEGER(2));
+    CHECK(row.at(3) == duckdb::Value::INTEGER(3));
+}
+
+TEST_CASE("apply has no learn stage", "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 2.0 AS y");
+    const Written first({"x"}, true);
+    const Written second({"y"}, true);
+    const std::vector<const sq::step::Step *> steps{&first, &second};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const std::vector<Values> values{
+        {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(10.0)}}}},
+        {{.column = "y", .values = {{"v", duckdb::Value::DOUBLE(20.0)}}}}};
+    const auto statement = sq::compose::apply_statement(input, chain, values);
+    REQUIRE(statement);
+    CHECK(stages_of(*statement) ==
+          std::vector<std::string>{"source", "s01_written", "s02_written"});
+    for (const auto &[name, info] : statement->node->cte_map.map) {
+        CHECK(info->materialized != duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS);
+    }
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    REQUIRE_FALSE(result->HasError());
+    CHECK(names_of(*result) == std::vector<std::string>{"x", "y"});
+    const auto row = row_of(*result);
+    CHECK(row.at(0).GetValue<double>() == 11.0);
+    CHECK(row.at(1).GetValue<double>() == 22.0);
+}
+
+TEST_CASE("a created column clashing without regard to case is numbered, as ADR 0035 says",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const std::vector<Values> none{{}};
+
+    // Numbered in the sorted order of the labels: NULL, Oslo, oslo.
+    const Labelled cities({"city"}, {"Oslo", "oslo", "NULL"});
+    const auto first = con.Query(apply_text(con, "SELECT 'Oslo' AS city", cities, none));
+    REQUIRE_FALSE(first->HasError());
+    CHECK(names_of(*first) == std::vector<std::string>{"city_Oslo", "city_oslo_2", "city_NULL"});
+
+    // An input column is never renamed: the created one is.
+    const Labelled kept({"x"}, {"", "a", "A"});
+    const auto second =
+        con.Query(apply_text(con, "SELECT 1 AS x, 2 AS x_a, 3 AS x_a_2", kept, none));
+    REQUIRE_FALSE(second->HasError());
+    CHECK(names_of(*second) == std::vector<std::string>{"x", "x_a_4", "x_A_3", "x_a", "x_a_2"});
+
+    // The next step sees the same names.
+    const Input input = sq::compose::input(con, "SELECT 'Oslo' AS city");
+    const Labelled after({"city_oslo_2"}, {""});
+    const std::vector<const sq::step::Step *> steps{&cities, &after};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    std::vector<std::string> seen;
+    for (const Field &field : chain.at(1).schema) {
+        seen.push_back(field.name);
+    }
+    CHECK(seen == std::vector<std::string>{"city_Oslo", "city_oslo_2", "city_NULL"});
+}
+
+TEST_CASE("a marker in a step's to_apply is a bug", "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // A step's to_apply holding a marker is a bug: markers are learned.
+    class Marked final : public sq::step::Step {
+    public:
+        [[nodiscard]] std::string name() const override { return "marked"; }
+        [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+            (void)schema;
+            return {"x"};
+        }
+        [[nodiscard]] Learns to_learn(const Field &x) const override {
+            (void)x;
+            return {};
+        }
+        [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+            (void)learned;
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::column(x.name));
+            return sq::expr::call("__sqlearn_std", std::move(args));
+        }
+        [[nodiscard]] bool learns() const override { return false; }
+    };
+    const Marked marked;
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const std::vector<const sq::step::Step *> steps{&marked};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const std::vector<Values> none{{}};
+    CHECK_THROWS_AS(sq::compose::apply_statement(input, chain, none), sq::core::Error);
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

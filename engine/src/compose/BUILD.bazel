@@ -31,10 +31,16 @@ _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
 cc_library(
     name = "compose",
     srcs = [
+        "apply.cpp",
         "input.cpp",
         "learn.cpp",
+        "passes.cpp",
     ],
-    hdrs = ["compose.hpp"],
+    # stages.hpp: the compositor's own pieces, shared by its sources.
+    hdrs = [
+        "compose.hpp",
+        "stages.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
@@ -57,8 +63,10 @@ cc_library(
 # flavour it is built in.
 sq_tidy_tests(
     srcs = [
+        "apply.cpp",
         "input.cpp",
         "learn.cpp",
+        "passes.cpp",
     ],
     in_release = True,
     target = ":compose",

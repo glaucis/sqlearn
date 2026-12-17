@@ -6,8 +6,11 @@
 /// name of its own inside the statement, and each reference a step makes to
 /// a column of the data is pointed at the column of the stage it reads,
 /// qualified by the stage, so a column named like a learn stage's slot (`n`,
-/// `v0`) is never ambiguous.
+/// `v0`) is never ambiguous. What a step gives is named as ADR 0035 says
+/// (`output_names`); every step's values are read before any step is told
+/// by `after_learn`, in chain order.
 #include "compose/compose.hpp"
+#include "compose/stages.hpp"
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
@@ -19,11 +22,13 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -40,9 +45,11 @@
 #include "duckdb/parser/tableref/joinref.hpp"
 
 #include <algorithm>
+#include <compare> // IWYU pragma: keep
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -56,6 +63,8 @@
 #include <vector>
 
 namespace sq::compose {
+
+namespace detail {
 
 namespace {
 
@@ -72,31 +81,27 @@ std::string value_slot(std::size_t slot) {
     return std::format("v{}", slot);
 }
 
-/// Call one of a step's own methods, so a `StepError` it raises names the
-/// step and its position in the chain, which the step itself does not know.
-/// @param placed The step.
-/// @param call The call.
-/// @return What the call returns.
-template <class Call> auto as_step(const Placed &placed, const Call &call) -> decltype(call()) {
-    try {
-        return call();
-    } catch (const core::StepError &error) {
-        throw core::StepError(error.what(), error.why(), error.fix(), placed.name, placed.position);
-    }
-}
-
 /// Return the names a stage gives its columns: each column's own, unless it
 /// equals an earlier one but for case, when it is `<name>_1`, `<name>_2`, …,
-/// the first such name no earlier column holds.
+/// the first such name no column of the stage holds or is named.
 /// @param names The columns' names, in order.
 /// @return The stage's names, in the same order, no two equal but for case.
 std::vector<std::string> stage_columns(std::span<const std::string> names) {
+    // Every name the data holds is taken first, so a column renamed for case
+    // (age beside Age) is never held under a name another column has (age_1).
+    duckdb::identifier_set_t named;
+    for (const std::string &name : names) {
+        named.insert(duckdb::Identifier(name));
+    }
     duckdb::identifier_set_t taken;
     std::vector<std::string> held;
     held.reserve(names.size());
     for (const std::string &name : names) {
         std::string candidate = name;
-        for (std::size_t suffix = 1; taken.contains(duckdb::Identifier(candidate)); ++suffix) {
+        for (std::size_t suffix = 1;
+             taken.contains(duckdb::Identifier(candidate)) ||
+             (candidate != name && named.contains(duckdb::Identifier(candidate)));
+             ++suffix) {
             candidate = std::format("{}_{}", name, suffix);
         }
         taken.insert(duckdb::Identifier(candidate));
@@ -104,14 +109,6 @@ std::vector<std::string> stage_columns(std::span<const std::string> names) {
     }
     return held;
 }
-
-/// The data a step reads: the stage holding it, its columns' names as the
-/// steps see them, and the names the stage holds them under.
-struct Frame {
-    std::string stage;
-    std::vector<std::string> names;
-    std::vector<std::string> held;
-};
 
 /// Return the frame of a stage, its columns named as the steps see them.
 Frame frame_of(std::string stage, std::vector<std::string> names) {
@@ -136,11 +133,27 @@ expr::Tree reference(const Frame &frame, std::size_t column) {
                                                           duckdb::Identifier(frame.stage));
 }
 
-/// Point each unqualified reference to a column of a frame at the stage's
-/// column, walking the tree with an explicit stack (ADR 0098). A lambda's
-/// body is left as it is: its parameters may share a column's name.
-/// @param tree The expression, changed in place.
-/// @param frame The data it reads.
+/// Return whether a step's learning holds any value, so it has a learn stage.
+bool has_values(const Learning &learning) {
+    return std::ranges::any_of(learning,
+                               [](const step::Learns &learns) { return !learns.empty(); });
+}
+
+/// Return what `to_apply` gave for a column as outputs: one expression
+/// replacing the column is the output with an empty label.
+/// @param applied What `to_apply` gave.
+/// @return Its outputs, in order.
+std::vector<step::Output> outputs_of(step::Applied applied) {
+    if (auto *replaced = std::get_if<expr::Tree>(&applied)) {
+        std::vector<step::Output> outputs;
+        outputs.push_back({.label = "", .expression = std::move(*replaced)});
+        return outputs;
+    }
+    return std::move(std::get<std::vector<step::Output>>(applied));
+}
+
+} // namespace
+
 void point(expr::Tree &tree, const Frame &frame) {
     std::vector<expr::Tree *> stack{&tree};
     while (!stack.empty()) {
@@ -169,40 +182,66 @@ void point(expr::Tree &tree, const Frame &frame) {
     }
 }
 
-/// Return a reference to a stage by its name.
 duckdb::unique_ptr<duckdb::TableRef> stage_ref(std::string_view stage) {
     auto ref = duckdb::make_uniq<duckdb::BaseTableRef>();
     ref->SetTable(duckdb::Identifier(stage));
     return ref;
 }
 
-/// Return the cross join of stages, in order.
-duckdb::unique_ptr<duckdb::TableRef> cross(std::span<const std::string> stages) {
+duckdb::unique_ptr<duckdb::TableRef>
+cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables) {
     duckdb::unique_ptr<duckdb::TableRef> joined;
-    for (const std::string &stage : stages) {
+    for (auto &table : tables) {
         if (!joined) {
-            joined = stage_ref(stage);
+            joined = std::move(table);
             continue;
         }
         auto join = duckdb::make_uniq<duckdb::JoinRef>(duckdb::JoinRefType::CROSS);
         join->left = std::move(joined);
-        join->right = stage_ref(stage);
+        join->right = std::move(table);
         joined = std::move(join);
     }
     return joined;
 }
 
-/// One learned value's place in a learn stage: its column and its name.
-struct Slot {
-    std::string column;
-    std::string name;
-};
+std::vector<std::string> output_names(const std::vector<Named> &outputs, const Placed &placed) {
+    std::vector<std::string> names(outputs.size());
+    duckdb::identifier_set_t taken;
+    std::vector<std::size_t> created;
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        const Named &output = outputs.at(at);
+        if (!output.label.empty()) {
+            created.push_back(at);
+            continue;
+        }
+        if (std::ranges::find(names, output.column) != names.end()) {
+            throw core::StepError(
+                std::format("{} (step {}) gives the column '{}' twice.", placed.name,
+                            placed.position, output.column),
+                "a column given with an empty label is the column itself, and a stage holds "
+                "each column once.",
+                "give the second output a label of its own.", placed.name, placed.position);
+        }
+        names.at(at) = output.column;
+        taken.insert(duckdb::Identifier(output.column));
+    }
+    std::ranges::stable_sort(created, [&outputs](std::size_t left, std::size_t right) {
+        const Named &a = outputs.at(left);
+        const Named &b = outputs.at(right);
+        return a.place != b.place ? a.place < b.place : a.label < b.label;
+    });
+    for (const std::size_t at : created) {
+        const std::string base = std::format("{}_{}", outputs.at(at).column, outputs.at(at).label);
+        std::string candidate = base;
+        for (std::size_t number = 2; taken.contains(duckdb::Identifier(candidate)); ++number) {
+            candidate = std::format("{}_{}", base, number);
+        }
+        taken.insert(duckdb::Identifier(candidate));
+        names.at(at) = std::move(candidate);
+    }
+    return names;
+}
 
-/// What a step learns, by column: what `to_learn` gave for each column it
-/// reads, empty for a step that learns nothing.
-using Learning = std::vector<step::Learns>;
-
-/// Return what a step learns over the columns it reads.
 Learning learning_of(const Placed &placed) {
     Learning learning;
     if (!placed.step->learns()) {
@@ -221,11 +260,117 @@ Learning learning_of(const Placed &placed) {
     return learning;
 }
 
-/// Return whether a step's learning holds any value, so it has a learn stage.
-bool has_values(const Learning &learning) {
-    return std::ranges::any_of(learning,
-                               [](const step::Learns &learns) { return !learns.empty(); });
+Stages::Stages(const Input &input, duckdb::ClientContext *context) : context_(context) {
+    std::vector<std::string> names;
+    names.reserve(input.schema.size());
+    for (const step::Field &field : input.schema) {
+        names.push_back(field.name);
+    }
+    frame_ = frame_of(std::string(source_stage), std::move(names));
+    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
+    info->query_node = input.query->Copy();
+    for (const std::string &held : frame_.held) {
+        info->aliases.emplace_back(held);
+    }
+    ctes_.map.insert(duckdb::Identifier(source_stage), std::move(info));
 }
+
+std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learning &learning) {
+    if (!has_values(learning)) {
+        return std::nullopt;
+    }
+    if (context_ == nullptr) {
+        throw core::Error("a chain that only applies was asked to learn",
+                          "its stages were begun with no connection, a bug in sqlearn",
+                          "please report it at https://github.com/glaucis/sqlearn/issues");
+    }
+    const std::string stage = stage_name(placed.position, placed.name, true);
+    Passes passes(*context_, placed, stage);
+    std::vector<Slot> slots;
+    auto node = duckdb::make_uniq<duckdb::SelectNode>();
+    for (std::size_t column = 0; column < learning.size(); ++column) {
+        for (const step::Learn &learn : learning.at(column)) {
+            expr::Tree value = render(*learn.aggregate);
+            passes.take(value);
+            point(value, frame_);
+            value->SetAlias(duckdb::Identifier(value_slot(slots.size())));
+            node->select_list.push_back(std::move(value));
+            slots.push_back({.column = placed.columns.at(column), .name = learn.name});
+        }
+    }
+    expr::Tree rows = expr::call("count_star", {});
+    rows->SetAlias(duckdb::Identifier(rows_slot));
+    node->select_list.push_back(std::move(rows));
+    std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
+    from.push_back(stage_ref(frame_.stage));
+    if (!passes.empty()) {
+        passes.add(ctes_, frame_);
+        from.push_back(stage_ref(passes.var_stage()));
+    }
+    node->from_table = cross(std::move(from));
+    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
+    info->query_node = std::move(node);
+    info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
+    ctes_.map.insert(duckdb::Identifier(stage), std::move(info));
+    return slots;
+}
+
+void Stages::apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
+                   const std::optional<std::string> &join) {
+    std::vector<Named> named;
+    duckdb::vector<expr::Tree> items;
+    for (std::size_t at = 0; at < placed.schema.size(); ++at) {
+        const step::Field &field = placed.schema.at(at);
+        const auto chosen = std::ranges::find(placed.columns, field.name);
+        if (chosen == placed.columns.end() || column_of(frame_, field.name) != at) {
+            named.push_back({.column = field.name, .label = "", .place = at});
+            items.push_back(reference(frame_, at));
+            continue;
+        }
+        const auto index = static_cast<std::size_t>(chosen - placed.columns.begin());
+        const step::Learned values = learned(index);
+        for (step::Output &output :
+             outputs_of(as_step(placed, [&] { return placed.step->to_apply(field, values); }))) {
+            refuse_markers(*output.expression, placed);
+            named.push_back({.column = field.name, .label = output.label, .place = at});
+            items.push_back(std::move(output.expression));
+        }
+    }
+    Frame next =
+        frame_of(stage_name(placed.position, placed.name, false), output_names(named, placed));
+    auto node = duckdb::make_uniq<duckdb::SelectNode>();
+    for (std::size_t at = 0; at < items.size(); ++at) {
+        point(items.at(at), frame_);
+        items.at(at)->SetAlias(duckdb::Identifier(next.held.at(at)));
+        node->select_list.push_back(std::move(items.at(at)));
+    }
+    std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
+    from.push_back(stage_ref(frame_.stage));
+    if (join) {
+        from.push_back(stage_ref(*join));
+    }
+    node->from_table = cross(std::move(from));
+    auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
+    info->query_node = std::move(node);
+    ctes_.map.insert(duckdb::Identifier(next.stage), std::move(info));
+    frame_ = std::move(next);
+}
+
+duckdb::unique_ptr<duckdb::SelectStatement>
+Stages::statement(duckdb::unique_ptr<duckdb::SelectNode> select) const {
+    select->cte_map = ctes_.Copy();
+    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
+    statement->node = std::move(select);
+    return statement;
+}
+
+} // namespace detail
+
+namespace {
+
+using detail::Learning;
+using detail::Slot;
+using detail::Stages;
 
 /// Return a column's learned values as `to_apply` reads them while a chain
 /// learns: each a reference to its slot in the step's learn stage.
@@ -237,155 +382,32 @@ step::Learned learned_of(std::string_view stage, const step::Learns &learns, std
     std::vector<std::pair<std::string, std::string>> references;
     references.reserve(learns.size());
     for (const step::Learn &learn : learns) {
-        references.emplace_back(learn.name, value_slot(first++));
+        references.emplace_back(learn.name, std::format("v{}", first++));
     }
     return step::Learned::references(stage, references);
 }
 
-/// Return what `to_apply` gave for a column as outputs: one expression
-/// replacing the column is the output with an empty label.
-/// @param applied What `to_apply` gave.
-/// @return Its outputs, in order.
-std::vector<step::Output> outputs_of(step::Applied applied) {
-    if (auto *replaced = std::get_if<expr::Tree>(&applied)) {
-        std::vector<step::Output> outputs;
-        outputs.push_back({.label = "", .expression = std::move(*replaced)});
-        return outputs;
+/// Add a step's data stage while a chain learns, its learned values read
+/// from its learn stage.
+void apply_learning(Stages &stages, const Placed &placed, const Learning &learning,
+                    const std::optional<std::vector<Slot>> &slots) {
+    const std::string learn_stage = stage_name(placed.position, placed.name, true);
+    // Each column's first slot: the slots follow the columns it reads, in
+    // the order it gave them (none for a step that learns nothing).
+    std::vector<std::size_t> first_slot(placed.columns.size(), 0);
+    std::size_t slot_count = 0;
+    for (std::size_t column = 0; column < learning.size(); ++column) {
+        first_slot.at(column) = slot_count;
+        slot_count += learning.at(column).size();
     }
-    return std::move(std::get<std::vector<step::Output>>(applied));
+    const step::Learns none;
+    stages.apply(
+        placed,
+        [&](std::size_t index) {
+            return learned_of(learn_stage, slots ? learning.at(index) : none, first_slot.at(index));
+        },
+        slots ? std::optional<std::string>(learn_stage) : std::nullopt);
 }
-
-/// Return an output's column name: `<column>_<label>`, or the column itself
-/// for an empty label.
-std::string output_name(const std::string &column, const step::Output &output) {
-    return output.label.empty() ? column : std::format("{}_{}", column, output.label);
-}
-
-/// The stages of a chain as they are built, in order.
-class Stages {
-public:
-    /// Begin with the input's stage.
-    explicit Stages(const Input &input) {
-        std::vector<std::string> names;
-        names.reserve(input.schema.size());
-        for (const step::Field &field : input.schema) {
-            names.push_back(field.name);
-        }
-        frame_ = frame_of(std::string(source_stage), std::move(names));
-        auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-        info->query_node = input.query->Copy();
-        for (const std::string &held : frame_.held) {
-            info->aliases.emplace_back(held);
-        }
-        ctes_.map.insert(duckdb::Identifier(source_stage), std::move(info));
-    }
-
-    /// Add a step's learn stage, when it learns anything: one row, each value
-    /// `v<k>` and the rows `n`, `MATERIALIZED` so it is computed once.
-    /// @param placed The step.
-    /// @param learning What it learns, by column.
-    /// @return Each value's place, in slot order; none when it has no stage.
-    std::optional<std::vector<Slot>> learn(const Placed &placed, const Learning &learning) {
-        if (!has_values(learning)) {
-            return std::nullopt;
-        }
-        std::vector<Slot> slots;
-        auto node = duckdb::make_uniq<duckdb::SelectNode>();
-        for (std::size_t column = 0; column < learning.size(); ++column) {
-            for (const step::Learn &learn : learning.at(column)) {
-                expr::Tree value = render(*learn.aggregate);
-                point(value, frame_);
-                value->SetAlias(duckdb::Identifier(value_slot(slots.size())));
-                node->select_list.push_back(std::move(value));
-                slots.push_back({.column = placed.columns.at(column), .name = learn.name});
-            }
-        }
-        expr::Tree rows = expr::call("count_star", {});
-        rows->SetAlias(duckdb::Identifier(rows_slot));
-        node->select_list.push_back(std::move(rows));
-        node->from_table = stage_ref(frame_.stage);
-        auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-        info->query_node = std::move(node);
-        info->materialized = duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS;
-        ctes_.map.insert(duckdb::Identifier(stage_name(placed.position, placed.name, true)),
-                         std::move(info));
-        return slots;
-    }
-
-    /// Add a step's data stage, its output: each column it reads replaced by
-    /// what `to_apply` gives, reading its learned values from its learn
-    /// stage, and every other column passed through, in their order.
-    /// @param placed The step.
-    /// @param learning What it learns, by column.
-    /// @param slots Its learn stage's slots, if it has one.
-    void apply(const Placed &placed, const Learning &learning,
-               const std::optional<std::vector<Slot>> &slots) {
-        const std::string learn_stage = stage_name(placed.position, placed.name, true);
-        // Each column's first slot: the slots follow the columns it reads,
-        // in the order it gave them (none for a step that learns nothing).
-        std::vector<std::size_t> first_slot(placed.columns.size(), 0);
-        std::size_t slot_count = 0;
-        for (std::size_t column = 0; column < learning.size(); ++column) {
-            first_slot.at(column) = slot_count;
-            slot_count += learning.at(column).size();
-        }
-        const step::Learns none;
-        std::vector<std::string> names;
-        duckdb::vector<expr::Tree> items;
-        for (std::size_t at = 0; at < placed.schema.size(); ++at) {
-            const step::Field &field = placed.schema.at(at);
-            const auto chosen = std::ranges::find(placed.columns, field.name);
-            if (chosen == placed.columns.end() || column_of(frame_, field.name) != at) {
-                names.push_back(field.name);
-                items.push_back(reference(frame_, at));
-                continue;
-            }
-            const auto index = static_cast<std::size_t>(chosen - placed.columns.begin());
-            const step::Learns &learns = slots ? learning.at(index) : none;
-            const auto learned = learned_of(learn_stage, learns, first_slot.at(index));
-            for (step::Output &output : outputs_of(
-                     as_step(placed, [&] { return placed.step->to_apply(field, learned); }))) {
-                names.push_back(output_name(field.name, output));
-                items.push_back(std::move(output.expression));
-            }
-        }
-        Frame next = frame_of(stage_name(placed.position, placed.name, false), std::move(names));
-        auto node = duckdb::make_uniq<duckdb::SelectNode>();
-        for (std::size_t at = 0; at < items.size(); ++at) {
-            point(items.at(at), frame_);
-            items.at(at)->SetAlias(duckdb::Identifier(next.held.at(at)));
-            node->select_list.push_back(std::move(items.at(at)));
-        }
-        std::vector<std::string> from{frame_.stage};
-        if (slots) {
-            from.push_back(learn_stage);
-        }
-        node->from_table = cross(from);
-        auto info = duckdb::make_uniq<duckdb::CommonTableExpressionInfo>();
-        info->query_node = std::move(node);
-        ctes_.map.insert(duckdb::Identifier(next.stage), std::move(info));
-        frame_ = std::move(next);
-    }
-
-    /// Return the data the next step reads.
-    [[nodiscard]] const Frame &frame() const { return frame_; }
-
-    /// Return a statement over the stages built: a copy of them, then a
-    /// select.
-    /// @param select The select reading them.
-    /// @return The statement.
-    [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
-    statement(duckdb::unique_ptr<duckdb::SelectNode> select) const {
-        select->cte_map = ctes_.Copy();
-        auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
-        statement->node = std::move(select);
-        return statement;
-    }
-
-private:
-    duckdb::CommonTableExpressionMap ctes_;
-    Frame frame_;
-};
 
 /// A chain's learn statement and where its row holds each step's values.
 struct Plan {
@@ -395,13 +417,14 @@ struct Plan {
 };
 
 /// Build a chain's learn statement.
-Plan plan(const Input &input, std::span<const Placed> chain) {
+Plan plan(duckdb::Connection &con, const Input &input, std::span<const Placed> chain) {
     std::vector<Learning> learnings;
     learnings.reserve(chain.size());
     std::optional<std::size_t> last;
     for (std::size_t at = 0; const Placed &placed : chain) {
-        learnings.push_back(learning_of(placed));
-        if (has_values(learnings.back())) {
+        learnings.push_back(detail::learning_of(placed));
+        if (std::ranges::any_of(learnings.back(),
+                                [](const step::Learns &learns) { return !learns.empty(); })) {
             last = at;
         }
         ++at;
@@ -411,27 +434,27 @@ Plan plan(const Input &input, std::span<const Placed> chain) {
     if (!last) {
         return built;
     }
-    Stages stages(input);
-    std::vector<std::string> learn_stages;
+    Stages stages(input, con.context.get());
+    std::vector<duckdb::unique_ptr<duckdb::TableRef>> learn_stages;
     auto select = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t at = 0; const Placed &placed : chain.first(*last + 1)) {
         const auto &slots = built.slots.at(at) = stages.learn(placed, learnings.at(at));
         if (slots) {
             const std::string stage = stage_name(placed.position, placed.name, true);
-            learn_stages.push_back(stage);
+            learn_stages.push_back(detail::stage_ref(stage));
             select->select_list.push_back(duckdb::make_uniq<duckdb::ColumnRefExpression>(
-                duckdb::Identifier(rows_slot), duckdb::Identifier(stage)));
+                duckdb::Identifier(detail::rows_slot), duckdb::Identifier(stage)));
             for (std::size_t slot = 0; slot < slots->size(); ++slot) {
                 select->select_list.push_back(duckdb::make_uniq<duckdb::ColumnRefExpression>(
-                    duckdb::Identifier(value_slot(slot)), duckdb::Identifier(stage)));
+                    duckdb::Identifier(detail::value_slot(slot)), duckdb::Identifier(stage)));
             }
         }
         if (at < *last) {
-            stages.apply(placed, learnings.at(at), slots);
+            apply_learning(stages, placed, learnings.at(at), slots);
         }
         ++at;
     }
-    select->from_table = cross(learn_stages);
+    select->from_table = detail::cross(std::move(learn_stages));
     built.statement = stages.statement(std::move(select));
     return built;
 }
@@ -496,7 +519,7 @@ std::vector<Placed> place(duckdb::Connection &con, const Input &input,
                           std::span<const step::Step *const> steps) {
     std::vector<Placed> chain;
     chain.reserve(steps.size());
-    Stages stages(input);
+    Stages stages(input, con.context.get());
     step::Schema schema = input.schema;
     for (std::size_t at = 0; const step::Step *step : steps) {
         Placed placed{.step = step,
@@ -504,15 +527,15 @@ std::vector<Placed> place(duckdb::Connection &con, const Input &input,
                       .name = step->name(),
                       .columns = {},
                       .schema = schema};
-        placed.columns = as_step(placed, [&] { return step->inputs(placed.schema); });
+        placed.columns = detail::as_step(placed, [&] { return step->inputs(placed.schema); });
         refuse_missing(placed);
         if (at + 1 < steps.size()) {
-            const Learning learning = learning_of(placed);
+            const Learning learning = detail::learning_of(placed);
             const auto slots = stages.learn(placed, learning);
-            stages.apply(placed, learning, slots);
+            apply_learning(stages, placed, learning, slots);
             auto select = duckdb::make_uniq<duckdb::SelectNode>();
             select->select_list.push_back(duckdb::make_uniq<duckdb::StarExpression>());
-            select->from_table = stage_ref(stages.frame().stage);
+            select->from_table = detail::stage_ref(stages.frame().stage);
             const auto prepared = con.Prepare(stages.statement(std::move(select)));
             if (prepared->HasError()) {
                 throw core::StepError(std::format("{} (step {}) gives an output DuckDB refuses.",
@@ -535,14 +558,14 @@ std::vector<Placed> place(duckdb::Connection &con, const Input &input,
     return chain;
 }
 
-duckdb::unique_ptr<duckdb::SelectStatement> learn_statement(const Input &input,
-                                                            std::span<const Placed> chain) {
-    return plan(input, chain).statement;
+duckdb::unique_ptr<duckdb::SelectStatement>
+learn_statement(duckdb::Connection &con, const Input &input, std::span<const Placed> chain) {
+    return plan(con, input, chain).statement;
 }
 
 std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
                                 std::span<const Placed> chain) {
-    Plan built = plan(input, chain);
+    Plan built = plan(con, input, chain);
     std::vector<step::Values> learned(chain.size());
     if (!built.statement) {
         return learned;
@@ -559,13 +582,18 @@ std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
                           "report this bug with the steps that were learned");
     }
     const auto chunk = result->Fetch();
+    // Every step's values are read, its rows checked, before any step is
+    // told: a refusal of a later step's values leaves no step told.
     std::size_t at = 0;
     for (std::size_t index = 0; const Placed &placed : chain) {
         if (const auto &slots = built.slots.at(index)) {
             learned.at(index) = unpack(*chunk, at, placed, *slots);
         }
+        ++index;
+    }
+    for (std::size_t index = 0; const Placed &placed : chain) {
         if (placed.step->learns()) {
-            as_step(placed, [&] { placed.step->after_learn(learned.at(index)); });
+            detail::as_step(placed, [&] { placed.step->after_learn(learned.at(index)); });
         }
         ++index;
     }

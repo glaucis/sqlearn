@@ -1,0 +1,222 @@
+/// @file
+/// The compositor's own pieces, shared by its learn and apply queries: the
+/// data a stage holds, the references a step's expressions make to it, the
+/// names of what a step gives (ADR 0035), the two passes of the standard
+/// deviation and the variance (ADR 0078), and the stages of a chain as they
+/// are built. Inside sq::compose alone.
+#pragma once
+
+#include "compose/compose.hpp"
+#include "core/error.hpp"
+#include "expr/tree.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_context.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
+
+#include <cstddef>
+#include <functional>
+// std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
+// counts it used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace sq::compose::detail {
+
+/// Call one of a step's own methods, so a `StepError` it raises names the
+/// step and its position in the chain, which the step itself does not know.
+/// @param placed The step.
+/// @param call The call.
+/// @return What the call returns.
+template <class Call> auto as_step(const Placed &placed, const Call &call) -> decltype(call()) {
+    try {
+        return call();
+    } catch (const core::StepError &error) {
+        throw core::StepError(error.what(), error.why(), error.fix(), placed.name, placed.position);
+    }
+}
+
+/// The data a step reads: the stage holding it, its columns' names as the
+/// steps see them, and the names the stage holds them under (no two equal
+/// but for case, since DuckDB compares names without case).
+struct Frame {
+    std::string stage;
+    std::vector<std::string> names;
+    std::vector<std::string> held;
+};
+
+/// Point each unqualified reference to a column of a frame at the stage's
+/// column, walking the tree with an explicit stack (ADR 0098). A lambda's
+/// body is left as it is: its parameters may share a column's name.
+/// @param tree The expression, changed in place.
+/// @param frame The data it reads.
+void point(expr::Tree &tree, const Frame &frame);
+
+/// Return a reference to a stage by its name.
+/// @param stage The stage.
+/// @return The table reference.
+[[nodiscard]] duckdb::unique_ptr<duckdb::TableRef> stage_ref(std::string_view stage);
+
+/// Return the cross join of tables, in order.
+/// @param tables The tables, at least one.
+/// @return Their cross join.
+[[nodiscard]] duckdb::unique_ptr<duckdb::TableRef>
+cross(std::vector<duckdb::unique_ptr<duckdb::TableRef>> tables);
+
+/// One output of a step at a stage: the column it comes from, its label
+/// (empty for the column itself, or a column passed through), and the
+/// column's place among the stage's inputs.
+struct Named {
+    std::string column;
+    std::string label;
+    std::size_t place;
+};
+
+/// Return the names of a stage's outputs (ADR 0035): a column passed
+/// through or replaced keeps its name, never renamed; a created column is
+/// `<column>_<label>`, and one whose name clashes, compared without regard
+/// to case, with any other is numbered `_2`, `_3`, … (the first such name
+/// free), created columns taken by their column's place, then in the sorted
+/// order of their labels.
+/// @param outputs The outputs, in the stage's order.
+/// @param placed The step giving them.
+/// @return Their names, in the same order.
+/// @throws core::StepError When the step gives one column itself twice.
+[[nodiscard]] std::vector<std::string> output_names(const std::vector<Named> &outputs,
+                                                    const Placed &placed);
+
+/// Refuse a marker in what `to_apply` gives: markers are learned, never
+/// applied, so one there is a bug.
+/// @param tree The expression.
+/// @param placed The step that gave it.
+/// @throws core::Error When the tree holds a marker.
+void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed);
+
+/// The standard deviations and variances of one learn stage (ADR 0078):
+/// each distinct argument learned once, in two one-row stages before the
+/// learn stage, the compensated mean of its present values, then the
+/// compensated mean of their squared distance to it, exactly 0 when every
+/// value is the same. A variance reads that column, a standard deviation its
+/// square root.
+class Passes {
+public:
+    /// Begin with none.
+    /// @param context The connection's context: its catalogue tells which
+    ///     functions are aggregates.
+    /// @param placed The step learning.
+    /// @param stage The step's learn stage.
+    Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage);
+
+    /// Take a learned value's markers: each standard deviation or variance is
+    /// replaced by a reference to its column of the passes, read per row
+    /// inside an aggregate and once (`any_value`) outside one.
+    /// @param value The learned value, changed in place.
+    /// @throws core::StepError For a marker not learned yet, or an aggregate
+    ///     inside a standard deviation or a variance.
+    void take(expr::Tree &value);
+
+    /// Return whether no value took a pass.
+    [[nodiscard]] bool empty() const { return arguments_.empty(); }
+
+    /// Return the stage of the second pass, which the learn stage joins.
+    [[nodiscard]] std::string var_stage() const;
+
+    /// Add the two stages to a CTE map.
+    /// @param ctes The map.
+    /// @param frame The data the learn stage reads.
+    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const;
+
+private:
+    /// Return whether a function is an aggregate, by DuckDB's catalogue.
+    [[nodiscard]] bool aggregate(const duckdb::ParsedExpression &function);
+
+    /// Return what a marker reads once its passes are learned.
+    /// @param node The marker's call.
+    /// @param marker Its name.
+    /// @param in_aggregate Whether it is inside an aggregate, so read on
+    ///     every row.
+    /// @return The reference to its column of the passes, the square root's
+    ///     for a standard deviation.
+    /// @throws core::StepError For a marker not learned yet, or one not as
+    ///     sq.agg builds it.
+    [[nodiscard]] expr::Tree read(const duckdb::ParsedExpression &node, std::string_view marker,
+                                  bool in_aggregate);
+
+    /// Refuse an argument holding an aggregate or a marker.
+    void refuse_nested(const duckdb::ParsedExpression &argument, std::string_view marker);
+
+    duckdb::ClientContext *context_;
+    const Placed *placed_;
+    std::string stage_;
+    std::vector<expr::Tree> arguments_;
+    std::unordered_map<std::string, bool> aggregates_;
+};
+
+/// What a step learns, by column: what `to_learn` gave for each column it
+/// reads, empty for a step that learns nothing.
+using Learning = std::vector<step::Learns>;
+
+/// One learned value's place in a learn stage: its column and its name.
+struct Slot {
+    std::string column;
+    std::string name;
+};
+
+/// The stages of a chain as they are built, in order.
+class Stages {
+public:
+    /// Begin with the input's stage.
+    /// @param input The chain's input.
+    /// @param context The connection's context, for a chain that learns; null
+    ///     for one that only applies.
+    Stages(const Input &input, duckdb::ClientContext *context);
+
+    /// Add a step's learn stage, when it learns anything: one row, each value
+    /// `v<k>` and the rows `n`, `MATERIALIZED` so it is computed once, after
+    /// the stages of its standard deviations and variances.
+    /// @param placed The step.
+    /// @param learning What it learns, by column.
+    /// @return Each value's place, in slot order; none when it has no stage.
+    std::optional<std::vector<Slot>> learn(const Placed &placed, const Learning &learning);
+
+    /// Add a step's data stage, its output: each column it reads replaced by
+    /// what `to_apply` gives, and every other column passed through, in their
+    /// order.
+    /// @param placed The step.
+    /// @param learned A column's learned values, by its index among the
+    ///     columns the step reads.
+    /// @param join The learn stage the data stage reads, if any.
+    void apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
+               const std::optional<std::string> &join);
+
+    /// Return the data the next step reads.
+    [[nodiscard]] const Frame &frame() const { return frame_; }
+
+    /// Return a statement over the stages built: a copy of them, then a
+    /// select.
+    /// @param select The select reading them.
+    /// @return The statement.
+    [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
+    statement(duckdb::unique_ptr<duckdb::SelectNode> select) const;
+
+private:
+    duckdb::ClientContext *context_;
+    duckdb::CommonTableExpressionMap ctes_;
+    Frame frame_;
+};
+
+/// Return what a step learns over the columns it reads.
+/// @param placed The step.
+/// @return What `to_learn` gives for each column it reads.
+[[nodiscard]] Learning learning_of(const Placed &placed);
+
+} // namespace sq::compose::detail

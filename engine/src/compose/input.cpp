@@ -22,7 +22,9 @@
 #include "duckdb/parser/sql_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <format>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -64,7 +66,16 @@ Input input(duckdb::Connection &con, std::string_view sql) {
     const auto &types = prepared->GetTypes();
     in.schema.reserve(names.size());
     for (std::size_t at = 0; at < names.size(); ++at) {
-        in.schema.push_back({.name = names.at(at).GetIdentifierName(), .type = types.at(at)});
+        std::string name = names.at(at).GetIdentifierName();
+        // Equal but for case is two columns; exactly equal, a step could
+        // never tell the second apart, so it would pass by untouched.
+        if (std::ranges::find(in.schema, name, &step::Field::name) != in.schema.end()) {
+            throw core::UserError(std::format("the data has two columns named '{}'.", name),
+                                  "a step reads a column by its name, so the second could never "
+                                  "be told apart.",
+                                  "rename one, such as with AS in the query.");
+        }
+        in.schema.push_back({.name = std::move(name), .type = types.at(at)});
     }
     return in;
 }

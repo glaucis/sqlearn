@@ -53,7 +53,11 @@ sq_static_extension_registration(
 cc_binary(
     name = "test_compose",
     testonly = True,
-    srcs = ["test_learn.cpp"],
+    srcs = [
+        "test_apply.cpp",
+        "test_learn.cpp",
+        "test_passes.cpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     linkopts = SQ_LINKOPTS,
@@ -122,7 +126,11 @@ sq_launched_test(
 # clang-tidy and include-what-you-use on it, read from the program's compile
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
-    srcs = ["test_learn.cpp"],
+    srcs = [
+        "test_apply.cpp",
+        "test_learn.cpp",
+        "test_passes.cpp",
+    ],
     in_release = True,
     target = ":test_compose",
 )

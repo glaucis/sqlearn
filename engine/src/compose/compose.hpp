@@ -6,7 +6,9 @@
 /// output; and a one-row learn stage `lNN_<name>`, `MATERIALIZED`, for each
 /// step that learns, cross-joined into its data stage. The learn statement
 /// runs as a tree (`Connection::Query(unique_ptr<SQLStatement>)`), never as
-/// text, and returns one row holding every learned value.
+/// text, and returns one row holding every learned value. The apply
+/// statement holds no learn stage: each learned value is written in as a
+/// constant, and its text, printed once by DuckDB, is checked to read back.
 #pragma once
 
 #include "expr/tree.hpp"
@@ -69,13 +71,21 @@ struct Placed {
                                         std::span<const step::Step *const> steps);
 
 /// Return the statement that learns a chain.
+/// @param con The connection the input runs on: its catalogue tells which
+///     functions are aggregates.
 /// @param input The chain's input.
 /// @param chain The chain, as `place` gives it.
 /// @return The CTE map of spec §4.3 up to the last step that learns, and a
 ///     select of one row: each learn stage's row count, `n`, then its values,
-///     `v0`, `v1`, …, in chain order; null when no step learns anything.
+///     `v0`, `v1`, …, in chain order; null when no step learns anything. A
+///     standard deviation or variance in a learned value is learned in two
+///     one-row stages before its learn stage, `lNN_<name>_mean` and
+///     `lNN_<name>_var` (ADR 0078).
+/// @throws core::StepError For a marker not learned yet (a quantile, a
+///     mode), or an aggregate inside a standard deviation or a variance.
+/// @throws core::Error For a marker in what `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
-learn_statement(const Input &input, std::span<const Placed> chain);
+learn_statement(duckdb::Connection &con, const Input &input, std::span<const Placed> chain);
 
 /// Learn a chain: run its learn statement as a tree and unpack its row.
 /// @param con The connection the input runs on.
@@ -89,6 +99,34 @@ learn_statement(const Input &input, std::span<const Placed> chain);
 /// @throws core::UserError When DuckDB refuses the statement.
 [[nodiscard]] std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
                                               std::span<const Placed> chain);
+
+/// Return the statement that applies a chain: each step's `to_apply` with its
+/// learned values written in as constants (`Learned::constants`), its outputs
+/// named `<column>_<label>` (ADR 0035), the columns it does not touch passed
+/// through in their order; no learn stage.
+/// @param input The chain's input.
+/// @param chain The chain, as `place` gives it.
+/// @param values What each step learned, in chain order, as `learn` gives it.
+/// @return The CTE map of the source and a data stage a step, and a select of
+///     the last stage's columns under their names.
+/// @throws core::StepError From a step's own method, naming the step and its
+///     position.
+/// @throws core::Error For a marker in what `to_apply` gives (a bug).
+[[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
+apply_statement(const Input &input, std::span<const Placed> chain,
+                std::span<const step::Values> values);
+
+/// Return an apply statement as the text duckdb-python reads, checked to
+/// read back: DuckDB's `ToString`, then the text bound on the connection
+/// gives the names and types the tree gives.
+/// @param statement The apply statement.
+/// @param con The connection it runs on.
+/// @return Its text.
+/// @throws core::UserError When DuckDB refuses the statement itself.
+/// @throws core::Error When the text does not read back as the tree, naming
+///     the column and both types (a bug).
+[[nodiscard]] std::string apply_sql(const duckdb::SelectStatement &statement,
+                                    duckdb::Connection &con);
 
 /// Return the expression that computes an aggregate a step learns: the one
 /// place an aggregate is rendered (#99's seam, where a mean may become

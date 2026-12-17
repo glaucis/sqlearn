@@ -70,7 +70,8 @@ std::vector<std::string> chosen(const std::vector<std::string> &names, const Sch
 /// applying `x - mean`; it keeps what `after_learn` was told.
 class Mean final : public sq::step::Step {
 public:
-    explicit Mean(std::vector<std::string> names = {}) : names_(std::move(names)) {}
+    explicit Mean(std::vector<std::string> names = {}, std::vector<const Mean *> *order = nullptr)
+        : names_(std::move(names)), order_(order) {}
 
     [[nodiscard]] std::string name() const override { return "mean"; }
 
@@ -96,7 +97,12 @@ public:
         return sq::expr::call("-", std::move(args));
     }
 
-    void after_learn(const Values &values) const override { told_.push_back(values); }
+    void after_learn(const Values &values) const override {
+        told_.push_back(values);
+        if (order_ != nullptr) {
+            order_->push_back(this);
+        }
+    }
 
     [[nodiscard]] bool learns() const override { return true; }
 
@@ -105,6 +111,7 @@ public:
 
 private:
     std::vector<std::string> names_;
+    std::vector<const Mean *> *order_;
     mutable std::vector<Values> told_;
 };
 
@@ -283,6 +290,63 @@ TEST_CASE("Age and age are two columns", "[compose]") {
     CHECK(learned_value(values.at(1), "age", "mean") == duckdb::Value::DOUBLE(21.0));
 }
 
+TEST_CASE("Age, age and age_1 are three columns", "[compose]") {
+    // The name a stage holds age under, beside Age, must never be a column
+    // of the data's own.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age", 100.0 AS "age_1" UNION ALL )"
+                                R"(SELECT 3.0, 30.0, 300.0)");
+    const AddOne add_one({"age_1"});
+    const Mean mean;
+    const Mean age_1({"age_1"});
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.at(1).size() == 3);
+    CHECK(learned_value(values.at(1), "Age", "mean") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.at(1), "age", "mean") == duckdb::Value::DOUBLE(20.0));
+    CHECK(learned_value(values.at(1), "age_1", "mean") == duckdb::Value::DOUBLE(201.0));
+
+    const std::vector<const sq::step::Step *> alone{&age_1};
+    const auto read = learn_chain(con, input, alone);
+    REQUIRE(read.front().size() == 1);
+    CHECK(learned_value(read.front(), "age_1", "mean") == duckdb::Value::DOUBLE(200.0));
+}
+
+TEST_CASE("two columns of exactly one name are refused", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    try {
+        (void)sq::compose::input(con, "SELECT 1 AS a, 2 AS a");
+        FAIL("input did not refuse two columns named a");
+    } catch (const sq::core::UserError &error) {
+        CHECK(error.message() ==
+              "the data has two columns named 'a'. Why: a step reads a column by its name, so "
+              "the second could never be told apart. Fix: rename one, such as with AS in the "
+              "query.");
+    }
+}
+
+TEST_CASE("after_learn is told in chain order, once every value is read", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
+    std::vector<const Mean *> order;
+    const Mean first({}, &order);
+    const AddOne add_one;
+    const Mean second({}, &order);
+    const std::vector<const sq::step::Step *> steps{&first, &add_one, &second};
+    const auto values = learn_chain(con, input, steps);
+    CHECK(order == std::vector<const Mean *>{&first, &second});
+    REQUIRE(first.told().size() == 1);
+    REQUIRE(second.told().size() == 1);
+    CHECK(learned_value(first.told().front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
+    // The second mean reads the first's output, x - 2, plus one.
+    CHECK(learned_value(second.told().front(), "x", "mean") == duckdb::Value::DOUBLE(1.0));
+    CHECK(values.at(1).empty());
+}
+
 TEST_CASE("a step learning from no rows is refused", "[compose]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
@@ -311,7 +375,7 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&add_one, &mean};
     const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(input, chain);
+    const auto statement = sq::compose::learn_statement(con, input, chain);
     REQUIRE(statement);
     std::vector<std::string> stages;
     for (const auto &[name, info] : statement->node->cte_map.map) {
@@ -325,7 +389,7 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     // nothing without running a query.
     const std::vector<const sq::step::Step *> idle{&add_one};
     const std::vector<Placed> idle_chain = sq::compose::place(con, input, idle);
-    CHECK_FALSE(sq::compose::learn_statement(input, idle_chain));
+    CHECK_FALSE(sq::compose::learn_statement(con, input, idle_chain));
     const auto values = sq::compose::learn(con, input, idle_chain);
     REQUIRE(values.size() == 1);
     CHECK(values.front().empty());
