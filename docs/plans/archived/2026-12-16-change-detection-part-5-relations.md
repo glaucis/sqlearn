@@ -27,13 +27,13 @@ list is in doubt: the query runs and its result is hashed.
 **Tech Stack:** C++23, nanobind (the relation's text read through Python,
 `sql_query()`), pytest.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md)
+**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
 §4.5 (E1); the trial's T9 in
-[the research](../questions/change-detection-metadata.md).
+[the research](../../questions/change-detection-metadata.md).
 
 ## Global Constraints
 
-The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
 
 - Parts 3 and 4 are merged first: this part adds no sign of its own.
 - The bindings convert and decide nothing (ADR 0070): `inputs.cpp` reads the
@@ -75,23 +75,28 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   std::string_view sql);` the sign read first, the remembered key on an
   equal sign, else `content_key` over `sql`, remembered unless in doubt.
 
-- [ ] **Step 1:** Tests: `"a relation over an unchanged table and file is
+- [x] **Step 1:** Tests: `"a relation over an unchanged table and file is
   keyed with no read"` (Review Focus 5, `full_reads()` and `byte_reads()`
   unchanged on the second read), `"a relation over a frame is hashed every
   read"` (Review Focus 2), `"a relation's name follows a temporary table
   made after it"` (Review Focus 1), `"the same text with other variables is
   another entry"` (Review Focus 4).
-- [ ] **Step 2:** Run `tools/bin/bazel test //engine/tests/session:all` and
+- [x] **Step 2:** Run `tools/bin/bazel test //engine/tests/session:all` and
   `just test local python`; expected: fail on assertions.
-- [ ] **Step 3:** Implement; run; expected: passes, with all of
+- [x] **Step 3:** Implement; run; expected: passes, with all of
   `test_inputs.py`'s relation tests (Review Focus 3 among them) unchanged.
-- [ ] **Step 4:** Commit `feat: a relation over unchanged sources is keyed
+- [x] **Step 4:** Commit `feat: a relation over unchanged sources is keyed
   with no read (#115)`.
 
 ### Task 2: The five places
 
-- [ ] **Step 1:** `just check local all`, `just test local engine python`,
+- [x] **Step 1:** `just check local all`, `just test local engine python`,
   `just verify local`, `just loop`.
-- [ ] **Step 2:** A fresh reviewer against the Review Focus; fixes red then
+- [x] **Step 2:** A fresh reviewer against the Review Focus; fixes red then
   green. Tick this plan, the index plan, `HANDOFF.md`; commit. A push on
   Tomas's word.
+- Done 2026-12-17: one review seat covered the task and the whole branch
+  (one task); its Critical (a name resolved from a Python variable, for
+  relations and views) fixed and re-reviewed clean. `just check local all`
+  and `just loop` on macOS, Linux arm64 and Windows arm64 passed at
+  `a32c2b94`. Not pushed, not merged.
