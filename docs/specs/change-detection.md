@@ -322,7 +322,9 @@ empty, so a key holding a bytes' hash is found again by hashing the bytes once.
 *Amended (2026-12-17, as built in part 4, the controller's ruling):* after a
 restart a file not fresh then is keyed by its facts alone, with no read, so a
 saved key holding a bytes' hash differs from today's and the pipeline learns
-once more, its warning saying the bytes differ when every fact is equal. That
+once more, its warning saying the bytes were hashed when saved and are not
+now (task 0 of part 6; it says the bytes differ only when both keys hold a
+hash and the hashes differ). That
 costs one learning pass, never a stale answer (§8 allows a restored file
 reading as changed). G5 and G11 inherit an obligation: their lookup of a saved
 key may hash the file's bytes once when the saved entry holds a bytes' hash
