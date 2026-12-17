@@ -46,9 +46,11 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
   trees for a chain of static steps, the standard deviation's two passes, the
   constants that read back; `sq.Step`, `.learned`, `learn` and `apply`, the
   guard; the output kinds and `sq.out`; `sq.scale.standard` and its validation.
-- [ ] **Part 2, quantiles, modes and levels** (spec §6 item 2): the one sort,
-  the mode, nested aggregates in levels; `sq.impute` without the indicator,
-  and its validation. Its plan is written when Part 1 is merged.
+- [ ] **Part 2, quantiles, modes and levels** (Tasks 1 to 7):
+  [2026-12-17-native-engine-g3-part-2.md](2026-12-17-native-engine-g3-part-2.md):
+  the one sort, the mode, nested aggregates in levels; the scaler's
+  `center`, `spread` and `feature_range`; `sq.impute` without the indicator,
+  and its validation.
 - [ ] **Part 3, dynamic steps and the planner** (spec §6 item 3): inspection
   of undeclared steps, the column graph, runs and passes with their reasons,
   `keeps_inputs`, `copies_inputs`, `creates`; `sq.encode.onehot`, impute's
