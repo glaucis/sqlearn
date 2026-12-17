@@ -3,10 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `change-detection-part-4` (part 4 of #115,
-built, **not merged**, not pushed), off `main` at `11638f2a`, where part 3 is
-merged at `ee4b4d01` (not pushed; the branch `change-detection-part-3` kept
-until he says to delete it) ·
+Updated: 2026-12-17 · Branch: `main`, parts 3 and 4 of #115 merged at
+`ee4b4d01` and `a4e00f86` (not pushed; the branches `change-detection-part-3`
+and `-part-4` kept until he says to delete them) ·
 `main`'s last push `a72feed2` (`push.yml` green on all five places, run
 49809478601); since then, not pushed: #115's spec, plans, the trial's findings
 and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
@@ -83,43 +82,43 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   **A2 withdrawn**: a database file attached again is hashed once (the
   cross-attachment recall gave a stale key when a copy was renamed over the path
   while attached; spec §4.2's note). Waits on him: the push; the rulings below.
-- **Part 4, group B (local files), built on `change-detection-part-4`, not
-  merged, not pushed** (2026-12-17, his "Start part 4", subagents as part 3;
-  `docs/plans/archived/2026-12-16-change-detection-part-4-files.md`, 18
-  commits after `11638f2a`, this one included). A local file or glob is keyed
-  by every fact its file system keeps (`engine/src/session/facts.*`: real
-  path, size, modification, change and birth times, a 128-bit identity, the
-  device; Win32's `FILE_ID_INFO` and `FILE_BASIC_INFO` on Windows); a file
-  "too fresh" (changed within 10 s of the read) also by the SHA-256 of its
-  bytes, streamed through DuckDB's own SHA-256; a Parquet file by its
-  footer's row count and digest, read only when the key is computed; a
-  memory of files (beside part 3's memory of signs, 4096 entries each) gives
-  a file whose facts are unchanged and no longer fresh with no read. A
-  regular file whose facts or bytes cannot be read makes the whole input
-  content-hashed; a path that is not a regular file is refused, as before.
-  Every task reviewed, 7 fix rounds, the branch reviewed whole, its fix wave
-  re-reviewed (no stale path found). Checks at `88a86c4b`: `just check local
-  all`, `just verify local`, `just loop` on all three. **Not run: part 2's
-  shared-folder test** (the Linux machine's `.venv` has no pytest; installing
-  it is a download, his word). Parked for part 6: the saved-key warning says
-  "its bytes differ" when only the saved key held a bytes hash (a restart
-  after learning a fresh file). Waits on him: the merge, the push, the
+- **Part 4, group B (local files), built and merged into `main`** (`a4e00f86`,
+  his "Merge locally"; **not pushed**) (2026-12-17, his "Start part 4",
+  subagents as part 3;
+  `docs/plans/archived/2026-12-16-change-detection-part-4-files.md`, 18 commits
+  after `11638f2a`, this one included). A local file or glob is keyed by every
+  fact its file system keeps (`engine/src/session/facts.*`: real path, size,
+  modification, change and birth times, a 128-bit identity, the device; Win32's
+  `FILE_ID_INFO` and `FILE_BASIC_INFO` on Windows); a file "too fresh" (changed
+  within 10 s of the read) also by the SHA-256 of its bytes, streamed through
+  DuckDB's own SHA-256; a Parquet file by its footer's row count and digest,
+  read only when the key is computed; a memory of files (beside part 3's memory
+  of signs, 4096 entries each) gives a file whose facts are unchanged and no
+  longer fresh with no read. A regular file whose facts or bytes cannot be read
+  makes the whole input content-hashed; a path that is not a regular file is
+  refused, as before. Every task reviewed, 7 fix rounds, the branch reviewed
+  whole, its fix wave re-reviewed (no stale path found). Checks at `88a86c4b`:
+  `just check local all`, `just verify local`, `just loop` on all three.
+  **Not run: part 2's shared-folder test** (the Linux machine's `.venv` has no
+  pytest; installing it is a download, his word). Parked for part 6: the
+  saved-key warning says "its bytes differ" when only the saved key held a bytes
+  hash (a restart after learning a fresh file). Waits on him: the push, the
   pytest download, the rulings below.
 - **Where a fresh session starts: part 5, relations**
-  (`docs/plans/2026-12-16-change-detection-part-5-relations.md`), once part 4 is
-  merged. Part 5 must know: `key_one`, `escaped` and the memory of files are
-  internal to `keys.cpp`, and `file_key` takes a glob, so a relation's literal
-  file list needs a per-file entry point that escapes glob characters. Part 6
-  (ADR 0101) must record: clock skew (a jump forward over 10 s within one tick,
-  a network server's clock behind); writes through `mmap`; FAT, exFAT and
-  perhaps SMB keeping no change time; Windows' `SetFileInformationByHandle`
-  putting every time back (all older than part 4); the footer as a digest; two
-  memories; a content-hashed local file's origin `None`; the stable key's ten
-  fields; the parked warning above. Part 5 must know: `filing()` gives a
-  `Kind::query` no sign, so a relation's SQL is never remembered (part 5 files
-  it by its text and every count); a relation's `sql_query()` now shows the
-  qualified name. Part 6 must correct the spec's sentence that `nextval` moves
-  no count (it moves the count by 1, a needless hash).
+  (`docs/plans/2026-12-16-change-detection-part-5-relations.md`). Part 5 must
+  know: `key_one`, `escaped` and the memory of files are internal to `keys.cpp`,
+  and `file_key` takes a glob, so a relation's literal file list needs a
+  per-file entry point that escapes glob characters. Part 6 (ADR 0101) must
+  record: clock skew (a jump forward over 10 s within one tick, a network
+  server's clock behind); writes through `mmap`; FAT, exFAT and perhaps SMB
+  keeping no change time; Windows' `SetFileInformationByHandle` putting every
+  time back (all older than part 4); the footer as a digest; two memories; a
+  content-hashed local file's origin `None`; the stable key's ten fields; the
+  parked warning above. Part 5 must know: `filing()` gives a `Kind::query` no
+  sign, so a relation's SQL is never remembered (part 5 files it by its text and
+  every count); a relation's `sql_query()` now shows the qualified name. Part 6
+  must correct the spec's sentence that `nextval` moves no count (it moves the
+  count by 1, a needless hash).
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -267,8 +266,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **#115 part 4: the merge, the pytest download, and the agent's rulings,
-  his to overrule** (2026-12-17; the commit messages carry each one's
+- **#115 part 4: the pytest download, and the agent's rulings, his to
+  overrule** (2026-12-17; the commit messages carry each one's
   reason). A file learned "too fresh" keeps its bytes' hash in its key for
   as long as its facts stay the same (the spec binds over the plan's "drop
   it"); after a restart a file not fresh is keyed by its facts alone, so a
@@ -593,7 +592,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: merge part 4 into `main` on his word, then part 5, relations**
+0. **#115, part 5, relations** (parts 3 and 4 merged, not pushed)
    ("In progress" above), then part 6.
 
 The order recommended. Each task: tests seen failing first, deliberate
