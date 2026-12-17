@@ -3,7 +3,8 @@
 Each test reads before and after a change with `assert_key`: the key must be
 the key a fresh full read gives (never stale), and must differ from the key
 before exactly when the content differs. A read hashes the content, or, for
-a table nobody wrote to since its last key, recalls that key (#115 part 3);
+a table nobody wrote to since its last key or a view nobody wrote under,
+recalls that key (#115 part 3);
 the later parts of #115 replace more hashes by cheaper questions, and these
 tests hold them to the same answers.
 """
@@ -12,6 +13,7 @@ import threading
 
 import _duckdb
 import duckdb
+import duckdb.sqltypes
 import pandas as pd
 import pytest
 
@@ -410,6 +412,29 @@ def test_a_view_over_random_gives_a_new_key_at_each_read(con, reads):
     assert reads() == 2
 
 
+def test_a_view_holding_a_python_function_is_hashed_on_every_read(con):
+    """A user's own function may answer otherwise at any read, whatever it
+    declares (ruling 3): a view calling one is hashed each time, and a
+    function it holds registered again with another body is seen.
+    Break: `function_doubt` (sources.cpp) allows any function whose
+    stability is `CONSISTENT`, built-in or not.
+    """
+    step = {"by": 1}
+    con.create_function(
+        "bump",
+        lambda x: x + step["by"],
+        [duckdb.sqltypes.BIGINT],
+        duckdb.sqltypes.BIGINT,
+        side_effects=False,
+    )
+    con.execute("CREATE TABLE t AS SELECT * FROM range(3) v(x)")
+    con.execute("CREATE VIEW v AS SELECT bump(x) AS y FROM t")
+    first = assert_key("v", changed=False, before=None, reads=1)
+    assert_key("v", changed=False, before=first, reads=1)
+    step["by"] = 5
+    assert_key("v", changed=True, before=first, reads=1)
+
+
 def test_a_setting_changed_under_a_view_gets_a_new_key(con):
     """A setting the view's query reads is part of its content: `TimeZone`
     moves a timestamp cast, `search_path` moves the table a name names.
@@ -459,9 +484,9 @@ def test_a_table_and_a_view_over_it_share_a_key(con):
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
     con.execute("CREATE VIEW v AS FROM t")
     table_key = assert_key("t", changed=False, before=None)
-    # A view is hashed at every read until views are trusted (#115 part 3).
+    # A view nobody wrote under is recalled at its second read (#115 part 3).
     assert_key("v", changed=False, before=table_key, reads=1)
-    assert_key("v", changed=False, before=table_key, reads=1)
+    assert_key("v", changed=False, before=table_key, reads=0)
     con.execute("INSERT INTO t VALUES (3)")
     moved = assert_key("t", changed=True, before=table_key)
     assert_key("v", changed=False, before=moved)

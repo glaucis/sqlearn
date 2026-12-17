@@ -11,6 +11,7 @@
 // std::strong_ordering, the result of the defaulted <=>: include-what-you-use
 // takes it from another header.
 #include <compare> // IWYU pragma: keep
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -28,12 +29,24 @@ namespace sq::session {
 /// A table a query reads, as the binder resolved it.
 struct TableRef {
     /// Its database.
-    DatabaseId db;
+    DatabaseId db{};
     /// Its schema's name.
     std::string schema;
     /// Its name.
     std::string table;
     auto operator<=>(const TableRef &) const = default;
+};
+
+/// What a query names when it is exactly `SELECT * FROM <name>`.
+enum class Kind : std::uint8_t {
+    /// Any other query, or a name that is neither a table nor a view (a
+    /// replacement scan, a frame): its sign is never filed.
+    query,
+    /// A table: filed by the table's identity.
+    table,
+    /// A view: filed by the query's text, the view's identity and the
+    /// connection's settings and variables (ruling 4).
+    view,
 };
 
 /// What a query reads, from its bound plan (never the optimized one, which
@@ -42,14 +55,17 @@ struct Resolved {
     /// Each DuckDB table a plan node reads, in the order the walk met them.
     std::vector<TableRef> tables;
     /// Each database the binder records the query reading
-    /// (`StatementProperties::read_databases`): the tables' and the views'.
+    /// (`StatementProperties::read_databases`): the tables', the views' and
+    /// the macros' on the way.
     std::vector<DatabaseId> read_databases;
-    /// Each node, expression or function outside the allowed list, by name;
-    /// any one makes the query's sign untrusted. For now the list allows a
-    /// table scan of DuckDB's own storage directly under a projection of its
-    /// columns: what `SELECT * FROM t` binds to for a table `t`. A view or a subquery
-    /// (a projection over a projection) is a doubt.
+    /// Each node, expression or function outside the allowed list
+    /// (`kAllowed` in sources.cpp), by name; any one makes the query's sign
+    /// untrusted.
     std::vector<std::string> doubts;
+    /// What the query names, as the binder resolves its one name.
+    Kind kind = Kind::query;
+    /// The table or view named, when `kind` is not `query`.
+    TableRef named;
 };
 
 /// Resolve what a query reads, binding it in a transaction of its own (no
@@ -60,9 +76,13 @@ struct Resolved {
 /// @return Its tables, databases and doubts.
 [[nodiscard]] Resolved resolve(duckdb::ClientContext &context, std::string_view sql);
 
-/// The sign of what a query reads, read now: `"db:<instance>:<oid>:<count>"`
-/// for each of its databases, sorted. Read before the data, so a write in
-/// between costs a needless hash later, never a stale answer.
+/// The sign of what a query reads, read now, sorted: `"db:<instance>:<oid>:<count>"`
+/// for each of its databases, `source_of` of each table, and
+/// `"setting:<name>=<value>"` for each of the connection's settings; for any
+/// query but a table's, also `variable_part` of each of its variables
+/// (`getvariable` is folded into a constant at bind, T8). Read before the
+/// data, so a write in between costs a needless hash later, never a stale
+/// answer.
 /// @param context The connection the query runs on.
 /// @param resolved What `resolve` gave for it.
 /// @return The sign; `std::nullopt` in doubt (spec 4.2), when nothing may be
@@ -87,6 +107,36 @@ struct Resolved {
 ///         `"setting:..."` parts; false when any differs or DuckDB refuses the
 ///         query.
 [[nodiscard]] bool settings_unchanged(duckdb::ClientContext &context, const Sign &sign);
+
+/// Say whether the connection's variables now are those a sign holds.
+/// @param context The connection.
+/// @param sign A sign `sign_of` gave on it for a query but a table's.
+/// @return True when `duckdb_variables()` gives exactly the sign's
+///         `"variable:..."` parts; false when any differs or DuckDB refuses the
+///         query.
+[[nodiscard]] bool variables_unchanged(duckdb::ClientContext &context, const Sign &sign);
+
+/// A variable as a part of a sign: `"variable:<name>=<value>"`, the name
+/// and the type length-prefixed so no two variables give one text (the same
+/// text of another type is another constant, another column):
+/// `"variable:<length>:<name>=<length>:<type>:<value>"`.
+/// @param name Its name.
+/// @param type Its type's name.
+/// @param value Its value's text.
+/// @return The part.
+[[nodiscard]] std::string variable_part(std::string_view name, std::string_view type,
+                                        std::string_view value);
+
+/// The name a view's read is filed under in the memory of signs: the query's
+/// text, the view's identity, and a digest of the sign's settings and
+/// variables, so two connections with different settings keep two entries
+/// (ruling 4); the sign itself holds them whole.
+/// @param sql The query.
+/// @param resolved What `resolve` gave for it, `kind` a view.
+/// @param sign Its sign.
+/// @return Its filing.
+[[nodiscard]] std::string view_source_of(std::string_view sql, const Resolved &resolved,
+                                         const Sign &sign);
 
 /// For the tests alone: run `hook` on this thread in each read of a table by
 /// its sign that hashes, after the sign is read and before the content is

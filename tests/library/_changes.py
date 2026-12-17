@@ -35,8 +35,9 @@ def assert_key(data, *, changed, before, reads=None):
     """
     start = _engine._full_reads()
     key = _native.read(data).key
-    # A table nobody wrote to since its last key is recalled, not hashed
-    # (#115 part 3); every other read hashes once. The key itself is checked
+    # A table nobody wrote to since its last key, or a view nobody wrote
+    # under, is recalled, not hashed (#115 part 3); every other read hashes
+    # once. The key itself is checked
     # against the oracle below either way.
     made = _engine._full_reads() - start
     assert made in (0, 1)

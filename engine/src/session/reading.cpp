@@ -72,11 +72,17 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
     }
     const auto resolved = resolve(*con.context, from);
     auto sign = sign_of(*con.context, resolved);
-    // Only a name resolved to one table is filed: a view is in doubt.
-    if (resolved.tables.size() != 1) {
+    // A table is filed by its identity, a view by its query and the
+    // connection's settings and variables; any other name is in doubt.
+    std::string source;
+    if (resolved.kind == Kind::table && resolved.tables.size() == 1 &&
+        resolved.tables.front() == resolved.named) {
+        source = source_of(resolved.named);
+    } else if (resolved.kind == Kind::view && sign) {
+        source = view_source_of(from, resolved, *sign);
+    } else {
         sign.reset();
     }
-    const auto source = sign ? source_of(resolved.tables.front()) : std::string();
     if (sign) {
         if (auto key = signs().recall(source, *sign)) {
             return *std::move(key);
@@ -92,7 +98,9 @@ ContentKey key_by_sign(duckdb::Connection &con, const std::string &from) {
     // again), so a key hashed under a value changed meanwhile could be filed
     // under a sign that comes back: the settings are read again after the
     // hash, and the key is remembered only when they did not change.
-    if (sign && settings_unchanged(*con.context, *sign)) {
+    // A view's sign holds the variables too, which also go back.
+    if (sign && settings_unchanged(*con.context, *sign) &&
+        (resolved.kind == Kind::table || variables_unchanged(*con.context, *sign))) {
         signs().remember(source, *std::move(sign), key);
     }
     return key;

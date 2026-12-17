@@ -1,7 +1,10 @@
 /// @file
-/// The sign of a table: a DuckDB table nobody wrote to since its last key is
-/// keyed with no read of its data; anything else is hashed, and a key read in
-/// doubt is never remembered. Every key is compared with a fresh full read.
+/// The sign of a table or a view: a DuckDB table nobody wrote to since its
+/// last key, or a view nobody wrote under whose plan holds only what the
+/// allowed list holds, with the connection's settings and variables as they
+/// were, is keyed with no read of its data; anything else is hashed, and a
+/// key read in doubt is never remembered. Every key is compared with a fresh
+/// full read.
 #include "session/session.hpp"
 #include "session/signs.hpp"
 #include "session/sources.hpp"
@@ -248,21 +251,163 @@ TEST_CASE("a file detached and another attached under its name is hashed", "[sou
     CHECK(same(back.key, first.key));
 }
 
-TEST_CASE("a view is hashed at every read", "[sources]") {
-    // Until views are trusted by their sources: a view renaming or reordering
-    // its table's columns must never share the table's entry.
+TEST_CASE("a view nobody wrote under is keyed with no read", "[sources]") {
     Counted x;
-    run(x.con, "CREATE TABLE t AS SELECT 1 AS x, 2 AS y");
+    run(x.con, "CREATE TABLE t AS SELECT range AS x, range % 3 AS g FROM range(10)");
+    run(x.con, "CREATE TABLE u AS SELECT range AS g, 'n' || range AS name FROM range(3)");
     run(x.con, "CREATE VIEW v AS SELECT * FROM t");
-    run(x.con, "CREATE VIEW swapped(x, y) AS SELECT y, x FROM t");
-    CHECK(read(x.con, "t").reads == 1);
-    CHECK(read(x.con, "v").reads == 1);
-    CHECK(read(x.con, "v").reads == 1);
+    run(x.con, "CREATE VIEW swapped(g, x) AS SELECT x, g FROM t");
+    // Every allowed node and a built-in consistent function on the way.
+    run(x.con, "CREATE VIEW wide AS "
+               "WITH m AS MATERIALIZED (SELECT g, sum(x) AS s FROM t GROUP BY g) "
+               "SELECT DISTINCT m.g, m.s, u.name, abs(m.s - 4) AS d, "
+               "row_number() OVER (ORDER BY m.g) AS r "
+               "FROM m JOIN u ON m.g = u.g WHERE m.s > 0 "
+               "UNION ALL SELECT 9, 9, 'z', 0, 0 FROM t WHERE x IN (SELECT g FROM u) "
+               "ORDER BY 1, 3 LIMIT 20");
     const auto table = read(x.con, "t");
-    CHECK(table.reads == 0);
-    const auto view = read(x.con, "swapped");
-    CHECK(view.reads == 1);
-    CHECK_FALSE(same(view.key, table.key));
+    for (const std::string name : {"v", "swapped", "wide"}) {
+        INFO(name);
+        CHECK(read(x.con, name).reads == 1);
+        CHECK(read(x.con, name).reads == 0);
+    }
+    // A view renaming or reordering its table's columns never shares the
+    // table's entry.
+    const auto swapped = read(x.con, "swapped");
+    CHECK(swapped.reads == 0);
+    CHECK_FALSE(same(swapped.key, table.key));
+    CHECK(read(x.con, "t").reads == 0);
+    // A write under the view moves its sign.
+    run(x.con, "INSERT INTO t VALUES (100, 1)");
+    for (const std::string name : {"v", "swapped", "wide"}) {
+        INFO(name);
+        CHECK(read(x.con, name).reads == 1);
+        CHECK(read(x.con, name).reads == 0);
+    }
+}
+
+TEST_CASE("a view redefined in another database is hashed", "[sources]") {
+    // The view `o.w` holds no table of `o`: only its database's count, from
+    // the binder's list of databases read (the trial's T7), sees it change.
+    Counted x;
+    run(x.con, "ATTACH ':memory:' AS o");
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(5)");
+    run(x.con, "CREATE VIEW o.main.w AS SELECT x FROM memory.main.t");
+    run(x.con, "CREATE VIEW v AS SELECT * FROM o.main.w");
+    const auto first = read(x.con, "v");
+    CHECK(first.reads == 1);
+    CHECK(read(x.con, "v").reads == 0);
+    run(x.con, "CREATE OR REPLACE VIEW o.main.w AS SELECT x + 1 AS x FROM memory.main.t");
+    const auto after = read(x.con, "v");
+    CHECK(after.reads == 1);
+    CHECK_FALSE(same(after.key, first.key));
+    CHECK(read(x.con, "v").reads == 0);
+
+    SECTION("and a macro redefined in another database") {
+        run(x.con, "CREATE MACRO o.main.bump(a) AS a + 1");
+        run(x.con, "CREATE VIEW vm AS SELECT o.main.bump(x) AS y FROM t");
+        const auto before = read(x.con, "vm");
+        CHECK(read(x.con, "vm").reads == 0);
+        run(x.con, "CREATE OR REPLACE MACRO o.main.bump(a) AS a + 2");
+        const auto moved = read(x.con, "vm");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, before.key));
+        CHECK(read(x.con, "vm").reads == 0);
+    }
+}
+
+TEST_CASE("a view holding random(), now(), nextval or a Python function is hashed on every read",
+          "[sources]") {
+    // The Python function is in the Python tests; here what DuckDB itself
+    // gives. Each answer is made constant, so the oracle can compare.
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(3)");
+    run(x.con, "CREATE SEQUENCE s");
+    run(x.con, "CREATE VIEW vr AS SELECT x, random() < 2 AS b FROM t");
+    run(x.con, "CREATE VIEW vn AS SELECT x, now() IS NOT NULL AS b FROM t");
+    run(x.con, "CREATE VIEW vs AS SELECT x, nextval('s') > 0 AS b FROM t");
+    run(x.con, "CREATE VIEW vf AS SELECT * FROM range(3)");
+    run(x.con, "CREATE MACRO tm() AS TABLE SELECT * FROM t");
+    run(x.con, "CREATE VIEW vt AS SELECT * FROM tm()");
+    for (const std::string name : {"vr", "vn", "vs", "vf", "vt"}) {
+        INFO(name);
+        CHECK(read(x.con, name).reads == 1);
+        CHECK(read(x.con, name).reads == 1);
+    }
+}
+
+TEST_CASE("a setting or a variable changed under a view hashes it", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT * FROM (VALUES (2019), (2021), (2025)) v(year)");
+
+    SECTION("a variable, folded into a constant at bind (the trial's T8)") {
+        run(x.con, "CREATE VIEW v AS SELECT year FROM t WHERE year >= getvariable('from_year')");
+        run(x.con, "SET VARIABLE from_year = 2024");
+        const auto first = read(x.con, "v");
+        CHECK(read(x.con, "v").reads == 0);
+        run(x.con, "SET VARIABLE from_year = 2020");
+        const auto moved = read(x.con, "v");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read(x.con, "v").reads == 0);
+        // The same text, another type: another column.
+        run(x.con, "CREATE VIEW k AS SELECT year, getvariable('k') AS k FROM t");
+        run(x.con, "SET VARIABLE k = 1");
+        const auto integer = read(x.con, "k");
+        CHECK(read(x.con, "k").reads == 0);
+        run(x.con, "SET VARIABLE k = '1'");
+        const auto text = read(x.con, "k");
+        CHECK(text.reads == 1);
+        CHECK_FALSE(same(text.key, integer.key));
+    }
+    SECTION("a setting") {
+        run(x.con, "SET TimeZone = 'UTC'");
+        // The struct's timestamp is hashed through its text, which follows
+        // the time zone. (A cast to TIMESTAMPTZ in the view itself would be
+        // a doubt: ICU's cast is not CONSISTENT.)
+        run(x.con, "CREATE TABLE z AS SELECT {'a': TIMESTAMPTZ '2024-01-01 00:00:00+00'} AS s");
+        run(x.con, "CREATE VIEW vz AS SELECT year, s FROM t, z");
+        const auto utc = read(x.con, "vz");
+        CHECK(read(x.con, "vz").reads == 0);
+        run(x.con, "SET TimeZone = 'Asia/Tokyo'");
+        const auto tokyo = read(x.con, "vz");
+        CHECK(tokyo.reads == 1);
+        CHECK_FALSE(same(tokyo.key, utc.key));
+        CHECK(read(x.con, "vz").reads == 0);
+    }
+    SECTION("a variable changed during a read and changed back") {
+        // The hook sets the variable between the sign and the hash: the key
+        // hashed under 2020 must not be filed under the sign holding 2024.
+        run(x.con, "CREATE VIEW v AS SELECT year FROM t WHERE year >= getvariable('from_year')");
+        run(x.con, "SET VARIABLE from_year = 2024");
+        set_before_hash_hook([&] { run(x.con, "SET VARIABLE from_year = 2020"); });
+        const auto during = read(x.con, "v");
+        set_before_hash_hook({});
+        CHECK(during.reads == 1);
+        run(x.con, "SET VARIABLE from_year = 2024");
+        CHECK(read(x.con, "v").reads == 1);
+        CHECK(read(x.con, "v").reads == 0);
+    }
+}
+
+TEST_CASE("two connections with different TimeZone keep two entries", "[sources]") {
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "CREATE TABLE t AS SELECT {'a': TIMESTAMPTZ '2024-01-01 00:00:00+00'} AS s");
+    run(x.con, "CREATE VIEW v AS SELECT * FROM t");
+    run(x.con, "SET TimeZone = 'UTC'");
+    run(other, "SET TimeZone = 'Asia/Tokyo'");
+    const auto entries = sq::session::signs().size();
+    const auto utc = read(x.con, "v");
+    const auto tokyo = read(other, "v");
+    CHECK(utc.reads == 1);
+    CHECK(tokyo.reads == 1);
+    CHECK_FALSE(same(tokyo.key, utc.key));
+    CHECK(sq::session::signs().size() == entries + 2);
+    // Each connection recalls its own, in either order.
+    CHECK(read(x.con, "v").reads == 0);
+    CHECK(read(other, "v").reads == 0);
+    CHECK(read(x.con, "v").reads == 0);
 }
 
 TEST_CASE("without the write count every read hashes", "[sources]") {
@@ -292,15 +437,37 @@ TEST_CASE("a query reading a table resolves to it, with no doubt", "[sources]") 
                               [](const auto &p) { return p.starts_with("setting:TimeZone="); }));
 }
 
-TEST_CASE("anything but a table under a projection of its columns is a doubt, by name",
-          "[sources]") {
+TEST_CASE("what the allowed list holds is no doubt", "[sources]") {
     Counted x;
     run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
     run(x.con, "CREATE VIEW v AS SELECT * FROM t");
     for (const std::string sql :
-         {"SELECT * FROM t WHERE x > 0", "SELECT x + 1 FROM t", "SELECT * FROM range(3)",
-          "SELECT * FROM v", "SELECT * FROM (SELECT * FROM t)", "SELECT random() AS r",
-          "SELECT * FROM no_such_table"}) {
+         {"SELECT * FROM t WHERE x > 0", "SELECT x + 1 FROM t", "SELECT * FROM v",
+          "SELECT * FROM (SELECT * FROM t)", "SELECT x, count(*) FROM t GROUP BY x",
+          "SELECT DISTINCT x FROM t ORDER BY x LIMIT 3",
+          "SELECT x, sum(x) OVER (ORDER BY x) FROM t", "SELECT * FROM t UNION SELECT * FROM t",
+          "SELECT * FROM t a JOIN t b USING (x)", "SELECT * FROM t, t AS b",
+          "WITH c AS MATERIALIZED (SELECT * FROM t) SELECT * FROM c",
+          "SELECT x::VARCHAR, CASE WHEN x BETWEEN 0 AND 2 THEN 1 END FROM t"}) {
+        INFO(sql);
+        const auto resolved = resolve(*x.con.context, sql);
+        CHECK(resolved.doubts.empty());
+        for (const auto &doubt : resolved.doubts) {
+            INFO(doubt);
+            CHECK(false);
+        }
+    }
+}
+
+TEST_CASE("anything outside the allowed list is a doubt, by name", "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    run(x.con, "CREATE SEQUENCE s");
+    for (const std::string sql :
+         {"SELECT * FROM range(3)", "SELECT random() AS r FROM t", "SELECT now() FROM t",
+          "SELECT nextval('s') FROM t", "SELECT current_setting('TimeZone') FROM t",
+          "SELECT * FROM t USING SAMPLE 1", "SELECT 1", "SELECT ?::INTEGER FROM t",
+          "SELECT * FROM no_such_table", "SELECT * FROM t LIMIT (random() * 2)::INTEGER"}) {
         INFO(sql);
         const auto resolved = resolve(*x.con.context, sql);
         CHECK_FALSE(resolved.doubts.empty());
