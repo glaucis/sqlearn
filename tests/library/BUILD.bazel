@@ -26,6 +26,8 @@ sq_pytest_files(
         "test_chain.py": {"imports_sqlearn": True},
         # The session crosses the engine's binding: sqlearn is imported.
         "test_config.py": {"imports_sqlearn": True},
+        # The one-hot encoder crosses the engine's binding: sqlearn is imported.
+        "test_encode.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
         "test_errors.py": {"imports_sqlearn": True},
         # The functions cross the engine's binding: sqlearn is imported.

@@ -4,17 +4,22 @@
 Each runner writes a case for every formula on every dataset, none failing;
 a dataset with no rows must be refused by a step that learns from it; the
 rounded values (a mean, a median, a spread) have bounds of their own, and the
-fills compared value by value with scikit-learn a bound of 0; and a wrong
-answer fails its own cases, and no other.
+fills and the encoder compared value by value with scikit-learn a bound of 0;
+and a wrong answer fails its own cases, and no other.
 """
 
 import math
+from collections.abc import Callable
 
+import pandas as pd
 import pytest
 
+import sqlearn as sq
 from validation import _cases
 from validation.sqlearn.preprocessing import (
+    _encoders,
     validate_impute,
+    validate_onehot,
     validate_preprocessing,
     validate_scale,
 )
@@ -29,6 +34,8 @@ FORMULAS = {
     ("impute", "constant", "DOUBLE"): NUMBERS,
     ("impute", "mode", "VARCHAR"): LABELS,
     ("impute", "constant", "VARCHAR"): LABELS,
+    ("onehot", "categories", "VARCHAR"): [*LABELS, "unseen"],
+    ("onehot", "indicators", "VARCHAR"): [*LABELS, "unseen"],
     ("scale.standard", "standard center: mean", "DOUBLE"): NUMBERS,
     ("scale.standard", "standard scale: population standard deviation", "DOUBLE"): (
         NUMBERS
@@ -50,8 +57,8 @@ def sqlearn_cases() -> list[dict[str, object]]:
 
 
 def test_every_formula_on_every_dataset_is_a_case_and_none_fails(sqlearn_cases):
-    """The imputer's four fills and the scaler's four values, each on every
-    dataset of its type, and no case failing.
+    """The imputer's four fills, the scaler's four values and the encoder's
+    two, each on every dataset of its type, and no case failing.
     Break: the runner leaves out the mode on text: its cases are missing."""
     seen = {(c["step"], c["formula"], c["type"], c["dataset"]) for c in sqlearn_cases}
     for (step, formula, kind), datasets in FORMULAS.items():
@@ -78,6 +85,10 @@ def test_a_dataset_with_no_rows_is_refused_by_every_fill_that_learns(sqlearn_cas
         assert empty[key]["result"] == "pass", key
         assert empty[key]["note"].startswith("refused, as specified: StepError"), key
     assert empty["mode", "VARCHAR"]["result"] == "pass"
+    for c in sqlearn_cases:
+        if c["step"] == "onehot" and c["dataset"] == "empty":
+            assert c["result"] == "pass", c
+            assert c["note"].startswith("refused, as specified: StepError"), c
 
 
 def test_the_rounded_fills_have_a_bound_of_one_and_the_compared_ones_zero(
@@ -158,3 +169,38 @@ def test_a_wrong_scale_fails_the_scalers_cases_and_no_other(monkeypatch):
         "standard center: mean",
         "standard center=median: median",
     }
+
+
+def test_the_encoder_is_compared_value_by_value_with_a_bound_of_zero(sqlearn_cases):
+    """The one-hot encoder's categories and indicators have no rounding: each
+    case is compared with scikit-learn at a bound of 0, and none differs."""
+    onehot = [c for c in sqlearn_cases if c["step"] == "onehot"]
+    assert onehot
+    for c in onehot:
+        assert c["bound_ulps"] == 0, c
+        assert c["ulps"] in (0, None), c
+
+
+def test_a_wrong_indicator_fails_the_encoders_indicators_and_no_other(monkeypatch):
+    """Every 0/1 value flipped fails the encoder's indicators on every dataset
+    it compares, and nothing else."""
+    real = _encoders.sqlearn_side
+
+    def flipped(
+        make: Callable[[str], sq.Step],
+        data: _cases.Dataset,
+        applied: tuple[object, ...],
+    ) -> tuple[list[object], pd.DataFrame]:
+        """The real categories, every indicator flipped."""
+        categories, frame = real(make, data, applied)
+        ours: list[object] = list(categories)
+        return ours, 1 - frame
+
+    monkeypatch.setattr(_encoders, "sqlearn_side", flipped)
+    failed = {
+        (c["formula"], c["dataset"])
+        for c in validate_onehot.cases()
+        if c["result"] == "fail"
+    }
+    compared = {d for d in LABELS if d not in ("nan", "empty")} | {"unseen"}
+    assert failed == {("indicators", d) for d in compared}

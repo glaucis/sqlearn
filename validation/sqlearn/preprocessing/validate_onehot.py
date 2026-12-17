@@ -1,10 +1,14 @@
-"""Validate OneHot against scikit-learn's OneHotEncoder, value by value.
+"""Validate ``sq.encode.onehot`` against scikit-learn's OneHotEncoder, value
+by value.
 
-scikit-learn is set as OneHot's documentation says it matches:
+scikit-learn is set as the step's documentation says it matches:
 ``OneHotEncoder(handle_unknown="ignore", sparse_output=False)``. The learned
 categories, NULL included as its own when seen, and every 0/1 indicator must
 be equal: the bound is 0 (ADR 0016), the count of differing values is
-recorded as ``ulps``.
+recorded as ``ulps``. The dataset with no rows is refused, as scikit-learn
+refuses it. Ported from the old runner
+(``old_python/validation/sqlearn/preprocessing/validate_onehot.py``, deleted
+with it).
 """
 
 import math
@@ -64,10 +68,11 @@ def _compare(data: _cases.Dataset, applied: tuple) -> list[dict]:
 
 
 def cases() -> list[dict]:
-    """Return OneHot's cases: categories and indicators per dataset."""
+    """Return the one-hot encoder's cases: categories and indicators per
+    dataset."""
     return _encoders.cases(
         "onehot",
         ("categories", "indicators"),
-        lambda c: sq.encode.onehot(cols=[c]),
+        sq.encode.onehot,
         _compare,
     )

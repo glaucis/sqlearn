@@ -31,11 +31,13 @@ cc_library(
     name = "steps",
     srcs = [
         "impute.cpp",
+        "onehot.cpp",
         "scale.cpp",
         "shared.cpp",
     ],
     hdrs = [
         "impute.hpp",
+        "onehot.hpp",
         "scale.hpp",
         "shared.hpp",
     ],
@@ -65,6 +67,7 @@ cc_library(
 sq_tidy_tests(
     srcs = [
         "impute.cpp",
+        "onehot.cpp",
         "scale.cpp",
         "shared.cpp",
     ],

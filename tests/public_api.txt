@@ -18,6 +18,8 @@ sqlearn.agg.range(x: object = None, **params: object) -> 'Expression | Aggregate
 sqlearn.agg.std(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.agg.var(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.cols(*names: str) -> sqlearn._native.Selector
+sqlearn.encode: EncodeGroup
+sqlearn.encode.onehot(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn._steps.OneHot
 sqlearn.errors: module
 sqlearn.errors.DefaultsUsedWarning: type
 sqlearn.errors.InternalError: type

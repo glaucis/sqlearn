@@ -20,6 +20,7 @@
 #include "select/select.hpp"
 #include "step/step.hpp"
 #include "steps/impute.hpp"
+#include "steps/onehot.hpp"
 #include "steps/scale.hpp"
 
 #include "duckdb/common/error_data.hpp"
@@ -1171,6 +1172,10 @@ std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind
     if (kind == "scale.standard") {
         return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix),
                                               parts_of(object));
+    }
+    if (kind == "encode.onehot") {
+        // An encoder takes no suffix: one set on the step is refused here.
+        return std::make_unique<steps::OneHot>(std::move(cols), keep, suffix);
     }
     throw core::Error(std::format("the engine has no built-in step '{}'", kind),
                       "a class of sqlearn's names a step its engine does not build, a bug in "

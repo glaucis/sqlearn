@@ -30,12 +30,15 @@ from sqlearn._native import (
 )
 
 __all__ = [
+    "EncodeGroup",
     "Impute",
     "ImputeGroup",
     "Learned",
+    "OneHot",
     "Scale",
     "ScaleGroup",
     "Step",
+    "encode",
     "impute",
     "scale",
 ]
@@ -776,3 +779,106 @@ class ImputeGroup(Group):
 
 impute = ImputeGroup("impute")
 """The imputing steps: ``sq.impute(...)``, ``sq.impute.median(...)`` and so on."""
+
+
+class OneHot(Step):
+    """Replace a column by one 0/1 integer column per category.
+
+    Build it with ``sq.encode.onehot``. Learns the distinct values of each
+    column, sorted, and creates a column named ``<column>_<value>`` for each,
+    an INTEGER holding 1 where the row has that value and 0 elsewhere. A
+    value not seen when learning gives 0 in every column, as scikit-learn's
+    ``OneHotEncoder(handle_unknown="ignore")`` does. NULL is its own
+    category, named ``<column>_NULL``, only if NULL was seen when learning;
+    NaN in a float column is a category, ``<column>_nan``. Non-text values
+    are named by their text (``x_1``, ``x_2.5``). Names that clash, compared
+    without regard to case, are numbered in sorted order of their labels,
+    never refused, and a column the data already holds is never renamed:
+    ``Oslo`` and ``oslo`` give ``city_Oslo`` and ``city_oslo_2``; the text
+    ``'NULL'`` beside a real NULL gives ``city_NULL`` and ``city_NULL_2``
+    (ADR 0035). The step is dynamic: its columns are known once it learns.
+    It takes no ``suffix``: each new column is named by its category.
+
+    Parameters
+    ----------
+    cols : Selector or str or sequence of str, optional
+        The columns to encode; by default the text columns (VARCHAR, ENUM).
+    keep : bool, default False
+        Keep the input column beside the new ones.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import sqlearn as sq
+    >>> data = {"city": np.array(["rome", "oslo", "rome"])}
+    >>> hot = sq.encode.onehot().learn(data)
+    >>> hot.learned.categories
+    {'city': ['oslo', 'rome']}
+    >>> hot.apply(data, out="pandas").to_dict("list")
+    {'city_oslo': [0, 1, 0], 'city_rome': [1, 0, 1]}
+    """
+
+    _sqlearn_native = "encode.onehot"
+
+    def __init__(
+        self,
+        cols: Selector | str | Sequence[str] | None = None,
+        *,
+        keep: bool = False,
+    ) -> None:
+        super().__init__(cols, keep=keep)
+
+
+class EncodeGroup(Group):
+    """Encode columns as numbers: ``sq.encode.onehot`` and, later, its kin.
+
+    Each shortcut is a method building one step.
+
+    Examples
+    --------
+    >>> import sqlearn as sq
+    >>> sq.encode.onehot("city")
+    sq.encode.onehot(cols='city')
+    """
+
+    def onehot(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+    ) -> OneHot:
+        """Replace each column by one 0/1 integer column per category.
+
+        As scikit-learn's ``OneHotEncoder(handle_unknown="ignore")``: an
+        unseen value gives 0 in every column; NULL is a category of its own
+        only when seen when learning.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default the text ones.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the new ones.
+
+        Returns
+        -------
+        OneHot
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.encode.onehot(keep=True)
+        sq.encode.onehot(keep=True)
+        """
+        chosen = cast(
+            "Selector | str | Sequence[str] | None",
+            columns_arg(names, cols, allow_dict=False),
+        )
+        return OneHot(chosen, keep=keep)
+
+
+encode = EncodeGroup("encode")
+"""The encoding steps: ``sq.encode.onehot(...)``."""
