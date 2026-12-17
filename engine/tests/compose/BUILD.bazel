@@ -1,0 +1,136 @@
+# The compositor's test program: its Catch2 tests linked with the
+# library, the module's copy of core and DuckDB's libraries, built in the
+# release flavour whatever the command names, as the expression library's
+# is (engine/tests/expr). Its twin, :compose_test_sanitized, runs the same
+# program in the sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
+# every object under the sanitizers (macOS alone, the full tier). Not on
+# Windows: no DuckDB-linked program is built there (decision 1 of part 5 of
+# the build loop). Its tests:
+#   tools/bin/bazel test //engine/tests/compose:all
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:compile_test.bzl", "sq_launched_test")
+load("//engine/bazel:flags.bzl", "SQ_BINDINGS_DEFINES", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_TEST_PROGRAM_COPTS", "SQ_TEST_PROGRAM_DEPS")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
+load("//engine/bazel:release.bzl", "sq_in_release")
+load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+# The program is built in the release flavour, as DuckDB's archives under it
+# are, and in sanitize, the sanitized DuckDB's: in another flavour our
+# objects would carry its sanitizers, DuckDB's none, and the link would miss
+# their runtime. Asked for in another flavour it is skipped, Bazel naming
+# this constraint as the reason; its tests build it in release (:compose_test)
+# or sanitize (:compose_test_sanitized) from any flavour. No platform carries
+# it.
+constraint_setting(name = "program_flavor")
+
+constraint_value(
+    name = "built_in_the_release_flavour_alone",
+    constraint_setting = ":program_flavor",
+)
+
+# DuckDB's core_functions, registered when the program loads: the steps'
+# aggregates (`favg`) live there, as in the module (//engine/tests/session
+# registers it the same way).
+sq_static_extension_registration(
+    name = "registration",
+    extensions = ["core_functions"],
+)
+
+# The program. DuckDB's libraries come last, after what calls them; the
+# library's header is compiled with the library's definitions
+# (//engine/src/compose). Under --config=llvm on macOS it is skipped, as
+# DuckDB's libraries are (engine/bazel/duckdb/library.bzl).
+cc_binary(
+    name = "test_compose",
+    testonly = True,
+    srcs = ["test_learn.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    linkopts = SQ_LINKOPTS,
+    linkstatic = True,
+    local_defines = SQ_DEFINES + ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES,
+    tags = ["manual"],
+    target_compatible_with = select({
+        "//engine:flavor_release": [],
+        "//engine:flavor_sanitize": [],
+        "//conditions:default": [":built_in_the_release_flavour_alone"],
+    }) + SQ_NOT_ON_WINDOWS,
+    deps = [
+        ":registration",
+        "//engine/src/compose",
+        "//engine/src/core:core_module",
+        "//engine/src/expr",
+        "//engine/src/step",
+        "@catch2",
+        "@catch2//:catch2_main",
+        "@duckdb_python//:duckdb_headers",
+    ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
+        "//engine/bazel/duckdb",
+        "//engine/bazel/duckdb:core_functions",
+    ],
+)
+
+sq_in_release(
+    name = "test_compose_release",
+    testonly = True,
+    srcs = [":test_compose"],
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+)
+
+sq_launched_test(
+    name = "compose_test",
+    size = "small",
+    programs = [":test_compose_release"],
+    run = ":test_compose_release",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
+)
+
+# The program in the sanitized DuckDB's configuration: compiled and linked
+# by the locked LLVM, DuckDB's libraries in that configuration, every object
+# under AddressSanitizer and UndefinedBehaviorSanitizer, as
+# //engine/sqllogic:unittest_sanitized is. macOS alone, the full tier.
+sq_in_sanitize(
+    name = "test_compose_sanitized",
+    testonly = True,
+    srcs = [":test_compose"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//visibility:private"],
+)
+
+sq_launched_test(
+    name = "compose_test_sanitized",
+    size = "small",
+    programs = [":test_compose_sanitized"],
+    run = ":test_compose_sanitized",
+    sanitized = True,
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# clang-tidy and include-what-you-use on it, read from the program's compile
+# through the transition to release, the one flavour it is built in.
+sq_tidy_tests(
+    srcs = ["test_learn.cpp"],
+    in_release = True,
+    target = ":test_compose",
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

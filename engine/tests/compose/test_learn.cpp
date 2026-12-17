@@ -1,0 +1,385 @@
+/// @file
+/// The compositor's learn query: a chain of steps over an input built into
+/// one statement of DuckDB's own trees (a CTE map of data and learn stages)
+/// and run as a tree, one row back holding every learned value.
+#include "compose/compose.hpp"
+
+#include "core/error.hpp"
+#include "expr/aggregates.hpp"
+#include "expr/tree.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/enums/cte_materialize.hpp"
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
+#include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/config.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/parser_extension.hpp"
+#include "duckdb/parser/parser_options.hpp"
+#include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <atomic>
+#include <cstddef>
+// std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using sq::compose::Input;
+using sq::compose::Placed;
+using sq::core::StepError;
+using sq::step::Applied;
+using sq::step::Field;
+using sq::step::Learned;
+using sq::step::Learns;
+using sq::step::Schema;
+using sq::step::Values;
+
+/// The columns a stub reads: those named, or every column when none is.
+std::vector<std::string> chosen(const std::vector<std::string> &names, const Schema &schema) {
+    if (!names.empty()) {
+        return names;
+    }
+    std::vector<std::string> all;
+    all.reserve(schema.size());
+    for (const Field &field : schema) {
+        all.push_back(field.name);
+    }
+    return all;
+}
+
+/// A step learning each chosen column's mean, `favg(present(x))`, and
+/// applying `x - mean`; it keeps what `after_learn` was told.
+class Mean final : public sq::step::Step {
+public:
+    explicit Mean(std::vector<std::string> names = {}) : names_(std::move(names)) {}
+
+    [[nodiscard]] std::string name() const override { return "mean"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return chosen(names_, schema);
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        learns.push_back({.name = "mean", .aggregate = sq::expr::call("favg", [&] {
+                                              std::vector<sq::expr::Tree> args;
+                                              args.push_back(
+                                                  sq::expr::present(sq::expr::column(x.name)));
+                                              return args;
+                                          }())});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        args.push_back(learned["mean"].Copy());
+        return sq::expr::call("-", std::move(args));
+    }
+
+    void after_learn(const Values &values) const override { told_.push_back(values); }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    /// Return what `after_learn` was told, once a call.
+    [[nodiscard]] const std::vector<Values> &told() const { return told_; }
+
+private:
+    std::vector<std::string> names_;
+    mutable std::vector<Values> told_;
+};
+
+/// A step that learns nothing: it applies `x + 1`.
+class AddOne final : public sq::step::Step {
+public:
+    explicit AddOne(std::vector<std::string> names = {}) : names_(std::move(names)) {}
+
+    [[nodiscard]] std::string name() const override { return "add_one"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return chosen(names_, schema);
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        args.push_back(sq::expr::constant(duckdb::Value::INTEGER(1)));
+        return sq::expr::call("+", std::move(args));
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+private:
+    std::vector<std::string> names_;
+};
+
+/// A step whose `to_apply` reads a learned name `to_learn` never gave.
+class Misread final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "misread"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return chosen({}, schema);
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override { return Mean().to_learn(x); }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        return learned["spread"].Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+};
+
+/// Return the value a step learned for a column under a name.
+/// @param values What the step learned.
+/// @param column The column.
+/// @param name The learned name.
+/// @return The value; fails the test when there is none.
+duckdb::Value learned_value(const Values &values, std::string_view column, std::string_view name) {
+    for (const auto &column_values : values) {
+        if (column_values.column != column) {
+            continue;
+        }
+        for (const auto &[learned, value] : column_values.values) {
+            if (learned == name) {
+                return value;
+            }
+        }
+    }
+    FAIL("nothing learned for " << column << " under " << name);
+    return duckdb::Value();
+}
+
+/// Place steps over an input and learn them.
+std::vector<Values> learn_chain(duckdb::Connection &con, const Input &input,
+                                std::span<const sq::step::Step *const> steps) {
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    return sq::compose::learn(con, input, chain);
+}
+
+/// A counter of the calls of DuckDB's parser, as a parser extension that
+/// overrides nothing: DuckDB asks it first for every text it parses on a
+/// connection, then parses the text itself.
+struct ParserCalls : duckdb::ParserExtensionInfo {
+    std::atomic<std::size_t> calls{0};
+};
+
+duckdb::ParserOverrideResult count_parse(duckdb::ParserExtensionInfo *info,
+                                         const std::string &query, duckdb::ParserOptions &options) {
+    (void)query;
+    (void)options;
+    ++info->Cast<ParserCalls>().calls;
+    return duckdb::ParserOverrideResult();
+}
+
+} // namespace
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): each mean is read off
+// the rows its test writes.
+
+TEST_CASE("a step alone learns in one statement", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
+    REQUIRE(input.schema.size() == 1);
+    CHECK(input.schema.front().name == "x");
+
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&mean};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    REQUIRE(chain.size() == 1);
+    CHECK(chain.front().position == 1);
+    CHECK(chain.front().name == "mean");
+    CHECK(chain.front().columns == std::vector<std::string>{"x"});
+
+    const auto values = sq::compose::learn(con, input, chain);
+    REQUIRE(values.size() == 1);
+    CHECK(learned_value(values.front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
+    REQUIRE(mean.told().size() == 1);
+    CHECK(learned_value(mean.told().front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
+}
+
+TEST_CASE("two steps learn in one statement, the second from the first's output", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
+    const AddOne add_one;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.size() == 2);
+    CHECK(values.at(0).empty());
+    CHECK(learned_value(values.at(1), "x", "mean") == duckdb::Value::DOUBLE(3.0));
+}
+
+TEST_CASE("a column named with a quote, a space or a reserved word is learned under its own name",
+          "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "a""b", 2.0 AS "my col", 3.0 AS "order")");
+    REQUIRE(input.schema.size() == 3);
+    CHECK(input.schema.at(0).name == "a\"b");
+    CHECK(input.schema.at(1).name == "my col");
+    CHECK(input.schema.at(2).name == "order");
+
+    const AddOne add_one;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.size() == 2);
+    CHECK(learned_value(values.at(1), "a\"b", "mean") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.at(1), "my col", "mean") == duckdb::Value::DOUBLE(3.0));
+    CHECK(learned_value(values.at(1), "order", "mean") == duckdb::Value::DOUBLE(4.0));
+}
+
+TEST_CASE("Age and age are two columns", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age" UNION ALL SELECT 3.0, 30.0)");
+    REQUIRE(input.schema.size() == 2);
+    CHECK(input.schema.at(0).name == "Age");
+    CHECK(input.schema.at(1).name == "age");
+
+    // The first step touches age alone, so each column's mean shows which
+    // one each stage read.
+    const AddOne add_one({"age"});
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.size() == 2);
+    REQUIRE(values.at(1).size() == 2);
+    CHECK(values.at(1).at(0).column == "Age");
+    CHECK(values.at(1).at(1).column == "age");
+    CHECK(learned_value(values.at(1), "Age", "mean") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.at(1), "age", "mean") == duckdb::Value::DOUBLE(21.0));
+}
+
+TEST_CASE("a step learning from no rows is refused", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x WHERE false");
+    const AddOne add_one;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    try {
+        (void)learn_chain(con, input, steps);
+        FAIL("learn did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "mean (step 2) learned from no rows. Why: the data reaching it is empty, so there "
+              "is nothing to learn. Fix: pass data with at least one row.");
+        CHECK(error.step() == "mean");
+        CHECK(error.position() == 2);
+    }
+    CHECK(mean.told().empty());
+}
+
+TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0)) t(x)");
+    const AddOne add_one;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto statement = sq::compose::learn_statement(input, chain);
+    REQUIRE(statement);
+    std::vector<std::string> stages;
+    for (const auto &[name, info] : statement->node->cte_map.map) {
+        stages.push_back(name.GetIdentifierName());
+        const bool learning = name.GetIdentifierName().starts_with('l');
+        CHECK((info->materialized == duckdb::CTEMaterialize::CTE_MATERIALIZE_ALWAYS) == learning);
+    }
+    CHECK(stages == std::vector<std::string>{"source", "s01_add_one", "l02_mean"});
+
+    // A chain where nothing learns has no learn statement, and learns
+    // nothing without running a query.
+    const std::vector<const sq::step::Step *> idle{&add_one};
+    const std::vector<Placed> idle_chain = sq::compose::place(con, input, idle);
+    CHECK_FALSE(sq::compose::learn_statement(input, idle_chain));
+    const auto values = sq::compose::learn(con, input, idle_chain);
+    REQUIRE(values.size() == 1);
+    CHECK(values.front().empty());
+}
+
+TEST_CASE("a step's own error names its step and its position", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const AddOne add_one;
+    const Misread misread;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &misread, &mean};
+    try {
+        (void)sq::compose::place(con, input, steps);
+        FAIL("place did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "nothing named 'spread' was learned. Why: the names learned are: mean. Fix: read "
+              "a name to_learn returns, or learn spread in to_learn.");
+        CHECK(error.step() == "misread");
+        CHECK(error.position() == 2);
+    }
+}
+
+TEST_CASE("the learn statement is a tree, not text", "[compose]") {
+    // DuckDB asks a parser extension's override first for every text it
+    // parses on a connection (Parser::ParseQuery), so one that counts and
+    // overrides nothing counts every parse; "fallback" lets DuckDB's own
+    // parser go on.
+    duckdb::DBConfig config;
+    auto counter = duckdb::make_shared_ptr<ParserCalls>();
+    duckdb::ParserExtension extension;
+    extension.parser_override = count_parse;
+    extension.parser_info = counter;
+    duckdb::ParserExtension::Register(config, std::move(extension));
+    duckdb::DuckDB db(nullptr, &config);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("SET allow_parser_override_extension = 'fallback'")->HasError());
+
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
+    CHECK(counter->calls > 0);
+    const AddOne add_one;
+    const Mean mean;
+    const std::vector<const sq::step::Step *> steps{&add_one, &mean};
+
+    counter->calls = 0;
+    const auto values = learn_chain(con, input, steps);
+    CHECK(counter->calls == 0);
+    CHECK(learned_value(values.at(1), "x", "mean") == duckdb::Value::DOUBLE(3.0));
+
+    // The counter sees a text query on the same connection.
+    REQUIRE_FALSE(con.Query("SELECT 1")->HasError());
+    CHECK(counter->calls > 0);
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

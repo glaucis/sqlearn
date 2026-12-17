@@ -1,0 +1,108 @@
+/// @file
+/// The compositor (spec §4.3 of docs/specs/native-engine-g3-steps.md, ADR
+/// 0015): the one place sqlearn builds a run's SQL, as DuckDB's own trees.
+/// A chain of steps over an input is one statement, a CTE map of stages:
+/// `source`, the input's query; a data stage `sNN_<name>` a step, its
+/// output; and a one-row learn stage `lNN_<name>`, `MATERIALIZED`, for each
+/// step that learns, cross-joined into its data stage. The learn statement
+/// runs as a tree (`Connection::Query(unique_ptr<SQLStatement>)`), never as
+/// text, and returns one row holding every learned value.
+#pragma once
+
+#include "expr/tree.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+
+// std::default_delete, the deleter of a Tree: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sq::compose {
+
+/// The data a chain reads: its query, parsed once, and its columns.
+struct Input {
+    duckdb::unique_ptr<duckdb::QueryNode> query;
+    step::Schema schema;
+};
+
+/// Return the data a SQL query reads, as a chain's input.
+/// @param con The connection the query runs on.
+/// @param sql The query, as a relation's `sql_query()` gives it.
+/// @return Its query node, parsed once by DuckDB's parser with the
+///     connection's options, and its columns, bound once.
+/// @throws core::UserError When DuckDB does not read the query, or it is
+///     not one SELECT.
+[[nodiscard]] Input input(duckdb::Connection &con, std::string_view sql);
+
+/// A step in a chain: its position, from 1, its name, the columns reaching
+/// it and those it reads.
+struct Placed {
+    const step::Step *step;
+    int position;
+    std::string name;
+    std::vector<std::string> columns;
+    /// The columns reaching it: the input's for the first step, the step
+    /// before's output for any other.
+    step::Schema schema;
+};
+
+/// Place steps in a chain over an input.
+/// @param con The connection the input runs on: each step's output is bound
+///     there once, for the schema the next step sees (a column graph will
+///     replace it, spec §4.4).
+/// @param input The chain's input.
+/// @param steps The steps, in their order; each must outlive the result.
+/// @return Each step placed, in order.
+/// @throws core::StepError From a step's own method, or for a column it
+///     reads that does not reach it, naming the step and its position.
+/// @throws core::UserError When DuckDB refuses a step's output.
+[[nodiscard]] std::vector<Placed> place(duckdb::Connection &con, const Input &input,
+                                        std::span<const step::Step *const> steps);
+
+/// Return the statement that learns a chain.
+/// @param input The chain's input.
+/// @param chain The chain, as `place` gives it.
+/// @return The CTE map of spec §4.3 up to the last step that learns, and a
+///     select of one row: each learn stage's row count, `n`, then its values,
+///     `v0`, `v1`, …, in chain order; null when no step learns anything.
+[[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
+learn_statement(const Input &input, std::span<const Placed> chain);
+
+/// Learn a chain: run its learn statement as a tree and unpack its row.
+/// @param con The connection the input runs on.
+/// @param input The chain's input.
+/// @param chain The chain, as `place` gives it.
+/// @return What each step learned, in chain order (empty for a step that
+///     learns nothing), after each step that learns was told by
+///     `after_learn`.
+/// @throws core::StepError For a step that learned from no rows, or from
+///     a step's own method, naming the step and its position.
+/// @throws core::UserError When DuckDB refuses the statement.
+[[nodiscard]] std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
+                                              std::span<const Placed> chain);
+
+/// Return the expression that computes an aggregate a step learns: the one
+/// place an aggregate is rendered (#99's seam, where a mean may become
+/// `sqlearn_avg` once it exists).
+/// @param aggregate The aggregate, as `to_learn` gave it.
+/// @return Its expression in the learn stage, a copy.
+[[nodiscard]] expr::Tree render(const duckdb::ParsedExpression &aggregate);
+
+/// Return a stage's name, so a failure is traced back to its step.
+/// @param position The step's position in the chain.
+/// @param name The step's name.
+/// @param learn Whether to name the learn stage (`l`) or the data stage
+///     (`s`).
+/// @return `s03_scale` or `l03_scale`.
+[[nodiscard]] std::string stage_name(int position, std::string_view name, bool learn);
+
+} // namespace sq::compose

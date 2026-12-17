@@ -202,14 +202,16 @@ _WINDOWS_ALONE_KEYS = ("srcs", "tests")
 
 # The module's copies are for the other groups' module copies, the four
 # packages of part 2 that build the one binary from them, and the test
-# programs of the expression, session and step libraries, which link the
-# copies the module ships, as the libraries they test do (engine/tests/expr,
-# engine/tests/session, engine/tests/step).
+# programs of the expression, session, step and compositor libraries, which
+# link the copies the module ships, as the libraries they test do
+# (engine/tests/expr, engine/tests/session, engine/tests/step,
+# engine/tests/compose).
 _MODULE_VISIBILITY = [
     "//engine/extension:__pkg__",
     "//engine/module:__pkg__",
     "//engine/sqllogic:__pkg__",
     "//engine/src:__subpackages__",
+    "//engine/tests/compose:__pkg__",
     "//engine/tests/expr:__pkg__",
     "//engine/tests/session:__pkg__",
     "//engine/tests/step:__pkg__",

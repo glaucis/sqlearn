@@ -242,6 +242,7 @@ sq_groups_manifest(
     ],
     shared = [
         "engine/src/bindings",
+        "engine/src/compose",
         "engine/src/expr",
         "engine/src/session",
         "engine/src/step",
