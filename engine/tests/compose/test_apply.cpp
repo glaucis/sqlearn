@@ -10,6 +10,7 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/enums/cte_materialize.hpp"
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
@@ -21,9 +22,14 @@
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/common_table_expression_info.hpp"
+#include "duckdb/parser/expression/constant_expression.hpp"
+#include "duckdb/parser/literal.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp" // IWYU pragma: keep
+#include "duckdb/parser/tableref/emptytableref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -359,6 +365,33 @@ TEST_CASE("a marker in a step's to_apply is a bug", "[compose][apply]") {
     const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> none{{}};
     CHECK_THROWS_AS(sq::compose::apply_statement(input, chain, none), sq::core::Error);
+}
+
+TEST_CASE("an apply query whose text reads back as another type is refused", "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // A constant's literal holds no type: DuckDB binds a BOOLEAN literal by
+    // its kind and prints its text, so one whose text is "1" binds as
+    // BOOLEAN in the tree and reads back as INTEGER. No learned value is
+    // written so (FromValue never is); it shows the guard firing.
+    auto node = duckdb::make_uniq<duckdb::SelectNode>();
+    auto constant =
+        duckdb::ConstantExpression::FromLiteral(duckdb::Literal(duckdb::LiteralKind::BOOLEAN, "1"));
+    constant->SetAlias(duckdb::Identifier("flag"));
+    node->select_list.push_back(std::move(constant));
+    node->from_table = duckdb::make_uniq<duckdb::EmptyTableRef>();
+    duckdb::SelectStatement statement;
+    statement.node = std::move(node);
+    try {
+        (void)sq::compose::apply_sql(statement, con);
+        FAIL("apply_sql did not refuse a text that reads back as INTEGER");
+    } catch (const sq::core::Error &error) {
+        const std::string message = error.what();
+        INFO(message);
+        CHECK(message ==
+              "the apply query's column 'flag' of type BOOLEAN reads back as 'flag' of type "
+              "INTEGER");
+    }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
