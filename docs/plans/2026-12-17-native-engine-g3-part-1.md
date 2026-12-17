@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, steps, compositor, api, cpp, implementation-plan]
 summary: "Part 1 implementation plan for native engine G3: ADR 0102 and the API's rules with their check, the C++ step contract, the compositor's learn and apply trees for static steps, sq.Step with learn, apply and .learned, the output kinds, and sq.scale.standard validated."
 related: [docs/plans/2026-12-17-native-engine-g3.md, docs/specs/native-engine-g3-steps.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md, engine/src/expr/tree.hpp, engine/src/expr/aggregates.hpp, engine/src/bindings/inputs.hpp, engine/src/core/error.hpp, tests/public_api.py, tests/engine/test_package.py]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, api, cpp, implementation-plan], archived: false}}
+mdindex: [qmd=27943f]
 ---
 # Native engine, G3, Part 1: the contract and a step alone — plan
 

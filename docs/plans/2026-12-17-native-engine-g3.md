@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, steps, compositor, planner, cpp, nanobind, duckdb]
 summary: "Index plan for G3 of the native engine's Phase 4: the step contract, the compositor on DuckDB's trees, the planner, steps usable alone with learned values under .learned, the API's naming rules, and scale.standard, impute and encode.onehot, in four parts."
 related: [docs/specs/native-engine-g3-steps.md, docs/plans/2026-12-17-native-engine-g3-part-1.md, docs/architecture/engine-inventory.md, engine/src/expr/tree.hpp, engine/src/bindings/inputs.hpp, engine/src/bindings/session.hpp, tests/public_api.txt, engine/bazel/skipped_on_windows.txt, docs/agents/background-work.md, GLOSSARY.md]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, planner, cpp, nanobind, duckdb], archived: false}}
+mdindex: [qmd=685587]
 ---
 # Native engine, G3: steps, the compositor and the planner — index plan
 
