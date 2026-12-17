@@ -213,4 +213,21 @@ void refuse_suffix_without_keep(std::string_view step, bool keep,
 /// @throws core::StepError For the first of `learn`, `apply` it defines.
 void refuse_reserved(std::string_view class_name, std::span<const std::string> defined);
 
+/// Refuse a class extending one of sqlearn's own steps (such as the standard
+/// scaler): such a step learns and applies in the engine, so the subclass's
+/// methods would never be called, and its answers would silently be the
+/// engine's (ADR 0046).
+/// @param class_name The new class's name.
+/// @param base_name The name of the step of sqlearn's own it extends.
+/// @throws core::StepError Always, naming the new class (position 0).
+[[noreturn]] void refuse_builtin_subclass(std::string_view class_name, std::string_view base_name);
+
+/// Refuse a method of `sq.Step` asked of one of sqlearn's own steps from
+/// Python (`to_apply`, `after_learn`): the step builds its SQL and checks its
+/// values in the engine, so a Python answer would not be what it does.
+/// @param step The step's name, such as `standard`.
+/// @param method The method asked.
+/// @throws core::StepError Always, naming the step (position 0).
+[[noreturn]] void refuse_builtin_method(std::string_view step, std::string_view method);
+
 } // namespace sq::step

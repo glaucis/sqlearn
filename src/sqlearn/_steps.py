@@ -20,6 +20,7 @@ from sqlearn._native import (
     step_class,
     step_learn,
     step_learned,
+    step_method,
     step_name,
     step_repr,
 )
@@ -100,7 +101,11 @@ class Step:
         self.suffix = suffix
 
     def __init_subclass__(cls, **kwargs: object) -> None:
-        """Refuse a step defining ``learn`` or ``apply``, sqlearn's own actions.
+        """Refuse a step defining ``learn`` or ``apply``, or extending sqlearn's own.
+
+        ``learn`` and ``apply`` are sqlearn's own actions; a step of sqlearn's
+        own, such as ``sq.scale.standard``'s, learns and applies in the
+        engine, which would never call a subclass's methods.
 
         Parameters
         ----------
@@ -110,10 +115,11 @@ class Step:
         Raises
         ------
         StepError
-            When the class defines either, naming the method to define instead.
+            When the class defines either, naming the method to define instead,
+            or extends a step of sqlearn's own.
         """
         super().__init_subclass__(**kwargs)
-        step_class(cls.__name__, list(vars(cls)))
+        step_class(cls)
 
     def to_apply(self, x: duckdb.Expression, learned: Learned) -> object:
         """Say how to apply the step to one column; the default keeps it.
@@ -130,6 +136,12 @@ class Step:
         duckdb.Expression or mapping or sequence of pairs
             The column itself.
 
+        Raises
+        ------
+        StepError
+            For a step of sqlearn's own (``sq.scale.standard``), which applies
+            in the engine, not through this method.
+
         Examples
         --------
         >>> import duckdb
@@ -137,6 +149,7 @@ class Step:
         >>> str(sq.Step().to_apply(duckdb.ColumnExpression("a"), None))
         '"a"'
         """
+        step_method(self, "to_apply")
         return x
 
     def default_name(self) -> str:
@@ -259,12 +272,19 @@ class Step:
         learned : Learned
             What the step learned.
 
+        Raises
+        ------
+        StepError
+            For a step of sqlearn's own (``sq.scale.standard``), which checks
+            what it learned in the engine, not through this method.
+
         Examples
         --------
         >>> import sqlearn as sq
         >>> sq.Step().after_learn(sq.Step().learned) is None
         True
         """
+        step_method(self, "after_learn")
 
     def __repr__(self) -> str:
         """Return the step's settings, and what it learned once it has."""

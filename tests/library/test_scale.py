@@ -12,6 +12,7 @@ import pytest
 
 import sqlearn as sq
 from sqlearn import _native
+from sqlearn._steps import Scale
 from sqlearn.errors import StepError
 
 # load binds no private name into sqlearn._native: ask the module.
@@ -180,3 +181,41 @@ def test_the_scaler_is_a_step():
     """A built-in step is an `sq.Step`, with the same learn, apply and learned.
     Break: a class of its own: isinstance fails."""
     assert isinstance(sq.scale.standard(), sq.Step)
+
+
+def test_a_subclass_of_a_built_in_step_is_refused_when_made():
+    """A class extending sqlearn's own step is refused when it is made: its
+    methods would never run, the engine's step running instead (ADR 0046).
+    Break: no refusal: MyScale's to_apply is silently ignored."""
+    assert type(sq.scale.standard()) is Scale
+    with pytest.raises(StepError) as error:
+
+        class MyScale(Scale):
+            def to_apply(self, x, learned):
+                return x
+
+    assert str(error.value) == (
+        "MyScale subclasses Scale, a step of sqlearn's own. Why: a step of "
+        "sqlearn's own learns and applies in sqlearn's engine, so no method a "
+        "subclass defines would be called. Fix: subclass sq.Step, with to_learn "
+        "and to_apply of your own."
+    )
+    assert (error.value.step, error.value.position) == ("MyScale", 0)
+
+
+@pytest.mark.parametrize("method", ["to_apply", "after_learn"])
+def test_a_built_in_step_refuses_its_python_methods(method):
+    """to_apply and after_learn of sqlearn's own step are refused: the step
+    applies and checks in the engine, so a Python answer would be wrong.
+    Break: to_apply returns the column unchanged, as sq.Step's does."""
+    scaler = sq.scale.standard()
+    args = (duckdb.ColumnExpression("x"), None) if method == "to_apply" else (None,)
+    with pytest.raises(StepError) as error:
+        getattr(scaler, method)(*args)
+    assert str(error.value) == (
+        f"standard.{method} cannot be called: standard is a step of sqlearn's "
+        "own. Why: a step of sqlearn's own learns and applies in sqlearn's "
+        "engine, not through Python methods. Fix: use learn(data), apply(data) "
+        "and .learned; for a step of your own, subclass sq.Step."
+    )
+    assert (error.value.step, error.value.position) == ("standard", 0)

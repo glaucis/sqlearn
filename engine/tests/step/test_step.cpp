@@ -37,6 +37,8 @@ using sq::step::ColumnValues;
 using sq::step::labelled;
 using sq::step::Learned;
 using sq::step::Output;
+using sq::step::refuse_builtin_method;
+using sq::step::refuse_builtin_subclass;
 using sq::step::refuse_reserved;
 using sq::step::refuse_suffix_without_keep;
 
@@ -143,6 +145,35 @@ TEST_CASE("a name nothing learned is refused", "[step]") {
         CHECK(error.fix() == "read a name to_learn returns, or learn scale in to_learn.");
     }
     CHECK(learned.value("scale") == nullptr);
+}
+
+TEST_CASE("a subclass of sqlearn's own step is refused when its class is made", "[step]") {
+    try {
+        refuse_builtin_subclass("MyScale", "Scale");
+        FAIL("refuse_builtin_subclass did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "MyScale subclasses Scale, a step of sqlearn's own. Why: a step of sqlearn's own "
+              "learns and applies in sqlearn's engine, so no method a subclass defines would be "
+              "called. Fix: subclass sq.Step, with to_learn and to_apply of your own.");
+        CHECK(error.step() == "MyScale");
+        CHECK(error.position() == 0);
+    }
+}
+
+TEST_CASE("sqlearn's own step refuses a method asked of it from Python", "[step]") {
+    try {
+        refuse_builtin_method("standard", "to_apply");
+        FAIL("refuse_builtin_method did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "standard.to_apply cannot be called: standard is a step of sqlearn's own. Why: a "
+              "step of sqlearn's own learns and applies in sqlearn's engine, not through Python "
+              "methods. Fix: use learn(data), apply(data) and .learned; for a step of your own, "
+              "subclass sq.Step.");
+        CHECK(error.step() == "standard");
+        CHECK(error.position() == 0);
+    }
 }
 
 TEST_CASE("a step defining learn is refused when its class is made", "[step]") {

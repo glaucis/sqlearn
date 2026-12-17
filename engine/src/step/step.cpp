@@ -68,4 +68,21 @@ void refuse_reserved(std::string_view class_name, std::span<const std::string> d
     }
 }
 
+void refuse_builtin_subclass(std::string_view class_name, std::string_view base_name) {
+    throw core::StepError(
+        std::format("{} subclasses {}, a step of sqlearn's own.", class_name, base_name),
+        "a step of sqlearn's own learns and applies in sqlearn's engine, so no method a "
+        "subclass defines would be called.",
+        "subclass sq.Step, with to_learn and to_apply of your own.", std::string(class_name), 0);
+}
+
+void refuse_builtin_method(std::string_view step, std::string_view method) {
+    throw core::StepError(
+        std::format("{}.{} cannot be called: {} is a step of sqlearn's own.", step, method, step),
+        "a step of sqlearn's own learns and applies in sqlearn's engine, not through Python "
+        "methods.",
+        "use learn(data), apply(data) and .learned; for a step of your own, subclass sq.Step.",
+        std::string(step), 0);
+}
+
 } // namespace sq::step

@@ -805,17 +805,41 @@ Read read_data(const nb::object &data, bool learning) {
     return {.source = std::move(source), .sql = std::move(sql)};
 }
 
-/// Refuse the class guard's case: a step's class defining `learn` or
-/// `apply`.
-/// @param name The class's name.
-/// @param defined The names the class defines.
-void step_class(const nb::handle &name, const nb::handle &defined) {
+/// Refuse the class guard's cases: a class extending one of sqlearn's own
+/// steps (a base of it, not the class itself, names a C++ step in
+/// `_sqlearn_native`), and a step's class defining `learn` or `apply`.
+/// @param cls The class being made.
+void step_class(const nb::handle &cls) {
     guarded([&] {
+        const auto name = utf8(cls.attr("__name__"), "class name");
+        bool itself = true;
+        for (const nb::handle base : cls.attr("__mro__")) {
+            if (std::exchange(itself, false)) {
+                continue;
+            }
+            const nb::object own = base.attr("__dict__");
+            if (nb::cast<bool>(own.attr("__contains__")(native_attribute))) {
+                step::refuse_builtin_subclass(name, utf8(base.attr("__name__"), "class name"));
+            }
+        }
         std::vector<std::string> names;
-        for (const nb::handle one : defined) {
+        for (const nb::handle one : cls.attr("__dict__")) {
             names.push_back(printable(nb::str(one)));
         }
-        step::refuse_reserved(utf8(name, "class name"), names);
+        step::refuse_reserved(name, names);
+    });
+}
+
+/// Refuse a method of `sq.Step` asked of one of sqlearn's own steps, which
+/// learns and applies in the engine; nothing for a user's step.
+/// @param step The step.
+/// @param method The method asked, such as `to_apply`.
+void step_method(const nb::object &step, const nb::handle &method) {
+    guarded([&] {
+        if (const auto kind = native_kind(step)) {
+            step::refuse_builtin_method(native_step(step, *kind)->name(),
+                                        utf8(method, "method name"));
+        }
     });
 }
 
@@ -1326,9 +1350,13 @@ void add_out(nb::module_ &m) {
 
 void add_steps(nb::module_ &m) {
     add_out(m);
-    m.def("step_class", &step_class, nb::arg("name"), nb::arg("defined"),
-          nb::sig("def step_class(name: str, defined: list[str]) -> None"),
-          "Refuse a step's class that defines learn or apply, sqlearn's own actions.");
+    m.def("step_class", &step_class, nb::arg("cls"), nb::sig("def step_class(cls: type) -> None"),
+          "Refuse a step's class that extends a step of sqlearn's own, or defines learn or\n"
+          "apply, sqlearn's own actions.");
+    m.def("step_method", &step_method, nb::arg("step"), nb::arg("method"),
+          nb::sig("def step_method(step: object, method: str) -> None"),
+          "Refuse a method of sq.Step asked of a step of sqlearn's own, which learns and\n"
+          "applies in the engine.");
     m.def("step_learn", &step_learn, nb::arg("step"), nb::arg("data"),
           nb::sig("def step_learn(step: object, data: object) -> None"),
           "Learn a step from data in one query, and keep what it learned on it.");
