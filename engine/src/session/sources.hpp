@@ -67,7 +67,8 @@ struct Resolved {
     /// The table or view named, when `kind` is not `query`.
     TableRef named;
     /// Whether the plan is a bare scan of one table: a projection of column
-    /// references over a table scan, no generated column, nothing else.
+    /// references over a table scan, nothing else, of a table whose catalog
+    /// entry holds no generated column; false when the entry cannot be read.
     bool bare = false;
     /// The name of its database now, when `kind` is not `query`: a table is
     /// hashed by `qualified_sql`, and checked still attached under it after.

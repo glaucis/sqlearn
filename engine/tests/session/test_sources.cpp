@@ -796,6 +796,31 @@ TEST_CASE("a table whose generated column calls a macro elsewhere counts every d
         CHECK(moved.reads == 1);
         CHECK(read(x.con, "memory.main.g").reads == 0);
     }
+    SECTION("a macro to a column, in another database, redefined") {
+        // Expanded to a bare column reference: the plan alone looks bare.
+        run(x.con, "CREATE MACRO o.main.p(v, w) AS v");
+        run(x.con, "CREATE TABLE g (a INTEGER, c INTEGER, b AS (o.main.p(a, c)))");
+        run(x.con, "INSERT INTO g (a, c) VALUES (1, 10), (2, 20)");
+        const auto first = read(x.con, "g");
+        CHECK(read(x.con, "g").reads == 0);
+        run(x.con, "CREATE OR REPLACE MACRO o.main.p(v, w) AS w");
+        const auto moved = read(x.con, "g");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read(x.con, "g").reads == 0);
+    }
+    SECTION("a temporary macro to a column, redefined") {
+        run(x.con, "CREATE TEMP MACRO tp(v, w) AS v");
+        run(x.con, "CREATE TABLE g (a INTEGER, c INTEGER, b AS (tp(a, c)))");
+        run(x.con, "INSERT INTO g (a, c) VALUES (1, 10), (2, 20)");
+        const auto first = read(x.con, "g");
+        CHECK(read(x.con, "g").reads == 0);
+        run(x.con, "CREATE OR REPLACE TEMP MACRO tp(v, w) AS w");
+        const auto moved = read(x.con, "g");
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read(x.con, "g").reads == 0);
+    }
     SECTION("two connections keep an entry each") {
         // Its sign holds each connection's temporary database; its filing
         // keeps the two apart, so neither undoes the other.
@@ -810,4 +835,18 @@ TEST_CASE("a table whose generated column calls a macro elsewhere counts every d
             CHECK(read(other, "g").reads == 0);
         }
     }
+}
+
+TEST_CASE("a plain table's sign counts its own database alone", "[sources]") {
+    Counted x;
+    run(x.con, "ATTACH ':memory:' AS o");
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    const auto resolved = resolve(*x.con.context, "SELECT * FROM t");
+    CHECK(resolved.bare);
+    const auto sign = sign_of(*x.con.context, resolved);
+    REQUIRE(sign.has_value());
+    const auto parts = sign.value_or(sq::session::Sign{}).parts;
+    CHECK(std::ranges::count_if(parts, [](const auto &p) { return p.starts_with("db:"); }) == 1);
+    run(x.con, "CREATE TABLE g (a INTEGER, b AS (a))");
+    CHECK_FALSE(resolve(*x.con.context, "SELECT * FROM g").bare);
 }

@@ -25,6 +25,9 @@
 #include "duckdb/common/enums/statement_type.hpp"
 #include "duckdb/common/enums/tableref_type.hpp"
 #include "duckdb/common/file_system.hpp"
+// duckdb::Cast's helper, for a catalog entry's Cast: include-what-you-use
+// counts it used, misc-include-cleaner does not.
+#include "duckdb/common/helper.hpp" // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
@@ -50,6 +53,8 @@
 #include "duckdb/main/query_parameters.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/main/user_settings.hpp"
+#include "duckdb/parser/column_definition.hpp"
+#include "duckdb/parser/column_list.hpp"
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -382,7 +387,8 @@ void walk(duckdb::ClientContext &context, duckdb::LogicalOperator &plan, Resolve
 }
 
 /// Say whether a bound plan is a bare scan of one table: a projection of
-/// column references alone directly over a table scan with no expression.
+/// column references alone directly over a table scan with no expression;
+/// `classify` also requires a table with no generated column.
 /// A generated column's expression is bound again at every read, and may
 /// call a macro of another database, a temporary one, or one a name finds
 /// first on the search path (ruling 9, narrowed).
@@ -495,8 +501,16 @@ void classify(duckdb::ClientContext &context, const duckdb::BaseTableRef &ref, R
         return;
     }
     Kind kind = Kind::query;
+    bool plain = false;
     if (entry->type == duckdb::CatalogType::TABLE_ENTRY) {
         kind = Kind::table;
+        // A generated column is bound again at every read, and its macro may
+        // expand to a bare column reference, so the plan's shape alone cannot
+        // tell: a table with one is never bare (`bare_scan` must hold too).
+        plain = true;
+        for (const auto &column : entry->Cast<duckdb::TableCatalogEntry>().GetColumns().Logical()) {
+            plain = plain && !column.Generated();
+        }
     } else if (entry->type == duckdb::CatalogType::VIEW_ENTRY) {
         kind = Kind::view;
     } else {
@@ -507,6 +521,7 @@ void classify(duckdb::ClientContext &context, const duckdb::BaseTableRef &ref, R
         return; // a doubt already, from the walk or `sign_of`
     }
     resolved.kind = kind;
+    resolved.bare = plain;
     resolved.named_catalog = catalog.GetName().GetIdentifierName();
     resolved.named = TableRef{
         .db = identity(context, catalog.GetAttached(), resolved.doubts),
@@ -692,7 +707,7 @@ Resolved resolve(duckdb::ClientContext &context, std::string_view sql) {
             duckdb::Planner planner(context);
             planner.CreatePlan(std::move(parser.statements.front()));
             walk(context, *planner.plan, resolved);
-            resolved.bare = bare_scan(*planner.plan);
+            resolved.bare = resolved.bare && bare_scan(*planner.plan);
             read_databases(context, planner.properties, resolved);
             if (resolved.kind != Kind::table) {
                 table_macros(context, planner.properties, resolved);
