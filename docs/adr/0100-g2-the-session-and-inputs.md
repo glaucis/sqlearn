@@ -53,29 +53,29 @@ api. We can change it any time.", 2026-12-14).
   exists, otherwise what `FROM '<string>'` reads (any format DuckDB or an
   installed extension reads, a glob, a URL), replacing the old list of
   `.parquet`, `.csv`, `.json`. A table wins over a file.
-- **The data key** (Tomas: "so yes, i believe answer is hash... simple?"; to
-  "everything is read in place, everything in memory is hashed, only a stream
-  is copied": "yes"): every input is hashed, the row count and DuckDB's hash of
-  each row with its row number (and the sign of each float zero, which
-  DuckDB's hash does not see; every NaN stays one value; the bytes of each
-  VARCHAR, whose hash follows its collation, so under NOCASE 'A' would be 'a';
-  and the text's bytes of each INTERVAL, HUGEINT, UHUGEINT, UUID and DECIMAL
-  past 18 digits, whose hash DuckDB makes symmetric in their parts, and of
-  each LIST, MAP, STRUCT, UNION and ARRAY, whose hash gives an empty and a
-  NULL list or map, or a struct of NULLs and a NULL struct, one value), with
-  the column
-  names and types, and the number of the hashing's scheme, raised whenever
-  sqlearn hashes another way or DuckDB's hash changes under it, so an old key
-  reads as sqlearn's change, not the data's: `("content", scheme, rows, hash,
-  schema)`; except a local file or glob (each file's real path, size
-  and modification time). A table of a database file is hashed too: its block
-  ids are reused by DuckDB after enough updates and checkpoints, so its storage
-  is no key (#115); the storage is read only for the changed-in-place warning
-  (#50). Remote files are hashed too. Every key is now stable, so the
-  old connection token is unneeded. This amends ADR 0076, whose Polars and
-  Arrow objects were trusted as immutable (they are not: `insert_column`,
-  `replace_column`) and whose DuckDB table key, a name and a row count, missed
-  an `UPDATE`.
+- **The data key** (amended by [ADR 0101](0101-knowing-that-data-changed.md): a
+  sign read first, the hash only in doubt) (Tomas: "so yes, i believe answer is
+  hash... simple?"; to "everything is read in place, everything in memory is
+  hashed, only a stream is copied": "yes"): every input is hashed, the row count
+  and DuckDB's hash of each row with its row number (and the sign of each float
+  zero, which DuckDB's hash does not see; every NaN stays one value; the bytes
+  of each VARCHAR, whose hash follows its collation, so under NOCASE 'A' would
+  be 'a'; and the text's bytes of each INTERVAL, HUGEINT, UHUGEINT, UUID and
+  DECIMAL past 18 digits, whose hash DuckDB makes symmetric in their parts, and
+  of each LIST, MAP, STRUCT, UNION and ARRAY, whose hash gives an empty and a
+  NULL list or map, or a struct of NULLs and a NULL struct, one value), with the
+  column names and types, and the number of the hashing's scheme, raised
+  whenever sqlearn hashes another way or DuckDB's hash changes under it, so an
+  old key reads as sqlearn's change, not the data's:
+  `("content", scheme, rows, hash, schema)`; except a local file or glob (each
+  file's real path, size and modification time). A table of a database file is
+  hashed too: its block ids are reused by DuckDB after enough updates and
+  checkpoints, so its storage is no key (#115); the storage is read only for the
+  changed-in-place warning (#50). Remote files are hashed too. Every key is now
+  stable, so the old connection token is unneeded. This amends ADR 0076, whose
+  Polars and Arrow objects were trusted as immutable (they are not:
+  `insert_column`, `replace_column`) and whose DuckDB table key, a name and a
+  row count, missed an `UPDATE`.
 - **A relation of a cursor is accepted** (ADR 0029 amended): DuckDB's Python
   refuses only a relation of another database or a closed connection, and
   "all that duckdb supports" decides.

@@ -63,13 +63,13 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   Arrow are not immutable, and a DuckDB table is not known by name and row
   count; both "corrected by ADR 0101")
 
-- [ ] **Step 1:** Write the ADR in the form of ADR 0100: the rule ("the
+- [x] **Step 1:** Write the ADR in the form of ADR 0100: the rule ("the
   cheapest question first, the hash only when in doubt, never a stale
   answer"), one row a kind (A1 to A4, B1 to B3, C1 to C5, D1, D2, E1) with
   its sign, why it is exact, its doubt and the test that shows it; the
   write count's form (T1) and the identity (T3); the rulings of 2026-12-16
   with their words; the later parts of the spec's §7.
-- [ ] **Step 2:** `just fmt local all`, `just check local links`; commit
+- [x] **Step 2:** `just fmt local all`, `just check local links`; commit
   `docs: ADR 0101, how sqlearn knows that data changed (#115)`.
 
 ### Task 2: The glossary and the inventory

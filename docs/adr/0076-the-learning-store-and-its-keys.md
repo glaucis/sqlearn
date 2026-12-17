@@ -38,18 +38,18 @@ and ADR 0040 changes the shape of the fold part.
 - **An entry's key has three parts:** the data, the fold, and the steps
   (ADR 0014, with 0021 and 0024 applied below). Before learning, sqlearn looks
   in the store, and an entry is reused only when all three match (ADR 0014).
-- **The data part.** `learn`, `train` and a search accept anything DuckDB
-  reads: files (Parquet, CSV, JSON, globs such as `data/*.csv`), DuckDB tables
-  and relations, and pandas, Polars and Arrow tables in memory. DuckDB reads
-  the in-memory ones itself (ADR 0021). The store recognises each kind as
-  cheaply as is safe (ADR 0021):
+- **The data part.** `learn`, `train` and a search accept anything DuckDB reads:
+  files (Parquet, CSV, JSON, globs such as `data/*.csv`), DuckDB tables and
+  relations, and pandas, Polars and Arrow tables in memory. DuckDB reads the
+  in-memory ones itself (ADR 0021). The store recognises each kind as cheaply as
+  is safe (ADR 0021):
 
   | input | recognised by |
   |---|---|
   | file | path, size, modification time |
-  | DuckDB table | connection, name, row count |
+  | DuckDB table | connection, name, row count (corrected by [ADR 0101](0101-knowing-that-data-changed.md): its content's hash, given with no read while its database's write count and the connection's settings and variables stay the same) |
   | DuckDB relation | its connection and SQL text (ADR 0029) |
-  | Polars, Arrow | the object itself (they are immutable) |
+  | Polars, Arrow | the object itself (they are immutable) (corrected by [ADR 0101](0101-knowing-that-data-changed.md): they are not immutable; their content's hash) |
   | pandas, numpy | a fingerprint of the values and their row order |
 
 - **The fingerprint** is a hash computed by DuckDB, once per call to `learn`,

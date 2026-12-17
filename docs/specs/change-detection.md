@@ -149,9 +149,14 @@ was noted. It saw every write path the trial tried (SQL's `INSERT`,
 `UPDATE`, `DELETE`, `TRUNCATE`, `ALTER`, `DROP` and `CREATE`, `CREATE INDEX`,
 `COPY FROM`, `MERGE`, both appenders, the C API, explicit transactions, other
 connections, writes to an attached file, and duckdb-python's paths), and no
-read, setting, variable, rollback or failed write. `nextval` in a plain
+read, setting, variable, rollback or failed write. ~~`nextval` in a plain
 `SELECT` advances a sequence with no count moved: no table's data changes,
-and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
+and a view calling it is in doubt anyway.~~ *Corrected (2026-12-17, part 6):*
+as built, `nextval` in a plain `SELECT` moves its database's count by one,
+the sequence's write being a commit that wrote (`test_writes.cpp`, "each
+committed write moves its database's write count"): a needless hash of that
+database's tables, never a stale key; the trial's form of the hook saw no
+move (T1). Not tried: `IMPORT DATABASE`,
 `COPY FROM DATABASE`, an extension's own writes; part 3's tests add them.
 
 | # | Case | Rule |
