@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings]
-summary: "Map of the sqlearn C++ rewrite: assigns every old Python module to a port phase and group (G1-G12), says what stays in the bindings, lists import dependencies, and orders the groups using profiling evidence."
+tags: [cpp-rewrite, port-plan, engine, phase-4, profiling, module-inventory, bindings]
+summary: "Inventory and ordering of the C++ port: maps every old Python module to its replacing phase and group (G1-G12), what stays in the bindings, import dependencies, and profiling evidence."
 related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/native-engine-g3-steps.md]
-mdindex: [type=4ca303, tags=e7a5a0, summary=83695b, related=c58e24, qmd=becb1a]
-qmd: {metadata: {type: architecture, tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings], archived: false}}
+mdindex: [type=4ca303, tags=dbfe15, summary=9b1c2c, related=c58e24, qmd=68b75d]
+qmd: {metadata: {type: architecture, tags: [cpp-rewrite, port-plan, engine, phase-4, profiling, module-inventory, bindings], archived: false}}
 ---
 # The native engine's inventory
 

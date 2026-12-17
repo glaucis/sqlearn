@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries]
-summary: "Describes sqlearn's validation system: how each result is compared in ULPs against exact canonical values and reference libraries, the five runners, result categories, datasets, and how to run it with just and Bazel."
+tags: [validation, numerical-accuracy, ulp, runners, bazel, reference-libraries, distributions, linear-algebra]
+summary: "Describes how sqlearn validates its numeric results against exact values and reference libraries: cases, result categories, datasets, the five runners, how to run them under just/Bazel, and when they rerun."
 related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel, just/validate.just, engine/bazel/validate.bzl]
-mdindex: [type=4ca303, tags=735b7e, summary=e506b7, related=4cb80a, qmd=5c3fcd]
-qmd: {metadata: {type: architecture, tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries], archived: false}}
+mdindex: [type=4ca303, tags=e1497e, summary=f985c6, related=4cb80a, qmd=d401b5]
+qmd: {metadata: {type: architecture, tags: [validation, numerical-accuracy, ulp, runners, bazel, reference-libraries, distributions, linear-algebra], archived: false}}
 ---
 # Validation
 
