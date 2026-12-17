@@ -81,16 +81,21 @@ struct Placed {
 /// @param chain The chain, as `place` gives it.
 /// @return The CTE map of spec §4.3 up to the last step that learns, and a
 ///     select of one row: each learn stage's row count, `n`, then its values,
-///     `v0`, `v1`, …, in chain order; null when no step learns anything. A
-///     standard deviation or variance in a learned value is learned in two
-///     one-row stages before its learn stage, `lNN_<name>_mean` and
-///     `lNN_<name>_var` (ADR 0078); every exact quantile of a learn stage by
-///     one sort, in the one-row stage `lNN_<name>_quantile` and the stages
-///     before it, `lNN_<name>_quantile_values`, `_tally` and `_counts`;
-///     every mode of a learn stage in the one-row stage `lNN_<name>_mode`.
+///     `v0`, `v1`, …, in chain order; null when no step learns anything.
+///     Aggregates nest at any depth, learned in levels before their learn
+///     stage (ADR 0078): level 1's one-row stages named after it, level
+///     `k`'s after `lNN_<name>_l<k>`. A level's standard deviations and
+///     variances are learned in two one-row stages, `<level>_mean` and
+///     `<level>_var`; its exact quantiles by one sort, in the one-row stage
+///     `<level>_quantile` and the stages before it, `<level>_quantile_values`,
+///     `_tally` and `_counts`; its modes in the one-row stage `<level>_mode`;
+///     and each aggregate inside another in the one-row stage
+///     `<level>_plain`.
 /// @throws core::StepError For a marker not learned yet (the target's
-///     statistics), or an aggregate inside a standard deviation, a variance,
-///     a quantile or a mode.
+///     statistics), an aggregate inside it, or a marker not as sq.agg builds
+///     it.
+/// @throws duckdb::InterruptException When the connection is interrupted
+///     while the catalogue tells the aggregates.
 /// @throws core::Error For a marker in what `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 learn_statement(duckdb::Connection &con, const Input &input, std::span<const Placed> chain);

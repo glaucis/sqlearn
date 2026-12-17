@@ -8,15 +8,17 @@
 /// counts per tag:
 ///
 ///     lNN_<name>_quantile_values AS (
-///         SELECT t, x FROM (SELECT 0 AS t, CAST(<x0> AS DOUBLE) AS x FROM <frame>
-///                           UNION ALL SELECT 1 AS t, … FROM <frame>) v
+///         SELECT t, x FROM (SELECT 0 AS t, CAST(<x0> AS DOUBLE) AS x
+///                           FROM <frame>[, <below>…]
+///                           UNION ALL SELECT 1 AS t, … FROM <frame>[, <below>…]) v
 ///         WHERE x IS NOT NULL AND NOT isnan(x)),
 ///     lNN_<name>_quantile_tally AS MATERIALIZED (
 ///         SELECT t, count_star() AS n FROM lNN_<name>_quantile_values GROUP BY t),
 ///     lNN_<name>_quantile_counts AS (
-///         SELECT c.t, CAST(coalesce(sum(b.n), 0) AS BIGINT) AS start,
+///         SELECT c.t, CAST(sum(c.n) OVER (ORDER BY c.t ROWS UNBOUNDED PRECEDING)
+///                          - c.n AS BIGINT) AS start,
 ///                list_transform(<asked>[c.t + 1], lambda s: {i, lo, hi, w}) AS g
-///         FROM tally c LEFT JOIN tally b ON b.t < c.t GROUP BY c.t, c.n),
+///         FROM tally c),
 ///     lNN_<name>_quantile AS MATERIALIZED (
 ///         SELECT list_transform(range(<quantiles>), lambda j: <value of j>) AS qs
 ///         FROM (SELECT list({i, a, b, w, x}) AS f FROM (
@@ -31,10 +33,12 @@
 /// so the trees grow with the number of quantiles as data, not as columns
 /// and filters (which made DuckDB's planning grow faster than the number of
 /// quantiles). Each tag's start is the sum of the counts of the tags before
-/// it, a join of the small tally to itself, so the values are read by one
-/// window alone. The marker becomes `qs[i + 1]`, read per row inside an
-/// aggregate and once, by `any_value`, outside one. Every tree is DuckDB's
-/// own, built here, never text.
+/// it, a running sum by a window over the small tally, one row a tag (linear
+/// in the tags, ADR 0098), so the values themselves are numbered by one
+/// window alone. `<below>` are the one-row stages of the levels below that
+/// the sorted values read (levels.cpp). The marker becomes `qs[i + 1]`, read
+/// per row inside an aggregate and once, by `any_value`, outside one. Every
+/// tree is DuckDB's own, built here, never text.
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
 
@@ -43,7 +47,6 @@
 #include "expr/tree.hpp"
 
 #include "duckdb/common/enums/expression_type.hpp"
-#include "duckdb/common/enums/join_type.hpp"
 #include "duckdb/common/enums/joinref_type.hpp"
 #include "duckdb/common/enums/order_type.hpp"
 #include "duckdb/common/enums/set_operation_type.hpp"
@@ -272,7 +275,8 @@ expr::Tree Sort::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
     return value;
 }
 
-void Sort::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const {
+void Sort::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
+               const std::vector<std::string> &below) const {
     const std::string values_stage = stage_ + "_values";
     const std::string tally_stage = stage_ + "_tally";
     const std::string counts_stage = stage_ + "_counts";
@@ -286,7 +290,12 @@ void Sort::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const
         std::vector<expr::Tree> items;
         items.push_back(named(big(static_cast<std::int64_t>(tag)), "t"));
         items.push_back(named(cast(duckdb::LogicalType::DOUBLE, std::move(value)), "x"));
-        branches.push_back(select(std::move(items), stage_ref(frame.stage)));
+        std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
+        from.push_back(stage_ref(frame.stage));
+        for (const std::string &row : below) {
+            from.push_back(stage_ref(row));
+        }
+        branches.push_back(select(std::move(items), cross(std::move(from))));
     }
     duckdb::unique_ptr<duckdb::QueryNode> tagged;
     if (branches.size() == 1) {
@@ -347,28 +356,28 @@ void Sort::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const
                          cast(duckdb::LogicalType::BIGINT, std::move(rank.low)),
                          cast(duckdb::LogicalType::BIGINT, std::move(rank.high)),
                          std::move(rank.weight))));
+    // The running sum of the counts up to and with the tag's own, by one
+    // window over the tally, one row a tag: linear in the tags, where a join
+    // of the tally to itself was quadratic. Its frame is set by hand, as
+    // the row number's below is.
+    auto running = duckdb::make_uniq<duckdb::WindowExpression>("", "", "sum");
+    running->GetArgumentsMutable().emplace_back(col("c", "n"));
+    running->WindowStartMutable() = duckdb::WindowBoundary::UNBOUNDED_PRECEDING;
+    running->WindowEndMutable() = duckdb::WindowBoundary::CURRENT_ROW_ROWS;
+    running->OrderByMutable().emplace_back(duckdb::OrderType::ASCENDING,
+                                           duckdb::OrderByNullType::NULLS_LAST, col("c", "t"));
     std::vector<expr::Tree> counts_items;
     counts_items.push_back(named(col("c", "t"), "t"));
-    std::vector<expr::Tree> sum_or_zero;
-    sum_or_zero.push_back(fn("sum", col("b", "n")));
-    sum_or_zero.push_back(big(0));
-    counts_items.push_back(
-        named(cast(duckdb::LogicalType::BIGINT, expr::coalesce(std::move(sum_or_zero))), "start"));
+    counts_items.push_back(named(
+        cast(duckdb::LogicalType::BIGINT, fn("-", std::move(running), col("c", "n"))), "start"));
     counts_items.push_back(named(std::move(ranked), "g"));
-    auto before = duckdb::make_uniq<duckdb::JoinRef>(duckdb::JoinRefType::REGULAR);
-    before->type = duckdb::JoinType::LEFT;
-    before->left = aliased(tally_stage, "c");
-    before->right = aliased(tally_stage, "b");
-    before->condition =
-        compare(duckdb::ExpressionType::COMPARE_LESSTHAN, col("b", "t"), col("c", "t"));
-    auto counts = select(std::move(counts_items), std::move(before));
-    counts->groups.group_expressions.push_back(col("c", "t"));
-    counts->groups.group_expressions.push_back(col("c", "n"));
-    counts->groups.grouping_sets.push_back(first_groups(2));
+    auto counts = select(std::move(counts_items), aliased(tally_stage, "c"));
     ctes.map.insert(duckdb::Identifier(counts_stage), stage_of(std::move(counts), false));
 
     // The one sort: every tag's values numbered by one window, no partition.
-    // The frame DuckDB's parser gives a window with none written.
+    // Its frame is the one DuckDB's parser gives a window with none written,
+    // set by hand: a WindowExpression built in C++ starts with no frame, and
+    // EXPLAIN and ToString, which print the tree, need one.
     auto number = duckdb::make_uniq<duckdb::WindowExpression>("", "", "row_number");
     number->WindowStartMutable() = duckdb::WindowBoundary::UNBOUNDED_PRECEDING;
     number->WindowEndMutable() = duckdb::WindowBoundary::CURRENT_ROW_RANGE;

@@ -145,6 +145,30 @@ private:
     std::vector<std::string> names_;
 };
 
+/// A step learning each column's mean that refuses whatever it learned.
+class Refuse final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "refuse"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return chosen({}, schema);
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override { return Mean().to_learn(x); }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    void after_learn(const Values &values) const override {
+        (void)values;
+        throw StepError("refuse refuses what it learned.", "it always does.", "none.", "refuse", 2);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+};
+
 /// A step whose `to_apply` reads a learned name `to_learn` never gave.
 class Misread final : public sq::step::Step {
 public:
@@ -328,7 +352,7 @@ TEST_CASE("two columns of exactly one name are refused", "[compose]") {
     }
 }
 
-TEST_CASE("after_learn is told in chain order, once every value is read", "[compose]") {
+TEST_CASE("after_learn is told last step first, once every value is read", "[compose]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
@@ -338,13 +362,26 @@ TEST_CASE("after_learn is told in chain order, once every value is read", "[comp
     const Mean second({}, &order);
     const std::vector<const sq::step::Step *> steps{&first, &add_one, &second};
     const auto values = learn_chain(con, input, steps);
-    CHECK(order == std::vector<const Mean *>{&first, &second});
+    CHECK(order == std::vector<const Mean *>{&second, &first});
     REQUIRE(first.told().size() == 1);
     REQUIRE(second.told().size() == 1);
     CHECK(learned_value(first.told().front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
     // The second mean reads the first's output, x - 2, plus one.
     CHECK(learned_value(second.told().front(), "x", "mean") == duckdb::Value::DOUBLE(1.0));
     CHECK(values.at(1).empty());
+}
+
+TEST_CASE("a later step's refusal leaves no earlier step told", "[compose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0)) t(x)");
+    const Mean first;
+    const Refuse second;
+    const std::vector<const sq::step::Step *> steps{&first, &second};
+    CHECK_THROWS_AS(learn_chain(con, input, steps), StepError);
+    // The second refused what it learned, so the chain learned nothing: the
+    // first was never told.
+    CHECK(first.told().empty());
 }
 
 TEST_CASE("a step learning from no rows is refused", "[compose]") {

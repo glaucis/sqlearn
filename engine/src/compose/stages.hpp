@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
@@ -30,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -191,7 +193,10 @@ public:
     /// the ranks asked, and the one-row quantile stage.
     /// @param ctes The map.
     /// @param frame The data the sorted values read.
-    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const;
+    /// @param below The one-row stages the values may read (a level's
+    ///     below it), cross-joined to the frame; none for a stage alone.
+    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
+             const std::vector<std::string> &below = {}) const;
 
 private:
     /// One quantile asked: its sorted value's tag, `q`, and its method's
@@ -252,72 +257,132 @@ private:
     std::vector<expr::Tree> arguments_;
 };
 
-/// The standard deviations and variances of one learn stage (ADR 0078):
-/// each distinct argument learned once, in two one-row stages before the
-/// learn stage, the compensated mean of its present values, then the
-/// compensated mean of their squared distance to it, exactly 0 when every
-/// value is the same. A variance reads that column, a standard deviation its
-/// square root.
+/// The standard deviations and variances of one level of a learn stage
+/// (ADR 0078): each distinct argument learned once, in two one-row stages,
+/// `<stage>_mean`, the compensated mean of its present values, then
+/// `<stage>_var`, the compensated mean of their squared distance to it,
+/// exactly 0 when every value is the same. A variance reads that column, a
+/// standard deviation its square root.
 class Passes {
+public:
+    /// Begin with none.
+    /// @param stage The stage the passes are learned for: theirs are
+    ///     `<stage>_mean` and `<stage>_var`.
+    explicit Passes(std::string stage);
+
+    /// Take one standard deviation or variance marker, its shape already
+    /// checked (one argument).
+    /// @param node The marker's call.
+    /// @param in_aggregate Whether it is inside an aggregate, so read on
+    ///     every row.
+    /// @return Its read: its column of the second pass, the square root's for
+    ///     a standard deviation, by `any_value` outside an aggregate.
+    [[nodiscard]] expr::Tree read(const duckdb::ParsedExpression &node, bool in_aggregate);
+
+    /// Return whether no marker was taken.
+    [[nodiscard]] bool empty() const { return arguments_.empty(); }
+
+    /// Return the stage of the second pass, which the stage learning them
+    /// joins.
+    [[nodiscard]] std::string var_stage() const;
+
+    /// Add the two stages to a CTE map.
+    /// @param ctes The map.
+    /// @param frame The data the arguments read.
+    /// @param below The one-row stages the arguments may read (a level's
+    ///     below it), cross-joined to the frame; none for a stage alone.
+    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
+             const std::vector<std::string> &below = {}) const;
+
+private:
+    std::string stage_;
+    std::vector<expr::Tree> arguments_;
+};
+
+/// The levels of one learn stage (ADR 0078, levels.cpp). An aggregate's
+/// level is 1 when its argument holds none, else one more than the highest
+/// inside it. Each marker (`sq.agg`'s quantiles, modes, standard deviations
+/// and variances) anywhere in a learned value, and each aggregate inside
+/// another, is learned in its level's one-row stages and replaced by a
+/// reference to them; an aggregate not inside another stays in the learn
+/// stage, which reads every level. Level 1's stages are named after the learn
+/// stage (`lNN_<name>_quantile`, `_mode`, `_mean`, `_var`, `_plain`), level
+/// `k`'s after `lNN_<name>_l<k>`; each reads the step's frame cross-joined
+/// with the one-row stages of the levels below that its values read, so an
+/// inner value is complete before an outer argument is computed on any row.
+/// An aggregate is known by DuckDB's own catalogue.
+class Levels {
 public:
     /// Begin with none.
     /// @param context The connection's context: its catalogue tells which
     ///     functions are aggregates.
     /// @param placed The step learning.
     /// @param stage The step's learn stage.
-    /// @param sort The stage's sort, which takes its quantile markers.
-    /// @param mode The stage's modes, which take its mode markers.
-    Passes(duckdb::ClientContext &context, const Placed &placed, std::string stage, Sort &sort,
-           Mode &mode);
+    Levels(duckdb::ClientContext &context, const Placed &placed, std::string stage);
 
-    /// Take a learned value's markers: each standard deviation or variance is
-    /// replaced by a reference to its column of the passes, each quantile
-    /// handed to the sort and each mode to the modes, read per row inside an
-    /// aggregate and once (`any_value`) outside one.
+    /// Take a learned value: each marker, and each aggregate inside another,
+    /// placed in its level and replaced by its read, a reference to its
+    /// level's one-row stage, per row inside an aggregate and once
+    /// (`any_value`) outside one. The tree is walked with an explicit stack
+    /// (ADR 0098).
     /// @param value The learned value, changed in place.
     /// @throws core::StepError For a marker not learned yet (the target's
-    ///     statistics), one not as sq.agg builds it, or an aggregate inside a
-    ///     standard deviation, a variance, a quantile or a mode.
+    ///     statistics), an aggregate inside it, or a marker not as sq.agg
+    ///     builds it.
+    /// @throws duckdb::InterruptException When the connection was
+    ///     interrupted during the catalogue's lookup.
     void take(expr::Tree &value);
 
-    /// Return whether no value took a pass.
-    [[nodiscard]] bool empty() const { return arguments_.empty(); }
-
-    /// Return the stage of the second pass, which the learn stage joins.
-    [[nodiscard]] std::string var_stage() const;
-
-    /// Add the two stages to a CTE map.
+    /// Add every level's stages to a CTE map, the lowest level first.
     /// @param ctes The map.
-    /// @param frame The data the learn stage reads.
-    void add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame) const;
+    /// @param frame The data the step reads.
+    /// @return The one-row stages, which the learn stage joins.
+    [[nodiscard]] std::vector<std::string> add(duckdb::CommonTableExpressionMap &ctes,
+                                               const Frame &frame) const;
 
 private:
+    /// One level's stages: its sort, modes and passes, its plain aggregates
+    /// (each an aggregate inside another, `p0`, `p1`, … of `<base>_plain`),
+    /// and the one-row stages below it that its values read.
+    struct Level {
+        std::string base;
+        Sort sort;
+        Mode mode;
+        Passes passes;
+        std::vector<expr::Tree> plain;
+        std::vector<std::string> reads;
+    };
+
+    /// Return level `k`, from 1, made when first asked for.
+    Level &level(std::size_t k);
+
     /// Return whether a function is an aggregate, by DuckDB's catalogue.
     [[nodiscard]] bool aggregate(const duckdb::ParsedExpression &function);
 
-    /// Return what a marker reads once its passes are learned.
-    /// @param node The marker's call.
-    /// @param marker Its name.
-    /// @param in_aggregate Whether it is inside an aggregate, so read on
-    ///     every row.
-    /// @return The reference to its column of the passes, the square root's
-    ///     for a standard deviation, the sort's read of a quantile, or the
-    ///     modes' read of a mode.
-    /// @throws core::StepError For a marker not learned yet, or one not as
-    ///     sq.agg builds it.
-    [[nodiscard]] expr::Tree read(const duckdb::ParsedExpression &node, std::string_view marker,
-                                  bool in_aggregate);
+    /// Return whether a tree holds an aggregate or a marker anywhere.
+    [[nodiscard]] bool holds_aggregate(const duckdb::ParsedExpression &tree);
 
-    /// Refuse an argument holding an aggregate or a marker.
-    void refuse_nested(const duckdb::ParsedExpression &argument, std::string_view marker);
+    /// Refuse a marker sqlearn does not learn yet, or one not as sq.agg
+    /// builds it, before its arguments are walked.
+    void refuse(const duckdb::ParsedExpression &node, std::string_view marker);
+
+    /// Refuse a marker not learned here before its arguments are walked, and
+    /// return the children the walk visits: a quantile's value sorted alone,
+    /// every child of any other node.
+    [[nodiscard]] std::vector<expr::Tree *> open(duckdb::ParsedExpression &node,
+                                                 std::optional<std::string_view> marker);
+
+    /// Place an aggregate or marker, its arguments already placed, in level
+    /// `k`, and return its read.
+    [[nodiscard]] expr::Tree place(expr::Tree &node, std::optional<std::string_view> marker,
+                                   std::size_t k, bool in_aggregate);
 
     duckdb::ClientContext *context_;
     const Placed *placed_;
     std::string stage_;
-    Sort *sort_;
-    Mode *mode_;
-    std::vector<expr::Tree> arguments_;
+    std::deque<Level> levels_;
     std::unordered_map<std::string, bool> aggregates_;
+    std::unordered_set<std::string> rows_;
 };
 
 /// What a step learns, by column: what `to_learn` gave for each column it

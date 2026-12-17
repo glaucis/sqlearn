@@ -161,8 +161,10 @@ std::vector<std::string> stages_of(const duckdb::SelectStatement &statement) {
     return stages;
 }
 
-/// Return how many window operators DuckDB's physical plan of a statement
-/// holds, read from its plan as JSON.
+/// Return how many window operators of DuckDB's physical plan of a statement
+/// number rows (`row_number`), the one sort of the values: read from its plan
+/// as JSON, each such operator printing its projection once. A window over
+/// the small tally of counts (each tag's start) is not one of them.
 std::size_t windows_in_plan(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
     auto explain = duckdb::make_uniq<duckdb::ExplainStatement>(
         statement.Copy(), duckdb::ExplainType::EXPLAIN_STANDARD,
@@ -174,7 +176,7 @@ std::size_t windows_in_plan(duckdb::Connection &con, const duckdb::SelectStateme
     for (auto chunk = result->Fetch(); chunk && chunk->size() > 0; chunk = result->Fetch()) {
         for (std::size_t row = 0; row < chunk->size(); ++row) {
             const std::string plan = chunk->GetValue(1, row).ToString();
-            const std::string_view operator_name = R"("name": "WINDOW")";
+            const std::string_view operator_name = R"("Projections": "row_number() OVER)";
             for (auto at = plan.find(operator_name); at != std::string::npos;
                  at = plan.find(operator_name, at + 1)) {
                 ++windows;

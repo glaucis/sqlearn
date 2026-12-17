@@ -8,7 +8,8 @@
 /// qualified by the stage, so a column named like a learn stage's slot (`n`,
 /// `v0`) is never ambiguous. What a step gives is named as ADR 0035 says
 /// (`output_names`); every step's values are read before any step is told
-/// by `after_learn`, in chain order.
+/// by `after_learn`, the last step first, so a later step's refusal leaves
+/// no earlier step told.
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
 
@@ -55,6 +56,7 @@
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -313,15 +315,13 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
                           "please report it at https://github.com/glaucis/sqlearn/issues");
     }
     const std::string stage = stage_name(placed.position, placed.name, true);
-    Sort sort(placed, stage);
-    Mode mode(stage);
-    Passes passes(*context_, placed, stage, sort, mode);
+    Levels levels(*context_, placed, stage);
     std::vector<Slot> slots;
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t column = 0; column < learning.size(); ++column) {
         for (const step::Learn &learn : learning.at(column)) {
             expr::Tree value = render(*learn.aggregate);
-            passes.take(value);
+            levels.take(value);
             point(value, frame_);
             value->SetAlias(duckdb::Identifier(value_slot(slots.size())));
             node->select_list.push_back(std::move(value));
@@ -333,17 +333,8 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
     node->select_list.push_back(std::move(rows));
     std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
     from.push_back(stage_ref(frame_.stage));
-    if (!passes.empty()) {
-        passes.add(ctes_, frame_);
-        from.push_back(stage_ref(passes.var_stage()));
-    }
-    if (!sort.empty()) {
-        sort.add(ctes_, frame_);
-        from.push_back(stage_ref(sort.stage()));
-    }
-    if (!mode.empty()) {
-        mode.add(ctes_, frame_);
-        from.push_back(stage_ref(mode.stage()));
+    for (const std::string &row : levels.add(ctes_, frame_)) {
+        from.push_back(stage_ref(row));
     }
     node->from_table = cross(std::move(from));
     ctes_.map.insert(duckdb::Identifier(stage), stage_of(std::move(node), true));
@@ -635,11 +626,14 @@ std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
         }
         ++index;
     }
-    for (std::size_t index = 0; const Placed &placed : chain) {
+    // The last step first: a later step's refusal leaves no earlier step
+    // told, so a chain that refuses what it learned told none of the steps
+    // its refusal stops.
+    for (std::size_t index = chain.size(); const Placed &placed : chain | std::views::reverse) {
+        --index;
         if (placed.step->learns()) {
             detail::as_step(placed, [&] { placed.step->after_learn(learned.at(index)); });
         }
-        ++index;
     }
     return learned;
 }

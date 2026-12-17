@@ -61,6 +61,7 @@ cc_binary(
     srcs = [
         "test_apply.cpp",
         "test_learn.cpp",
+        "test_levels.cpp",
         "test_mode.cpp",
         "test_passes.cpp",
         "test_sort.cpp",
@@ -86,6 +87,8 @@ cc_binary(
         "@catch2",
         "@catch2//:catch2_main",
         "@duckdb_python//:duckdb_headers",
+        "@rapidcheck",
+        "@rapidcheck//:rapidcheck_catch",
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
@@ -123,9 +126,12 @@ sq_in_sanitize(
     visibility = ["//visibility:private"],
 )
 
+# Medium: the nesting property's hundred learns run slower under the
+# sanitizers, and a size is the whole target's time limit on GitHub's slower
+# runners.
 sq_launched_test(
     name = "compose_test_sanitized",
-    size = "small",
+    size = "medium",
     programs = [":test_compose_sanitized"],
     run = ":test_compose_sanitized",
     sanitized = True,
@@ -139,6 +145,7 @@ sq_tidy_tests(
     srcs = [
         "test_apply.cpp",
         "test_learn.cpp",
+        "test_levels.cpp",
         "test_mode.cpp",
         "test_passes.cpp",
         "test_sort.cpp",
