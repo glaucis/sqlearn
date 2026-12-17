@@ -20,7 +20,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -281,8 +280,10 @@ bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanose
 /// @return True for `.parquet`.
 bool is_parquet(const std::string &path) {
     std::string lower(path);
-    std::ranges::transform(lower, lower.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // ASCII alone: DuckDB compares the suffix so, whatever the locale.
+    std::ranges::transform(lower, lower.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
     for (const std::string_view compression : {".gz", ".zst"}) {
         if (lower.ends_with(compression)) {
             lower.resize(lower.size() - compression.size());
@@ -338,6 +339,9 @@ void add_part(const duckdb::Value &value, std::string &out) {
 /// @return The footer as text, equal for equal footers.
 /// @throws core::UserError When DuckDB cannot read it as Parquet.
 std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
+    // The query's columns: a row group's three, then a column's six.
+    constexpr std::size_t kFirstColumnPart = 3;
+    constexpr std::size_t kFooterColumns = 9;
     const auto stats = run(con,
                            "SELECT row_group_id, row_group_num_rows, row_group_bytes, column_id, "
                            "file_offset, path_in_schema, stats_min, stats_max, stats_null_count "
@@ -353,13 +357,13 @@ std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
             if (const auto id = chunk->GetValue(0, row); body.empty() || id != group) {
                 group = id;
                 rows += chunk->GetValue(1, row).GetValue<std::int64_t>();
-                body += "G";
+                body += 'G';
                 add_part(id, body);
                 add_part(chunk->GetValue(1, row), body);
                 add_part(chunk->GetValue(2, row), body);
             }
-            body += "C";
-            for (std::size_t col = 3; col < 9; ++col) {
+            body += 'C';
+            for (std::size_t col = kFirstColumnPart; col < kFooterColumns; ++col) {
                 add_part(chunk->GetValue(col, row), body);
             }
         }
