@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, steps, compositor, quantiles, impute, cpp, implementation-plan]
 summary: "Part 2 implementation plan for native engine G3: the exact quantiles' one sort, the mode, nested aggregates in levels, the scaler's center, spread and feature_range, and sq.impute without its indicator, each validated against scikit-learn."
 related: [docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-17-native-engine-g3-part-1.md, docs/specs/native-engine-g3-steps.md, docs/adr/0078-how-aggregates-learn.md, docs/adr/0102-the-apis-names.md, engine/src/compose/compose.hpp, engine/src/compose/stages.hpp, engine/src/compose/passes.cpp, engine/src/steps/scale.hpp, engine/src/bindings/steps.cpp, src/sqlearn/_steps.py]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, quantiles, impute, cpp, implementation-plan], archived: false}}
+mdindex: [qmd=1cff7c]
 ---
 # Native engine, G3, Part 2: quantiles, modes and levels — plan
 
