@@ -35,6 +35,10 @@ class Clip(sq.Step):
     """Clip a column to the range it was learned on (spec §4.2's example,
     with min and max until the quantiles arrive in Part 2)."""
 
+    def default_name(self):
+        """Name the step "clip"."""
+        return "clip"
+
     def to_learn(self, x):
         """Learn the column's smallest and largest values."""
         return {"low": sq.agg.min(x), "high": sq.agg.max(x)}
@@ -152,8 +156,8 @@ def test_apply_before_learn_is_refused():
     with pytest.raises(StepError) as raised:
         Clip(["age"]).apply(ages(1, 2))
     assert str(raised.value) == (
-        "Clip has not learned yet. Why: apply writes in the values learn computes. "
-        "Fix: Clip.learn(data) first."
+        "clip has not learned yet. Why: apply writes in the values learn computes. "
+        "Fix: clip.learn(data) first."
     )
 
 
@@ -214,11 +218,11 @@ def test_a_learned_column_missing_from_the_data_is_refused():
     with pytest.raises(StepError) as raised:
         clip.apply(engine._connection().sql("SELECT 1 AS a"))
     assert str(raised.value) == (
-        "Clip learned on the column 'b', which the data to apply lacks. Why: "
+        "clip learned on the column 'b', which the data to apply lacks. Why: "
         "apply writes in the values learned for each column. Fix: pass data with "
         "every column the step learned on: a, b."
     )
-    assert raised.value.step == "Clip"
+    assert raised.value.step == "clip"
     assert raised.value.position == 1
 
 
@@ -237,7 +241,7 @@ def test_to_learn_returning_no_mapping_is_a_step_error():
         "to learn from a column: each learned name and the aggregate computing it. "
         "Fix: return a dict, such as {'low': sq.agg.min(x)}."
     )
-    assert raised.value.step == "Listed"
+    assert raised.value.step == "step"
     assert raised.value.position == 1
 
 
@@ -289,12 +293,12 @@ def test_no_learned_object_outlives_its_last_reference():
 
 def test_keep_adds_the_output_beside_the_column_named_by_the_step():
     """`keep=True` keeps the column under its own name and adds the output
-    beside it, named after the step (ADR 0035, rule 5).
+    beside it, named after the step's `default_name()` (ADR 0035, rule 5).
     Break: `Stages::apply` labels with keep false: the output replaces `age`.
     """
     clip = Clip(["age"], keep=True).learn(ages(1, 100))
     out = clip.apply(engine._connection().sql("SELECT 500 AS age, 7 AS other"))
-    assert out.columns == ["age", "age_Clip", "other"]
+    assert out.columns == ["age", "age_clip", "other"]
     assert out.fetchall() == [(500, 100, 7)]
 
 
@@ -320,7 +324,7 @@ def test_a_suffix_without_keep_is_refused():
     ignored."""
     with pytest.raises(StepError) as raised:
         Clip(["age"], suffix="z").learn(ages(1, 100))
-    assert str(raised.value).startswith("Clip has suffix='z' without keep=True.")
+    assert str(raised.value).startswith("clip has suffix='z' without keep=True.")
     assert raised.value.position == 1
 
 
@@ -334,3 +338,15 @@ def test_a_missing_file_is_refused_as_any_read_refuses_it():
     assert str(raised.value).startswith(
         "'missing.csv' is not a file or a table on the connection."
     )
+
+
+def test_a_plain_steps_kept_output_is_named_step():
+    """A step that does not name itself is "step", as the old base step:
+    its kept output is `<column>_step`.
+    Break: the bindings name a step by its class: `age_Step`.
+    """
+    step = sq.Step(to_apply=lambda x: x + 1, keep=True)
+    assert step.default_name() == "step"
+    out = step.apply(ages(1))
+    assert out.columns == ["age", "age_step"]
+    assert out.fetchall() == [(1, 2)]

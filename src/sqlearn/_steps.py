@@ -46,8 +46,8 @@ class Step:
     keep : bool, default False
         Keep each column the step reads under its own name and add the
         output beside it, named ``<column>_<suffix>``; the suffix defaults to
-        the step's name, its class's name (ADR 0035). A name the data already
-        has is numbered: ``_2``, ``_3``.
+        the step's name, ``default_name()`` (ADR 0035): ``age_step`` for a
+        plain step. A name the data already has is numbered: ``_2``, ``_3``.
     suffix : str, optional
         The suffix of the output `keep` adds; refused without `keep`, which
         it names.
@@ -134,6 +134,25 @@ class Step:
         """
         return x
 
+    def default_name(self) -> str:
+        """Return the step's name: "step", unless a subclass names itself.
+
+        The name labels the output ``keep`` adds (``age_step``) and names the
+        step in its errors. Override it to name a step of your own.
+
+        Returns
+        -------
+        str
+            The name.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.Step().default_name()
+        'step'
+        """
+        return "step"
+
     def learn(self, data: object) -> "Step":
         """Learn the step's values from data, in one query.
 
@@ -207,7 +226,7 @@ class Step:
         --------
         >>> import sqlearn as sq
         >>> sq.Step().learned
-        Step learns nothing.
+        step learns nothing.
         """
         return step_learned(self)
 

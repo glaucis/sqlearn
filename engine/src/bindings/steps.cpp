@@ -385,6 +385,21 @@ std::string kind_of(nb::handle value) {
     return printable(nb::getattr(value.type(), "__name__"));
 }
 
+/// Return a step's name, as a pipeline names a step given alone: its
+/// `default_name()`, "step" for `sq.Step` itself (the old
+/// `Step.default_name`), a subclass's own when it overrides it; "step" for an
+/// object with none.
+/// @param step The step.
+/// @return The name.
+/// @throws nanobind::type_error When `default_name()` gives no str.
+std::string default_name(nb::handle step) {
+    const nb::object method = nb::getattr(step, "default_name", nb::none());
+    if (method.is_none()) {
+        return "step";
+    }
+    return utf8(method(), "step's default name");
+}
+
 /// Say whether a callable takes a second positional argument, as the old
 /// callable form's one argument (`lambda x: ...`) left `learned` out: a
 /// signature with exactly one positional parameter takes one; any other, or
@@ -428,7 +443,8 @@ public:
     /// @param columns The columns it learned on, which it reads when it
     ///     applies; nothing to resolve `cols` against the data.
     PyStep(nb::handle object, std::optional<std::vector<std::string>> columns)
-        : object_(nb::borrow(object)), name_(kind_of(object)), columns_(std::move(columns)) {
+        : object_(nb::borrow(object)), class_(kind_of(object)), name_(default_name(object)),
+          columns_(std::move(columns)) {
         const nb::object cols = nb::getattr(object, "cols", nb::none());
         if (!cols.is_none()) {
             cols_ = selector_of(cols);
@@ -482,7 +498,7 @@ public:
         const nb::object given = to_learn_(column(x));
         if (!is_mapping(given)) {
             throw core::StepError(
-                std::format("{}.to_learn returned a{} {}, not a mapping.", name_,
+                std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
                             article(kind_of(given)), kind_of(given)),
                 "to_learn says what to learn from a column: each learned name and the aggregate "
                 "computing it.",
@@ -493,14 +509,14 @@ public:
         for (const auto &[key, value] : pairs_of(given)) {
             if (!nb::isinstance<nb::str>(key)) {
                 throw core::StepError(std::format("{}.to_learn gave a name of type {}, not a str.",
-                                                  name_, kind_of(key)),
+                                                  class_, kind_of(key)),
                                       "each learned value is read by its name, as learned.<name>.",
                                       "name each learned value with a str.", name_, 0);
             }
             auto name = utf8(key, "learned name");
             if (!is_expression(value, type)) {
                 throw core::StepError(
-                    std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", name_, name,
+                    std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", class_, name,
                                 article(kind_of(value)), kind_of(value)),
                     "each learned value is an aggregate over the column, built as SQL.",
                     std::format("give an aggregate of x, such as {{'{}': sq.agg.min(x)}}.", name),
@@ -526,7 +542,7 @@ public:
         if (!is_mapping(given) && !nb::isinstance<nb::list>(given) &&
             !nb::isinstance<nb::tuple>(given)) {
             throw core::StepError(
-                std::format("{}.to_apply returned a{} {}, not an expression.", name_,
+                std::format("{}.to_apply returned a{} {}, not an expression.", class_,
                             article(kind_of(given)), kind_of(given)),
                 "to_apply builds the SQL that applies the step to a column.",
                 "return one expression, a dict {label: expression}, or (label, expression) pairs.",
@@ -538,7 +554,7 @@ public:
                 throw core::StepError(
                     std::format("{}.to_apply gave an output that is not a str label and an "
                                 "expression.",
-                                name_),
+                                class_),
                     "each output is a label, \"\" for the column itself, and its expression.",
                     "return one expression, a dict {label: expression}, or (label, expression) "
                     "pairs.",
@@ -596,6 +612,7 @@ private:
     }
 
     nb::object object_;
+    std::string class_;
     std::string name_;
     std::optional<std::vector<std::string>> columns_;
     std::optional<select::Selector> cols_;
