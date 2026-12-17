@@ -928,6 +928,17 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
+- **G3 Part 2, merged into `main`** (2026-12-17, `77f517e5`, his "merge all
+  to main ... do NOT push"): after the merge, on `main`, `just check local
+  all`, `just validate local preprocessing`, `just verify local` and `just
+  loop` passed (macOS, Linux arm64, Windows arm64; the machines stopped and
+  suspended after). Not pushed. Part 3's plan written
+  (`docs/plans/2026-12-17-native-engine-g3-part-3.md`, 9 tasks: the
+  declarations and the inspection, the planner's runs, learning in runs with
+  the passes reported, `sq.encode.onehot`, the imputer's indicator, the
+  whole chain validated, the compositor's and the bindings' carried items,
+  the close).
+
 - **#115's trial (part 1)** (2026-12-16, on `trial-115`, deleted): every
   unproven point of the spec shown or refuted on the Mac, the Linux machine
   (ext4 and virtiofs) and the Windows VM (ReFS and NTFS); the findings in

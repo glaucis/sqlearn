@@ -55,8 +55,9 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
 - [ ] **Part 3, dynamic steps and the planner** (spec §6 item 3): inspection
   of undeclared steps, the column graph, runs and passes with their reasons,
   `keeps_inputs`, `copies_inputs`, `creates`; `sq.encode.onehot`, impute's
-  indicator; the private chain runner; the whole chain's validation. Its plan
-  is written when Part 2 is merged.
+  indicator; the private chain runner; the whole chain's validation:
+  [2026-12-17-native-engine-g3-part-3.md](2026-12-17-native-engine-g3-part-3.md)
+  (9 tasks), written after Part 2's merge.
 - [ ] **Part 4, the diagnosis and the close** (spec §6 item 4): the failing
   step located and reported, out-of-memory messages; ADR 0103, the glossary,
   the inventory, the old Python deleted, the spec archived. Its plan is written
