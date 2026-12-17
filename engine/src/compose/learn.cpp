@@ -335,7 +335,8 @@ std::optional<std::vector<Slot>> Stages::learn(const Placed &placed, const Learn
             point(value, frame_);
             value->SetAlias(duckdb::Identifier(value_slot(slots.size())));
             node->select_list.push_back(std::move(value));
-            slots.push_back({.column = placed.columns.at(column), .name = learn.name});
+            slots.push_back(
+                {.column = placed.columns.at(column), .name = learn.name, .hidden = learn.hidden});
         }
     }
     expr::Tree rows = expr::call("count_star", {});
@@ -501,6 +502,23 @@ Plan plan(duckdb::Connection &con, const Input &input, std::span<const Placed> c
     return built;
 }
 
+/// Drop the values a step keeps to itself (step::Learn::hidden) from what
+/// it learned, each column's entry kept, empty or not.
+/// @param values What it learned, by column, in its slots' order.
+/// @param slots Its learn stage's slots.
+void drop_hidden(step::Values &values, std::span<const Slot> slots) {
+    auto slot = slots.begin();
+    for (step::ColumnValues &column : values) {
+        std::vector<std::pair<std::string, duckdb::Value>> shown;
+        for (auto &entry : column.values) {
+            if (!(slot++)->hidden) {
+                shown.push_back(std::move(entry));
+            }
+        }
+        column.values = std::move(shown);
+    }
+}
+
 /// Return what a step learned, read from the learn statement's row, its
 /// learn stage's rows first.
 /// @param row The row.
@@ -643,6 +661,13 @@ std::vector<step::Values> learn(duckdb::Connection &con, const Input &input,
         --index;
         if (placed.step->learns()) {
             detail::as_step(placed, [&] { placed.step->after_learn(learned.at(index)); });
+        }
+    }
+    // What a step keeps to itself is dropped once it was told: nothing
+    // learned after holds it.
+    for (std::size_t index = 0; index < chain.size(); ++index) {
+        if (const auto &slots = built.slots.at(index)) {
+            drop_hidden(learned.at(index), *slots);
         }
     }
     return learned;

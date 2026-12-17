@@ -44,6 +44,6 @@ sqlearn.out.csv(path: str | os.PathLike[str]) -> sqlearn._native.Output
 sqlearn.out.json(path: str | os.PathLike[str]) -> sqlearn._native.Output
 sqlearn.out.parquet(path: str | os.PathLike[str]) -> sqlearn._native.Output
 sqlearn.scale: ScaleGroup
-sqlearn.scale.standard(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Scale
+sqlearn.scale.standard(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, center: sqlearn._native.Aggregate | str | None = 'default', spread: sqlearn._native.Aggregate | str | None = 'default', feature_range: tuple[float, float] | list[float] | str | None = 'default', keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Scale
 sqlearn.set_config(*, out: 'object | None' = <object object at 0x...>, connection: 'duckdb.DuckDBPyConnection | object | None' = <object object at 0x...>, memory: 'int | str | object | None' = <object object at 0x...>) -> 'None'
 sqlearn.version() -> str

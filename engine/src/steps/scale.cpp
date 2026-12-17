@@ -1,6 +1,7 @@
 /// @file
 /// The standard scaler (scale.hpp): its learned values and its expression
-/// as DuckDB's own trees, the old `Scale`'s with `method="standard"`.
+/// as DuckDB's own trees, the old `Scale`'s with `method="standard"` and its
+/// `center`, `spread` and `feature_range`.
 #include "steps/scale.hpp"
 
 #include "agg/agg.hpp"
@@ -37,6 +38,10 @@
 namespace sq::steps {
 
 namespace {
+
+/// Ten machine epsilons: below it, any spread but the standard deviation is
+/// at the level of rounding (scikit-learn's `_handle_zeros_in_scale`).
+constexpr double ten_eps = 10 * eps;
 
 /// Return `x` cast to DOUBLE.
 /// @param x The expression.
@@ -90,13 +95,33 @@ expr::Tree when(expr::Tree when, expr::Tree then, expr::Tree otherwise) {
     return out;
 }
 
-/// Return whether a column's spread is at the level of rounding: none. As
-/// scikit-learn's `_is_constant_feature` judges a standard deviation, by the
-/// variance against its bound on the rounding of a two-pass variance (the
-/// old `_constant`). NULL (no value) is not constant.
+/// Return a centre's or spread's expression over a column.
+/// @param part The centre or spread.
 /// @param x The column.
-/// @return `var <= n * eps * var + (n * mean * eps) * (n * mean * eps)`.
-expr::Tree constant(const expr::Tree &x) {
+/// @return Its aggregate's expression: the user's build for one of the
+///     user's own, expr::build's otherwise.
+expr::Tree built(const Part &part, const expr::Tree &x) {
+    return part.build ? part.build(x->Copy()) : expr::build(part.aggregate, x->Copy());
+}
+
+/// Return whether a column's spread is at the level of rounding: none. As
+/// scikit-learn's scalers judge it (the old `_constant`): the standard
+/// deviation by the variance, against its bound on the rounding of a
+/// two-pass variance (`_is_constant_feature`); any other spread below ten
+/// machine epsilons (`_handle_zeros_in_scale`). NULL (no value) is not
+/// constant.
+/// @param x The column.
+/// @param spread The spread.
+/// @param raw The spread's value, as DOUBLE.
+/// @return `var <= n * eps * var + (n * mean * eps) * (n * mean * eps)` for
+///     the standard deviation, `raw < 10 * eps` for any other.
+expr::Tree constant(const expr::Tree &x, const agg::Aggregate &spread, expr::Tree raw) {
+    const agg::Aggregate *deviation = agg::lookup("std");
+    SQ_EXPECTS(deviation != nullptr);
+    if (!(spread == *deviation)) {
+        return duckdb::make_uniq<duckdb::ComparisonExpression>(
+            duckdb::ExpressionType::COMPARE_LESSTHAN, std::move(raw), number(ten_eps));
+    }
     const auto n = [&x] { return as_double(aggregate("count", x)); };
     const auto rounding = [&] {
         return arithmetic("*", arithmetic("*", n(), aggregate("mean", x)), number(eps));
@@ -146,8 +171,18 @@ select::Schema selectable(const step::Schema &schema) {
     return typed;
 }
 
-Scale::Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix)
-    : cols_(std::move(cols)), keep_(keep), suffix_(std::move(suffix)) {}
+Parts Parts::standard() {
+    const agg::Aggregate *mean = agg::lookup("mean");
+    const agg::Aggregate *deviation = agg::lookup("std");
+    SQ_EXPECTS(mean != nullptr && deviation != nullptr);
+    return {.center = Part{.aggregate = *mean, .build = {}},
+            .spread = Part{.aggregate = *deviation, .build = {}},
+            .feature_range = std::nullopt};
+}
+
+Scale::Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix,
+             Parts parts)
+    : cols_(std::move(cols)), keep_(keep), suffix_(std::move(suffix)), parts_(std::move(parts)) {}
 
 std::string Scale::name() const {
     return "standard";
@@ -174,22 +209,40 @@ std::vector<std::string> Scale::inputs(const step::Schema &schema) const {
 step::Learns Scale::to_learn(const step::Field &x) const {
     const expr::Tree column = expr::column(x.name);
     step::Learns learns;
-    learns.push_back({.name = "center", .aggregate = as_double(aggregate("mean", column))});
-    learns.push_back(
-        {.name = "scale",
-         .aggregate = when(constant(column), number(1.0), as_double(aggregate("std", column)))});
-    learns.push_back({.name = "infinite", .aggregate = infinite(column)});
+    if (parts_.center) {
+        learns.push_back({.name = "center", .aggregate = as_double(built(*parts_.center, column))});
+    }
+    if (parts_.spread) {
+        expr::Tree raw = as_double(built(*parts_.spread, column));
+        expr::Tree flat = constant(column, parts_.spread->aggregate, raw->Copy());
+        learns.push_back(
+            {.name = "scale", .aggregate = when(std::move(flat), number(1.0), std::move(raw))});
+    }
+    learns.push_back({.name = "infinite", .aggregate = infinite(column), .hidden = true});
     return learns;
 }
 
 step::Applied Scale::to_apply(const step::Field &x, const step::Learned &learned) const {
-    auto centred = arithmetic("-", as_double(expr::column(x.name)), learned["center"].Copy());
-    return arithmetic("/", std::move(centred), learned["scale"].Copy());
+    expr::Tree out = as_double(expr::column(x.name));
+    if (parts_.center) {
+        out = arithmetic("-", std::move(out), learned["center"].Copy());
+    }
+    if (parts_.spread) {
+        out = arithmetic("/", std::move(out), learned["scale"].Copy());
+    }
+    if (parts_.feature_range) {
+        const auto [a, b] = *parts_.feature_range;
+        out = arithmetic("+", arithmetic("*", std::move(out), number(b - a)), number(a));
+    }
+    return out;
 }
 
 void Scale::after_learn(const step::Values &values) const {
+    // The spread is read, or the centre where there is no spread, as the
+    // old `apply` read them; a scaler of neither learns nothing to miss.
+    const char *read = parts_.spread ? "scale" : parts_.center ? "center" : nullptr;
     for (const auto &column : values) {
-        if (learned_value(column, "center").IsNull() || learned_value(column, "scale").IsNull()) {
+        if (read != nullptr && learned_value(column, read).IsNull()) {
             throw core::StepError(
                 std::format("cannot learn from column {}: every value is missing.",
                             select::python_repr(column.column)),

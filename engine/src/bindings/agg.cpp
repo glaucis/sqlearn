@@ -643,6 +643,13 @@ void drop_without_gil(nb::handle make) {
 
 } // namespace
 
+std::optional<agg::Aggregate> aggregate_of(nb::handle value) {
+    if (!nb::isinstance<BoundAggregate>(value)) {
+        return std::nullopt;
+    }
+    return nb::cast<const BoundAggregate &>(value).value;
+}
+
 void add_agg(nb::module_ &m) {
     bind_types(m);
     m.def("agg_builtin", &builtin, nb::arg("name"),

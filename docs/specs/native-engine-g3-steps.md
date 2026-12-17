@@ -395,7 +395,9 @@ its runner under `validation/sqlearn/preprocessing/` ported from
 - **`sq.scale.standard(*names, cols=, center=, spread=, feature_range=,
   keep=, suffix=)`**, static: learns `center` (the compensated mean), `scale`
   (the two-pass standard deviation, 1 for a constant column by scikit-learn's
-  test) and `infinite`; refuses infinity (ADR 0030) and an all-missing
+  test) and `infinite`, kept to the step (its check alone reads it,
+  `.learned` never shows it: Tomas's ruling, 2026-12-17); refuses infinity
+  (ADR 0030) and an all-missing
   column; numeric columns by default, a non-numeric one chosen refused.
 - **`sq.impute(*names, value=, indicator=, cols=, keep=, suffix=)`** with
   `.mean`, `.median(approx=)`, `.mode`, `.constant(v)`, `.indicator`: static,

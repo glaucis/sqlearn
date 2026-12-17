@@ -67,6 +67,7 @@ cc_binary(
     }) + SQ_NOT_ON_WINDOWS,
     deps = [
         ":registration",
+        "//engine/src/agg:agg_module",
         "//engine/src/compose",
         "//engine/src/core:core_module",
         "//engine/src/select:select_module",

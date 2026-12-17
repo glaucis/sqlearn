@@ -14,8 +14,10 @@ import duckdb
 
 from sqlearn._group import Group, columns_arg
 from sqlearn._native import (
+    Aggregate,
     Learned,
     Selector,
+    scale_settings,
     step_apply,
     step_class,
     step_learn,
@@ -292,21 +294,34 @@ class Step:
 
 
 class Scale(Step):
-    """Centre numeric columns on their mean and divide them by their spread.
+    """Centre numeric columns and divide them by their spread.
 
     Build it with ``sq.scale.standard``. Each column becomes
-    ``(x - center) / scale``, as DOUBLE, as scikit-learn's
-    ``StandardScaler``: the centre is the mean and the spread the population
+    ``(x - center) / scale`` and then, with `feature_range` ``(a, b)``,
+    ``* (b - a) + a``, as DOUBLE. By default, as scikit-learn's
+    ``StandardScaler``, the centre is the mean and the spread the population
     standard deviation, learned over the column's present values (neither
     NULL nor NaN). A spread at the level of rounding counts as 1, as
     scikit-learn judges it (the standard deviation by its variance's rounding
-    bound), so a constant column scales to 0. A column every value of which
-    is missing, or one holding infinity, is refused at ``learn``.
+    bound, any other spread below ten machine epsilons), so a constant
+    column scales to 0. A column every value of which is missing, or one
+    holding infinity, is refused at ``learn``.
 
     Parameters
     ----------
     cols : Selector or str or sequence of str, optional
         The columns to scale; by default the numeric ones.
+    center : Aggregate, str or None, default "default"
+        What to subtract: an aggregate (``sq.agg.median``), its name
+        (``"median"``), or None for 0. ``"default"`` takes the mean. A value
+        equal to the method's own is stored as ``"default"``, so a step
+        prints and compares as the plain one.
+    spread : Aggregate, str or None, default "default"
+        What to divide by, as `center`; None for 1. ``"default"`` takes the
+        population standard deviation.
+    feature_range : tuple of (float, float) or None, default "default"
+        The range ``(a, b)``, ``a`` below ``b``, to stretch the scaled values
+        onto; None, as ``"default"``, leaves them.
     keep : bool, default False
         Keep the input column and add the scaled one beside it.
     suffix : str, optional
@@ -323,6 +338,10 @@ class Scale(Step):
     {'x': 2.5}
     >>> scaler.apply(data, out="numpy")["x"].round(3).tolist()
     [-1.342, -0.447, 0.447, 1.342]
+    >>> robust = sq.scale.standard(center=sq.agg.median, spread="iqr")
+    >>> robust.learn(data).learned
+    column  center  scale
+    x       2.5     1.5
     """
 
     _sqlearn_native = "scale.standard"
@@ -331,10 +350,16 @@ class Scale(Step):
         self,
         cols: Selector | str | Sequence[str] | None = None,
         *,
+        center: Aggregate | str | None = "default",
+        spread: Aggregate | str | None = "default",
+        feature_range: tuple[float, float] | list[float] | str | None = "default",
         keep: bool = False,
         suffix: str | None = None,
     ) -> None:
         super().__init__(cols, keep=keep, suffix=suffix)
+        self.center, self.spread, self.feature_range = scale_settings(
+            center, spread, feature_range
+        )
 
 
 class ScaleGroup(Group):
@@ -353,6 +378,9 @@ class ScaleGroup(Group):
         self,
         *names: object,
         cols: Selector | str | Sequence[str] | None = None,
+        center: Aggregate | str | None = "default",
+        spread: Aggregate | str | None = "default",
+        feature_range: tuple[float, float] | list[float] | str | None = "default",
         keep: bool = False,
         suffix: str | None = None,
     ) -> Scale:
@@ -368,6 +396,12 @@ class ScaleGroup(Group):
             The columns; by default the numeric ones.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
+        center : Aggregate, str or None, default "default"
+            What to subtract (see `Scale`); the mean by default.
+        spread : Aggregate, str or None, default "default"
+            What to divide by; the standard deviation by default.
+        feature_range : tuple of (float, float) or None, default "default"
+            The range to stretch the result onto; none by default.
         keep : bool, default False
             Keep the input column beside the scaled one.
         suffix : str, optional
@@ -377,6 +411,12 @@ class ScaleGroup(Group):
         -------
         Scale
             The step.
+
+        Raises
+        ------
+        SqlearnError
+            If `center` or `spread` is no aggregate, its name or None, or
+            `feature_range` is no pair of finite numbers, the low one first.
 
         Examples
         --------
@@ -388,7 +428,14 @@ class ScaleGroup(Group):
             "Selector | str | Sequence[str] | None",
             columns_arg(names, cols, allow_dict=False),
         )
-        return Scale(chosen, keep=keep, suffix=suffix)
+        return Scale(
+            chosen,
+            center=center,
+            spread=spread,
+            feature_range=feature_range,
+            keep=keep,
+            suffix=suffix,
+        )
 
 
 scale = ScaleGroup("scale")

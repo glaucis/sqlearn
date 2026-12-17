@@ -397,10 +397,12 @@ private:
 /// reads, empty for a step that learns nothing.
 using Learning = std::vector<step::Learns>;
 
-/// One learned value's place in a learn stage: its column and its name.
+/// One learned value's place in a learn stage: its column, its name, and
+/// whether its step keeps it to itself (step::Learn::hidden).
 struct Slot {
     std::string column;
     std::string name;
+    bool hidden = false;
 };
 
 /// The stages of a chain as they are built, in order.

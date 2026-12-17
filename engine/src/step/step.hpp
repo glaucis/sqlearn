@@ -37,11 +37,15 @@ struct Field {
 /// The columns reaching a step, in their order.
 using Schema = std::vector<Field>;
 
-/// One value a step learns for a column: its name and the aggregate over the
-/// column that computes it.
+/// One value a step learns for a column: its name, the aggregate over the
+/// column that computes it, and whether the step keeps it to itself.
 struct Learn {
     std::string name;
     expr::Tree aggregate;
+    /// Kept to the step: its `after_learn` reads it, then it is dropped, so
+    /// nothing learned after (`.learned`, the values `apply` writes in)
+    /// holds it. A check's value, such as the scaler's `infinite`.
+    bool hidden = false;
 };
 
 /// A column's learned values, in the order `to_learn` gave them.

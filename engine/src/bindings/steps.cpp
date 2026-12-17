@@ -8,12 +8,14 @@
 /// holds and convert it.
 #include "bindings/steps.hpp"
 
+#include "agg/agg.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
 #include "compose/compose.hpp"
-#include "core/error.hpp"
+#include "core/expects.hpp"
+#include "expr/tree.hpp"
 #include "group/group.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
@@ -37,15 +39,16 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -652,6 +655,188 @@ std::optional<std::string> native_kind(nb::handle object) {
     return utf8(kind, "built-in step's kind");
 }
 
+/// The setting that takes the method's own centre, spread or feature range
+/// (the old `DEFAULT`).
+constexpr std::string_view default_setting = "default";
+
+/// Say whether a setting is `"default"`.
+/// @param value The setting.
+/// @return True for a str equal to it.
+bool is_default(nb::handle value) {
+    return nb::isinstance<nb::str>(value) && value.equal(py_str(default_setting));
+}
+
+/// Return the centre or spread a scaler's setting stands for (the old
+/// `_part`): None and `"default"` as they are, a built-in aggregate's name
+/// as that aggregate (`sq.agg.median`), an aggregate but `sq.agg.distinct`
+/// as itself; any of these equal to the method's own as `"default"`. The
+/// GIL must be held.
+/// @param setting `center` or `spread`.
+/// @param value The value given.
+/// @param own The name of the method's own aggregate: `mean`, `std`.
+/// @return The setting as the step stores it.
+/// @throws core::UserError For any other value, with the old message.
+nb::object part_setting(std::string_view setting, nb::handle value, std::string_view own) {
+    if (value.is_none() || is_default(value)) {
+        return nb::borrow(value);
+    }
+    nb::object given = nb::borrow(value);
+    if (nb::isinstance<nb::str>(value)) {
+        std::optional<std::string> name;
+        try {
+            name = utf8(value, "aggregate name");
+        } catch (const core::UserError &) {
+            name = std::nullopt; // no name of an aggregate: refused below
+        }
+        if (name && agg::lookup(*name) != nullptr) {
+            given = nb::module_::import_("sqlearn.agg").attr(py_str(*name));
+        }
+    }
+    if (const auto aggregate = aggregate_of(given); aggregate && aggregate->name() != "distinct") {
+        const agg::Aggregate *mine = agg::lookup(own);
+        SQ_EXPECTS(mine != nullptr);
+        return *aggregate == *mine ? nb::object(py_str(default_setting)) : given;
+    }
+    throw core::UserError(
+        std::format("sq.scale got {}={}, which is not a {}.", setting, repr_text(given), setting),
+        std::format("a {} is an aggregate learned from the column (such as sq.agg.median), its "
+                    "name ('median'), or None.",
+                    setting),
+        "give one of those; sq.agg.distinct is a list, not a number.");
+}
+
+/// Say whether a Python value is a number a range takes: an int or a float,
+/// not a bool, finite (an int too large for a float raises, as `math.isfinite`
+/// did).
+/// @param value The value.
+/// @return True for such a number.
+bool is_finite_number(nb::handle value) {
+    if (nb::isinstance<nb::bool_>(value) ||
+        !(nb::isinstance<nb::int_>(value) || nb::isinstance<nb::float_>(value))) {
+        return false;
+    }
+    return std::isfinite(nb::cast<double>(nb::float_(value)));
+}
+
+/// Return the feature range a scaler's setting stands for (the old
+/// `_feature_range`): `"default"` as it is, a list or tuple of two finite
+/// numbers, the first below the second, as a tuple; None, the standard
+/// method's own, as `"default"`. The GIL must be held.
+/// @param value The value given.
+/// @return The setting as the step stores it.
+/// @throws core::UserError For any other value, with the old message.
+nb::object range_setting(nb::handle value) {
+    if (value.is_none() || is_default(value)) {
+        return py_str(default_setting);
+    }
+    std::vector<nb::object> pair;
+    if (nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value)) {
+        for (const nb::handle item : value) {
+            pair.push_back(nb::borrow(item));
+        }
+    }
+    bool numbers = pair.size() == 2 && std::ranges::all_of(pair, is_finite_number);
+    if (numbers) {
+        const int below = PyObject_RichCompareBool(pair.front().ptr(), pair.back().ptr(), Py_LT);
+        if (below < 0) {
+            throw nb::python_error();
+        }
+        numbers = below == 1;
+    }
+    if (!numbers) {
+        throw core::UserError(
+            std::format("sq.scale got feature_range={}, which is not a range.", repr_text(value)),
+            "the scaled values are stretched onto (a, b), and a must be below b.",
+            "give two numbers, such as feature_range=(0, 1).");
+    }
+    return nb::make_tuple(pair.front(), pair.back());
+}
+
+/// A scaler's centre, spread and feature range as the step stores them.
+struct ScaleSettings {
+    nb::object center;
+    nb::object spread;
+    nb::object feature_range;
+};
+
+/// Check a scaler's centre, spread and feature range, in that order, and
+/// return each as the step stores it (`part_setting`, `range_setting`). The
+/// GIL must be held.
+/// @param center The centre given.
+/// @param spread The spread given.
+/// @param feature_range The feature range given.
+/// @return The three.
+ScaleSettings checked_settings(nb::handle center, nb::handle spread, nb::handle feature_range) {
+    ScaleSettings out;
+    out.center = part_setting("center", center, "mean");
+    out.spread = part_setting("spread", spread, "std");
+    out.feature_range = range_setting(feature_range);
+    return out;
+}
+
+/// Check a scaler's centre, spread and feature range (`checked_settings`).
+/// @param center The centre given.
+/// @param spread The spread given.
+/// @param feature_range The feature range given.
+/// @return The three, as the step stores them.
+nb::tuple scale_settings(nb::handle center, nb::handle spread, nb::handle feature_range) {
+    return guarded([&] {
+        const ScaleSettings checked = checked_settings(center, spread, feature_range);
+        return nb::make_tuple(checked.center, checked.spread, checked.feature_range);
+    });
+}
+
+/// Return a centre or spread as the engine's scaler takes it, from a
+/// setting `part_setting` stored. The GIL must be held.
+/// @param setting The setting: None, `"default"` or an aggregate.
+/// @param own The method's own.
+/// @return Nothing for None, `own` for `"default"`, the aggregate
+///     otherwise, built by the user's own build for one of the user's own.
+std::optional<steps::Part> part_of(nb::handle setting, std::optional<steps::Part> own) {
+    if (setting.is_none()) {
+        return std::nullopt;
+    }
+    if (is_default(setting)) {
+        return own;
+    }
+    auto aggregate = aggregate_of(setting);
+    SQ_EXPECTS(aggregate.has_value());
+    steps::Part part{.aggregate = *std::move(aggregate), .build = {}};
+    if (part.aggregate.kind() == agg::Kind::user) {
+        // The user's own build, called with the GIL taken back (the
+        // compositor runs with it released), its expression bridged as G1's.
+        part.build = [called = nb::borrow(setting)](expr::Tree x) {
+            const nb::gil_scoped_acquire acquire;
+            return from_python(called(to_python(*x)));
+        };
+    }
+    return part;
+}
+
+/// Return a scaler's centre, spread and feature range, read from its
+/// settings, checked again (a setting changed after it was made is refused
+/// as when given). The GIL must be held.
+/// @param object The step.
+/// @return Its parts.
+steps::Parts parts_of(nb::handle object) {
+    const nb::object fallback = py_str(default_setting);
+    const ScaleSettings checked = checked_settings(nb::getattr(object, "center", fallback),
+                                                   nb::getattr(object, "spread", fallback),
+                                                   nb::getattr(object, "feature_range", fallback));
+    steps::Parts standard = steps::Parts::standard();
+    steps::Parts parts{.center = part_of(checked.center, std::move(standard.center)),
+                       .spread = part_of(checked.spread, std::move(standard.spread)),
+                       .feature_range = std::nullopt};
+    if (!is_default(checked.feature_range)) {
+        std::vector<double> ends;
+        for (const nb::handle end : checked.feature_range) {
+            ends.push_back(nb::cast<double>(nb::float_(end)));
+        }
+        parts.feature_range = std::pair{ends.at(0), ends.at(1)};
+    }
+    return parts;
+}
+
 /// Return the engine's own step a step's class names, its settings read from
 /// the object. The GIL must be held.
 /// @param object The step.
@@ -661,7 +846,8 @@ std::optional<std::string> native_kind(nb::handle object) {
 std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind) {
     auto [cols, keep, suffix] = settings_of(object);
     if (kind == "scale.standard") {
-        return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix));
+        return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix),
+                                              parts_of(object));
     }
     throw core::Error(std::format("the engine has no built-in step '{}'", kind),
                       "a class of sqlearn's names a step its engine does not build, a bug in "
@@ -1371,6 +1557,11 @@ void add_steps(nb::module_ &m) {
     m.def("step_name", &step_name, nb::arg("step"), nb::sig("def step_name(step: object) -> str"),
           "Return a step's default name: the engine's own step's for a built-in step, else\n"
           "\"step\".");
+    m.def("scale_settings", &scale_settings, nb::arg("center").none(), nb::arg("spread").none(),
+          nb::arg("feature_range").none(),
+          nb::sig("def scale_settings(center: object, spread: object, feature_range: object) -> "
+                  "tuple[object, object, object]"),
+          "Check a scaler's center, spread and feature_range, each as the step stores it.");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
     m.def(

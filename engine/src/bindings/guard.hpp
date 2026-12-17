@@ -3,6 +3,7 @@
 /// inside guarded().
 #pragma once
 
+#include "agg/agg.hpp"
 #include "core/error.hpp"
 #include "raw/demangle.hpp"
 #include "select/select.hpp"
@@ -19,6 +20,7 @@
 
 #include <exception>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -100,6 +102,12 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
 /// hook, to the module.
 /// @param m The _native module.
 void add_agg(nanobind::module_ &m);
+
+/// Return the aggregate a Python value is, when it is a bound `Aggregate`
+/// (`sq.agg.median`, or one of the user's own). The GIL must be held.
+/// @param value Any Python value.
+/// @return A copy of its aggregate; nothing for any other value.
+[[nodiscard]] std::optional<agg::Aggregate> aggregate_of(nanobind::handle value);
 
 /// Add the column functions of `sq.fn` (fn_ln, fn_coalesce, fn_const, ...) to
 /// the module.
