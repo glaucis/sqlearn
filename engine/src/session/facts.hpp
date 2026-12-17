@@ -51,7 +51,8 @@ struct FileFacts {
 /// @param path The file.
 /// @return Its facts.
 /// @throws core::UserError naming the file when it cannot be read (missing,
-///         no permission) or is not a regular file (a folder).
+///         no permission, a name UTF-8 cannot spell) or is not a regular file
+///         (a folder, a FIFO, a device).
 [[nodiscard]] FileFacts file_facts(const std::filesystem::path &path);
 
 } // namespace sq::session

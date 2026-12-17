@@ -2,6 +2,7 @@
 /// The data keys: the content hash, the keys of files, and the tables of a
 /// database file, on DuckDB connections.
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/session.hpp"
 
 #include "duckdb.h"
@@ -45,6 +46,7 @@ namespace {
 
 using sq::core::UserError;
 using sq::session::content_key;
+using sq::session::file_facts;
 using sq::session::file_key;
 using sq::session::file_table;
 using sq::session::full_reads;
@@ -199,7 +201,7 @@ TEST_CASE("every content hash is one full read", "[keys]") {
     CHECK(full_reads() == before + 2);
 }
 
-TEST_CASE("a file's key is its real path, size and time", "[keys]") {
+TEST_CASE("a file's key is its facts, sorted by path", "[keys]") {
     Fixture f;
     const Folder folder;
     const auto b = folder.path / "b.csv";
@@ -208,15 +210,18 @@ TEST_CASE("a file's key is its real path, size and time", "[keys]") {
     std::ofstream(a) << "x\n1\n";
     const auto keys = file_key(f.con, (folder.path / "*.csv").string());
     REQUIRE(keys.size() == 2);
-    CHECK(keys.at(0).path == std::filesystem::canonical(a).string());
-    CHECK(keys.at(1).path == std::filesystem::canonical(b).string());
-    CHECK(keys.at(0).size == 4);
-    CHECK(keys.at(1).size == 6);
-    CHECK(keys.at(0).mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
-    CHECK(keys.at(0).mtime_ns == file_key(f.con, a.string()).at(0).mtime_ns);
+    CHECK(keys.at(0).facts == file_facts(a));
+    CHECK(keys.at(1).facts == file_facts(b));
+    CHECK(keys.at(0).facts.path == std::filesystem::canonical(a).string());
+    CHECK(keys.at(1).facts.path == std::filesystem::canonical(b).string());
+    CHECK(keys.at(0).facts.size == 4);
+    CHECK(keys.at(1).facts.size == 6);
+    CHECK_FALSE(keys.at(0).bytes.has_value());
+    CHECK(keys.at(0).facts.mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
+    CHECK(keys.at(0).facts == file_key(f.con, a.string()).at(0).facts);
     std::filesystem::last_write_time(a,
                                      std::filesystem::last_write_time(a) + std::chrono::hours(1));
-    CHECK(file_key(f.con, a.string()).at(0).mtime_ns != keys.at(0).mtime_ns);
+    CHECK(file_key(f.con, a.string()).at(0).facts.mtime_ns != keys.at(0).facts.mtime_ns);
 }
 
 TEST_CASE("a glob matching nothing is named", "[keys]") {

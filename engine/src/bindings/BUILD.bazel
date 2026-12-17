@@ -83,6 +83,7 @@ cc_library(
         "//engine/src/raw:raw_module",
         "//engine/src/select:select_module",
         "//engine/src/session",
+        "//engine/src/session:facts",
         "@duckdb_python//:binding_headers",
         "@duckdb_python//:duckdb_headers",
     ],

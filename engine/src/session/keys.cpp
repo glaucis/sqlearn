@@ -2,6 +2,7 @@
 /// The data keys: the content hash, the keys of local files, and the tables
 /// of a database file with the memory that notices an edit in place.
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/internal.hpp"
 #include "session/session.hpp"
 
@@ -15,7 +16,6 @@
 #include "duckdb/main/query_result.hpp"
 
 #include <atomic>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -32,7 +32,6 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-#include <version> // IWYU pragma: keep
 
 namespace sq::session {
 
@@ -73,19 +72,6 @@ Memory &memory() {
 /// @return True when a row group is edited or a segment unwritten.
 bool pending(const Storage &s) {
     return !s.edited_groups.empty() || s.unwritten != 0;
-}
-
-/// Convert a file's time to nanoseconds since the Unix epoch.
-/// @param time The file system's time.
-/// @return The nanoseconds, as `st_mtime_ns`.
-std::int64_t nanoseconds(std::filesystem::file_time_type time) {
-#if defined(_LIBCPP_VERSION)
-    // libc++ has no clock_cast, and its file clock counts from the Unix epoch.
-    const auto system = std::chrono::file_clock::to_sys(time);
-#else
-    const auto system = std::chrono::clock_cast<std::chrono::system_clock>(time);
-#endif
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(system.time_since_epoch()).count();
 }
 
 /// What a column adds to its row's hash beside DuckDB's own.
@@ -187,30 +173,36 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
     const auto found =
         run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
     std::vector<FileStat> stats;
+    bool unknown = false;
     while (const auto chunk = found->Fetch()) {
         for (std::size_t row = 0; row < chunk->size(); ++row) {
-            const std::filesystem::path match(chunk->GetValue(0, row).ToString());
-            std::error_code ec;
-            auto real = std::filesystem::canonical(match, ec);
-            if (ec) {
-                real = match;
+            // DuckDB's text is UTF-8: a path made from a plain string would
+            // read it in Windows' code page.
+            const auto text = chunk->GetValue(0, row).ToString();
+            const std::filesystem::path match(std::u8string(text.begin(), text.end()));
+            try {
+                stats.push_back({.facts = file_facts(match), .bytes = std::nullopt});
+            } catch (const core::UserError &) {
+                std::error_code ec;
+                if (std::filesystem::is_directory(match, ec)) {
+                    continue; // a folder is no file: it matches nothing
+                }
+                // Not a regular file, a name the system refuses, or gone
+                // since the glob: no facts follow this match's data. The
+                // whole input is then hashed, so its key is one kind, never
+                // some matches by their facts and others by their bytes.
+                unknown = true;
             }
-            const auto size = std::filesystem::file_size(real, ec);
-            if (ec) {
-                continue; // gone since the glob: it matches nothing now
-            }
-            const auto time = std::filesystem::last_write_time(real, ec);
-            if (ec) {
-                continue;
-            }
-            stats.push_back({real.string(), size, nanoseconds(time)});
         }
     }
-    if (stats.empty()) {
+    if (stats.empty() && !unknown) {
         throw core::UserError(std::format("No file matches '{}'.", pattern),
                               "The path or glob names no file that exists.",
                               "Check the path or glob; it must point at existing .parquet, .csv "
                               "or .json files.");
+    }
+    if (unknown) {
+        return {};
     }
     return stats;
 }

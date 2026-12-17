@@ -86,6 +86,7 @@ cc_binary(
         "//engine/src/core:core_module",
         "//engine/src/memory:memory_module",
         "//engine/src/session",
+        "//engine/src/session:facts",
         "@catch2",
         "@catch2//:catch2_main",
         "@duckdb_python//:duckdb_headers",

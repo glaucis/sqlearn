@@ -8,6 +8,7 @@
 #include "bindings/session.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/session.hpp"
 #include "session/signs.hpp"
 
@@ -439,17 +440,32 @@ nb::object content_tuple(const session::ContentKey &content) {
                           schema_tuple(content.schema));
 }
 
+/// The key of one local file: every fact, and its bytes' hash when it has one.
+/// @param file A match of `file_key`.
+/// @return `(path, size, mtime_ns, ctime_ns, birth_ns, identity, identity_high,
+///         device, bytes)`, None for a missing birth time or bytes.
+nb::object file_tuple(const session::FileStat &file) {
+    const auto &facts = file.facts;
+    const nb::object birth = facts.birth_ns ? nb::object(nb::int_(*facts.birth_ns)) : nb::none();
+    const nb::object bytes =
+        file.bytes ? nb::object(nb::str(file.bytes->c_str(), file.bytes->size())) : nb::none();
+    return nb::make_tuple(nb::str(facts.path.c_str(), facts.path.size()), nb::int_(facts.size),
+                          nb::int_(facts.mtime_ns), nb::int_(facts.ctime_ns), birth,
+                          nb::int_(facts.identity), nb::int_(facts.identity_high),
+                          nb::int_(facts.device), bytes);
+}
+
 /// The key of what a string names.
 /// @param named What `key_named` read.
-/// @return `("file", ((path, size, mtime_ns), ...))`, or the content's key.
+/// @return `("file", ((path, size, mtime_ns, ctime_ns, birth_ns, identity,
+///         identity_high, device, bytes), ...))`, or the content's key.
 nb::object text_key(const session::NamedData &named) {
     if (named.content) {
         return content_tuple(*named.content);
     }
     nb::list files;
     for (const auto &file : named.files) {
-        files.append(
-            nb::make_tuple(nb::str(file.path.c_str(), file.path.size()), file.size, file.mtime_ns));
+        files.append(file_tuple(file));
     }
     return nb::make_tuple("file", nb::tuple(files));
 }
@@ -485,7 +501,8 @@ nb::object origin_of(const session::NamedData &named, const std::string &text) {
     nb::object pattern;
     if (text.starts_with("file:")) {
         // A URL names no folder: the one match does.
-        const nb::str match(named.files.front().path.c_str(), named.files.front().path.size());
+        const auto &first = named.files.front().facts.path;
+        const nb::str match(first.c_str(), first.size());
         folder = path.attr("dirname")(match);
         pattern = path.attr("basename")(match);
     } else {
@@ -541,8 +558,9 @@ std::string named_origin(const nb::handle &origin) {
 /// A file key's matches: real path to (size, modification time).
 using Stats = std::map<std::string, std::pair<std::int64_t, std::int64_t>>;
 
-/// Read a file key's matches.
-/// @param key `("file", ((path, size, mtime_ns), ...))`.
+/// Read a file key's matches: the first three fields of each, all a saved
+/// key and today's share.
+/// @param key `("file", ((path, size, mtime_ns, ...), ...))`.
 /// @return The matches.
 Stats file_stats(const nb::handle &key) {
     Stats files;

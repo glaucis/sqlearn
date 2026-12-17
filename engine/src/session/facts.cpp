@@ -55,17 +55,32 @@ std::string utf8(const std::filesystem::path &path) {
     return {text.begin(), text.end()};
 }
 
+/// A path as UTF-8 text for a message: a name UTF-8 cannot spell (a lone
+/// surrogate in a Windows name) shown by what it is, never a crash.
+std::string shown(const std::filesystem::path &path) {
+    try {
+        return utf8(path);
+    } catch (const std::system_error &) {
+        return "a file whose name is not valid Unicode";
+    }
+}
+
 /// The error for a file whose facts cannot be read.
 /// @param path The file, as the caller named it.
-/// @param why Why, one sentence without its full stop.
-core::UserError unreadable(const std::filesystem::path &path, const std::string &why) {
-    return {std::format("The file '{}' cannot be read.", utf8(path)), why + ".",
+/// @param why Why, one sentence, with or without its full stop (a system's
+///        message may end with one, and with a line break).
+core::UserError unreadable(const std::filesystem::path &path, std::string why) {
+    while (!why.empty() &&
+           (why.back() == '.' || why.back() == '\n' || why.back() == '\r' || why.back() == ' ')) {
+        why.pop_back();
+    }
+    return {std::format("The file '{}' cannot be read.", shown(path)), why + ".",
             "Check that the path names an existing file sqlearn may read."};
 }
 
 /// The error for a path that names something other than a file.
 core::UserError not_a_file(const std::filesystem::path &path) {
-    return {std::format("'{}' is not a file.", utf8(path)),
+    return {std::format("'{}' is not a file.", shown(path)),
             "It names a folder or another kind of entry, whose data is not one file's.",
             "Name a file, or a glob such as 'folder/*.parquet' for the files in a folder."};
 }
@@ -136,9 +151,9 @@ std::string last_error() {
 }
 #endif
 
-} // namespace
-
-FileFacts file_facts(const std::filesystem::path &path) {
+/// Read a file's facts, as `file_facts`; a name UTF-8 cannot spell throws
+/// `std::system_error`.
+FileFacts read_facts(const std::filesystem::path &path) {
     // canonical, not weakly_canonical: the file must exist, and every link
     // resolved names the file the system reads, not the link.
     std::error_code ec;
@@ -213,6 +228,19 @@ FileFacts file_facts(const std::filesystem::path &path) {
             .identity_high = 0,
             .device = static_cast<std::uint32_t>(found.st_dev)};
 #endif
+}
+
+} // namespace
+
+FileFacts file_facts(const std::filesystem::path &path) {
+    try {
+        return read_facts(path);
+    } catch (const std::system_error &) {
+        // The real path's name has no UTF-8 spelling (a lone surrogate in a
+        // Windows name): the facts cannot be given as text, so the caller
+        // treats the file as one whose facts cannot be read.
+        throw unreadable(path, "Its name is not valid Unicode, so it cannot be given as UTF-8");
+    }
 }
 
 } // namespace sq::session

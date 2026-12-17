@@ -5,6 +5,8 @@
 /// the session joins it.
 #pragma once
 
+#include "session/facts.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -99,20 +101,22 @@ struct ContentKey {
 ///         atomic count never reset; a test takes two readings and compares.
 [[nodiscard]] std::uint64_t full_reads() noexcept;
 
-/// What one local file is known by.
+/// What one local file is known by (spec 4.3, B1): every fact its file
+/// system keeps, and the hash of its bytes when its facts alone may not
+/// follow its data.
 struct FileStat {
-    /// The file's real path (links resolved).
-    std::string path;
-    /// Its size in bytes.
-    std::uint64_t size;
-    /// Its modification time, in nanoseconds since the Unix epoch.
-    std::int64_t mtime_ns;
+    /// The file's facts: real path, size, times, identity and device.
+    FileFacts facts;
+    /// The hash of its bytes, or nothing when the facts alone key it.
+    std::optional<std::string> bytes;
 };
 
-/// Key the files a path or glob names.
+/// Key the files a path or glob names by their facts.
 /// @param con The connection whose `glob` finds them.
 /// @param pattern A path or glob.
-/// @return Each match, sorted by the path DuckDB gave.
+/// @return Each match, sorted by the path DuckDB gave; empty when the facts of
+///         a match cannot be read (not a regular file, a name the system
+///         refuses), so the caller keys the whole input by its content.
 /// @throws core::UserError When nothing matches.
 [[nodiscard]] std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern);
 
@@ -218,8 +222,8 @@ enum class Named : std::uint8_t {
 [[nodiscard]] std::string from_sql(duckdb::Connection &con, Named kind, std::string_view text);
 
 /// What a string names, read and keyed (spec 4.3). Exactly one key is set:
-/// `content` for a table or view and for a remote file, else `files` for a
-/// local file or glob.
+/// `content` for a table or view, for a remote file and for a local file or
+/// glob a match of which has no facts, else `files` for a local file or glob.
 struct NamedData {
     /// A query reading it.
     std::string from;
@@ -234,9 +238,9 @@ struct NamedData {
 };
 
 /// Read and key what a string names: a local file or glob by each match's
-/// real path, size and modification time; any table or view, a table of a
-/// database file included (with `notice_edit`'s warning when `learning`), and
-/// a remote file, by the content hash.
+/// facts (`file_key`), or by the content hash when a match has none; any
+/// table or view, a table of a database file included (with `notice_edit`'s
+/// warning when `learning`), and a remote file, by the content hash.
 /// @param con The connection `classify` ran on.
 /// @param kind What `classify` answered.
 /// @param text The string.

@@ -177,6 +177,34 @@ TEST_CASE("a folder is a UserError naming it") {
     CHECK(message.contains(folder.path.string()));
 }
 
+TEST_CASE("a refusal's reason ends with one full stop") {
+    // Windows' system messages end with their own full stop (and a line
+    // break): the reason says it once.
+    const Folder folder;
+    const std::string message = refusal(folder.path / "missing.csv");
+    INFO(message);
+    CHECK_FALSE(message.contains(".."));
+    CHECK_FALSE(message.contains('\n'));
+    CHECK_FALSE(message.contains('\r'));
+}
+
+#if defined(_WIN32)
+TEST_CASE("a name with a lone surrogate is a UserError, never a crash") {
+    // NTFS and ReFS keep any 16-bit units in a name, a lone surrogate among
+    // them, which UTF-8 cannot spell.
+    const Folder folder;
+    const auto file = folder.path / std::filesystem::path(std::wstring(L"a\xD800.csv"));
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "x\n1\n";
+    }
+    REQUIRE(std::filesystem::exists(file));
+    const std::string message = refusal(file);
+    INFO(message);
+    CHECK(message.contains("not valid Unicode"));
+}
+#endif
+
 TEST_CASE("a birth time is given on macOS and Linux") {
     const Folder folder;
     const auto file = folder.path / "a.csv";
