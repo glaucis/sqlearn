@@ -22,9 +22,14 @@
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+// duckdb::FunctionArgument, a window's argument: include-what-you-use counts
+// it used, misc-include-cleaner does not.
+#include "duckdb/parser/expression/function_expression.hpp" // IWYU pragma: keep
+#include "duckdb/parser/expression/window_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
@@ -326,6 +331,36 @@ TEST_CASE("a plain aggregate inside a plain aggregate learns", "[compose][levels
     // np.sum(x - np.mean(x)) for x = 1, 2, 3, 4: 0.
     const auto values = learn_one(con, four, step);
     CHECK(learned_value(values.front(), "x", "centred") == duckdb::Value::DOUBLE(0.0));
+}
+
+TEST_CASE("a window over an aggregate learns in the learn stage", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"windowed", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("sum(avg(x)) OVER ()");
+                        }}});
+    // The aggregate's one row, avg = 4 for x = 1, 2, 3, 4, 10, summed over
+    // a window of that one row.
+    const auto values = learn_one(con, five, step);
+    CHECK(learned_value(values.front(), "x", "windowed").GetValue<double>() == 4.0);
+    CHECK_FALSE(holds(stages_of(con, five, step), "l01_spread_plain"));
+}
+
+TEST_CASE("a marker inside a window learns", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"windowed", [](const Field &x) {
+                            sq::expr::Tree window = sq::expr::parse("sum(0) OVER ()");
+                            window->Cast<duckdb::WindowExpression>()
+                                .GetArgumentsMutable()
+                                .front()
+                                .GetExpressionMutable() = agg("median", x_of(x));
+                            return window;
+                        }}});
+    // np.median([1, 2, 3, 4, 10]) = 3, summed over a window of one row.
+    const auto values = learn_one(con, five, step);
+    CHECK(learned_value(values.front(), "x", "windowed").GetValue<double>() == 3.0);
 }
 
 TEST_CASE("a missing inner value is NULL to the outer aggregate", "[compose][levels]") {

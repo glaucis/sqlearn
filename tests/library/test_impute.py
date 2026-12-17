@@ -365,6 +365,15 @@ def test_the_imputer_prints_as_the_shortest_call():
     assert {"constant", "mean", "median", "mode"} <= set(dir(sq.impute))
 
 
+def test_a_value_changed_to_one_refused_still_prints():
+    """A value changed after the step was made to one refused still prints,
+    as the plain call with its settings. Break: repr builds the step and
+    raises the refusal."""
+    imputer = sq.impute()
+    imputer.value = [1]
+    assert repr(imputer) == "sq.impute(value=[1])"
+
+
 @pytest.mark.parametrize(
     ("make", "message"),
     [

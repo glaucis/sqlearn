@@ -17,15 +17,19 @@
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <functional>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -148,6 +152,17 @@ std::vector<std::string> stages_of(const duckdb::SelectStatement &statement) {
     return stages;
 }
 
+/// Return how many columns a statement's stage selects.
+std::size_t columns_of(const duckdb::SelectStatement &statement, std::string_view stage) {
+    for (const auto &[name, info] : statement.node->cte_map.map) {
+        if (name.GetIdentifierName() == stage) {
+            return info->query_node->Cast<duckdb::SelectNode>().select_list.size();
+        }
+    }
+    FAIL("no stage " << stage);
+    return 0;
+}
+
 /// Return the value of a one-value query.
 duckdb::Value value_of(duckdb::Connection &con, const std::string &sql) {
     INFO(sql);
@@ -185,6 +200,20 @@ TEST_CASE("a tie goes to the smallest value", "[compose][mode]") {
         learn_one(con, "SELECT * FROM (VALUES (5.5), (-2.0), (5.5), (9.0), (-2.0)) t(x)", step);
     CHECK(learned_value(numbers.front(), "x", "mode") ==
           value_of(con, "CAST(-2.0 AS DECIMAL(2,1))"));
+}
+
+TEST_CASE("an ENUM's tie goes to the value declared first", "[compose][mode]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE TYPE mood AS ENUM ('sad', 'ok', 'glad')")->HasError());
+    const Spread step({{"mode", mode_of}});
+    // 'glad' and 'sad' twice each: 'sad', declared first, though 'glad'
+    // comes first alphabetically.
+    const auto values = learn_one(con,
+                                  "SELECT CAST(x AS mood) AS feel FROM "
+                                  "(VALUES ('glad'), ('sad'), ('ok'), ('glad'), ('sad')) t(x)",
+                                  step);
+    CHECK(learned_value(values.front(), "feel", "mode").ToString() == "sad");
 }
 
 TEST_CASE("the mode keeps its column's type", "[compose][mode]") {
@@ -266,10 +295,16 @@ TEST_CASE("a mode is found anywhere in a learned value", "[compose][mode]") {
               return unary("favg",
                            binary("-", sq::expr::present(sq::expr::column(x.name)), mode_of(x)));
           }}});
-    const auto values =
-        learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (2.0), (7.0)) t(x)", step);
+    const std::string_view data = "SELECT * FROM (VALUES (1.0), (2.0), (2.0), (7.0)) t(x)";
+    const auto values = learn_one(con, data, step);
     CHECK(learned_value(values.front(), "x", "sum") == duckdb::Value::DOUBLE(2.0 + 3.0));
     CHECK(learned_value(values.front(), "x", "off") == duckdb::Value::DOUBLE(1.0));
+    const Input input = sq::compose::input(con, data);
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const auto statement = sq::compose::learn_statement(con, input, chain);
+    REQUIRE(statement);
+    CHECK(columns_of(*statement, "l01_spread_mode") == 1);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

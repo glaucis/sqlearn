@@ -278,7 +278,10 @@ class Step:
     def after_learn(self, learned: Learned) -> None:
         """Be told what the step learned, once after ``learn``; does nothing.
 
-        Override it to check the values, raising to refuse them.
+        Override it to check the values, raising to refuse them. In a
+        pipeline every step's values are read first, then each step is told,
+        the last step first, so a later step's refusal leaves no earlier step
+        told.
 
         Parameters
         ----------
@@ -677,7 +680,8 @@ class ImputeGroup(Group):
         """Fill with the most frequent value, text too (``sq.agg.mode``).
 
         As scikit-learn's ``SimpleImputer(strategy="most_frequent")``: a tie
-        goes to the smallest value; the column keeps its type.
+        goes to the smallest value in the column's own order, which for an
+        ENUM is its declared order; the column keeps its type.
 
         Parameters
         ----------

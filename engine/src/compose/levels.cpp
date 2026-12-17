@@ -337,8 +337,9 @@ void Levels::take(expr::Tree &value) {
         const bool counted = marker || aggregate(node);
         if (!visits.at(at).expanded) {
             visits.at(at).expanded = true;
-            const bool inside = visits.at(at).inside || counted ||
-                                node.GetExpressionClass() == duckdb::ExpressionClass::WINDOW;
+            // A window is not an aggregate: one over a top-level aggregate
+            // stays in the learn stage, and a marker inside one is read once.
+            const bool inside = visits.at(at).inside || counted;
             for (expr::Tree *child : open(node, marker)) {
                 visits.push_back({.slot = child,
                                   .parent = at,

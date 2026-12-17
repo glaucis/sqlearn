@@ -236,6 +236,7 @@ mode = _built_in(
     "mode",
     """The most frequent value; a tie goes to the smallest, as scikit-learn.
 
+    The smallest in the column's own order: for an ENUM, its declared order.
     Counted with a ``GROUP BY``, which spills to disk. Any type; the result
     keeps the column's type.
 

@@ -156,7 +156,9 @@ public:
     [[nodiscard]] virtual Applied to_apply(const Field &x, const Learned &learned) const = 0;
 
     /// Be told what the step learned, once after learning; a step checks
-    /// its values here. Does nothing unless overridden.
+    /// its values here. Does nothing unless overridden. In a pipeline every
+    /// step's values are read first, then each step is told, the last step
+    /// first, so a later step's refusal leaves no earlier step told.
     /// @param values What it learned, by column.
     virtual void after_learn(const Values &values) const { (void)values; }
 

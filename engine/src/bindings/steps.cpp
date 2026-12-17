@@ -1500,7 +1500,9 @@ std::optional<std::pair<std::string, std::string>> setting(const nb::object &hel
 
 /// Return the call that builds a step, for its `repr`: the engine's own
 /// step's choice, else its kind (`sq.scale.standard`) or a user's class
-/// called with its settings by keyword. The GIL must be held.
+/// called with its settings by keyword. A setting changed after the step was
+/// made to one refused prints by keyword too: a `repr` never raises, and
+/// `learn` refuses it. The GIL must be held.
 /// @param step The step.
 /// @param settings The settings differing from their defaults.
 /// @return The call.
@@ -1510,7 +1512,13 @@ std::string call_of(const nb::object &step,
     if (!kind) {
         return group::call_repr(kind_of(step), {}, settings);
     }
-    if (auto called = native_step(step, *kind)->call(settings)) {
+    std::unique_ptr<step::Step> native;
+    try {
+        native = native_step(step, *kind);
+    } catch (const core::UserError &) {
+        return group::call_repr("sq." + *kind, {}, settings);
+    }
+    if (auto called = native->call(settings)) {
         return *std::move(called);
     }
     return group::call_repr("sq." + *kind, {}, settings);

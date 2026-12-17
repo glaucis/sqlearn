@@ -285,6 +285,31 @@ def test_a_setting_that_is_no_aggregate_is_refused(settings, message):
     assert str(error.value) == message
 
 
+def test_a_setting_changed_to_one_refused_still_prints():
+    """A centre changed after the step was made to one refused still prints,
+    as the plain call with its settings. Break: repr builds the step and
+    raises the refusal."""
+    scaler = sq.scale.standard()
+    scaler.center = object()
+    assert repr(scaler).startswith("sq.scale.standard(center=<object object at ")
+
+
+def test_a_setting_changed_to_one_refused_is_refused_at_learn():
+    """A centre changed after the step was made is checked again by learn,
+    with the message given when made. Break: not checked again: learn fails
+    later, or learns."""
+    scaler = sq.scale.standard()
+    scaler.center = 0
+    with pytest.raises(sq.errors.SqlearnError) as error:
+        scaler.learn(rows("SELECT 1.0 AS x"))
+    assert str(error.value) == (
+        "sq.scale got center=0, which is not a center. Why: a center is an "
+        "aggregate learned from the column (such as sq.agg.median), its name "
+        "('median'), or None. Fix: give one of those; sq.agg.distinct is a "
+        "list, not a number."
+    )
+
+
 def test_keep_adds_the_scaled_column_beside_the_column():
     """keep keeps each column and adds the scaled one, labelled by the step's
     name or the suffix.
