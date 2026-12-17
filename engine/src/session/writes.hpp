@@ -42,8 +42,10 @@ struct WriteCount {
 /// Install the write count on a database instance: an `ExtensionCallback`
 /// puts the hook on each new connection, and it is put on each connection
 /// already open. Each commit that wrote to an attached database adds one to
-/// that database's count; a read, a setting, a variable, a rollback or a
-/// failed write adds nothing. A second call adds nothing.
+/// that database's count; a setting, a variable, a rollback or a failed
+/// write adds nothing, nor does a read, but for one that calls `nextval`,
+/// which writes its sequence and so moves the count (a needless hash, never
+/// a stale key). A second call adds nothing.
 /// @param db The database instance.
 void install_write_count(duckdb::DatabaseInstance &db);
 
