@@ -641,6 +641,8 @@ std::string bytes_clause(const Stats &before, const Stats &after, std::size_t by
         }
         saved_alone = saved_alone || (was && !is);
     }
+    // The last fallback is unreachable: the caller asks only when a bytes
+    // field differs.
     return saved_alone ? "its bytes were hashed when saved and are not now"
                        : "its bytes are hashed now and were not when saved";
 }

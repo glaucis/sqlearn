@@ -69,16 +69,16 @@ api. We can change it any time.", 2026-12-14).
   column names and types, and the number of the hashing's scheme, raised
   whenever sqlearn hashes another way or DuckDB's hash changes under it, so an
   old key reads as sqlearn's change, not the data's:
-  `("content", scheme, rows, hash, schema)`; except a local file or glob (each
-  file's real path, size and modification time; a local file by every fact,
-  ADR 0101, B1). A table of a database file is
-  hashed too: its block ids are reused by DuckDB after enough updates and
-  checkpoints, so its storage is no key (#115); the storage is read only for the
-  changed-in-place warning (#50). Remote files are hashed too. Every key is now
-  stable, so the old connection token is unneeded. This amends ADR 0076, whose
-  Polars and Arrow objects were trusted as immutable (they are not:
-  `insert_column`, `replace_column`) and whose DuckDB table key, a name and a
-  row count, missed an `UPDATE`.
+  `("content", scheme, rows, hash, schema)`; except a local file or glob (G2:
+  each file's real path, size and modification time; since ADR 0101, B1, every
+  fact its file system keeps). A table of a database file is hashed too: its
+  block ids are reused by DuckDB after enough updates and checkpoints, so its
+  storage is no key (#115); the storage is read only for the changed-in-place
+  warning (#50). Remote files are hashed too. Every key is now stable, so the
+  old connection token is unneeded. This amends ADR 0076, whose Polars and Arrow
+  objects were trusted as immutable (they are not: `insert_column`,
+  `replace_column`) and whose DuckDB table key, a name and a row count, missed
+  an `UPDATE`.
 - **A relation of a cursor is accepted** (ADR 0029 amended): DuckDB's Python
   refuses only a relation of another database or a closed connection, and
   "all that duckdb supports" decides.

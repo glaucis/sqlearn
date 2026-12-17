@@ -54,11 +54,14 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   part, the least recently used forgotten first. The sign is read before the
   data; equal to the remembered one, the remembered key is given. Holds signs
   and keys, never data; empty after a restart (ADR 0101).
+- **Sign:** a fact that costs no read of the data and moves when the data may
+  have changed: a database's write count with its settings and variables, a
+  file's facts (ADR 0101, #115).
 - **Too fresh:** a local file whose modification or change time is within 10
-  seconds of the moment sqlearn looks, so it could be written again with every
-  fact unchanged. Its bytes' hash is kept in its key for as long as its facts
-  stay the same; once it is no longer fresh its bytes are hashed once more to
-  confirm, then it is recalled with no read (ADR 0101).
+  seconds of the moment sqlearn looks, or after it, so it could be written again
+  with every fact unchanged. Its bytes' hash is kept in its key for as long as
+  its facts stay the same; once it is no longer fresh its bytes are hashed once
+  more to confirm, then it is recalled with no read (ADR 0101).
 - **Stream:** an input DuckDB can read only once (an Arrow reader, a Polars
   LazyFrame): sqlearn copies it once into its own private database, so it can
   be hashed and read again, and the user's stream is theirs again.

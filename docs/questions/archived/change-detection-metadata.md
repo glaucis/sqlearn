@@ -1,14 +1,14 @@
 ---
 type: question
 tags: [change-detection, duckdb, hashing, caching, pandas, polars, arrow, metadata]
-summary: "Archived 2026-12-17: the work is built; its answer is in the spec and ADR 0101.
-
-Research for issue #115 on whether metadata can replace full data hashing to detect input changes across DuckDB tables, pandas/numpy, Polars, Arrow, remote and local files and streams, with experiment results and a proposed rule."
+summary: "Research for issue #115 on whether metadata can replace full data hashing to detect input changes across DuckDB tables, pandas/numpy, Polars, Arrow, remote and local files and streams, with experiment results and a proposed rule."
 related: [docs/plans/archived/2026-12-16-change-detection-part-1-trial.md, docs/questions/archived/change-detection-trial.md, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, engine/bazel/sanitize.bzl, engine/duckdb-python/src/include/duckdb_python/engine/connection.hpp, engine/duckdb-python/src/engine/connection.cpp]
 mdindex: [type=1f5087, tags=7d543c, summary=78537e, related=e63229, qmd=5a439c]
 qmd: {metadata: {type: question, tags: [change-detection, duckdb, hashing, caching, pandas, polars, arrow, metadata], archived: false}}
 ---
 # Knowing when an input's data changed, without hashing all of it
+
+Archived 2026-12-17: the work is built; its answer is in the spec and ADR 0101.
 
 Research for issue #115, 2026-12-15. DuckDB v2.0.1 (`8d78114e`, the submodule
 `engine/duckdb-python/external/duckdb`), duckdb-python as pinned, pandas 3.1.0,

@@ -14,6 +14,8 @@ qmd: {metadata: {type: task, tags: [change-detection, adr, documentation, glossa
 > checkbox (`- [ ]`) syntax for tracking.
 
 Archived 2026-12-17: built; the work is recorded in ADR 0101 (issue #115).
+Task 3 Step 2 (the comment on #115 and its closing) waits on the push and
+Tomas's word.
 
 **Goal:** What parts 1 to 5 built is recorded where it lasts: one ADR on how
 sqlearn knows that data changed, the glossary, the ADRs it amends, and the
