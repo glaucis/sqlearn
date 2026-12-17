@@ -10,7 +10,6 @@ is still an expected failure until part 4's too-fresh rule."""
 import os
 import shutil
 import sys
-import threading
 from pathlib import Path
 from typing import cast
 
@@ -18,6 +17,7 @@ import _duckdb
 import pytest
 
 from sqlearn import _native
+from sqlearn.errors import SqlearnError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -215,72 +215,18 @@ def test_a_file_rewritten_at_the_same_size_with_its_time_put_back_gets_a_new_key
     assert_file_key(data(), changed=True, before=first)
 
 
-_SETTLE = 0.1  # seconds a FIFO's writer waits after each close
-
-
-class _Feeder:
-    """A thread that opens a FIFO for writing again and again, writing the
-    same text each time, so each of DuckDB's opens reads it whole; stopped
-    by `stop`, which opens the FIFO itself to free a writer waiting for a
-    reader."""
-
-    def __init__(self, path, text):
-        self.path = path
-        self.text = text
-        self.done = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
-
-    def _run(self):
-        while not self.done.is_set():
-            try:
-                with open(self.path, "w") as fifo:
-                    if not self.done.is_set():
-                        fifo.write(self.text)
-            except BrokenPipeError:
-                pass  # a reader that closed before reading: the next open
-            # Let the reader that saw this text's end close the FIFO before
-            # the next open: a writer opening while it is still open would
-            # hand it the text twice.
-            self.done.wait(_SETTLE)
-
-    def stop(self):
-        self.done.set()
-        # Free a writer waiting in open: a reader that does not wait.
-        reader = os.open(self.path, os.O_RDONLY | os.O_NONBLOCK)
-        try:
-            self.thread.join(timeout=10)
-        finally:
-            os.close(reader)
-        assert not self.thread.is_alive(), "the FIFO's writer did not stop"
-
-
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFO on Windows")
-def test_a_file_without_facts_is_keyed_by_its_content(tmp_path, reads):
-    """A path naming a FIFO, which is not a regular file, has no facts that
-    follow its data: it is keyed by its content hash, as a remote file is,
-    the oracle's key, and read without a crash.
-    Break: `key_named` (reading.cpp) keys the matches by their facts even
-    when `file_key` gave none (`named.content` left unset), so the key is an
-    empty `("file", ())` and the content's changes are not seen.
+def test_a_path_that_is_not_a_regular_file_is_refused(tmp_path):
+    """A path naming a FIFO, which is no regular file, is refused as a path
+    matching no file, before DuckDB opens it (a FIFO with no writer would
+    block the read).
+    Break: `file_key` (keys.cpp) hashes a match that is not a regular file
+    instead of skipping it, so the read blocks on the FIFO.
     """
     path = tmp_path / "f.csv"
     os.mkfifo(path)
-    feeder = _Feeder(path, "a\n1\n")
-    try:
-        before = reads()
-        source = _native.read(path)
-        assert reads() - before == 1
-        assert source.key[0] == "content"
-        assert source.key == engine._fresh_key(path)
-        assert source.relation.fetchall() == [(1,)]
-    finally:
-        feeder.stop()
-    other = _Feeder(path, "a\n2\n")
-    try:
-        assert _native.read(path).key != source.key
-    finally:
-        other.stop()
+    with pytest.raises(SqlearnError, match=r"No file matches .*f\.csv"):
+        _native.read(path)
 
 
 def test_a_file_rewritten_within_one_clock_tick_gets_a_new_key(tmp_path):

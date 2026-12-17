@@ -115,9 +115,10 @@ struct FileStat {
 /// @param con The connection whose `glob` finds them.
 /// @param pattern A path or glob.
 /// @return Each match, sorted by the path DuckDB gave; empty when the facts of
-///         a match cannot be read (not a regular file, a name the system
+///         a regular file it matches cannot be read (a name the system
 ///         refuses), so the caller keys the whole input by its content.
-/// @throws core::UserError When nothing matches.
+/// @throws core::UserError When nothing matches; a folder, FIFO, device or
+///         socket matches nothing.
 [[nodiscard]] std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern);
 
 /// A table's storage, read from metadata: no row is scanned.
@@ -223,7 +224,8 @@ enum class Named : std::uint8_t {
 
 /// What a string names, read and keyed (spec 4.3). Exactly one key is set:
 /// `content` for a table or view, for a remote file and for a local file or
-/// glob a match of which has no facts, else `files` for a local file or glob.
+/// glob a regular file of which has no facts, else `files` for a local file
+/// or glob.
 struct NamedData {
     /// A query reading it.
     std::string from;

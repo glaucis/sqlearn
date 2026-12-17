@@ -215,8 +215,8 @@ NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, 
                     "Pass a file in a format DuckDB reads (Parquet, CSV or JSON, or one an "
                     "extension you installed reads), named with its suffix.");
     if (named.files.empty()) {
-        // A match has no facts that follow its data (not a regular file, a
-        // name the system refuses): keyed by its content, as a remote file.
+        // A regular file it matches has no facts (a name the system
+        // refuses): keyed by its content, as a remote file.
         named.content = content_key(con, named.from);
     }
     return named;

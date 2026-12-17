@@ -93,7 +93,7 @@ sq_pytest_files(
             },
             # With its own skipif reason; Linux and macOS run it.
             "skips_on": {"windows": {
-                "test_change_files.py::test_a_file_without_facts_is_keyed_by_its_content": (
+                "test_change_files.py::test_a_path_that_is_not_a_regular_file_is_refused": (
                     "no FIFO on Windows"
                 ),
             }},

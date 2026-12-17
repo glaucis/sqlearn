@@ -184,13 +184,19 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
                 stats.push_back({.facts = file_facts(match), .bytes = std::nullopt});
             } catch (const core::UserError &) {
                 std::error_code ec;
-                if (std::filesystem::is_directory(match, ec)) {
-                    continue; // a folder is no file: it matches nothing
+                const auto status = std::filesystem::status(match, ec);
+                if (!ec && std::filesystem::exists(status) &&
+                    !std::filesystem::is_regular_file(status)) {
+                    // A folder, FIFO, device or socket is no file: it
+                    // matches nothing, so DuckDB never opens it (a FIFO
+                    // with no writer would block the read).
+                    continue;
                 }
-                // Not a regular file, a name the system refuses, or gone
-                // since the glob: no facts follow this match's data. The
-                // whole input is then hashed, so its key is one kind, never
-                // some matches by their facts and others by their bytes.
+                // A regular file whose facts cannot be read (a name the
+                // system refuses), or one gone since the glob: no facts
+                // follow this match's data. The whole input is then hashed,
+                // so its key is one kind, never some matches by their facts
+                // and others by their bytes.
                 unknown = true;
             }
         }
