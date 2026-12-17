@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `change-detection-part-5` (part 5 of #115,
-built, **not merged**, not pushed), off `main` at `04b39cd0`, where parts 3
-and 4 are merged at `ee4b4d01` and `a4e00f86` (not pushed; the branches
-`change-detection-part-3` and `-part-4` kept until he says to delete them) ·
+Updated: 2026-12-17 · Branch: `main`, parts 3, 4 and 5 of #115 merged at
+`ee4b4d01`, `a4e00f86` and `3b3b7614` (not pushed; the branches
+`change-detection-part-3`, `-part-4` and `-part-5` kept until he says to
+delete them) ·
 `main`'s last push `a72feed2` (`push.yml` green on all five places, run
 49809478601); since then, not pushed: #115's spec, plans, the trial's findings
 and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
@@ -105,8 +105,8 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   saved-key warning says "its bytes differ" when only the saved key held a bytes
   hash (a restart after learning a fresh file). Waits on him: the push, the
   pytest download, the rulings below.
-- **Part 5, E1 (relations), built on `change-detection-part-5`, not merged,
-  not pushed** (2026-12-17, his "Start part 5";
+- **Part 5, E1 (relations), built and merged into `main`** (`3b3b7614`, his
+  "Merge locally"; **not pushed**) (2026-12-17, his "Start part 5";
   `docs/plans/archived/2026-12-16-change-detection-part-5-relations.md`). A
   DuckDB relation over tables, views and local files nobody changed is keyed
   with no read (`key_relation` beside `key_named`): its text from
@@ -122,7 +122,7 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   it a doubt, hashed as before. The review found that last case stale, for
   views too (part 3's code, already merged on `main`): fixed here. Checks:
   `just check local all` and `just loop` on all three at `a32c2b94`. Waits
-  on him: the merge, the push.
+  on him: the push.
 - **Where a fresh session starts: part 6, the documents**
   (`docs/plans/2026-12-16-change-detection-part-6-documents.md`): ADR 0101,
   the glossary's "Data key" and "Stable key", the research archived, #115.
@@ -291,7 +291,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **#115 part 5: the merge, and the agent's rulings, his to overrule**
+- **#115 part 5: the agent's rulings, his to overrule**
   (2026-12-17; the commit messages carry each one's reason). A relation is
   filed as a view is (its text, settings and variables, the temporary
   database), so two connections keep two entries. Local files read through
@@ -629,8 +629,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: merge part 5 into `main` on his word, then part 6, the
-   documents** ("In progress" above).
+0. **#115, part 6, the documents** (parts 3 to 5 merged, not pushed)
+   ("In progress" above).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.

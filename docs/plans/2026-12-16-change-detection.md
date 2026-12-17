@@ -81,7 +81,7 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 | 2 | The tests of the spec's §4.6, proving today's hash | [part 2](archived/2026-12-16-change-detection-part-2-tests.md) | built and merged 2026-12-16 (`0fe5bea9`) |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](archived/2026-12-16-change-detection-part-3-tables.md) | built and merged 2026-12-17 (`ee4b4d01`) |
 | 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](archived/2026-12-16-change-detection-part-4-files.md) | built and merged 2026-12-17 (`a4e00f86`) |
-| 5 | E1: relations | [part 5](archived/2026-12-16-change-detection-part-5-relations.md) | built 2026-12-17 on `change-detection-part-5`, not merged |
+| 5 | E1: relations | [part 5](archived/2026-12-16-change-detection-part-5-relations.md) | built and merged 2026-12-17 (`3b3b7614`) |
 | 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | [part 6](2026-12-16-change-detection-part-6-documents.md) | to do |
 
 Parts 2 to 6 were planned on 2026-12-16 from part 1's findings and Tomas's
