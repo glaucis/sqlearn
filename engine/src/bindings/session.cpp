@@ -8,6 +8,7 @@
 #include "core/error.hpp"
 #include "memory/memory.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 #include "session/writes.hpp"
 
 #include "duckdb/common/exception.hpp"
@@ -231,6 +232,8 @@ void Session::reset() {
         memory_.reset();
     }
     warned_over_half = false;
+    // What was recalled under the old session is not carried into the next.
+    session::signs().forget_all();
 }
 
 Session::Snapshot Session::snapshot() const {

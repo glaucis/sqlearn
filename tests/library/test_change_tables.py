@@ -332,6 +332,24 @@ def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
         con.close()
 
 
+def test_a_session_reset_forgets_what_it_recalled():
+    """A session reset forgets every remembered key: the same connection
+    passed again reads its table in full once, with the oracle's key.
+    Break: `Session::reset` (bindings/session.cpp) keeps the memory of signs.
+    """
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) v(x)")
+        sq.set_config(connection=con)
+        first = assert_key("t", changed=False, before=None, reads=1)
+        engine._reset_session()
+        sq.set_config(connection=con)
+        assert_key("t", changed=False, before=first, reads=1)
+    finally:
+        engine._reset_session()
+        con.close()
+
+
 def test_a_temporary_table_over_a_real_one_is_keyed_while_it_exists(con):
     """A temporary table shadows the real one of its name, and its key is its
     own while it exists; the real table's again once it is gone.
