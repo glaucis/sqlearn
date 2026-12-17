@@ -10,11 +10,14 @@ test_inputs_arrow.py, which Windows skips: pyarrow has no Windows arm64 wheel.
 """
 
 import gc
+import hashlib
 import os
 import sys
 import warnings
 import weakref
 from pathlib import Path
+from typing import cast
+from unittest import mock
 
 import _duckdb
 import duckdb
@@ -319,8 +322,53 @@ def _write(path, text, mtime_ns=None):
         os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
+def _file_entry(path):
+    """The key's entry `read` gives one local file: `(path, size, mtime_ns,
+    ctime_ns, birth_ns, identity, identity_high, device, bytes, footer)`, each fact
+    Python's `os.stat` shows checked, the rest (the birth time everywhere,
+    Windows' change time, identity and volume) left to the C++ test of the
+    facts, which reads them as the system gives them. Each test's file is
+    written just before it is read, so it is too fresh to be known by its
+    facts alone (#115): its key holds its bytes' SHA-256, and no footer
+    (a CSV is not Parquet)."""
+    stat = os.stat(path)
+    real = os.path.realpath(path)
+    content = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    if sys.platform == "win32":
+        # Python 3.12's st_ctime is the creation time here, not ChangeTime.
+        return (
+            real,
+            stat.st_size,
+            stat.st_mtime_ns,
+            mock.ANY,
+            mock.ANY,
+            mock.ANY,
+            mock.ANY,
+            mock.ANY,
+            content,
+            None,
+        )
+    if sys.platform == "darwin":
+        device = stat.st_dev & 0xFFFFFFFF
+    else:
+        device = (os.major(stat.st_dev) << 32) | os.minor(stat.st_dev)
+    return (
+        real,
+        stat.st_size,
+        stat.st_mtime_ns,
+        stat.st_ctime_ns,
+        mock.ANY,
+        stat.st_ino,
+        0,
+        device,
+        content,
+        None,
+    )
+
+
 def test_a_file_key_changes_when_the_file_changes(tmp_path):
-    """A file is keyed by its real path, size and modification time: a path
+    """A file is keyed by its facts (real path, size, times, identity and
+    device): a path
     and its text agree, and a rewrite changes the key."""
     path = tmp_path / "d.csv"
     _write(path, "a\n1\n", 1_000_000_000)
@@ -335,14 +383,16 @@ def test_a_file_key_changes_when_the_file_changes(tmp_path):
     assert second.relation.fetchall() == [(1,), (2,)]
 
 
-def test_a_file_stable_key_is_its_absolute_path_size_and_mtime(tmp_path, monkeypatch):
-    """A file's stable key is its real path, size and modification time,
-    whatever folder it was named from."""
+def test_a_file_stable_key_is_its_facts(tmp_path, monkeypatch):
+    """A file's stable key is its facts, the real path first, whatever folder
+    it was named from."""
     path = tmp_path / "d.csv"
     _write(path, "a\n1\n", 1_000_000_000)
     monkeypatch.chdir(tmp_path)
     stable = _native.read("d.csv").stable_key()
-    assert stable == ("file", ((str(path.resolve()), 4, 1_000_000_000),))
+    assert stable == ("file", (_file_entry(path),))
+    (entry,) = cast("tuple[tuple[object, ...], ...]", stable[1])
+    assert entry[:3] == (str(path.resolve()), 4, 1_000_000_000)
     _write(path, "a\n1\n", 2_000_000_000)
     assert _native.read(path).stable_key() != stable
 
@@ -356,7 +406,8 @@ def test_a_glob_reads_all_matches_in_order(tmp_path):
     kind, files = source.key
     assert kind == "file"
     assert isinstance(files, tuple)
-    assert [Path(path).name for path, _, _ in files] == ["a.csv", "b.csv"]
+    assert [Path(entry[0]).name for entry in files] == ["a.csv", "b.csv"]
+    assert files == (_file_entry(tmp_path / "a.csv"), _file_entry(tmp_path / "b.csv"))
 
 
 def test_a_glob_matching_nothing_is_named(tmp_path):
@@ -873,13 +924,13 @@ def test_a_path_with_undecodable_bytes_is_refused(tmp_path):
 
 
 def test_a_file_url_is_read_as_a_local_file(tmp_path):
-    """A file:// string is a local file: keyed by its stat, read by DuckDB."""
+    """A file:// string is a local file: keyed by its facts, read by DuckDB."""
     path = tmp_path / "d.csv"
     _write(path, "a\n1\n", 1_000_000_000)
     url = path.resolve().as_uri()
     source = _native.read(url)
     assert source.relation.fetchall() == [(1,)]
-    assert source.key == ("file", ((str(path.resolve()), 4, 1_000_000_000),))
+    assert source.key == ("file", (_file_entry(path),))
 
 
 def test_an_input_names_where_it_comes_from(tmp_path, monkeypatch):
@@ -922,9 +973,9 @@ def test_a_file_that_changed_since_saved_says_how(tmp_path, monkeypatch):
     with pytest.warns(SqlearnWarning) as caught:
         _native.warn_changed_since_saved(
             origin,
-            ("file", ((real, 2, 2),)),
+            ("file", ((real, 2, 2, 2, None, 7, 0, 1, None),)),
             "p.json",
-            ("file", ((real, 1, 1),)),
+            ("file", ((real, 1, 1, 1, None, 7, 0, 1, None),)),
         )
     assert str(caught[0].message) == (
         "c.csv changed since the values in p.json were learned (its size or "
@@ -932,6 +983,83 @@ def test_a_file_that_changed_since_saved_says_how(tmp_path, monkeypatch):
         "the pipeline again to keep the new values."
     )
     assert caught[0].filename == __file__
+
+
+def test_a_file_whose_other_facts_changed_since_saved_says_so(tmp_path, monkeypatch):
+    """Only the change time differs (a same-size rewrite, its modification
+    time put back): the reason names the file system's facts, never an
+    empty one."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 1, 1, 5, None, 7, 0, 1, None),)),
+            "p.json",
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, None),)),
+        )
+    assert str(caught[0].message) == (
+        "c.csv changed since the values in p.json were learned (its file "
+        "system's facts differ: its change time, identity or device), so "
+        "sqlearn learned them again. Fix: save the pipeline again to keep the "
+        "new values."
+    )
+
+
+def test_a_file_whose_bytes_alone_changed_since_saved_says_so(tmp_path, monkeypatch):
+    """Every fact equal, only the bytes' hash differs (a file saved while
+    too fresh, rewritten within its clock's tick): the reason names the
+    bytes, never the file system's facts."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, "b" * 64, None),)),
+            "p.json",
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, "a" * 64, None),)),
+        )
+    assert str(caught[0].message) == (
+        "c.csv changed since the values in p.json were learned (its bytes "
+        "differ), so sqlearn learned them again. Fix: save the pipeline again "
+        "to keep the new values."
+    )
+
+
+@pytest.mark.parametrize(
+    ("saved", "now", "reason"),
+    [
+        # A key saved before every fact was read: its form, not a fact.
+        (
+            (1, 1),
+            (1, 1, 4, None, 7, 0, 1, None, None),
+            "sqlearn now keys its files another way",
+        ),
+        # Facts and bytes equal, the footer's digest not.
+        (
+            (1, 1, 4, None, 7, 0, 1, None, (3, "a" * 64)),
+            (1, 1, 4, None, 7, 0, 1, None, (3, "b" * 64)),
+            "its Parquet footer differs",
+        ),
+    ],
+)
+def test_a_file_key_of_another_form_or_footer_says_so(
+    tmp_path, monkeypatch, saved, now, reason
+):
+    """No fact differs: the reason says what does, never the facts."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin, ("file", ((real, *now),)), "p.json", ("file", ((real, *saved),))
+        )
+    assert f"were learned ({reason}), so" in str(caught[0].message)
 
 
 def test_a_glob_that_matches_other_files_says_which(tmp_path):
@@ -942,12 +1070,18 @@ def test_a_glob_that_matches_other_files_says_which(tmp_path):
             origin,
             (
                 "file",
-                ((str(tmp_path / "d1.csv"), 1, 1), (str(tmp_path / "d3.csv"), 1, 1)),
+                (
+                    (str(tmp_path / "d1.csv"), 1, 1, 1, None, 7, 0, 1, None),
+                    (str(tmp_path / "d3.csv"), 1, 1, 1, None, 8, 0, 1, None),
+                ),
             ),
             "p.json",
             (
                 "file",
-                ((str(tmp_path / "d1.csv"), 1, 1), (str(tmp_path / "d2.csv"), 1, 1)),
+                (
+                    (str(tmp_path / "d1.csv"), 1, 1, 1, None, 7, 0, 1, None),
+                    (str(tmp_path / "d2.csv"), 1, 1, 1, None, 9, 0, 1, None),
+                ),
             ),
         )
     text = str(caught[0].message)

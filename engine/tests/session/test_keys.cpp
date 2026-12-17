@@ -2,10 +2,14 @@
 /// The data keys: the content hash, the keys of files, and the tables of a
 /// database file, on DuckDB connections.
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 
 #include "duckdb.h"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/appender.hpp"
 #include "duckdb/main/connection.hpp"
@@ -22,10 +26,16 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <functional>
+// std::ios: misc-include-cleaner counts it used, include-what-you-use takes it
+// from <fstream>.
+#include <ios> // IWYU pragma: keep
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -45,6 +55,7 @@ namespace {
 
 using sq::core::UserError;
 using sq::session::content_key;
+using sq::session::file_facts;
 using sq::session::file_key;
 using sq::session::file_table;
 using sq::session::full_reads;
@@ -199,24 +210,29 @@ TEST_CASE("every content hash is one full read", "[keys]") {
     CHECK(full_reads() == before + 2);
 }
 
-TEST_CASE("a file's key is its real path, size and time", "[keys]") {
+TEST_CASE("a file's key is its facts, sorted by path", "[keys]") {
     Fixture f;
     const Folder folder;
     const auto b = folder.path / "b.csv";
     const auto a = folder.path / "a.csv";
     std::ofstream(b) << "x\n1\n2\n";
     std::ofstream(a) << "x\n1\n";
-    const auto keys = file_key(f.con, (folder.path / "*.csv").string());
+    // A moment past the margin: the files, just written, are not too fresh.
+    const auto later = std::chrono::system_clock::now() + std::chrono::minutes(1);
+    const auto keys = file_key(f.con, (folder.path / "*.csv").string(), later);
     REQUIRE(keys.size() == 2);
-    CHECK(keys.at(0).path == std::filesystem::canonical(a).string());
-    CHECK(keys.at(1).path == std::filesystem::canonical(b).string());
-    CHECK(keys.at(0).size == 4);
-    CHECK(keys.at(1).size == 6);
-    CHECK(keys.at(0).mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
-    CHECK(keys.at(0).mtime_ns == file_key(f.con, a.string()).at(0).mtime_ns);
+    CHECK(keys.at(0).facts == file_facts(a));
+    CHECK(keys.at(1).facts == file_facts(b));
+    CHECK(keys.at(0).facts.path == std::filesystem::canonical(a).string());
+    CHECK(keys.at(1).facts.path == std::filesystem::canonical(b).string());
+    CHECK(keys.at(0).facts.size == 4);
+    CHECK(keys.at(1).facts.size == 6);
+    CHECK_FALSE(keys.at(0).bytes.has_value());
+    CHECK(keys.at(0).facts.mtime_ns > 1'000'000'000LL * 1'000'000'000LL);
+    CHECK(keys.at(0).facts == file_key(f.con, a.string(), later).at(0).facts);
     std::filesystem::last_write_time(a,
                                      std::filesystem::last_write_time(a) + std::chrono::hours(1));
-    CHECK(file_key(f.con, a.string()).at(0).mtime_ns != keys.at(0).mtime_ns);
+    CHECK(file_key(f.con, a.string()).at(0).facts.mtime_ns != keys.at(0).facts.mtime_ns);
 }
 
 TEST_CASE("a glob matching nothing is named", "[keys]") {
@@ -655,4 +671,562 @@ TEST_CASE("generated writes and rollbacks give the key of the same rows built fr
             last = key;
         }
     });
+}
+
+namespace {
+
+using sq::session::byte_reads;
+using sq::session::file_signs;
+using sq::session::footer_reads;
+using sq::session::set_after_bytes_hook;
+using sq::session::SignBypass;
+
+/// A moment `offset` after a file's modification time.
+/// @param file The file.
+/// @param offset How long after its modification time.
+/// @return The moment, as `file_key` takes it.
+std::chrono::sys_time<std::chrono::nanoseconds> after_written(const std::filesystem::path &file,
+                                                              std::chrono::nanoseconds offset) {
+    const auto facts = file_facts(file);
+    return std::chrono::sys_time<std::chrono::nanoseconds>(
+        std::chrono::nanoseconds(std::max(facts.mtime_ns, facts.ctime_ns)) + offset);
+}
+
+/// The lowercase hex SHA-256 of a file's bytes, as DuckDB's `sha256` gives it.
+/// @param f The connection.
+/// @param file The file.
+/// @return The hash.
+std::string sha256_of(Fixture &f, const std::filesystem::path &file) {
+    const auto result =
+        f.con.Query("SELECT sha256(content) FROM read_blob('" + file.string() + "')");
+    REQUIRE_FALSE(result->HasError());
+    const auto chunk = result->Fetch();
+    REQUIRE(chunk);
+    return chunk->GetValue(0, 0).ToString();
+}
+
+/// Clears the tests' hook on every path.
+struct HookCleared {
+    HookCleared() = default;
+    HookCleared(const HookCleared &) = delete;
+    HookCleared(HookCleared &&) = delete;
+    HookCleared &operator=(const HookCleared &) = delete;
+    HookCleared &operator=(HookCleared &&) = delete;
+    ~HookCleared() { set_after_bytes_hook({}); }
+};
+
+} // namespace
+
+// Broken by: `file_key` taking no file as fresh (the margin 0): the fresh
+// read's key has no bytes; or recalling a fresh entry with no hash, so the
+// read once no longer fresh hashes nothing.
+TEST_CASE("a fresh file is hashed until it is not fresh, then known by its facts", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto fresh = after_written(file, std::chrono::seconds(1));
+    const auto old = after_written(file, std::chrono::seconds(11));
+    const auto hash = sha256_of(f, file);
+
+    // Fresh: every read hashes its bytes, which its key holds.
+    auto start = byte_reads();
+    const auto first = file_key(f.con, file.string(), fresh);
+    REQUIRE(first.size() == 1);
+    CHECK(first.at(0).bytes == hash);
+    CHECK(first.at(0).facts == file_facts(file));
+    CHECK(file_key(f.con, file.string(), fresh).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 2);
+    // A time in the future is fresh too.
+    start = byte_reads();
+    CHECK(
+        file_key(f.con, file.string(), after_written(file, -std::chrono::seconds(5))).at(0).bytes ==
+        hash);
+    CHECK(byte_reads() == start + 1);
+
+    // No longer fresh: hashed once more, then its key, bytes and all, from
+    // the memory with no read.
+    start = byte_reads();
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 1);
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(file_key(f.con, file.string(), old).at(0).bytes == hash);
+    CHECK(byte_reads() == start + 1);
+
+    // The oracle and a new process know it by its facts alone.
+    {
+        const SignBypass bypass;
+        CHECK_FALSE(file_key(f.con, file.string(), old).at(0).bytes.has_value());
+    }
+    file_signs().forget_all();
+    CHECK_FALSE(file_key(f.con, file.string(), old).at(0).bytes.has_value());
+    CHECK(byte_reads() == start + 1);
+}
+
+// Broken by: the memory recalling an entry remembered fresh when its facts
+// come back no longer fresh, without hashing again: a write in the same tick
+// after the fresh read keeps the old bytes' hash.
+TEST_CASE("a file rewritten in its tick after a fresh read is hashed again once not fresh",
+          "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto first = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    REQUIRE(first.at(0).bytes.has_value());
+    // A coarse clock (Windows') ties a rewrite's every fact with the first
+    // write's; here the memory is given the first bytes under the facts of
+    // the rewrite, as such a tie would leave it.
+    std::ofstream(file) << "x\n2\n";
+    const auto now = file_facts(file);
+    file_signs().forget_all();
+    file_signs().remember(
+        "file:" + now.path, now,
+        sq::session::FileMemo{.bytes = first.at(0).bytes.value_or(std::string{}), .fresh = true});
+    const auto start = byte_reads();
+    const auto later =
+        file_key(f.con, file.string(), after_written(file, std::chrono::seconds(11)));
+    CHECK(later.at(0).bytes == sha256_of(f, file));
+    CHECK(later.at(0).bytes != first.at(0).bytes);
+    CHECK(byte_reads() == start + 1);
+    // The new bytes, confirmed with the file no longer fresh, are known from
+    // then on with no read.
+    CHECK(
+        file_key(f.con, file.string(), after_written(file, std::chrono::seconds(12))).at(0).bytes ==
+        sha256_of(f, file));
+    CHECK(byte_reads() == start + 1);
+}
+
+// Broken by: `file_key` remembering a fresh file without reading its facts
+// again after the hash (or ignoring that they differ).
+TEST_CASE("a file changed during its read is not remembered", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    file_signs().forget_all();
+    const auto fresh = after_written(file, std::chrono::seconds(1));
+    const HookCleared cleared;
+    set_after_bytes_hook([&file] { std::ofstream(file) << "x\n1\n2\n"; });
+    const auto key = file_key(f.con, file.string(), fresh);
+    REQUIRE(key.size() == 1);
+    CHECK(key.at(0).bytes.has_value());
+    CHECK(file_signs().size() == 0);
+    // Unchanged during its read, it is remembered.
+    set_after_bytes_hook({});
+    static_cast<void>(file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1))));
+    CHECK(file_signs().size() == 1);
+    file_signs().forget_all();
+}
+
+// Broken by: `file_key` hashing every match's bytes (every file taken as
+// fresh), or reading each match's data (`full_reads`).
+TEST_CASE("a glob of 10,000 files none fresh reads no byte", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kFiles = 10'000;
+    const auto past = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    for (int i = 0; i < kFiles; ++i) {
+        const auto file = folder.path / std::format("f{:05}.csv", i);
+        std::ofstream(file) << "x\n" << i << "\n";
+        std::filesystem::last_write_time(file, past);
+    }
+    // The change time moved with the write: the margin is taken from a moment
+    // past it.
+    const auto now = after_written(folder.path / "f09999.csv", std::chrono::seconds(11));
+    const auto bytes = byte_reads();
+    const auto full = full_reads();
+    const auto keys = file_key(f.con, (folder.path / "*.csv").string(), now);
+    CHECK(keys.size() == kFiles);
+    CHECK(std::ranges::none_of(keys, [](const auto &key) { return key.bytes.has_value(); }));
+    CHECK(byte_reads() == bytes);
+    CHECK(full_reads() == full);
+    file_signs().forget_all();
+}
+
+// Broken by: `hash_bytes` letting its error out of `file_key` (catching
+// nothing), so an unreadable fresh file fails the read instead of keying
+// the whole input by its content.
+TEST_CASE("a fresh file whose bytes cannot be read keys the whole input by its content", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    std::filesystem::permissions(file, std::filesystem::perms::none);
+    const bool readable = std::ifstream(file).is_open(); // root reads anything
+    const auto start = byte_reads();
+    const auto keys = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+    if (!readable) {
+        CHECK(keys.empty());
+        CHECK(byte_reads() == start);
+    }
+}
+
+namespace {
+
+/// Write a Parquet file of 1000 rows and a few NULLs through DuckDB.
+/// @param f The connection.
+/// @param file Where.
+/// @param offset Added to every value, so two files differ in statistics.
+void write_parquet(Fixture &f, const std::filesystem::path &file, int offset) {
+    const auto result = f.con.Query(
+        std::format("COPY (SELECT range + {} AS a, CASE WHEN range % 10 = 0 THEN NULL ELSE "
+                    "'t' || range END AS b FROM range(1000)) TO '{}' (FORMAT parquet)",
+                    offset, file.string()));
+    REQUIRE(!result->HasError());
+}
+
+} // namespace
+
+/// The footer of a file of `write_parquet`'s rows with `offset`, written in a
+/// folder of its own.
+/// @param f The connection.
+/// @param offset As `write_parquet` takes it.
+/// @return The footer its key holds.
+sq::session::Footer footer_of_rows(Fixture &f, int offset) {
+    const Folder folder;
+    const auto file = folder.path / "reference.parquet";
+    write_parquet(f, file, offset);
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    return keys.at(0).footer.value_or(sq::session::Footer{});
+}
+
+// Broken by: `file_key` giving no footer, or reading it for a file that is
+// not Parquet.
+TEST_CASE("a Parquet file's key holds its row count and its footer's digest", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    const auto footer = keys.at(0).footer.value_or(sq::session::Footer{});
+    constexpr std::size_t kHexDigest = 64;
+    CHECK(footer.rows == 1000);
+    CHECK(footer.digest.size() == kHexDigest);
+    CHECK(footer.digest.find_first_not_of("0123456789abcdef") == std::string::npos);
+    // The same rows written elsewhere have the same footer.
+    CHECK(footer == footer_of_rows(f, 0));
+
+    const auto csv = folder.path / "d.csv";
+    std::ofstream(csv) << "x\n1\n";
+    CHECK_FALSE(file_key(f.con, csv.string()).at(0).footer.has_value());
+}
+
+// Broken by: the footer read taking its file's name as a glob: `a[1].parquet`
+// then matches `a1.parquet` and not itself.
+TEST_CASE("a Parquet file whose name holds glob characters is read as itself", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kOther = 5000;
+#ifdef _WIN32
+    const std::string name = "a[1].parquet"; // Windows forbids * and ? in a name
+#else
+    const std::string name = "a[1]*?.parquet";
+    write_parquet(f, folder.path / "a1xy.parquet", kOther);
+#endif
+    write_parquet(f, folder.path / "a1.parquet", kOther);
+    write_parquet(f, folder.path / name, 0);
+    // The user's glob finds the file (`[[]` is a literal bracket); its footer
+    // must then be read from that file, not from what its name would match.
+    const auto keys = file_key(f.con, (folder.path / "a[[]1]*").string());
+    REQUIRE(keys.size() == 1);
+    const auto footer = keys.at(0).footer.value_or(sq::session::Footer{});
+    CHECK(footer == footer_of_rows(f, 0));
+    CHECK(footer != footer_of_rows(f, kOther));
+}
+
+// Broken by: a footer read on a recall, so a glob of many files costs a
+// query a file on every read with nothing changed.
+TEST_CASE("a recalled Parquet key reads no footer", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    file_signs().forget_all();
+    auto start = footer_reads();
+    const auto first = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    CHECK(footer_reads() == start + 1);
+    // No longer fresh: confirmed once more, and remembered so.
+    const auto old = after_written(file, std::chrono::seconds(11));
+    const auto second = file_key(f.con, file.string(), old);
+    CHECK(footer_reads() == start + 2);
+    start = footer_reads();
+    const auto bytes = byte_reads();
+    const auto third = file_key(f.con, file.string(), old);
+    CHECK(footer_reads() == start);
+    CHECK(byte_reads() == bytes);
+    CHECK(third.at(0).footer == first.at(0).footer);
+    CHECK(third.at(0).footer == second.at(0).footer);
+    CHECK(third.at(0).footer.has_value());
+}
+
+// Broken by: a file never learned fresh not being remembered, so an old
+// Parquet file reads its footer on every read.
+TEST_CASE("an old Parquet file's footer is read once, then recalled", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kFiles = 5;
+    for (int i = 0; i < kFiles; ++i) {
+        write_parquet(f, folder.path / std::format("p{}.parquet", i), i);
+    }
+    file_signs().forget_all();
+    const auto old = after_written(folder.path / "p4.parquet", std::chrono::seconds(11));
+    const auto pattern = (folder.path / "*.parquet").string();
+    const auto footers = footer_reads();
+    const auto bytes = byte_reads();
+    const auto first = file_key(f.con, pattern, old);
+    CHECK(footer_reads() == footers + kFiles);
+    const auto second = file_key(f.con, pattern, old);
+    CHECK(footer_reads() == footers + kFiles); // recalled: no footer read
+    CHECK(byte_reads() == bytes);
+    REQUIRE(second.size() == kFiles);
+    for (std::size_t i = 0; i < second.size(); ++i) {
+        CHECK(second.at(i).footer.has_value());
+        CHECK(second.at(i).footer == first.at(i).footer);
+        CHECK(second.at(i).facts == first.at(i).facts);
+        CHECK_FALSE(second.at(i).bytes.has_value());
+    }
+    // The oracle, which remembers nothing, gives the same key.
+    const SignBypass bypass;
+    const auto oracle = file_key(f.con, pattern, old);
+    for (std::size_t i = 0; i < oracle.size(); ++i) {
+        CHECK(oracle.at(i).footer == second.at(i).footer);
+    }
+}
+
+// Broken by: the footer read reaching beyond the file's end (the data pages).
+TEST_CASE("a Parquet footer is one read at the file's end", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    REQUIRE(!f.con.Query("CALL enable_logging('FileSystem')")->HasError());
+    static_cast<void>(file_key(f.con, file.string()));
+    const auto logged = f.con.Query(
+        "SELECT count(*), max(CAST(regexp_extract(message, '\"bytes\":\"(\\d+)\"', 1) AS "
+        "BIGINT)), max(CAST(regexp_extract(message, '\"pos\":\"(\\d+)\"', 1) AS BIGINT)) "
+        "FROM duckdb_logs WHERE type = 'FileSystem' AND message LIKE '%\"op\":\"READ\"%'");
+    REQUIRE(!logged->HasError());
+    const auto chunk = logged->Fetch();
+    REQUIRE(chunk);
+    const auto size = static_cast<std::int64_t>(std::filesystem::file_size(file));
+    const auto reads = chunk->GetValue(0, 0).GetValue<std::int64_t>();
+    const auto bytes = chunk->GetValue(1, 0).GetValue<std::int64_t>();
+    const auto pos = chunk->GetValue(2, 0).GetValue<std::int64_t>();
+    CHECK(reads == 1);
+    CHECK(bytes <= 262144);
+    CHECK(pos + bytes == size); // it ends at the file's end
+}
+
+// Broken by: the footer read taking the data pages: a file whose data pages
+// are destroyed and footer intact would then fail to key.
+TEST_CASE("a Parquet file's footer is read without its data pages", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    const auto before = file_key(f.con, file.string()).at(0);
+    const auto size = std::filesystem::file_size(file);
+    constexpr std::streamoff kPastMagic = 8;
+    constexpr std::size_t kDamaged = 64;
+    {
+        // Destroy the first bytes, the data pages, past the 4-byte magic.
+        std::fstream out(file, std::ios::in | std::ios::out | std::ios::binary);
+        out.seekp(kPastMagic);
+        out << std::string(kDamaged, '\x7f');
+    }
+    REQUIRE(std::filesystem::file_size(file) == size);
+    const auto fulls = full_reads();
+    const auto bytes = byte_reads();
+    const auto after = file_key(f.con, file.string());
+    REQUIRE(after.size() == 1);
+    CHECK(after.at(0).footer == before.footer);
+    CHECK(full_reads() == fulls);
+    CHECK(byte_reads() == bytes + 1); // fresh: its bytes, never its footer, are the read
+}
+
+// Broken by: two Parquet files of one size and times keyed alike whatever
+// their statistics.
+TEST_CASE("Parquet files of other statistics have other footers", "[keys]") {
+    constexpr int kOtherRange = 5000;
+    Fixture f;
+    const Folder folder;
+    write_parquet(f, folder.path / "a.parquet", 0);
+    write_parquet(f, folder.path / "b.parquet", kOtherRange);
+    const auto a = file_key(f.con, (folder.path / "a.parquet").string()).at(0);
+    const auto b = file_key(f.con, (folder.path / "b.parquet").string()).at(0);
+    CHECK(a.footer != b.footer);
+}
+
+// Broken by: a file named `.parquet` that is not Parquet failing the read, or
+// being keyed by its facts alone.
+TEST_CASE("a .parquet file whose footer cannot be read keys the whole input by its content",
+          "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    std::ofstream(file) << "not parquet at all\n";
+    CHECK(file_key(f.con, file.string()).empty());
+}
+
+// Broken by: the key holding the footer's whole text, which grows with the
+// row groups and columns (2.5 MB for one large file).
+TEST_CASE("a Parquet file's key holds its footer's digest, small whatever its columns", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "wide.parquet";
+    constexpr int kColumns = 200;
+    constexpr std::size_t kHexDigest = 64;
+    std::string columns;
+    for (int i = 0; i < kColumns; ++i) {
+        columns += std::format("{}'text' || range AS c{}", i == 0 ? "" : ", ", i);
+    }
+    REQUIRE_FALSE(
+        f.con
+            .Query(std::format("COPY (SELECT {} FROM range(100)) TO '{}' (FORMAT parquet)", columns,
+                               file.string()))
+            ->HasError());
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    CHECK(keys.at(0).footer.value_or(sq::session::Footer{}).rows == 100);
+    CHECK(keys.at(0).footer.value_or(sq::session::Footer{}).digest.size() == kHexDigest);
+}
+
+namespace {
+
+/// Write a Parquet file of the rows 0 to 998 and then `last`.
+/// @param f The connection.
+/// @param file Where.
+/// @param last The last row's value.
+void write_with_last(Fixture &f, const std::filesystem::path &file, int last) {
+    const auto result = f.con.Query(
+        std::format("COPY (SELECT CASE WHEN range = 999 THEN {} ELSE range END AS x FROM "
+                    "range(1000)) TO '{}' (FORMAT parquet)",
+                    last, file.string()));
+    REQUIRE(!result->HasError());
+}
+
+} // namespace
+
+// Broken by: a digest that leaves out a statistic: two files whose footers
+// differ in one maximum alone would key alike.
+TEST_CASE("a Parquet footer differing in one statistic has another digest", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.parquet";
+    const auto b = folder.path / "b.parquet";
+    // The same rows but the last, 999 or 1000: only the maximum differs.
+    constexpr int kLast = 999;
+    constexpr int kOtherLast = 1000;
+    write_with_last(f, a, kLast);
+    write_with_last(f, b, kOtherLast);
+    const auto fa = file_key(f.con, a.string()).at(0).footer;
+    const auto fb = file_key(f.con, b.string()).at(0).footer;
+    REQUIRE(fa.has_value());
+    REQUIRE(fb.has_value());
+    CHECK(fa.value_or(sq::session::Footer{}).rows == fb.value_or(sq::session::Footer{}).rows);
+    CHECK(fa != fb);
+}
+
+// Broken by: a glob of more old files than the memory holds remembering
+// them: each read then thrashes the memory, forgetting every other file's
+// entry, and pays every footer again anyway.
+TEST_CASE("a glob past the memory's bound remembers none of its old files", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const Folder elsewhere;
+    constexpr std::size_t kMatches = sq::session::FileMemory::kBound + 1;
+    const auto kept = elsewhere.path / "kept.parquet";
+    write_parquet(f, kept, 0);
+    const auto model = folder.path / "f00000.parquet";
+    write_parquet(f, model, 0);
+    for (std::size_t i = 1; i < kMatches; ++i) {
+        std::filesystem::copy_file(model, folder.path / std::format("f{:05}.parquet", i));
+    }
+    const auto now = after_written(folder.path / std::format("f{:05}.parquet", kMatches - 1),
+                                   std::chrono::seconds(11));
+    const auto pattern = (folder.path / "*.parquet").string();
+    file_signs().forget_all();
+    // Another old file, remembered: recalled with no footer read.
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    auto start = footer_reads();
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    CHECK(footer_reads() == start);
+
+    start = footer_reads();
+    const auto first = file_key(f.con, pattern, now);
+    CHECK(footer_reads() == start + kMatches);
+    const auto second = file_key(f.con, pattern, now);
+    CHECK(footer_reads() == start + 2 * kMatches);
+    CHECK(file_signs().size() == 1); // the other file's entry alone
+    REQUIRE(second.size() == kMatches);
+    {
+        const SignBypass bypass;
+        const auto oracle = file_key(f.con, pattern, now);
+        REQUIRE(oracle.size() == kMatches);
+        for (std::size_t i = 0; i < kMatches; ++i) {
+            CHECK(second.at(i).facts == oracle.at(i).facts);
+            CHECK(second.at(i).bytes == oracle.at(i).bytes);
+            CHECK(second.at(i).footer == oracle.at(i).footer);
+        }
+    }
+    // The other file's entry survived both reads.
+    start = footer_reads();
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    CHECK(footer_reads() == start);
+    file_signs().forget_all();
+}
+
+// Broken by: a match gone between the glob and its facts being skipped (the
+// rest then keyed by facts though DuckDB reads another set of files), or its
+// error leaving `file_key` (a failed read, or a crash).
+TEST_CASE("a match gone after the glob keys the rest of the glob by its content", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.csv";
+    const auto b = folder.path / "b.csv";
+    std::ofstream(a) << "x\n1\n";
+    std::ofstream(b) << "x\n2\n";
+    file_signs().forget_all();
+    const HookCleared cleared;
+    // Run after the first match's bytes are hashed (both are fresh), so the
+    // second is gone between the glob and its facts.
+    set_after_bytes_hook([&b] { std::filesystem::remove(b); });
+    const auto named = key_named(f.con, Named::file, (folder.path / "*.csv").string(), true, false);
+    set_after_bytes_hook({});
+    CHECK(named.files.empty());
+    REQUIRE(named.content.has_value());
+    const auto alone = content_key(f.con, "SELECT * FROM '" + a.string() + "'");
+    CHECK(named.content.value_or(alone).rows == 1);
+    CHECK(named.content.value_or(alone).hash == alone.hash);
+    file_signs().forget_all();
+}
+
+// Broken by: the vanished matches' error reaching the user as anything but
+// DuckDB's own refusal to read what no longer exists.
+TEST_CASE("a glob whose every match is gone after the glob is refused, never a crash", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.csv";
+    const auto b = folder.path / "b.csv";
+    std::ofstream(a) << "x\n1\n";
+    std::ofstream(b) << "x\n2\n";
+    file_signs().forget_all();
+    const HookCleared cleared;
+    set_after_bytes_hook([&a, &b] {
+        std::filesystem::remove(a);
+        std::filesystem::remove(b);
+    });
+    CHECK_THROWS_AS(key_named(f.con, Named::file, (folder.path / "*.csv").string(), true, false),
+                    UserError);
+    set_after_bytes_hook({});
+    file_signs().forget_all();
 }

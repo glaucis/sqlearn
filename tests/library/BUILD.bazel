@@ -91,6 +91,12 @@ sq_pytest_files(
                     "SQ_SHARED_FOLDER is unset"
                 ),
             },
+            # With its own skipif reason; Linux and macOS run it.
+            "skips_on": {"windows": {
+                "test_change_files.py::test_a_path_that_is_not_a_regular_file_is_refused": (
+                    "no FIFO on Windows"
+                ),
+            }},
         },
         # Arrow's and Polars' inputs cross the engine's binding; incompatible
         # on Windows, where pyarrow has no arm64 wheel (SQ_WINDOWS_NOT_BUILT).

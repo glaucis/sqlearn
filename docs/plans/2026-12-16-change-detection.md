@@ -37,6 +37,10 @@ Catch2, RapidCheck, pytest, Hypothesis, Bazel under `just`.
 - A sign that can return to an earlier value is never a key: no address, no
   block id, no size that resets.
 - The sign is read before the data.
+- Two memories, each bounded at 4096 entries, the least recently used
+  dropped: the memory of signs (tables and views, part 3) and the memory of
+  files (part 4); a glob of more matches than that remembers none of its
+  files not fresh (2026-12-17, part 4's final review).
 - No public API change: `tests/public_api.txt` stays as it is.
 - No benchmark runs without Tomas's go-ahead (ADR 0072).
 - Nothing is downloaded or installed without Tomas's go-ahead; no request
@@ -76,7 +80,7 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 | 1 | The trial: each unproven point shown or refuted | [part 1](archived/2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 |
 | 2 | The tests of the spec's §4.6, proving today's hash | [part 2](archived/2026-12-16-change-detection-part-2-tests.md) | built and merged 2026-12-16 (`0fe5bea9`) |
 | 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](archived/2026-12-16-change-detection-part-3-tables.md) | built and merged 2026-12-17 (`ee4b4d01`) |
-| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](2026-12-16-change-detection-part-4-files.md) | to do |
+| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](archived/2026-12-16-change-detection-part-4-files.md) | built 2026-12-17 on `change-detection-part-4`, not merged |
 | 5 | E1: relations | [part 5](2026-12-16-change-detection-part-5-relations.md) | to do |
 | 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | [part 6](2026-12-16-change-detection-part-6-documents.md) | to do |
 

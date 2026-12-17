@@ -5,7 +5,11 @@
 /// the session joins it.
 #pragma once
 
+#include "session/facts.hpp"
+
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -99,22 +103,91 @@ struct ContentKey {
 ///         atomic count never reset; a test takes two readings and compares.
 [[nodiscard]] std::uint64_t full_reads() noexcept;
 
-/// What one local file is known by.
-struct FileStat {
-    /// The file's real path (links resolved).
-    std::string path;
-    /// Its size in bytes.
-    std::uint64_t size;
-    /// Its modification time, in nanoseconds since the Unix epoch.
-    std::int64_t mtime_ns;
+/// Count the hashes of a file's bytes made in this process.
+/// @return The number of files whose bytes `file_key` hashed (one a file a
+///         read), an atomic count never reset; a test takes two readings.
+[[nodiscard]] std::uint64_t byte_reads() noexcept;
+
+/// Count the Parquet footers read in this process.
+/// @return The number of footers `file_key` read (one query a file), an
+///         atomic count never reset; a test takes two readings.
+[[nodiscard]] std::uint64_t footer_reads() noexcept;
+
+/// A Parquet file's footer as a key holds it, never its text, which grows
+/// with the row groups and columns (megabytes for a large file).
+struct Footer {
+    /// Its row count, the row groups' sum.
+    std::int64_t rows;
+    /// The lowercase hex SHA-256 of the footer's text: each row group's rows
+    /// and bytes and, per column, offset, path, minimum, maximum and null
+    /// count, every part length-prefixed (a NULL is its own mark), so equal
+    /// footers alone give equal digests.
+    std::string digest;
+    auto operator<=>(const Footer &) const = default;
 };
 
-/// Key the files a path or glob names.
+/// What one local file is known by (spec 4.3, B1): every fact its file
+/// system keeps, and the hash of its bytes when its facts alone may not
+/// follow its data.
+struct FileStat {
+    /// The file's facts: real path, size, times, identity and device.
+    FileFacts facts;
+    /// The lowercase hex SHA-256 of its bytes, or nothing when the facts
+    /// alone key it.
+    std::optional<std::string> bytes;
+    /// A Parquet file's footer, read from the file's end alone, as its row
+    /// count and digest; nothing for a file DuckDB does not read as Parquet.
+    /// It is read when the key is computed, and recalled with the key.
+    std::optional<Footer> footer;
+};
+
+/// How close to the moment sqlearn looks a file's modification or change
+/// time makes it too fresh to be known by its facts alone (spec 4.3): a
+/// rewrite within one clock tick can leave every fact the same (Windows'
+/// ticks, the trial's T13). DuckDB's own margin for its file cache.
+inline constexpr std::chrono::seconds kFreshMargin{10};
+
+/// Key the files a path or glob names by their facts, and by their bytes'
+/// hash too when too fresh (spec 4.3). Each match's facts are read before
+/// any byte. A match whose modification or change time is within
+/// `kFreshMargin` (the tests' `set_fresh_margin`) of `now`, or after it, is
+/// hashed, its facts read again
+/// after: equal, it is remembered fresh (the memory of files, `file_signs`);
+/// different, the key is given and nothing remembered. A match remembered
+/// fresh under equal facts, no longer fresh, is hashed once more: the same
+/// bytes and facts are remembered as no longer fresh, and from then on its
+/// key, bytes' hash included, comes from the memory with no read. Any other
+/// match is keyed by its facts alone, with no byte read: a Parquet file's
+/// footer is read, and the match remembered (its facts read again after the
+/// footer, and equal), so a later read recalls it with no read at all;
+/// unless the glob has more matches than the memory holds, when none of its
+/// matches not fresh is remembered and each read reads their footers again.
+/// A match gone since the glob, or whose facts or bytes cannot be read,
+/// keys the whole input by its content.
 /// @param con The connection whose `glob` finds them.
 /// @param pattern A path or glob.
-/// @return Each match, sorted by the path DuckDB gave.
-/// @throws core::UserError When nothing matches.
-[[nodiscard]] std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern);
+/// @param now The moment sqlearn looks: the clock, or a moment a test
+///        gives.
+/// @return Each match, sorted by the path DuckDB gave; empty when the facts or
+///         the bytes of a regular file it matches cannot be read (a name the
+///         system refuses, no permission), so the caller keys the whole input
+///         by its content.
+/// @throws core::UserError When nothing matches; a folder, FIFO, device or
+///         socket matches nothing.
+[[nodiscard]] std::vector<FileStat>
+file_key(duckdb::Connection &con, std::string_view pattern,
+         std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
+
+/// The tests' seam: set the margin of the "too fresh" rule (0 makes no file
+/// written in the past fresh, so the facts alone decide); `kFreshMargin`
+/// puts it back. Process-wide.
+/// @param margin The margin.
+void set_fresh_margin(std::chrono::nanoseconds margin) noexcept;
+
+/// The tests' seam: run after a file's bytes are hashed, before its facts
+/// are read again, on this thread; an empty function clears it.
+/// @param hook What to run.
+void set_after_bytes_hook(std::function<void()> hook);
 
 /// A table's storage, read from metadata: no row is scanned.
 struct Storage {
@@ -218,8 +291,9 @@ enum class Named : std::uint8_t {
 [[nodiscard]] std::string from_sql(duckdb::Connection &con, Named kind, std::string_view text);
 
 /// What a string names, read and keyed (spec 4.3). Exactly one key is set:
-/// `content` for a table or view and for a remote file, else `files` for a
-/// local file or glob.
+/// `content` for a table or view, for a remote file and for a local file or
+/// glob a regular file of which has no facts, else `files` for a local file
+/// or glob.
 struct NamedData {
     /// A query reading it.
     std::string from;
@@ -234,9 +308,9 @@ struct NamedData {
 };
 
 /// Read and key what a string names: a local file or glob by each match's
-/// real path, size and modification time; any table or view, a table of a
-/// database file included (with `notice_edit`'s warning when `learning`), and
-/// a remote file, by the content hash.
+/// facts (`file_key`), or by the content hash when a match has none; any
+/// table or view, a table of a database file included (with `notice_edit`'s
+/// warning when `learning`), and a remote file, by the content hash.
 /// @param con The connection `classify` ran on.
 /// @param kind What `classify` answered.
 /// @param text The string.

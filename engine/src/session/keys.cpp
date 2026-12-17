@@ -1,9 +1,12 @@
 /// @file
-/// The data keys: the content hash, the keys of local files, and the tables
+/// The data keys: the content hash, the keys of local files (by their facts,
+/// and their bytes when too fresh), and the tables
 /// of a database file with the memory that notices an edit in place.
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/internal.hpp"
 #include "session/session.hpp"
+#include "session/signs.hpp"
 
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
@@ -13,26 +16,36 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "mbedtls/include/mbedtls_wrapper.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <functional>
+// std::ios and std::streamsize: misc-include-cleaner counts it used,
+// include-what-you-use takes them from <fstream>.
+#include <ios> // IWYU pragma: keep
 #include <map>
 #include <mutex>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
+// std::ratio, a duration's period: include-what-you-use counts it used,
+// misc-include-cleaner does not.
+#include <ratio> // IWYU pragma: keep
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
 #include <vector>
-#include <version> // IWYU pragma: keep
 
 namespace sq::session {
 
@@ -50,6 +63,21 @@ namespace {
 /// The content hashes computed so far.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::uint64_t> full_read_count{0};
+
+/// The files whose bytes were hashed so far.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint64_t> byte_read_count{0};
+
+/// The Parquet footers read so far.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint64_t> footer_read_count{0};
+
+/// The default margin of the "too fresh" rule, in nanoseconds.
+constexpr std::int64_t kFreshMarginNs = std::chrono::nanoseconds(kFreshMargin).count();
+
+/// The margin of the "too fresh" rule, which the tests alone change.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::int64_t> fresh_margin_ns{kFreshMarginNs};
 
 /// The sort of the memory of the last reads: a database file and a table.
 using Place = std::pair<std::string, std::string>;
@@ -73,19 +101,6 @@ Memory &memory() {
 /// @return True when a row group is edited or a segment unwritten.
 bool pending(const Storage &s) {
     return !s.edited_groups.empty() || s.unwritten != 0;
-}
-
-/// Convert a file's time to nanoseconds since the Unix epoch.
-/// @param time The file system's time.
-/// @return The nanoseconds, as `st_mtime_ns`.
-std::int64_t nanoseconds(std::filesystem::file_time_type time) {
-#if defined(_LIBCPP_VERSION)
-    // libc++ has no clock_cast, and its file clock counts from the Unix epoch.
-    const auto system = std::chrono::file_clock::to_sys(time);
-#else
-    const auto system = std::chrono::clock_cast<std::chrono::system_clock>(time);
-#endif
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(system.time_since_epoch()).count();
 }
 
 /// What a column adds to its row's hash beside DuckDB's own.
@@ -183,34 +198,306 @@ ContentKey content_key(duckdb::Connection &con, std::string_view from_sql) {
     return key;
 }
 
-std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern) {
-    const auto found =
-        run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
-    std::vector<FileStat> stats;
-    while (const auto chunk = found->Fetch()) {
-        for (std::size_t row = 0; row < chunk->size(); ++row) {
-            const std::filesystem::path match(chunk->GetValue(0, row).ToString());
-            std::error_code ec;
-            auto real = std::filesystem::canonical(match, ec);
-            if (ec) {
-                real = match;
+namespace {
+
+/// The tests' hook, run after a file's bytes are hashed and before its facts
+/// are read again.
+thread_local std::function<void()>
+    after_bytes_hook; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+/// How many bytes a file is hashed by at a time: the file is never held in
+/// memory whole.
+constexpr std::size_t kChunk = std::size_t{1} << 20U;
+
+/// The error for a file whose bytes cannot be hashed.
+/// @param facts Its facts, whose path is UTF-8 already: a name the system's
+///        code page cannot spell (Windows) is shown as it is.
+/// @param why What failed.
+/// @return The error, which `file_key` turns into the whole input's content
+///         hash.
+core::UserError unhashable(const FileFacts &facts, std::string_view why) {
+    return {std::format("The file '{}' cannot be read.", facts.path), std::string(why),
+            "Check that the path names an existing file sqlearn may read."};
+}
+
+/// Hash a file's bytes, streamed in chunks through DuckDB's own SHA-256.
+/// @param file The file.
+/// @param facts Its facts, read just before.
+/// @return The lowercase hex SHA-256 of its bytes.
+/// @throws core::UserError When it cannot be opened or read whole (a read
+///         ending before its size, as a lock or an error mid-stream leaves
+///         it); no other exception leaves it.
+std::string hash_bytes(const std::filesystem::path &file, const FileFacts &facts) {
+    try {
+        std::ifstream in(file, std::ios::binary);
+        if (!in) {
+            throw unhashable(facts, "It could not be opened.");
+        }
+        duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
+        std::string chunk(kChunk, '\0');
+        std::uint64_t hashed = 0;
+        while (in) {
+            in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+            const auto got = static_cast<std::size_t>(in.gcount());
+            if (got == 0) {
+                break;
             }
-            const auto size = std::filesystem::file_size(real, ec);
-            if (ec) {
-                continue; // gone since the glob: it matches nothing now
+            if (got < chunk.size()) {
+                chunk.resize(got);
             }
-            const auto time = std::filesystem::last_write_time(real, ec);
-            if (ec) {
-                continue;
-            }
-            stats.push_back({real.string(), size, nanoseconds(time)});
+            state.AddString(chunk);
+            hashed += got;
+        }
+        if (in.bad() || hashed != facts.size) {
+            throw unhashable(facts, "Its bytes could not be read whole.");
+        }
+        ++byte_read_count;
+        std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
+        state.FinishHex(hex.data());
+        return hex;
+    } catch (const std::runtime_error &error) {
+        // A stream's or the hash's own error (std::ios_base::failure and
+        // std::system_error are runtime errors): unreadable, never a crash.
+        throw unhashable(facts, error.what());
+    }
+}
+
+/// Say whether a file's facts are too fresh to know it by alone.
+/// @param facts Its facts.
+/// @param now The moment sqlearn looks.
+/// @return True when its modification or change time is within the margin of
+///         `now`, or after it.
+bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    const auto since =
+        (now - std::chrono::nanoseconds(fresh_margin_ns.load())).time_since_epoch().count();
+    return facts.mtime_ns > since || facts.ctime_ns > since;
+}
+
+/// Say whether DuckDB reads a path as Parquet: its suffix, as it decides for
+/// `FROM '<path>'` (a `.gz` or `.zst` after it ignored, case ignored). The
+/// path is a real path, so no `?` option follows it.
+/// @param path The file's path.
+/// @return True for `.parquet`.
+bool is_parquet(const std::string &path) {
+    std::string lower(path);
+    // ASCII alone: DuckDB compares the suffix so, whatever the locale.
+    std::ranges::transform(lower, lower.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    for (const std::string_view compression : {".gz", ".zst"}) {
+        if (lower.ends_with(compression)) {
+            lower.resize(lower.size() - compression.size());
+            break;
         }
     }
-    if (stats.empty()) {
+    return lower.ends_with(".parquet");
+}
+
+/// Escape a path so DuckDB's glob takes it literally: each of `*`, `?` and
+/// `[` is put in a bracket (`[*]`), which matches itself, and on POSIX a
+/// backslash too (the glob's escape; on Windows it separates folders).
+/// @param path A real path.
+/// @return A pattern matching that path alone.
+std::string escaped(const std::string &path) {
+#ifdef _WIN32
+    constexpr std::string_view special = "*?[";
+#else
+    constexpr std::string_view special = "*?[\\";
+#endif
+    std::string out;
+    for (const char c : path) {
+        if (special.contains(c)) {
+            out += '[';
+            out += c;
+            out += ']';
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+/// The footer's text of one value: its length and text, or a mark for NULL.
+/// @param value A footer column's value.
+/// @param out The text so far.
+void add_part(const duckdb::Value &value, std::string &out) {
+    if (value.IsNull()) {
+        out += "n;";
+        return;
+    }
+    const auto text = value.ToString();
+    out += std::to_string(text.size()) + ":" + text + ";";
+}
+
+/// Read a Parquet file's footer in one query, which DuckDB answers from the
+/// file's end alone: for each row group its rows and bytes, and per column
+/// the offset, path, minimum, maximum and null count. Never the data pages,
+/// and not a byte read. The footer's text is hashed a chunk of rows at a
+/// time, never held whole.
+/// @param con The connection.
+/// @param path The file's real path.
+/// @return Its row count and its text's digest, equal for equal footers.
+/// @throws core::UserError When DuckDB cannot read it as Parquet.
+Footer parquet_footer(duckdb::Connection &con, const std::string &path) {
+    // The query's columns: a row group's three, then a column's six.
+    constexpr std::size_t kFirstColumnPart = 3;
+    constexpr std::size_t kFooterColumns = 9;
+    const auto stats = run(con,
+                           "SELECT row_group_id, row_group_num_rows, row_group_bytes, column_id, "
+                           "file_offset, path_in_schema, stats_min, stats_max, stats_null_count "
+                           "FROM parquet_metadata(" +
+                               literal(escaped(path)) + ") ORDER BY row_group_id, column_id",
+                           "the footer");
+    ++footer_read_count;
+    duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
+    std::int64_t rows = 0;
+    bool first = true;
+    duckdb::Value group;
+    while (const auto chunk = stats->Fetch()) {
+        std::string body;
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            if (const auto id = chunk->GetValue(0, row); first || id != group) {
+                first = false;
+                group = id;
+                rows += chunk->GetValue(1, row).GetValue<std::int64_t>();
+                body += 'G';
+                add_part(id, body);
+                add_part(chunk->GetValue(1, row), body);
+                add_part(chunk->GetValue(2, row), body);
+            }
+            body += 'C';
+            for (std::size_t col = kFirstColumnPart; col < kFooterColumns; ++col) {
+                add_part(chunk->GetValue(col, row), body);
+            }
+        }
+        state.AddString(body);
+    }
+    std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
+    state.FinishHex(hex.data());
+    return {.rows = rows, .digest = std::move(hex)};
+}
+
+/// Read a file's footer when DuckDB reads it as Parquet.
+/// @param con The connection.
+/// @param facts The file's facts.
+/// @return Its footer, or nothing for any other file.
+std::optional<Footer> footer_of(duckdb::Connection &con, const FileFacts &facts) {
+    if (!is_parquet(facts.path)) {
+        return std::nullopt;
+    }
+    return parquet_footer(con, facts.path);
+}
+
+/// Key one match: by its facts, and its bytes' hash when too fresh or learned
+/// so (the rule at `file_key`).
+/// @param file The match.
+/// @param now The moment sqlearn looks.
+/// @param remember_old Whether a match never learned fresh is remembered:
+///        not for a glob of more matches than the memory holds, which would
+///        only push every entry out, its own included, on every read.
+/// @return Its key.
+/// @throws core::UserError When its facts or bytes cannot be read.
+FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
+                 std::chrono::sys_time<std::chrono::nanoseconds> now, bool remember_old) {
+    auto facts = file_facts(file);
+    const auto source = "file:" + facts.path;
+    const bool fresh = too_fresh(facts, now);
+    const auto memo = file_signs().recall(source, facts);
+    if (!fresh && memo && !memo->fresh) {
+        // Confirmed when no longer fresh, its facts unchanged since: no write
+        // came after that hash without moving a fact.
+        return {.facts = std::move(facts), .bytes = memo->bytes, .footer = memo->footer};
+    }
+    if (!fresh && !memo) {
+        // Never learned fresh: its facts alone are its key, and its footer.
+        // Both are remembered, so a later read recalls them with no footer
+        // read, when its facts did not move during this one; a file nothing
+        // was read of (not Parquet) needs no second look at its facts.
+        auto footer = footer_of(con, facts);
+        if (remember_old && (!footer || file_facts(file) == facts)) {
+            file_signs().remember(
+                source, facts, FileMemo{.bytes = std::nullopt, .fresh = false, .footer = footer});
+        }
+        return {.facts = std::move(facts), .bytes = std::nullopt, .footer = std::move(footer)};
+    }
+    // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
+    // and remember them only when its facts did not move during the read.
+    // The footer is read after the facts, only when the key is computed.
+    auto footer = footer_of(con, facts);
+    auto bytes = hash_bytes(file, facts);
+    if (after_bytes_hook) {
+        after_bytes_hook();
+    }
+    if (file_facts(file) == facts) {
+        file_signs().remember(source, facts,
+                              FileMemo{.bytes = bytes, .fresh = fresh, .footer = footer});
+    }
+    return {.facts = std::move(facts), .bytes = std::move(bytes), .footer = std::move(footer)};
+}
+
+} // namespace
+
+std::uint64_t footer_reads() noexcept {
+    return footer_read_count.load();
+}
+
+std::uint64_t byte_reads() noexcept {
+    return byte_read_count.load();
+}
+
+void set_fresh_margin(std::chrono::nanoseconds margin) noexcept {
+    fresh_margin_ns.store(margin.count());
+}
+
+void set_after_bytes_hook(std::function<void()> hook) {
+    after_bytes_hook = std::move(hook);
+}
+
+std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern,
+                               std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    const auto found =
+        run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
+    std::vector<std::filesystem::path> matches;
+    while (const auto chunk = found->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            // DuckDB's text is UTF-8: a path made from a plain string would
+            // read it in Windows' code page.
+            const auto text = chunk->GetValue(0, row).ToString();
+            matches.emplace_back(std::u8string(text.begin(), text.end()));
+        }
+    }
+    const bool remember_old = matches.size() <= FileMemory::kBound;
+    std::vector<FileStat> stats;
+    bool unknown = false;
+    for (const auto &match : matches) {
+        try {
+            stats.push_back(key_one(con, match, now, remember_old));
+        } catch (const core::UserError &) {
+            std::error_code ec;
+            const auto status = std::filesystem::status(match, ec);
+            if (!ec && std::filesystem::exists(status) &&
+                !std::filesystem::is_regular_file(status)) {
+                // A folder, FIFO, device or socket is no file: it matches
+                // nothing, so DuckDB never opens it (a FIFO with no writer
+                // would block the read).
+                continue;
+            }
+            // A regular file whose facts or bytes cannot be read (a name the
+            // system refuses, no permission), or one gone since the glob: no
+            // key follows this match's data. The whole input is then hashed,
+            // so its key is one kind, never some matches by their facts and
+            // others by their content.
+            unknown = true;
+        }
+    }
+    if (stats.empty() && !unknown) {
         throw core::UserError(std::format("No file matches '{}'.", pattern),
                               "The path or glob names no file that exists.",
                               "Check the path or glob; it must point at existing .parquet, .csv "
                               "or .json files.");
+    }
+    if (unknown) {
+        return {};
     }
     return stats;
 }

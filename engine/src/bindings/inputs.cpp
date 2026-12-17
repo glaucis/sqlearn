@@ -8,6 +8,7 @@
 #include "bindings/session.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
+#include "session/facts.hpp"
 #include "session/session.hpp"
 #include "session/signs.hpp"
 
@@ -35,6 +36,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -439,17 +441,39 @@ nb::object content_tuple(const session::ContentKey &content) {
                           schema_tuple(content.schema));
 }
 
+/// The key of one local file: every fact, and its bytes' hash when it has one.
+/// @param file A match of `file_key`.
+/// @return `(path, size, mtime_ns, ctime_ns, birth_ns, identity, identity_high,
+///         device, bytes, footer)`, None for a missing birth time, bytes or footer;
+///         a Parquet file's footer is `(rows, digest)`, its row count and the
+///         lowercase hex SHA-256 of its text, never the text.
+nb::object file_tuple(const session::FileStat &file) {
+    const auto &facts = file.facts;
+    const nb::object birth = facts.birth_ns ? nb::object(nb::int_(*facts.birth_ns)) : nb::none();
+    const nb::object bytes =
+        file.bytes ? nb::object(nb::str(file.bytes->c_str(), file.bytes->size())) : nb::none();
+    const nb::object footer = file.footer
+                                  ? nb::object(nb::make_tuple(nb::int_(file.footer->rows),
+                                                              nb::str(file.footer->digest.c_str(),
+                                                                      file.footer->digest.size())))
+                                  : nb::none();
+    return nb::make_tuple(nb::str(facts.path.c_str(), facts.path.size()), nb::int_(facts.size),
+                          nb::int_(facts.mtime_ns), nb::int_(facts.ctime_ns), birth,
+                          nb::int_(facts.identity), nb::int_(facts.identity_high),
+                          nb::int_(facts.device), bytes, footer);
+}
+
 /// The key of what a string names.
 /// @param named What `key_named` read.
-/// @return `("file", ((path, size, mtime_ns), ...))`, or the content's key.
+/// @return `("file", ((path, size, mtime_ns, ctime_ns, birth_ns, identity,
+///         identity_high, device, bytes, footer), ...))`, or the content's key.
 nb::object text_key(const session::NamedData &named) {
     if (named.content) {
         return content_tuple(*named.content);
     }
     nb::list files;
     for (const auto &file : named.files) {
-        files.append(
-            nb::make_tuple(nb::str(file.path.c_str(), file.path.size()), file.size, file.mtime_ns));
+        files.append(file_tuple(file));
     }
     return nb::make_tuple("file", nb::tuple(files));
 }
@@ -485,7 +509,8 @@ nb::object origin_of(const session::NamedData &named, const std::string &text) {
     nb::object pattern;
     if (text.starts_with("file:")) {
         // A URL names no folder: the one match does.
-        const nb::str match(named.files.front().path.c_str(), named.files.front().path.size());
+        const auto &first = named.files.front().facts.path;
+        const nb::str match(first.c_str(), first.size());
         folder = path.attr("dirname")(match);
         pattern = path.attr("basename")(match);
     } else {
@@ -538,18 +563,19 @@ std::string named_origin(const nb::handle &origin) {
     }
 }
 
-/// A file key's matches: real path to (size, modification time).
-using Stats = std::map<std::string, std::pair<std::int64_t, std::int64_t>>;
+/// A file key's matches: real path to its fields, as the key holds them.
+using Stats = std::map<std::string, std::vector<nb::object>>;
 
-/// Read a file key's matches.
-/// @param key `("file", ((path, size, mtime_ns), ...))`.
+/// Read a file key's matches: at least the first three fields of each (path,
+/// size, modification time), all a saved key and today's share.
+/// @param key `("file", ((path, size, mtime_ns, ...), ...))`.
 /// @return The matches.
 Stats file_stats(const nb::handle &key) {
     Stats files;
     for (const nb::handle entry : nb::cast<nb::sequence>(fields(key, 2).at(1))) {
-        const auto stat = fields(entry, 3);
-        files[nb::cast<std::string>(stat.at(0))] = {nb::cast<std::int64_t>(stat.at(1)),
-                                                    nb::cast<std::int64_t>(stat.at(2))};
+        auto stat = fields(entry, 3);
+        auto path = nb::cast<std::string>(stat.at(0));
+        files[std::move(path)] = std::move(stat);
     }
     return files;
 }
@@ -576,11 +602,35 @@ std::optional<std::string> matches_clause(std::string_view verb, const Stats &fr
     return std::format("it {} {}", verb, names);
 }
 
+/// Say whether two matches of one path differ in the fields `[first, last)`
+/// both hold; a field one key's form lacks is no fact that changed.
+/// @param a One match's fields.
+/// @param b The other's.
+/// @param first The first field compared.
+/// @param last One past the last.
+/// @return True when any of them differs.
+bool fields_differ(const std::vector<nb::object> &a, const std::vector<nb::object> &b,
+                   std::size_t first, std::size_t last) {
+    const auto end = std::min({last, a.size(), b.size()});
+    for (std::size_t i = first; i < end; ++i) {
+        if (!a.at(i).equal(b.at(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Say what differs between two file keys of the same source.
 /// @param saved The key the saved file holds.
 /// @param now The key now.
 /// @return The reasons, as the old `_why_changed`.
 std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
+    // A match's fields: path, size and modification time, the other facts
+    // (change time, birth time, identity, identity's high half, device),
+    // then the bytes' hash and the footer.
+    constexpr std::size_t kOtherFacts = 3;
+    constexpr std::size_t kBytes = 8;
+    constexpr std::size_t kFooter = 9;
     const auto before = file_stats(saved);
     const auto after = file_stats(now);
     std::vector<std::string> said;
@@ -590,12 +640,27 @@ std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
             said.push_back(std::move(*clause));
         }
     }
-    const bool differs = std::ranges::any_of(before, [&after](const auto &entry) {
-        const auto found = after.find(entry.first);
-        return found != after.end() && found->second != entry.second;
-    });
-    if (differs) {
+    const auto any_differ = [&before, &after](std::size_t first, std::size_t last) {
+        return std::ranges::any_of(before, [&](const auto &entry) {
+            const auto found = after.find(entry.first);
+            return found != after.end() && fields_differ(entry.second, found->second, first, last);
+        });
+    };
+    // The plainest reason alone: a rewrite moves the change time with the
+    // size or time, and the bytes and footer with any fact.
+    if (any_differ(1, kOtherFacts)) {
         said.emplace_back("its size or modification time differs");
+    } else if (any_differ(kOtherFacts, kBytes)) {
+        said.emplace_back("its file system's facts differ: its change time, identity or device");
+    } else if (any_differ(kBytes, kFooter)) {
+        said.emplace_back("its bytes differ");
+    } else if (any_differ(kFooter, kFooter + 1)) {
+        said.emplace_back("its Parquet footer differs");
+    }
+    if (said.empty()) {
+        // Equal in every field both hold: a key of another form (one saved
+        // before sqlearn read every fact).
+        said.emplace_back("sqlearn now keys its files another way");
     }
     std::string text;
     for (const auto &one : said) {
@@ -781,6 +846,19 @@ void add_inputs(nb::module_ &m) {
         "Return how many content hashes this process has computed, for the tests\n"
         "that count full reads.");
     m.def(
+        "_set_fresh_margin",
+        [](double seconds) {
+            session::set_fresh_margin(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::duration<double>(seconds)));
+        },
+        nb::arg("seconds"), nb::sig("def _set_fresh_margin(seconds: float) -> None"),
+        "Set the margin of the too-fresh rule, for the tests that key files by\n"
+        "their facts alone (0); 10 puts the default back.");
+    m.def(
+        "_byte_reads", [] { return session::byte_reads(); },
+        "Return how many files' bytes this process has hashed (files too fresh\n"
+        "to be known by their facts alone), for the tests that count them.");
+    m.def(
         "_fresh_key",
         [](const nb::object &data) {
             // The source is dropped on return: the oracle leaks nothing. The
@@ -793,7 +871,7 @@ void add_inputs(nb::module_ &m) {
         "Return the key `read` gives `data`, from a full read; the oracle the tests\n"
         "compare every shortcut with.");
     m.def(
-        "_forget_signs", [] { session::signs().forget_all(); },
+        "_forget_signs", [] { session::forget_all_signs(); },
         "Forget every sign the memory holds, for the tests that start from an empty\n"
         "memory.");
     m.def(

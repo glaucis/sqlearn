@@ -233,7 +233,7 @@ void Session::reset() {
     }
     warned_over_half = false;
     // What was recalled under the old session is not carried into the next.
-    session::signs().forget_all();
+    session::forget_all_signs();
 }
 
 Session::Snapshot Session::snapshot() const {

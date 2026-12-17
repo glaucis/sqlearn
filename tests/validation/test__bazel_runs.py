@@ -751,8 +751,9 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     macOS's alone (Apple clang); and 2 of G2's task 2: include-what-you-use
     on the session library's two units, macOS's alone, and 13 of G2's later
     tasks, the memory group's, the rest of the session library's and the
-    bindings' inputs and session units, the same; DuckDB's flags tests
-    run on Linux since its task 6."""
+    bindings' inputs and session units, the same; and 2 of #115's part 4:
+    include-what-you-use on a file's facts' library and test, the same;
+    DuckDB's flags tests run on Linux since its task 6."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -816,7 +817,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert sorted(label for label in found if "_tidy_" in label) == tidy
     includes = [label for label in found if "_includes_" in label]
-    assert len(includes) == 126
+    assert len(includes) == 128
     assert {label.replace("_includes_", "_tidy_") for label in includes} >= set(tidy)
     assert all("include-what-you-use" in found[label] for label in includes)
     assert not [label for label in found if ":leaks_" in label]
