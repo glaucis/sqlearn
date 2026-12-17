@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners]
-summary: "Describes sqlearn's validation system: how each numeric result is compared against exact values and reference libraries in ULPs, the result categories, datasets, the gram/linalg/dist/agg runners, and how to run them under just and Bazel."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel]
-mdindex: [type=4ca303, tags=7e8a15, summary=a92151, related=f8485d, qmd=7372a6]
-qmd: {metadata: {type: architecture, tags: [validation, testing, ulp, numerical-accuracy, bazel, duckdb, mpmath, runners], archived: false}}
+tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries]
+summary: "Describes sqlearn's validation system: how each result is compared in ULPs against exact canonical values and reference libraries, the five runners, result categories, datasets, and how to run it with just and Bazel."
+related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0006-local-and-offline.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-3b.md, docs/architecture/setup.md, docs/validation/index.md, validation/_cases.py, validation/__main__.py, validation/BUILD.bazel, just/validate.just, engine/bazel/validate.bzl]
+mdindex: [type=4ca303, tags=735b7e, summary=e506b7, related=4cb80a, qmd=5c3fcd]
+qmd: {metadata: {type: architecture, tags: [validation, numerical-accuracy, ulp, bazel, duckdb, runners, reference-libraries], archived: false}}
 ---
 # Validation
 

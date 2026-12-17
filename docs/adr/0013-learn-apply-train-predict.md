@@ -1,9 +1,9 @@
 ---
 type: adr
 tags: [api-design, naming, learn-apply, train-predict, scikit-learn, pipeline]
-summary: "Decides sqlearn uses four verbs: learn/apply for data-preparation steps and train/predict for models, instead of scikit-learn's fit/transform, with possible aliases added later."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/questions/archived/earlier-attempts/README.md]
-mdindex: [type=0fc814, tags=ededad, summary=4c6112, related=aadc7b, qmd=7f8523]
+summary: "Accepted decision to replace scikit-learn's fit/transform with four verbs: learn and apply for data-preparation steps, train and predict for models, with fit and transform possible later as aliases."
+related: [docs/adr/0102-the-apis-names.md, docs/adr/0003-scikit-learn-style-api.md, docs/questions/archived/earlier-attempts/README.md]
+mdindex: [type=0fc814, tags=ededad, summary=67f704, related=63e922, qmd=7f8523]
 qmd: {metadata: {type: adr, tags: [api-design, naming, learn-apply, train-predict, scikit-learn, pipeline], archived: false}}
 ---
 # 0013: learn, apply, train and predict

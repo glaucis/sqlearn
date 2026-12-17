@@ -3,6 +3,8 @@ type: adr
 tags: [api-design, naming, steps, learned, to-learn, to-apply, after-learn, scikit-learn, g3]
 summary: "ADR 0102 decides the API's names for steps: learn, apply and learned for users, to_learn, to_apply and after_learn for step writers, .learned in place of scikit-learn's trailing underscore, a guard on learn and apply, and a rules page with a check."
 related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/specs/native-engine-g3-steps.md, docs/architecture/api.md]
+qmd: {metadata: {type: adr, tags: [api-design, naming, steps, learned, to-learn, to-apply, after-learn, scikit-learn, g3], archived: false}}
+mdindex: [qmd=323870]
 ---
 # 0102: The API's names
 

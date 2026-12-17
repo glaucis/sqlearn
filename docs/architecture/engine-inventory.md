@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [cpp-port, engine, inventory, phase-4, profiling, migration, module-map]
-summary: "Per-module map of the sqlearn rewrite from Python to a native C++ engine, assigning each old module to a phase and group (G1 to G12), noting what stays in the bindings, import dependencies, profiling evidence, and the order of Phase 4's groups."
-related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md]
-mdindex: [type=4ca303, tags=df5b5e, summary=2e031f, related=37f784, qmd=4e23b1]
-qmd: {metadata: {type: architecture, tags: [cpp-port, engine, inventory, phase-4, profiling, migration, module-map], archived: false}}
+tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings]
+summary: "Map of the sqlearn C++ rewrite: assigns every old Python module to a port phase and group (G1-G12), says what stays in the bindings, lists import dependencies, and orders the groups using profiling evidence."
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/native-engine-g3-steps.md]
+mdindex: [type=4ca303, tags=e7a5a0, summary=83695b, related=c58e24, qmd=becb1a]
+qmd: {metadata: {type: architecture, tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings], archived: false}}
 ---
 # The native engine's inventory
 

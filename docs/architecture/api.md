@@ -3,6 +3,8 @@ type: architecture
 tags: [api-design, naming, checklist, public-api, steps, learned, review]
 summary: "The checklist for anyone adding a public name to sqlearn: one rule per line, each linked to its ADR and marked as checked by tests/engine/test_api_rules.py or left for the reviewer."
 related: [docs/adr/0102-the-apis-names.md, docs/adr/0013-learn-apply-train-predict.md, docs/adr/0034-a-grouped-api.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, tests/public_api.py, tests/public_api.txt]
+qmd: {metadata: {type: architecture, tags: [api-design, naming, checklist, public-api, steps, learned, review], archived: false}}
+mdindex: [qmd=3b62ba]
 ---
 # The API's rules
 
