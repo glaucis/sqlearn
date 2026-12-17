@@ -37,6 +37,10 @@ Catch2, RapidCheck, pytest, Hypothesis, Bazel under `just`.
 - A sign that can return to an earlier value is never a key: no address, no
   block id, no size that resets.
 - The sign is read before the data.
+- Two memories, each bounded at 4096 entries, the least recently used
+  dropped: the memory of signs (tables and views, part 3) and the memory of
+  files (part 4); a glob of more matches than that remembers none of its
+  files not fresh (2026-12-17, part 4's final review).
 - No public API change: `tests/public_api.txt` stays as it is.
 - No benchmark runs without Tomas's go-ahead (ADR 0072).
 - Nothing is downloaded or installed without Tomas's go-ahead; no request

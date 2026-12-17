@@ -25,6 +25,11 @@ from (path, size, mtime) to every fact; a file whose modification or change
 time lies within 10 seconds of the read gets its bytes' SHA-256 beside them,
 and the memory of signs (part 3) drops the hash once the file is no longer
 fresh. Parquet files add their footer's row count and statistics.
+*Superseded 2026-12-17 (rulings P4-1, P4-7, P4-11, P4-12):* a file learned
+fresh keeps its bytes' hash for as long as its facts stay the same (the memory
+does not drop it), the bytes are hashed by streaming them through DuckDB's
+own SHA-256, not `read_blob` and `sha256`, and the footer is kept as its row
+count and digest.
 
 **Tech Stack:** C++23, POSIX and Win32 file APIs, DuckDB's `read_blob`,
 `sha256`, `parquet_file_metadata` and `parquet_metadata`, Catch2, pytest.
@@ -144,6 +149,9 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   remembered fresh with equal facts → hash the bytes once more; equal bytes
   and no longer fresh → remember without `bytes`, so the next read hashes
   nothing.
+- *Superseded 2026-12-17 (rulings P4-1 and P4-7):* the entry keeps `bytes`
+  for as long as the facts stay the same, and the bytes are streamed through
+  DuckDB's core SHA-256 wrapper, never `sha256(read_blob(...))`.
 
 - [ ] **Step 1:** Remove the second `xfail` of part 2 (the same tick) and
   add `"a fresh file is hashed until it is not fresh, then known by its

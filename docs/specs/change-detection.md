@@ -318,6 +318,17 @@ of a file learned fresh, with the facts the same, the bytes are hashed once more
 with the file no longer fresh; from then on the memory gives the key for those
 facts with no read. After a restart, or for a saved pipeline, the memory is
 empty, so a key holding a bytes' hash is found again by hashing the bytes once.
+
+*Amended (2026-12-17, as built in part 4, the controller's ruling):* after a
+restart a file not fresh then is keyed by its facts alone, with no read, so a
+saved key holding a bytes' hash differs from today's and the pipeline learns
+once more, its warning saying the bytes differ when every fact is equal. That
+costs one learning pass, never a stale answer (§8 allows a restored file
+reading as changed). G5 and G11 inherit an obligation: their lookup of a saved
+key may hash the file's bytes once when the saved entry holds a bytes' hash
+and its facts equal today's, and take the saved key when the hashes agree, to
+avoid that relearn.
+
 The margin is never narrower than the file system's time step and is 10 seconds
 where that is unknown (DuckDB's own margin for its file cache). The trial (T13)
 shows why it matters: on Windows, ReFS and NTFS alike, 2000 same-size rewrites

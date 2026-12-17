@@ -22,15 +22,17 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
 - **Learned part:** the part of a saved pipeline that holds what its steps
   learned (each step's learned values, the columns and types `apply` needs)
   and the fingerprint of the data they came from. Absent from a recipe.
-- **Data key:** what the engine's reading of an input gives to
-  say whether data changed: a local file or glob by each match's real path,
-  size and modification time, everything else (a data frame, an array, Arrow,
-  Polars, a relation, a table, a remote file) by its **content hash**, the row
-  count and DuckDB's hash of each row with its row number, with the column
-  names and types. The learning store files a step's learned values by it.
-  _Avoid_: fingerprint (the old word for the hash).
+- **Data key:** what the engine's reading of an input gives to say whether data
+  changed: a local file or glob by every fact each match's file system keeps
+  (real path, size, modification, change and birth times, identity and
+  device; #115), with its bytes' hash when it is too fresh to trust its facts
+  and a Parquet file's footer digest, everything else (a data frame, an array,
+  Arrow, Polars, a relation, a table, a remote file) by its **content hash**,
+  the row count and DuckDB's hash of each row with its row number, with the
+  column names and types. The learning store files a step's learned values by
+  it. _Avoid_: fingerprint (the old word for the hash).
 - **Stable key:** a data key made of facts that mean the same in every process
-  (a file's real path, size and modification time, or a content hash), so a
+  (a file's facts, its bytes' hash and footer digest, or a content hash), so a
   saved pipeline can be loaded and found again. Since G2 (ADR 0100) every data
   key is stable: the old live key held a connection token that only one
   process knows. Loading a saved pipeline fills the store by it.
