@@ -45,7 +45,7 @@ TYPES = {
         *("engine", "module", "package", "docs", "site", "stubs", "api"),
         *("results", "database"),
     ],
-    "validate": ["gram", "linalg", "dist", "agg"],
+    "validate": ["gram", "linalg", "dist", "agg", "preprocessing"],
     "bench": [
         "bench_buffer",
         "bench_dist",

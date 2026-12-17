@@ -1,0 +1,99 @@
+/// @file
+/// The guard on a step's class: `learn` and `apply` are the actions on data,
+/// sqlearn's own, so a step defining either is refused when its class is
+/// made, not when it runs (spec §4.2); and the labels `keep` and `suffix`
+/// give a column's outputs (ADR 0035).
+#include "step/step.hpp"
+
+#include "core/error.hpp"
+#include "expr/tree.hpp"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace sq::step {
+
+void refuse_suffix_without_keep(std::string_view step, bool keep,
+                                const std::optional<std::string> &suffix) {
+    // An empty label means the column itself, so an empty suffix would give
+    // the column twice: it names nothing, with keep or without.
+    if (suffix && suffix->empty()) {
+        throw core::StepError(
+            std::format("{} has suffix='', an empty name.", step),
+            "suffix names the column keep adds beside each column it reads, "
+            "<column>_<suffix>; an empty suffix names nothing.",
+            "give suffix a name of its own, or leave it out and the step's name labels the "
+            "column.",
+            std::string(step), 0);
+    }
+    if (suffix && !keep) {
+        throw core::StepError(
+            std::format("{} has suffix='{}' without keep=True.", step, *suffix),
+            "suffix names the column keep adds beside each column it reads; without keep the "
+            "output replaces the column under its own name, so the suffix would be ignored.",
+            "pass keep=True to keep the column and add the output beside it, or leave suffix "
+            "out.",
+            std::string(step), 0);
+    }
+}
+
+std::vector<Output> labelled(Applied applied, std::string_view step, bool keep,
+                             const std::optional<std::string> &suffix) {
+    std::vector<Output> outputs;
+    if (auto *replaced = std::get_if<expr::Tree>(&applied)) {
+        outputs.push_back({.label = "", .expression = std::move(*replaced)});
+    } else {
+        outputs = std::move(std::get<std::vector<Output>>(applied));
+    }
+    if (keep) {
+        const std::string label = suffix ? *suffix : std::string(step);
+        for (Output &output : outputs) {
+            if (output.label.empty()) {
+                output.label = label;
+            }
+        }
+    }
+    return outputs;
+}
+
+void refuse_reserved(std::string_view class_name, std::span<const std::string> defined) {
+    static constexpr std::array<std::string_view, 2> reserved{"learn", "apply"};
+    for (const std::string_view name : reserved) {
+        if (std::ranges::find(defined, name) == defined.end()) {
+            continue;
+        }
+        // A class is refused before any pipeline holds it, so it has no
+        // position: 0.
+        throw core::StepError(
+            std::format("{} defines {}, which reads data and is sqlearn's own.", class_name, name),
+            "inside a step, what to learn is to_learn, and how to apply it is to_apply.",
+            std::format("rename {} to to_{}.", name, name), std::string(class_name), 0);
+    }
+}
+
+void refuse_builtin_subclass(std::string_view class_name, std::string_view base_name) {
+    throw core::StepError(
+        std::format("{} subclasses {}, a step of sqlearn's own.", class_name, base_name),
+        "a step of sqlearn's own learns and applies in sqlearn's engine, so no method a "
+        "subclass defines would be called.",
+        "subclass sq.Step, with to_learn and to_apply of your own.", std::string(class_name), 0);
+}
+
+void refuse_builtin_method(std::string_view step, std::string_view method) {
+    throw core::StepError(
+        std::format("{}.{} cannot be called: {} is a step of sqlearn's own.", step, method, step),
+        "a step of sqlearn's own learns and applies in sqlearn's engine, not through Python "
+        "methods.",
+        "use learn(data), apply(data) and .learned; for a step of your own, subclass sq.Step.",
+        std::string(step), 0);
+}
+
+} // namespace sq::step

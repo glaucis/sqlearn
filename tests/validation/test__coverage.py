@@ -92,14 +92,14 @@ def test_the_gate_fails_below_the_floor_of_lines():
 
 def test_the_report_leaves_out_the_bindings_tests_and_libraries():
     """The report reads engine/src alone (so no test, fuzz, bench or
-    third-party file), and its regex drops the bindings and the expression
-    and session libraries."""
+    third-party file), and its regex drops the bindings and the compositor,
+    expression, session and step libraries."""
     arguments = _coverage.report_arguments(
         Path("/e"), Path("/e/build/coverage/x.profdata"), [Path("/p/a"), Path("/p/b")]
     )
     assert arguments == [
         "-instr-profile=/e/build/coverage/x.profdata",
-        "-ignore-filename-regex=/src/(bindings|expr|session)/",
+        "-ignore-filename-regex=/src/(bindings|compose|expr|session|step|steps)/",
         "/p/a",
         "-object",
         "/p/b",

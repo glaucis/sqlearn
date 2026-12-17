@@ -8,7 +8,9 @@ qmd: {metadata: {type: adr, tags: [api-design, naming, learn-apply, train-predic
 ---
 # 0013: learn, apply, train and predict
 
-Status: accepted (2026-11-04). A departure from
+Status: accepted (2026-11-04). Amended by
+[ADR 0102](0102-the-apis-names.md): what a step learned is `.learned`, not
+attributes ending in `_`. A departure from
 [ADR 0003](0003-scikit-learn-style-api.md), which asks for one.
 
 ## Context

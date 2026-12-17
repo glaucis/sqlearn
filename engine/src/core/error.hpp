@@ -98,7 +98,9 @@ public:
     /// @param why Why it failed.
     /// @param fix What the user can do about it.
     /// @param step The step's name.
-    /// @param position The step's position in the pipeline, counting from 1.
+    /// @param position The step's position in the pipeline, counting from 1;
+    ///     0 for no position in a chain (a step's class refused when it is
+    ///     made); a step alone is a chain of one, at 1.
     StepError(std::string what, std::string why, std::string fix, std::string step, int position)
         : UserError(std::move(what), std::move(why), std::move(fix)), step_(std::move(step)),
           position_(position) {}
@@ -108,7 +110,8 @@ public:
     [[nodiscard]] const std::string &step() const noexcept { return step_; }
 
     /// Return the step's position.
-    /// @return Its place in the pipeline, counting from 1.
+    /// @return Its place in the pipeline, counting from 1; 0 for no position
+    ///     in a chain.
     [[nodiscard]] int position() const noexcept { return position_; }
 
 private:

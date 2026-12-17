@@ -242,8 +242,11 @@ sq_groups_manifest(
     ],
     shared = [
         "engine/src/bindings",
+        "engine/src/compose",
         "engine/src/expr",
         "engine/src/session",
+        "engine/src/step",
+        "engine/src/steps",
         "engine/extension",
     ],
     visibility = ["//tests/validation:__pkg__"],

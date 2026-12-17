@@ -45,10 +45,11 @@ FLOOR = 95.0
 KINDS = ("lines", "regions", "branches")
 """The totals printed; only the lines are gated."""
 
-LEFT_OUT = ("bindings", "expr", "session")
+LEFT_OUT = ("bindings", "compose", "expr", "session", "step", "steps")
 """The folders of ``engine/src`` the report leaves out, as
 engine/bazel/coverage.bzl's ``_LEFT_OUT`` does: the bindings and the
-expression and session libraries, whose code no coverage program runs."""
+compositor, expression, session, step and built-in steps' libraries, whose
+code no coverage program runs."""
 
 VIRTUAL = re.compile(
     r"^(?P<built>.*/engine/src/(?P<group>[^/]+)/_virtual_includes/[^/]+/(?P=group))/"

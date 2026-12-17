@@ -201,17 +201,21 @@ _NOT_ON_WINDOWS_KEYS = ("defines", "deps", "srcs", "tests")
 _WINDOWS_ALONE_KEYS = ("srcs", "tests")
 
 # The module's copies are for the other groups' module copies, the four
-# packages of part 2 that build the one binary from them, and the expression
-# library's test program and the session library's, which link the copies the
-# module ships, as the libraries they test do (engine/tests/expr,
-# engine/tests/session).
+# packages of part 2 that build the one binary from them, and the test
+# programs of the expression, session, step, compositor and built-in steps'
+# libraries, which link the copies the module ships, as the libraries they
+# test do (engine/tests/expr, engine/tests/session, engine/tests/step,
+# engine/tests/compose, engine/tests/steps).
 _MODULE_VISIBILITY = [
     "//engine/extension:__pkg__",
     "//engine/module:__pkg__",
     "//engine/sqllogic:__pkg__",
     "//engine/src:__subpackages__",
+    "//engine/tests/compose:__pkg__",
     "//engine/tests/expr:__pkg__",
     "//engine/tests/session:__pkg__",
+    "//engine/tests/step:__pkg__",
+    "//engine/tests/steps:__pkg__",
 ]
 
 def _is_group(label):

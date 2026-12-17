@@ -61,5 +61,6 @@ CheckOptions:
   # runtime.h or datetime.h of a library is taken for <time.h>.
   misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;boost/multiprecision/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*;(^|/)usr/include/bits/.*;(^|/)usr/include/[^/]+-linux-gnu/bits/.*;(^|/)time\.h;(^|/)stdlib\.h'
   # nanobind's dict, like std::map, inserts on operator[]: there is no index
-  # to check.
-  cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses: '::std::map;::std::unordered_map;::std::flat_map;::nanobind::dict'
+  # to check. A step's learned values (sq::step::Learned) look a name up and
+  # refuse one nothing learned: no index either.
+  cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses: '::std::map;::std::unordered_map;::std::flat_map;::nanobind::dict;::sq::step::Learned'

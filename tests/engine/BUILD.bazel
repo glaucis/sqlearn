@@ -10,6 +10,9 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 sq_pytest_files(
     files = glob(["test_*.py"]),
     options = {
+        # The API's rules (docs/architecture/api.md) over the public names
+        # tests/public_api.py walks.
+        "test_api_rules.py": {"imports_sqlearn": True},
         # The build backend uv installs sqlearn with, and its METADATA writer;
         # its slow case runs `uv sync --locked` in the checkout, setuptools-scm
         # reading git, into a scratch environment given the backend's

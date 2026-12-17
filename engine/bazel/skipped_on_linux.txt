@@ -297,6 +297,7 @@
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_inputs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_session include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_steps include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_physical include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:test_memory_includes_test_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -321,6 +322,18 @@
 //engine/tests/session:test_session_includes_test_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:session_includes_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/step:step_includes_learned include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_input include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/step:step_includes_step include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/step:test_step_includes_test_step include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 
@@ -643,6 +656,7 @@
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_inputs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_session include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_steps include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_physical include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:test_memory_includes_test_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -668,9 +682,24 @@
 //engine/tests/session:test_session_includes_test_signs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:session_includes_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/step:step_includes_learned include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_input include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/step:step_includes_step include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/step:test_step_includes_test_step include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/steps:steps_includes_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bench:bench_hardening_built_profile_test the hardening benchmark built in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
@@ -891,6 +920,9 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [tsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1107,6 +1139,9 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [lsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -1323,3 +1358,6 @@
 //engine/bazel/duckdb/tests:duckdb_sanitized_folder_test_helpers_test the sanitized DuckDB's tests, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/expr:expr_test_sanitized the expression library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

@@ -8,13 +8,19 @@
 
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -278,8 +284,6 @@ Keyed key_by_sign(duckdb::Connection &con, std::string from) {
 /// @param learning Whether the read is for learning.
 void key_file_table(duckdb::Connection &con, const FileTable &table, NamedData &named,
                     bool learning) {
-    (void)must_read(con, named.from + " LIMIT 0", std::format("the table {}", table.qualified),
-                    "Check that the table still exists.");
     auto keyed = key_by_sign(con, named.from);
     named.content = std::move(keyed.key);
     named.from = std::move(keyed.from);
@@ -299,29 +303,39 @@ void set_after_hash_hook(std::function<void()> hook) {
     after_hash_hook = std::move(hook);
 }
 
-NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, bool is_path,
-                    bool learning) {
+NamedData check_named(duckdb::Connection &con, Named kind, std::string_view text, bool is_path,
+                      bool learning) {
     NamedData named;
     named.from = "SELECT * FROM " + from_sql(con, kind, text);
     if (kind == Named::table) {
         if (auto table = file_table(con, text)) {
             named.from = "SELECT * FROM " + table->sql_name;
-            key_file_table(con, *table, named, learning);
+            const auto read = must_read(con, named.from + " LIMIT 0",
+                                        std::format("the table {}", table->qualified),
+                                        "Check that the table still exists.");
+            if (learning) {
+                Schema schema;
+                const auto &names = read->GetNames();
+                const auto &types = read->GetTypes();
+                for (std::size_t i = 0; i < names.size(); ++i) {
+                    schema.emplace_back(names.at(i).GetIdentifierName(), types.at(i).ToString());
+                }
+                const auto counted = must_read(con, "SELECT count(*) FROM " + table->sql_name,
+                                               std::format("the table {}", table->qualified),
+                                               "Check that the table still exists.");
+                const auto chunk = counted->Fetch();
+                named.warning = notice_edit(*table, chunk->GetValue(0, 0).GetValue<std::int64_t>(),
+                                            schema, storage(con, table->sql_name));
+            }
             named.table = std::move(table);
-            return named;
         }
-        auto keyed = key_by_sign(con, named.from);
-        named.content = std::move(keyed.key);
-        named.from = std::move(keyed.from);
         return named;
     }
     if (kind == Named::remote_file) {
-        // No size and time without a request a file: the content is the key.
-        named.content = content_key(con, named.from);
         return named;
     }
     try {
-        named.files = file_key(con, text);
+        check_files(con, text);
     } catch (const core::UserError &error) {
         // A string matching no file may have meant a table: the old message.
         if (is_path || !std::string_view(error.what()).starts_with("No file matches")) {
@@ -336,6 +350,28 @@ NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, 
     (void)must_read(con, named.from + " LIMIT 0", std::format("'{}'", text),
                     "Pass a file in a format DuckDB reads (Parquet, CSV or JSON, or one an "
                     "extension you installed reads), named with its suffix.");
+    return named;
+}
+
+NamedData key_named(duckdb::Connection &con, Named kind, std::string_view text, bool is_path,
+                    bool learning) {
+    NamedData named = check_named(con, kind, text, is_path, false);
+    if (kind == Named::table) {
+        if (named.table) {
+            key_file_table(con, *named.table, named, learning);
+            return named;
+        }
+        auto keyed = key_by_sign(con, named.from);
+        named.content = std::move(keyed.key);
+        named.from = std::move(keyed.from);
+        return named;
+    }
+    if (kind == Named::remote_file) {
+        // No size and time without a request a file: the content is the key.
+        named.content = content_key(con, named.from);
+        return named;
+    }
+    named.files = file_key(con, text);
     if (named.files.empty()) {
         // A regular file it matches has no facts (a name the system
         // refuses): keyed by its content, as a remote file.

@@ -63,7 +63,7 @@ around 1,000, far from zero, so a carelessly computed mean or variance shows.
 
 ## The runners
 
-Four today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
+Five today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
 group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
 `Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
 the plain-SQL reference, on DuckDB's default threads and on one. It makes its
@@ -157,6 +157,15 @@ aggregate but `mean`, which is 2 (measured worst: 1); numpy's mean and
 DuckDB's plain `avg` are measured beside it, the plain `avg` up to 119 ULPs
 off on `large`. `tests/validation/test_validate_agg.py` tests its rules.
 
+`validate_preprocessing` (`validation/sqlearn/preprocessing/`), the area of the
+built-in steps (G3, #82), one runner gathering each step's cases from the
+module beside it: so far `validate_scale`, `sq.scale.standard`'s centre and
+divisor learned from the numeric datasets, against the exact mean (`Fraction`)
+and the population standard deviation at 50 digits (mpmath), a spread of 0
+counted as 1, with scikit-learn's `StandardScaler` and numpy beside them. The
+bounds are the old runner's: 1 ULP for the centre, 2 for the divisor (ADR
+0078); the dataset with no rows is refused.
+
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
@@ -216,8 +225,8 @@ committed, since Bazel's run differs from `.venv`'s. To put a passed run's files
 in the tree for a look:
 
 ```sh
-tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test //validation:validate_dist_test //validation:validate_agg_test
-tools/bin/bazel run //validation:results -- gram linalg dist agg
+tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test //validation:validate_dist_test //validation:validate_agg_test //validation:validate_preprocessing_test
+tools/bin/bazel run //validation:results -- gram linalg dist agg preprocessing
 ```
 
 `:results` copies each area's `<area>.results.json` and `environment.json`

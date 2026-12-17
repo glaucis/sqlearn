@@ -100,6 +100,10 @@ sqlearn's computation in C++, inside its own DuckDB build.
   answer: DuckDB tables, views and relations by a count of writing commits,
   local files by their facts; amends 0100's data key and corrects 0076's
   table.
+- [0102: The API's names](0102-the-apis-names.md):
+  `learn`, `apply` and `learned` for users, `to_learn`, `to_apply` and
+  `after_learn` for step writers, `.learned` in place of the trailing
+  underscore; amends 0003, 0013 and 0075.
 
 ## The API
 
@@ -107,6 +111,7 @@ The verbs and conventions users write against.
 
 - [0003: scikit-learn-style API](0003-scikit-learn-style-api.md)
 - [0013: learn, apply, train and predict](0013-learn-apply-train-predict.md)
+- [0102: The API's names](0102-the-apis-names.md)
 - [0020: Column selectors](0020-column-selectors.md)
 - [0034: A grouped API](0034-a-grouped-api.md)
 - [0035: Names of generated columns](0035-names-of-generated-columns.md)

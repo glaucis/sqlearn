@@ -735,6 +735,34 @@ void warn_changed_since_saved(const nb::handle &origin, const nb::handle &now,
     });
 }
 
+/// Read a string or a path without a key: what it names, checked and read
+/// where it is, as `read_text` reads it.
+/// @param con The session's connection.
+/// @param text The string.
+/// @param learning Whether the read is for learning.
+/// @return The source, its key and stable key None.
+std::unique_ptr<Source> read_text_unkeyed(const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                                          const Text &text, bool learning) {
+    session::NamedData named;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // The check reads the catalogue and the glob: no Python object is
+        // touched meanwhile.
+        const nb::gil_scoped_release release;
+        const auto kind = session::classify(connection, text.text, text.is_path);
+        named = session::check_named(connection, kind, text.text, text.is_path, learning);
+    }
+    const nb::object py_con = nb::cast(con);
+    nb::object relation = py_con.attr("sql")(nb::str(named.from.c_str(), named.from.size()));
+    nb::object schema = schema_of(relation);
+    if (named.warning) {
+        warn(core::WarningKind::general, *named.warning);
+    }
+    return std::make_unique<Source>(std::move(relation), nb::none(), std::move(schema),
+                                    nb::object(), origin_of(named, text.text), nullptr, nullptr);
+}
+
 /// Read a string or a path: what it names, read where it is.
 /// @param con The session's connection.
 /// @param text The string.
@@ -793,6 +821,19 @@ session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::S
     }
 }
 
+/// Copy a registered stream, which can be read only once, without hashing it.
+/// Called with the GIL held.
+/// @param con The session's connection.
+/// @param handle The stream's registration.
+/// @param stream The stream's type.
+/// @return The copy.
+std::unique_ptr<StreamCopy> copy_object(duckdb::DuckDBPyConnection &con,
+                                        const duckdb::SourceHandle &handle,
+                                        const std::string &stream) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
+    return copy_stream(con.con.GetConnection(), handle.Name(), stream);
+}
+
 /// Key a relation by its sign when nothing it reads changed since its last
 /// key (spec 4.5, E1): its text, read through Python (`sql_query()`), bound
 /// again on the session's connection, where its replacement scan binds it,
@@ -826,22 +867,28 @@ std::optional<session::ContentKey> key_relation_of(duckdb::DuckDBPyConnection &c
 }
 
 /// Read an object in place through duckdb-python's source registry, a stream
-/// copied first, and key it: a relation by its sign when nothing it reads
-/// changed, anything else by its content.
+/// copied first, and key it, when asked: a relation by its sign when nothing
+/// it reads changed, anything else by its content.
 /// @param con The session's connection.
 /// @param data The user's object.
+/// @param keyed Whether to key it; else its key and stable key are None.
 /// @return The source.
 std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
-                                    const nb::object &data) {
+                                    const nb::object &data, bool keyed) {
     auto handle = register_source(*con, data);
     // Asked before the lock, so no Python object is let go while it is held.
     const bool stream = is_stream(data);
     const bool relation_passed = !stream && is_relation(data);
     const auto kind = stream ? type_name_of(data) : std::string();
     std::unique_ptr<StreamCopy> copy;
-    auto content = relation_passed ? key_relation_of(*con, data) : std::nullopt;
-    if (!content) {
-        content = hash_object(*con, *handle, kind, relation_passed, copy);
+    std::optional<session::ContentKey> content;
+    if (keyed) {
+        content = relation_passed ? key_relation_of(*con, data) : std::nullopt;
+        if (!content) {
+            content = hash_object(*con, *handle, kind, relation_passed, copy);
+        }
+    } else if (stream) {
+        copy = copy_object(*con, *handle, kind);
     }
     if (copy) {
         handle.reset(); // copied: the stream is the user's again
@@ -849,31 +896,28 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     const auto name = copy ? copy->table() : handle->Name();
     const nb::object py_con = nb::cast(con);
     nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
-    nb::object key = content_tuple(*content);
+    nb::object key = content ? content_tuple(*content) : nb::none();
     nb::object schema = schema_of(relation);
-    return std::make_unique<Source>(std::move(relation), key, std::move(schema), key, nb::object(),
-                                    std::move(handle), std::move(copy));
+    nb::object stable = content ? key : nb::object();
+    return std::make_unique<Source>(std::move(relation), std::move(key), std::move(schema),
+                                    std::move(stable), nb::object(), std::move(handle),
+                                    std::move(copy));
 }
 
-/// Read `data` in place and key it: a string or a path by what it names,
-/// anything else by its content.
-/// @param data The user's object.
-/// @param learning Whether the read is for learning, which a table of a
-///        database file edited in place warns of.
-/// @return The source.
-std::unique_ptr<Source> read(const nb::object &data, bool learning) {
+} // namespace
+
+std::unique_ptr<Source> read(const nb::object &data, bool learning, bool keyed) {
     return guarded([&]() -> std::unique_ptr<Source> {
         const auto con = session().connection();
         refuse_busy(nb::cast(con));
         drop_pending();
         if (const auto text = text_of(data)) {
-            return read_text(con, *text, learning);
+            return keyed ? read_text(con, *text, learning)
+                         : read_text_unkeyed(con, *text, learning);
         }
-        return read_object(con, data);
+        return read_object(con, data, keyed);
     });
 }
-
-} // namespace
 
 Source::Source(nb::object relation, nb::object key, nb::object schema, nb::object stable,
                nb::object origin, std::shared_ptr<duckdb::SourceHandle> handle,
@@ -894,10 +938,13 @@ nb::object Source::none_if_null(const nb::object &value) {
 
 void add_inputs(nb::module_ &m) {
     m.def("read", &read, nb::arg("data"), nb::kw_only(), nb::arg("learning") = false,
-          nb::sig("def read(data: object, *, learning: bool = False) -> Source"),
+          nb::arg("keyed") = true,
+          nb::sig("def read(data: object, *, learning: bool = False, keyed: bool = True) -> "
+                  "Source"),
           "Read an input as DuckDB's Python reads it, in place, with its key;\n"
           "a string or a path as the table or file it names; a stream, which\n"
-          "can be read only once, copied once.");
+          "can be read only once, copied once. With keyed=False the key and the\n"
+          "stable key are None, and nothing is read for them.");
     m.def("warn_changed_since_saved", &warn_changed_since_saved, nb::arg("origin"), nb::arg("now"),
           nb::arg("file"), nb::arg("saved"),
           nb::sig("def warn_changed_since_saved(origin: tuple[str, str, str], now: "
@@ -927,7 +974,7 @@ void add_inputs(nb::module_ &m) {
             // The source is dropped on return: the oracle leaks nothing. The
             // memory of signs is bypassed, so the key is a full read.
             const session::SignBypass bypass;
-            const auto source = read(data, false);
+            const auto source = read(data, false, true);
             return source->key();
         },
         nb::arg("data"), nb::sig("def _fresh_key(data: object) -> tuple[object, ...]"),
