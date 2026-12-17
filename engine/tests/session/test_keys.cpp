@@ -677,6 +677,7 @@ namespace {
 
 using sq::session::byte_reads;
 using sq::session::file_signs;
+using sq::session::footer_reads;
 using sq::session::set_after_bytes_hook;
 using sq::session::SignBypass;
 
@@ -877,30 +878,6 @@ void write_parquet(Fixture &f, const std::filesystem::path &file, int offset) {
     REQUIRE(!result->HasError());
 }
 
-/// The footer's facts as DuckDB reports them.
-/// @param f The connection.
-/// @param file The Parquet file.
-/// @return Its row count, then each column's min, max and null count, as text.
-std::string footer_facts(Fixture &f, const std::filesystem::path &file) {
-    std::string out;
-    const auto rows =
-        f.con.Query("SELECT num_rows FROM parquet_file_metadata('" + file.string() + "')");
-    REQUIRE(!rows->HasError());
-    out += rows->Fetch()->GetValue(0, 0).ToString();
-    const auto stats = f.con.Query("SELECT path_in_schema, stats_min, stats_max, stats_null_count "
-                                   "FROM parquet_metadata('" +
-                                   file.string() + "') ORDER BY row_group_id, column_id");
-    REQUIRE(!stats->HasError());
-    while (const auto chunk = stats->Fetch()) {
-        for (std::size_t row = 0; row < chunk->size(); ++row) {
-            for (std::size_t col = 0; col < 4; ++col) {
-                out += "|" + chunk->GetValue(col, row).ToString();
-            }
-        }
-    }
-    return out;
-}
-
 } // namespace
 
 // Broken by: `file_key` giving no footer, or reading it for a file that is
@@ -911,19 +888,94 @@ TEST_CASE("a Parquet file's key holds its row count and statistics from the foot
     const Folder folder;
     const auto file = folder.path / "d.parquet";
     write_parquet(f, file, 0);
-    const auto expected = footer_facts(f, file);
     const auto keys = file_key(f.con, file.string());
     REQUIRE(keys.size() == 1);
     REQUIRE(keys.at(0).footer.has_value());
     const auto footer = keys.at(0).footer.value_or("");
-    // The row count first, then every column's statistics, as DuckDB
-    // reports them.
-    CHECK(footer.starts_with("1000"));
-    CHECK(footer == expected);
+    // The row count first, then each column's statistics, every part
+    // length-prefixed: a minimum 0 and maximum 999, 't1' and 't999', and 100
+    // NULLs in the second column.
+    CHECK(footer.starts_with("1000|"));
+    for (const std::string_view part : {"1:0;", "3:999;", "2:t1;", "4:t999;", "3:100;"}) {
+        CHECK(footer.contains(part));
+    }
 
     const auto csv = folder.path / "d.csv";
     std::ofstream(csv) << "x\n1\n";
     CHECK_FALSE(file_key(f.con, csv.string()).at(0).footer.has_value());
+}
+
+// Broken by: the footer read taking its file's name as a glob: `a[1].parquet`
+// then matches `a1.parquet` and not itself.
+TEST_CASE("a Parquet file whose name holds glob characters is read as itself", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kOther = 5000;
+#ifdef _WIN32
+    const std::string name = "a[1].parquet"; // Windows forbids * and ? in a name
+#else
+    const std::string name = "a[1]*?.parquet";
+    write_parquet(f, folder.path / "a1xy.parquet", kOther);
+#endif
+    write_parquet(f, folder.path / "a1.parquet", kOther);
+    write_parquet(f, folder.path / name, 0);
+    // The user's glob finds the file (`[[]` is a literal bracket); its footer
+    // must then be read from that file, not from what its name would match.
+    const auto keys = file_key(f.con, (folder.path / "a[[]1]*").string());
+    REQUIRE(keys.size() == 1);
+    const auto footer = keys.at(0).footer.value_or("");
+    CHECK(footer.starts_with("1000|"));
+    CHECK(footer.contains("3:999;"));
+    CHECK_FALSE(footer.contains("4:5999;"));
+}
+
+// Broken by: a footer read on a recall, so a glob of many files costs a
+// query a file on every read with nothing changed.
+TEST_CASE("a recalled Parquet key reads no footer", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    file_signs().forget_all();
+    auto start = footer_reads();
+    const auto first = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    CHECK(footer_reads() == start + 1);
+    // No longer fresh: confirmed once more, and remembered so.
+    const auto old = after_written(file, std::chrono::seconds(11));
+    const auto second = file_key(f.con, file.string(), old);
+    CHECK(footer_reads() == start + 2);
+    start = footer_reads();
+    const auto bytes = byte_reads();
+    const auto third = file_key(f.con, file.string(), old);
+    CHECK(footer_reads() == start);
+    CHECK(byte_reads() == bytes);
+    CHECK(third.at(0).footer == first.at(0).footer);
+    CHECK(third.at(0).footer == second.at(0).footer);
+    CHECK(third.at(0).footer.has_value());
+}
+
+// Broken by: the footer read reaching beyond the file's end (the data pages).
+TEST_CASE("a Parquet footer is one read at the file's end", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.parquet";
+    write_parquet(f, file, 0);
+    REQUIRE(!f.con.Query("CALL enable_logging('FileSystem')")->HasError());
+    static_cast<void>(file_key(f.con, file.string()));
+    const auto logged = f.con.Query(
+        "SELECT count(*), max(CAST(regexp_extract(message, '\"bytes\":\"(\\d+)\"', 1) AS "
+        "BIGINT)), max(CAST(regexp_extract(message, '\"pos\":\"(\\d+)\"', 1) AS BIGINT)) "
+        "FROM duckdb_logs WHERE type = 'FileSystem' AND message LIKE '%\"op\":\"READ\"%'");
+    REQUIRE(!logged->HasError());
+    const auto chunk = logged->Fetch();
+    REQUIRE(chunk);
+    const auto size = static_cast<std::int64_t>(std::filesystem::file_size(file));
+    const auto reads = chunk->GetValue(0, 0).GetValue<std::int64_t>();
+    const auto bytes = chunk->GetValue(1, 0).GetValue<std::int64_t>();
+    const auto pos = chunk->GetValue(2, 0).GetValue<std::int64_t>();
+    CHECK(reads == 1);
+    CHECK(bytes <= 262144);
+    CHECK(pos + bytes == size); // it ends at the file's end
 }
 
 // Broken by: the footer read taking the data pages: a file whose data pages

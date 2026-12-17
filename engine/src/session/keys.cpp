@@ -69,6 +69,10 @@ std::atomic<std::uint64_t> full_read_count{0};
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::uint64_t> byte_read_count{0};
 
+/// The Parquet footers read so far.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint64_t> footer_read_count{0};
+
 /// The default margin of the "too fresh" rule, in nanoseconds.
 constexpr std::int64_t kFreshMarginNs = std::chrono::nanoseconds(kFreshMargin).count();
 
@@ -271,7 +275,8 @@ bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanose
 }
 
 /// Say whether DuckDB reads a path as Parquet: its suffix, as it decides for
-/// `FROM '<path>'` (a `.gz` or `.zst` after it ignored, case ignored).
+/// `FROM '<path>'` (a `.gz` or `.zst` after it ignored, case ignored). The
+/// path is a real path, so no `?` option follows it.
 /// @param path The file's path.
 /// @return True for `.parquet`.
 bool is_parquet(const std::string &path) {
@@ -284,40 +289,93 @@ bool is_parquet(const std::string &path) {
             break;
         }
     }
-    return lower.ends_with(".parquet") || lower.contains(".parquet?");
+    return lower.ends_with(".parquet");
 }
 
-/// Read a Parquet file's footer, which DuckDB reads at the file's end alone:
-/// the row count, then the statistics of each column of each row group. Never
-/// the data pages, and not a byte read.
+/// Escape a path so DuckDB's glob takes it literally: each of `*`, `?` and
+/// `[` is put in a bracket (`[*]`), which matches itself, and on POSIX a
+/// backslash too (the glob's escape; on Windows it separates folders).
+/// @param path A real path.
+/// @return A pattern matching that path alone.
+std::string escaped(const std::string &path) {
+#ifdef _WIN32
+    constexpr std::string_view special = "*?[";
+#else
+    constexpr std::string_view special = "*?[\\";
+#endif
+    std::string out;
+    for (const char c : path) {
+        if (special.contains(c)) {
+            out += '[';
+            out += c;
+            out += ']';
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+/// The footer's text of one value: its length and text, or a mark for NULL.
+/// @param value A footer column's value.
+/// @param out The text so far.
+void add_part(const duckdb::Value &value, std::string &out) {
+    if (value.IsNull()) {
+        out += "n;";
+        return;
+    }
+    const auto text = value.ToString();
+    out += std::to_string(text.size()) + ":" + text + ";";
+}
+
+/// Read a Parquet file's footer in one query, which DuckDB answers from the
+/// file's end alone: for each row group its rows and bytes, and per column
+/// the offset, path, minimum, maximum and null count. Never the data pages,
+/// and not a byte read. The text starts with the row count, the row groups'
+/// sum.
 /// @param con The connection.
-/// @param path The file's path.
+/// @param path The file's real path.
 /// @return The footer as text, equal for equal footers.
 /// @throws core::UserError When DuckDB cannot read it as Parquet.
 std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
-    std::string text;
-    const auto rows =
-        run(con, "SELECT num_rows FROM parquet_file_metadata(" + literal(path) + ")", "the footer");
-    const auto first = rows->Fetch();
-    if (!first || first->size() == 0) {
-        throw core::UserError(std::format("The file '{}' has no readable footer.", path),
-                              "DuckDB found no Parquet metadata in it.",
-                              "Check that the file is a Parquet file.");
-    }
-    text += first->GetValue(0, 0).ToString();
     const auto stats = run(con,
-                           "SELECT path_in_schema, stats_min, stats_max, stats_null_count FROM "
-                           "parquet_metadata(" +
-                               literal(path) + ") ORDER BY row_group_id, column_id",
+                           "SELECT row_group_id, row_group_num_rows, row_group_bytes, column_id, "
+                           "file_offset, path_in_schema, stats_min, stats_max, stats_null_count "
+                           "FROM parquet_metadata(" +
+                               literal(escaped(path)) + ") ORDER BY row_group_id, column_id",
                            "the footer");
+    ++footer_read_count;
+    std::string body;
+    std::int64_t rows = 0;
+    duckdb::Value group;
     while (const auto chunk = stats->Fetch()) {
         for (std::size_t row = 0; row < chunk->size(); ++row) {
-            for (std::size_t col = 0; col < 4; ++col) {
-                text += "|" + chunk->GetValue(col, row).ToString();
+            if (const auto id = chunk->GetValue(0, row); body.empty() || id != group) {
+                group = id;
+                rows += chunk->GetValue(1, row).GetValue<std::int64_t>();
+                body += "G";
+                add_part(id, body);
+                add_part(chunk->GetValue(1, row), body);
+                add_part(chunk->GetValue(2, row), body);
+            }
+            body += "C";
+            for (std::size_t col = 3; col < 9; ++col) {
+                add_part(chunk->GetValue(col, row), body);
             }
         }
     }
-    return text;
+    return std::to_string(rows) + "|" + body;
+}
+
+/// Read a file's footer when DuckDB reads it as Parquet.
+/// @param con The connection.
+/// @param facts The file's facts.
+/// @return Its footer, or nothing for any other file.
+std::optional<std::string> footer_of(duckdb::Connection &con, const FileFacts &facts) {
+    if (!is_parquet(facts.path)) {
+        return std::nullopt;
+    }
+    return parquet_footer(con, facts.path);
 }
 
 /// Key one match: by its facts, and its bytes' hash when too fresh or learned
@@ -329,39 +387,39 @@ std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
 FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
                  std::chrono::sys_time<std::chrono::nanoseconds> now) {
     auto facts = file_facts(file);
-    // The footer is read after the facts, on every read: one read at the
-    // file's end, never a byte hash, so a recalled key reads no bytes still.
-    // It is read also when the facts alone would key the file, so a rewrite
-    // that kept every fact still shows in the statistics it changed.
-    std::optional<std::string> footer;
-    if (is_parquet(facts.path)) {
-        footer = parquet_footer(con, facts.path);
-    }
     const auto source = "file:" + facts.path;
     const bool fresh = too_fresh(facts, now);
     const auto memo = file_signs().recall(source, facts);
     if (!fresh && memo && !memo->fresh) {
         // Confirmed when no longer fresh, its facts unchanged since: no write
         // came after that hash without moving a fact.
-        return {.facts = std::move(facts), .bytes = memo->bytes, .footer = std::move(footer)};
+        return {.facts = std::move(facts), .bytes = memo->bytes, .footer = memo->footer};
     }
     if (!fresh && !memo) {
-        // Never learned fresh: its facts alone are its key.
+        // Never learned fresh: its facts alone are its key, and its footer.
+        auto footer = footer_of(con, facts);
         return {.facts = std::move(facts), .bytes = std::nullopt, .footer = std::move(footer)};
     }
     // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
     // and remember them only when its facts did not move during the read.
+    // The footer is read after the facts, only when the key is computed.
+    auto footer = footer_of(con, facts);
     auto bytes = hash_bytes(file, facts);
     if (after_bytes_hook) {
         after_bytes_hook();
     }
     if (file_facts(file) == facts) {
-        file_signs().remember(source, facts, FileMemo{.bytes = bytes, .fresh = fresh});
+        file_signs().remember(source, facts,
+                              FileMemo{.bytes = bytes, .fresh = fresh, .footer = footer});
     }
     return {.facts = std::move(facts), .bytes = std::move(bytes), .footer = std::move(footer)};
 }
 
 } // namespace
+
+std::uint64_t footer_reads() noexcept {
+    return footer_read_count.load();
+}
 
 std::uint64_t byte_reads() noexcept {
     return byte_read_count.load();

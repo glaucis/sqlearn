@@ -108,6 +108,11 @@ struct ContentKey {
 ///         read), an atomic count never reset; a test takes two readings.
 [[nodiscard]] std::uint64_t byte_reads() noexcept;
 
+/// Count the Parquet footers read in this process.
+/// @return The number of footers `file_key` read (one query a file), an
+///         atomic count never reset; a test takes two readings.
+[[nodiscard]] std::uint64_t footer_reads() noexcept;
+
 /// What one local file is known by (spec 4.3, B1): every fact its file
 /// system keeps, and the hash of its bytes when its facts alone may not
 /// follow its data.
@@ -117,9 +122,11 @@ struct FileStat {
     /// The lowercase hex SHA-256 of its bytes, or nothing when the facts
     /// alone key it.
     std::optional<std::string> bytes;
-    /// A Parquet file's footer: its row count, then each row group's per-column
-    /// path, minimum, maximum and null count, read from the footer alone;
-    /// nothing for a file DuckDB does not read as Parquet.
+    /// A Parquet file's footer, read from the file's end alone: its row count,
+    /// then each row group's rows, bytes and, per column, offset, path,
+    /// minimum, maximum and null count, every part length-prefixed (a NULL is
+    /// its own mark); nothing for a file DuckDB does not read as Parquet. It
+    /// is read when the key is computed, and recalled with the key.
     std::optional<std::string> footer;
 };
 
