@@ -15,6 +15,7 @@ from collections import Counter
 
 import _duckdb
 import duckdb
+import pytest
 from hypothesis import event, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
@@ -22,6 +23,7 @@ from hypothesis.stateful import (
     invariant,
     precondition,
     rule,
+    run_state_machine_as_test,
 )
 
 import sqlearn as sq
@@ -247,7 +249,24 @@ class ChangeSequences(RuleBasedStateMachine):
         self.touched = set()
 
 
-ChangeSequences.TestCase.settings = settings(
-    database=None, max_examples=200, stateful_step_count=20, deadline=None
-)
-TestGeneratedChangesNeverGiveAStaleKey = ChangeSequences.TestCase
+# One rule set, two lengths: the by-change run is short, and the long run (the
+# spec's "long generated runs") is marked slow, so it runs in the full tier.
+def test_generated_changes_never_give_a_stale_key():
+    """Fifty generated sequences of twenty steps."""
+    run_state_machine_as_test(
+        ChangeSequences,
+        settings=settings(
+            database=None, max_examples=50, stateful_step_count=20, deadline=None
+        ),
+    )
+
+
+@pytest.mark.slow
+def test_long_generated_changes_never_give_a_stale_key():
+    """Two hundred generated sequences of twenty steps, in the full tier."""
+    run_state_machine_as_test(
+        ChangeSequences,
+        settings=settings(
+            database=None, max_examples=200, stateful_step_count=20, deadline=None
+        ),
+    )

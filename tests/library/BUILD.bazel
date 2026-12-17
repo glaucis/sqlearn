@@ -56,6 +56,7 @@ sq_pytest_files(
         # Generated sequences of changes to tables and a view (Hypothesis).
         "test_change_sequences.py": {
             "imports_sqlearn": True,
+            "slow": True,
             "data": [
                 "conftest.py",
                 "_changes.py",

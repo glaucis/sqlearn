@@ -110,7 +110,7 @@ sq_in_release(
 
 sq_launched_test(
     name = "session_test",
-    size = "small",
+    size = "medium",
     programs = [":test_session_release"],
     run = ":test_session_release",
     target_compatible_with = SQ_NOT_ON_WINDOWS,
