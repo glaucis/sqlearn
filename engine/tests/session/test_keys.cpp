@@ -880,10 +880,24 @@ void write_parquet(Fixture &f, const std::filesystem::path &file, int offset) {
 
 } // namespace
 
+/// The footer of a file of `write_parquet`'s rows with `offset`, written in a
+/// folder of its own.
+/// @param f The connection.
+/// @param offset As `write_parquet` takes it.
+/// @return The footer its key holds.
+sq::session::Footer footer_of_rows(Fixture &f, int offset) {
+    const Folder folder;
+    const auto file = folder.path / "reference.parquet";
+    write_parquet(f, file, offset);
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    return keys.at(0).footer.value_or(sq::session::Footer{});
+}
+
 // Broken by: `file_key` giving no footer, or reading it for a file that is
 // not Parquet.
-TEST_CASE("a Parquet file's key holds its row count and statistics from the footer alone",
-          "[keys]") {
+TEST_CASE("a Parquet file's key holds its row count and its footer's digest", "[keys]") {
     Fixture f;
     const Folder folder;
     const auto file = folder.path / "d.parquet";
@@ -891,14 +905,13 @@ TEST_CASE("a Parquet file's key holds its row count and statistics from the foot
     const auto keys = file_key(f.con, file.string());
     REQUIRE(keys.size() == 1);
     REQUIRE(keys.at(0).footer.has_value());
-    const auto footer = keys.at(0).footer.value_or("");
-    // The row count first, then each column's statistics, every part
-    // length-prefixed: a minimum 0 and maximum 999, 't1' and 't999', and 100
-    // NULLs in the second column.
-    CHECK(footer.starts_with("1000|"));
-    for (const std::string_view part : {"1:0;", "3:999;", "2:t1;", "4:t999;", "3:100;"}) {
-        CHECK(footer.contains(part));
-    }
+    const auto footer = keys.at(0).footer.value_or(sq::session::Footer{});
+    constexpr std::size_t kHexDigest = 64;
+    CHECK(footer.rows == 1000);
+    CHECK(footer.digest.size() == kHexDigest);
+    CHECK(footer.digest.find_first_not_of("0123456789abcdef") == std::string::npos);
+    // The same rows written elsewhere have the same footer.
+    CHECK(footer == footer_of_rows(f, 0));
 
     const auto csv = folder.path / "d.csv";
     std::ofstream(csv) << "x\n1\n";
@@ -923,10 +936,9 @@ TEST_CASE("a Parquet file whose name holds glob characters is read as itself", "
     // must then be read from that file, not from what its name would match.
     const auto keys = file_key(f.con, (folder.path / "a[[]1]*").string());
     REQUIRE(keys.size() == 1);
-    const auto footer = keys.at(0).footer.value_or("");
-    CHECK(footer.starts_with("1000|"));
-    CHECK(footer.contains("3:999;"));
-    CHECK_FALSE(footer.contains("4:5999;"));
+    const auto footer = keys.at(0).footer.value_or(sq::session::Footer{});
+    CHECK(footer == footer_of_rows(f, 0));
+    CHECK(footer != footer_of_rows(f, kOther));
 }
 
 // Broken by: a footer read on a recall, so a glob of many files costs a
@@ -1061,4 +1073,64 @@ TEST_CASE("a .parquet file whose footer cannot be read keys the whole input by i
     const auto file = folder.path / "d.parquet";
     std::ofstream(file) << "not parquet at all\n";
     CHECK(file_key(f.con, file.string()).empty());
+}
+
+// Broken by: the key holding the footer's whole text, which grows with the
+// row groups and columns (2.5 MB for one large file).
+TEST_CASE("a Parquet file's key holds its footer's digest, small whatever its columns", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "wide.parquet";
+    constexpr int kColumns = 200;
+    constexpr std::size_t kHexDigest = 64;
+    std::string columns;
+    for (int i = 0; i < kColumns; ++i) {
+        columns += std::format("{}'text' || range AS c{}", i == 0 ? "" : ", ", i);
+    }
+    REQUIRE_FALSE(
+        f.con
+            .Query(std::format("COPY (SELECT {} FROM range(100)) TO '{}' (FORMAT parquet)", columns,
+                               file.string()))
+            ->HasError());
+    const auto keys = file_key(f.con, file.string());
+    REQUIRE(keys.size() == 1);
+    REQUIRE(keys.at(0).footer.has_value());
+    CHECK(keys.at(0).footer.value_or(sq::session::Footer{}).rows == 100);
+    CHECK(keys.at(0).footer.value_or(sq::session::Footer{}).digest.size() == kHexDigest);
+}
+
+namespace {
+
+/// Write a Parquet file of the rows 0 to 998 and then `last`.
+/// @param f The connection.
+/// @param file Where.
+/// @param last The last row's value.
+void write_with_last(Fixture &f, const std::filesystem::path &file, int last) {
+    const auto result = f.con.Query(
+        std::format("COPY (SELECT CASE WHEN range = 999 THEN {} ELSE range END AS x FROM "
+                    "range(1000)) TO '{}' (FORMAT parquet)",
+                    last, file.string()));
+    REQUIRE(!result->HasError());
+}
+
+} // namespace
+
+// Broken by: a digest that leaves out a statistic: two files whose footers
+// differ in one maximum alone would key alike.
+TEST_CASE("a Parquet footer differing in one statistic has another digest", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.parquet";
+    const auto b = folder.path / "b.parquet";
+    // The same rows but the last, 999 or 1000: only the maximum differs.
+    constexpr int kLast = 999;
+    constexpr int kOtherLast = 1000;
+    write_with_last(f, a, kLast);
+    write_with_last(f, b, kOtherLast);
+    const auto fa = file_key(f.con, a.string()).at(0).footer;
+    const auto fb = file_key(f.con, b.string()).at(0).footer;
+    REQUIRE(fa.has_value());
+    REQUIRE(fb.has_value());
+    CHECK(fa.value_or(sq::session::Footer{}).rows == fb.value_or(sq::session::Footer{}).rows);
+    CHECK(fa != fb);
 }

@@ -113,6 +113,19 @@ struct ContentKey {
 ///         atomic count never reset; a test takes two readings.
 [[nodiscard]] std::uint64_t footer_reads() noexcept;
 
+/// A Parquet file's footer as a key holds it, never its text, which grows
+/// with the row groups and columns (megabytes for a large file).
+struct Footer {
+    /// Its row count, the row groups' sum.
+    std::int64_t rows;
+    /// The lowercase hex SHA-256 of the footer's text: each row group's rows
+    /// and bytes and, per column, offset, path, minimum, maximum and null
+    /// count, every part length-prefixed (a NULL is its own mark), so equal
+    /// footers alone give equal digests.
+    std::string digest;
+    auto operator<=>(const Footer &) const = default;
+};
+
 /// What one local file is known by (spec 4.3, B1): every fact its file
 /// system keeps, and the hash of its bytes when its facts alone may not
 /// follow its data.
@@ -122,12 +135,10 @@ struct FileStat {
     /// The lowercase hex SHA-256 of its bytes, or nothing when the facts
     /// alone key it.
     std::optional<std::string> bytes;
-    /// A Parquet file's footer, read from the file's end alone: its row count,
-    /// then each row group's rows, bytes and, per column, offset, path,
-    /// minimum, maximum and null count, every part length-prefixed (a NULL is
-    /// its own mark); nothing for a file DuckDB does not read as Parquet. It
-    /// is read when the key is computed, and recalled with the key.
-    std::optional<std::string> footer;
+    /// A Parquet file's footer, read from the file's end alone, as its row
+    /// count and digest; nothing for a file DuckDB does not read as Parquet.
+    /// It is read when the key is computed, and recalled with the key.
+    std::optional<Footer> footer;
 };
 
 /// How close to the moment sqlearn looks a file's modification or change

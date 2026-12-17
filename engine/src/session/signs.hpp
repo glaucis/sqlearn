@@ -39,8 +39,9 @@ struct FileMemo {
     std::optional<std::string> bytes;
     /// Whether its facts were too fresh when remembered.
     bool fresh;
-    /// Its Parquet footer's text, when DuckDB reads it as Parquet.
-    std::optional<std::string> footer{};
+    /// Its Parquet footer's row count and digest, when DuckDB reads it as
+    /// Parquet.
+    std::optional<Footer> footer{};
     auto operator<=>(const FileMemo &) const = default;
 };
 

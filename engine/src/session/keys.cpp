@@ -332,13 +332,13 @@ void add_part(const duckdb::Value &value, std::string &out) {
 /// Read a Parquet file's footer in one query, which DuckDB answers from the
 /// file's end alone: for each row group its rows and bytes, and per column
 /// the offset, path, minimum, maximum and null count. Never the data pages,
-/// and not a byte read. The text starts with the row count, the row groups'
-/// sum.
+/// and not a byte read. The footer's text is hashed a chunk of rows at a
+/// time, never held whole.
 /// @param con The connection.
 /// @param path The file's real path.
-/// @return The footer as text, equal for equal footers.
+/// @return Its row count and its text's digest, equal for equal footers.
 /// @throws core::UserError When DuckDB cannot read it as Parquet.
-std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
+Footer parquet_footer(duckdb::Connection &con, const std::string &path) {
     // The query's columns: a row group's three, then a column's six.
     constexpr std::size_t kFirstColumnPart = 3;
     constexpr std::size_t kFooterColumns = 9;
@@ -349,12 +349,15 @@ std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
                                literal(escaped(path)) + ") ORDER BY row_group_id, column_id",
                            "the footer");
     ++footer_read_count;
-    std::string body;
+    duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
     std::int64_t rows = 0;
+    bool first = true;
     duckdb::Value group;
     while (const auto chunk = stats->Fetch()) {
+        std::string body;
         for (std::size_t row = 0; row < chunk->size(); ++row) {
-            if (const auto id = chunk->GetValue(0, row); body.empty() || id != group) {
+            if (const auto id = chunk->GetValue(0, row); first || id != group) {
+                first = false;
                 group = id;
                 rows += chunk->GetValue(1, row).GetValue<std::int64_t>();
                 body += 'G';
@@ -367,15 +370,18 @@ std::string parquet_footer(duckdb::Connection &con, const std::string &path) {
                 add_part(chunk->GetValue(col, row), body);
             }
         }
+        state.AddString(body);
     }
-    return std::to_string(rows) + "|" + body;
+    std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
+    state.FinishHex(hex.data());
+    return {.rows = rows, .digest = std::move(hex)};
 }
 
 /// Read a file's footer when DuckDB reads it as Parquet.
 /// @param con The connection.
 /// @param facts The file's facts.
 /// @return Its footer, or nothing for any other file.
-std::optional<std::string> footer_of(duckdb::Connection &con, const FileFacts &facts) {
+std::optional<Footer> footer_of(duckdb::Connection &con, const FileFacts &facts) {
     if (!is_parquet(facts.path)) {
         return std::nullopt;
     }

@@ -444,15 +444,19 @@ nb::object content_tuple(const session::ContentKey &content) {
 /// The key of one local file: every fact, and its bytes' hash when it has one.
 /// @param file A match of `file_key`.
 /// @return `(path, size, mtime_ns, ctime_ns, birth_ns, identity, identity_high,
-///         device, bytes, footer)`, None for a missing birth time, bytes or footer
-///         (the footer as bytes: a statistic's text may not be UTF-8).
+///         device, bytes, footer)`, None for a missing birth time, bytes or footer;
+///         a Parquet file's footer is `(rows, digest)`, its row count and the
+///         lowercase hex SHA-256 of its text, never the text.
 nb::object file_tuple(const session::FileStat &file) {
     const auto &facts = file.facts;
     const nb::object birth = facts.birth_ns ? nb::object(nb::int_(*facts.birth_ns)) : nb::none();
     const nb::object bytes =
         file.bytes ? nb::object(nb::str(file.bytes->c_str(), file.bytes->size())) : nb::none();
-    const nb::object footer =
-        file.footer ? nb::object(nb::bytes(file.footer->c_str(), file.footer->size())) : nb::none();
+    const nb::object footer = file.footer
+                                  ? nb::object(nb::make_tuple(nb::int_(file.footer->rows),
+                                                              nb::str(file.footer->digest.c_str(),
+                                                                      file.footer->digest.size())))
+                                  : nb::none();
     return nb::make_tuple(nb::str(facts.path.c_str(), facts.path.size()), nb::int_(facts.size),
                           nb::int_(facts.mtime_ns), nb::int_(facts.ctime_ns), birth,
                           nb::int_(facts.identity), nb::int_(facts.identity_high),
