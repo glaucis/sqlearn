@@ -61,8 +61,10 @@ thread_local std::function<void()>
 /// @return The filing; empty when `sign` was reset.
 std::string filing(duckdb::ClientContext &context, const std::string &from,
                    const Resolved &resolved, bool table, std::optional<Sign> &sign) {
-    if (table && resolved.bare) {
-        return source_of(resolved.named);
+    if (table && resolved.bare && sign) {
+        // Filed by its connection's settings too, so two connections with
+        // different settings do not replace each other's entry.
+        return bare_source_of(resolved.named, *sign);
     }
     if ((table || resolved.kind == Kind::view) && sign) {
         // A view, or a table with a generated column: its sign counts every

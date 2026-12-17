@@ -153,6 +153,15 @@ struct Resolved {
 [[nodiscard]] std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,
                                             const Resolved &resolved, const Sign &sign);
 
+/// The name a bare scan of a table is filed under in the memory of signs:
+/// `source_of` and a digest of the sign's settings and variables, so two
+/// connections with different settings keep two entries and those with equal
+/// settings share one; the sign itself holds them whole.
+/// @param table The table.
+/// @param sign Its sign.
+/// @return Its filing.
+[[nodiscard]] std::string bare_source_of(const TableRef &table, const Sign &sign);
+
 /// The query a table is hashed by: `SELECT * FROM "<db>"."<schema>"."<table>"`,
 /// its name as it resolved, so the hash reads that table whatever the name
 /// the user gave means meanwhile (ruling 9); a generated column's

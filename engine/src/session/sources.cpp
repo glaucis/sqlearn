@@ -81,6 +81,7 @@
 // std::atomic, a catalog entry's timestamp: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <atomic> // IWYU pragma: keep
+#include <cstddef>
 #include <exception>
 #include <format>
 // std::hash, the digest of a view's filing: misc-include-cleaner counts it
@@ -782,22 +783,35 @@ std::string variable_part(std::string_view name, std::string_view type, std::str
     return std::format("variable:{}:{}={}:{}:{}", name.size(), name, type.size(), type, value);
 }
 
-std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,
-                              const Resolved &resolved, const Sign &sign) {
-    // The settings and variables enter as a digest: the sign holds them
-    // whole, so two connections sharing a digest share an entry and only
-    // hash more, never answer stale.
+namespace {
+
+/// A digest of a sign's settings and variables. The sign holds them whole,
+/// so two connections whose digests collide share an entry and only hash
+/// more, never answer stale.
+/// @param sign The sign.
+/// @return The digest.
+std::size_t settings_digest(const Sign &sign) {
     std::string connection;
     for (const auto &part : sign.parts) {
         if (part.starts_with("setting:") || part.starts_with("variable:")) {
             connection += std::format("{}:{}", part.size(), part);
         }
     }
+    return std::hash<std::string>{}(connection);
+}
+
+} // namespace
+
+std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,
+                              const Resolved &resolved, const Sign &sign) {
     // Each connection has a temporary database of its own, whose count the
     // sign holds: its oid keeps two connections' entries apart.
     return std::format("rebound:{}:temp {}:{:016x}:{}", source_of(resolved.named),
-                       context.client_data->temporary_objects->oid,
-                       std::hash<std::string>{}(connection), sql);
+                       context.client_data->temporary_objects->oid, settings_digest(sign), sql);
+}
+
+std::string bare_source_of(const TableRef &table, const Sign &sign) {
+    return std::format("{}:{:016x}", source_of(table), settings_digest(sign));
 }
 
 std::string qualified_sql(const Resolved &resolved) {

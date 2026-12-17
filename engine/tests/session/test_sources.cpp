@@ -439,6 +439,25 @@ TEST_CASE("two connections with different TimeZone keep two entries", "[sources]
     CHECK(read(x.con, "v").reads == 0);
 }
 
+TEST_CASE("two connections with different TimeZone keep two entries of a plain table",
+          "[sources]") {
+    Counted x;
+    duckdb::Connection other(x.db);
+    duckdb::Connection same_zone(x.db);
+    run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+    run(x.con, "SET TimeZone = 'UTC'");
+    run(other, "SET TimeZone = 'Asia/Tokyo'");
+    run(same_zone, "SET TimeZone = 'UTC'");
+    CHECK(read(x.con, "t").reads == 1);
+    CHECK(read(other, "t").reads == 1);
+    // Each connection recalls its own, alternating, in either order.
+    CHECK(read(x.con, "t").reads == 0);
+    CHECK(read(other, "t").reads == 0);
+    CHECK(read(x.con, "t").reads == 0);
+    // A connection with equal settings shares the first one's entry.
+    CHECK(read(same_zone, "t").reads == 0);
+}
+
 TEST_CASE("without the write count every read hashes", "[sources]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
