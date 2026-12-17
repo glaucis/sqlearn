@@ -39,8 +39,8 @@ struct TableRef {
 
 /// What a query names when it is exactly `SELECT * FROM <name>`.
 enum class Kind : std::uint8_t {
-    /// Any other query, or a name that is neither a table nor a view (a
-    /// replacement scan, a frame): its sign is never filed.
+    /// Any other query (a relation's, E1), or a name that is neither a table
+    /// nor a view: filed as a view is, by its text (`rebound_source_of`).
     query,
     /// A table: filed by its identity, hashed by its qualified name.
     table,
@@ -58,6 +58,12 @@ struct Resolved {
     /// (`StatementProperties::read_databases`): the tables', the views' and
     /// the macros' on the way.
     std::vector<DatabaseId> read_databases;
+    /// Each local file a DuckDB file reader reads (`read_parquet`,
+    /// `read_csv`, `read_json` and their replacement scan of a path), as the
+    /// bound plan's file list names it, every glob expanded; its facts join
+    /// the sign (`file_stat`). Any other table function, a remote file or a
+    /// list sqlearn cannot read is a doubt.
+    std::vector<std::string> files;
     /// Each node, expression or function outside the allowed list
     /// (`kAllowed` in sources.cpp), by name; any one makes the query's sign
     /// untrusted.
@@ -140,14 +146,14 @@ struct Resolved {
                                         std::string_view value);
 
 /// The name a read whose sign counts every database (a view, a table that is
-/// not a bare scan) is filed under in the memory of signs: the source's
-/// identity, the connection's temporary database (whose count the sign
-/// holds), a digest of the sign's settings and variables, so two connections
-/// keep two entries (ruling 4), and the query's text; the sign itself holds
-/// them whole.
+/// not a bare scan, any other query, a relation's among them) is filed under
+/// in the memory of signs: the source's identity (`query` for a query), the
+/// connection's temporary database (whose count the sign holds), a digest of
+/// the sign's settings and variables, so two connections keep two entries
+/// (ruling 4), and the query's text; the sign itself holds them whole.
 /// @param context The connection.
 /// @param sql The query.
-/// @param resolved What `resolve` gave for it, `kind` not `query`.
+/// @param resolved What `resolve` gave for it.
 /// @param sign Its sign.
 /// @return Its filing.
 [[nodiscard]] std::string rebound_source_of(duckdb::ClientContext &context, std::string_view sql,

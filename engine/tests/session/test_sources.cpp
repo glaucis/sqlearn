@@ -1,24 +1,35 @@
 /// @file
-/// The sign of a table or a view: a DuckDB table nobody wrote to since its
-/// last key, or a view nobody wrote under whose plan holds only what the
-/// allowed list holds, with the connection's settings and variables as they
-/// were, is keyed with no read of its data; anything else is hashed, and a
-/// key read in doubt is never remembered. Every key is compared with a fresh
-/// full read.
+/// The sign of a table, a view or a relation's query: a DuckDB table nobody
+/// wrote to since its last key, or a view or query nobody wrote under whose
+/// plan holds only what the allowed list holds, the local files it reads
+/// unchanged, with the connection's settings and variables as they were, is
+/// keyed with no read of its data; anything else is hashed, and a key read in
+/// doubt is never remembered. Every key is compared with a fresh full read.
+#include "session/facts.hpp"
 #include "session/session.hpp"
 #include "session/signs.hpp"
 #include "session/sources.hpp"
 #include "session/writes.hpp"
 
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/main/client_config.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/sql_statement.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -28,7 +39,11 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+// std::ios: misc-include-cleaner counts it used, include-what-you-use takes it
+// from <fstream>.
+#include <ios> // IWYU pragma: keep
 #include <iterator>
 // std::default_delete, the deleter of a query result: include-what-you-use
 // counts it used, misc-include-cleaner does not.
@@ -974,4 +989,221 @@ TEST_CASE("an in-memory database attached again is hashed", "[sources]") {
         CHECK(read(x.con, "m.t").reads == 1);
         run(x.con, "DETACH m");
     }
+}
+
+namespace {
+
+using sq::session::byte_reads;
+using sq::session::footer_reads;
+using sq::session::forget_all_signs;
+using sq::session::key_relation;
+using sq::session::kFreshMargin;
+using sq::session::set_fresh_margin;
+
+/// Read a relation's query as `read` does, and check its key against a fresh
+/// full read of the same query: never stale, whatever the memories held.
+/// @param con The connection.
+/// @param sql The relation's query.
+/// @return Its key and the full reads it took.
+Read read_relation(duckdb::Connection &con, const std::string &sql) {
+    const auto before = full_reads();
+    const auto key = key_relation(con, sql);
+    const auto reads = full_reads() - before;
+    INFO(sql);
+    REQUIRE(key.has_value());
+    const ContentKey got = key.value_or(ContentKey{-1, 0, {}});
+    CHECK(same(got, content_key(con, sql)));
+    return {.key = got, .reads = reads};
+}
+
+/// While alive, no file written in the past is too fresh: its facts alone
+/// decide, as for a file left alone for a while.
+struct FactsAlone {
+    FactsAlone() { set_fresh_margin(std::chrono::nanoseconds(0)); }
+    FactsAlone(const FactsAlone &) = delete;
+    FactsAlone(FactsAlone &&) = delete;
+    FactsAlone &operator=(const FactsAlone &) = delete;
+    FactsAlone &operator=(FactsAlone &&) = delete;
+    ~FactsAlone() { set_fresh_margin(kFreshMargin); }
+};
+
+/// Write a file's text whole.
+void write_text(const std::filesystem::path &file, const std::string &text) {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+} // namespace
+
+// Broken by: `key_relation` hashing on every read (no sign); a sign leaving
+// out a file's facts, so the rewritten CSV, or the Parquet file under the
+// view, is recalled stale.
+TEST_CASE("a relation over an unchanged table and file is keyed with no read", "[sources]") {
+    Counted x;
+    const Folder folder;
+    const FactsAlone facts;
+    forget_all_signs();
+    const auto parquet = (folder.path / "p.parquet").string();
+    const auto csv = folder.path / "c.csv";
+    run(x.con, "COPY (SELECT range AS x, range * 10 AS y FROM range(5)) TO '" + parquet + "'");
+    write_text(csv, "x,z\n0,a\n1,b\n2,c\n");
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(5)");
+    run(x.con, "CREATE VIEW vp AS FROM read_parquet('" + parquet + "')");
+    const std::string sql = "WITH c AS (FROM '" + csv.string() +
+                            "') SELECT t.x, vp.y, c.z FROM t JOIN vp ON t.x = vp.x "
+                            "JOIN c ON t.x = c.x ORDER BY t.x";
+    const auto first = read_relation(x.con, sql);
+    CHECK(first.reads == 1);
+    const auto bytes = byte_reads();
+    const auto footers = footer_reads();
+    const auto again = read_relation(x.con, sql);
+    CHECK(again.reads == 0);
+    CHECK(byte_reads() == bytes);
+    CHECK(footer_reads() == footers);
+    CHECK(same(again.key, first.key));
+    // A write to its table moves its sign.
+    run(x.con, "INSERT INTO t VALUES (7)");
+    CHECK(read_relation(x.con, sql).reads == 1);
+    CHECK(read_relation(x.con, sql).reads == 0);
+    // A file rewritten moves its facts: another size, so no test rests on
+    // two writes getting two times.
+    const auto csv_before = sq::session::file_facts(csv);
+    write_text(csv, "x,z\n0,a\n1,bb\n2,c\n");
+    REQUIRE(sq::session::file_facts(csv) != csv_before);
+    const auto moved = read_relation(x.con, sql);
+    CHECK(moved.reads == 1);
+    CHECK_FALSE(same(moved.key, first.key));
+    CHECK(read_relation(x.con, sql).reads == 0);
+    // The Parquet file under the view, written again with another row
+    // count, so another size.
+    const auto parquet_before = sq::session::file_facts(parquet);
+    run(x.con, "COPY (SELECT range AS x, range * 100 AS y FROM range(6)) TO '" + parquet + "'");
+    REQUIRE(sq::session::file_facts(parquet) != parquet_before);
+    const auto under = read_relation(x.con, sql);
+    CHECK(under.reads == 1);
+    CHECK_FALSE(same(under.key, moved.key));
+    CHECK(read_relation(x.con, sql).reads == 0);
+}
+
+// Broken by: a sign taking the file list as the text names it (the glob),
+// not as DuckDB expands it, so a file added is recalled stale.
+TEST_CASE("a relation over a glob that gains a file is hashed", "[sources]") {
+    Counted x;
+    const Folder folder;
+    const FactsAlone facts;
+    write_text(folder.path / "a1.csv", "x\n1\n");
+    const std::string sql =
+        "SELECT * FROM read_csv('" + (folder.path / "*.csv").string() + "') ORDER BY ALL";
+    const auto first = read_relation(x.con, sql);
+    CHECK(first.reads == 1);
+    CHECK(read_relation(x.con, sql).reads == 0);
+    write_text(folder.path / "a2.csv", "x\n2\n");
+    const auto gained = read_relation(x.con, sql);
+    CHECK(gained.reads == 1);
+    CHECK_FALSE(same(gained.key, first.key));
+    CHECK(read_relation(x.con, sql).reads == 0);
+    std::filesystem::remove(folder.path / "a2.csv");
+    const auto lost = read_relation(x.con, sql);
+    CHECK(lost.reads == 1);
+    CHECK(same(lost.key, first.key));
+}
+
+// Broken by: a file too fresh keyed by its facts alone (a rewrite in the
+// same clock tick keeps every fact), or a reader off the short list allowed.
+TEST_CASE("a relation over a file too fresh, or another reader, is in doubt", "[sources]") {
+    Counted x;
+    const Folder folder;
+    const auto csv = (folder.path / "c.csv").string();
+    write_text(csv, "x\n1\n");
+    const auto before = full_reads();
+    // Just written: too fresh by the default margin.
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM '" + csv + "'").has_value());
+    const FactsAlone facts;
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM read_blob('" + csv + "')").has_value());
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM read_text('" + csv + "')").has_value());
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM range(3)").has_value());
+    // A query that does not bind, and one with a marker for a value.
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM missing_table").has_value());
+    CHECK_FALSE(key_relation(x.con, "SELECT $1 AS a").has_value());
+    // In doubt, nothing is read.
+    CHECK(full_reads() == before);
+    CHECK(key_relation(x.con, "SELECT * FROM '" + csv + "'").has_value());
+}
+
+// Broken by: filing a relation by its text alone, or counting the table's
+// own database alone (a bare scan's sign), so the temporary table made after
+// the key is never seen.
+TEST_CASE("a relation's name follows a temporary table made after it", "[sources]") {
+    for (const std::string sql : {"SELECT x FROM t", "SELECT x FROM main.t"}) {
+        INFO(sql);
+        Counted x;
+        run(x.con, "CREATE TABLE t AS SELECT 1 AS x");
+        const auto first = read_relation(x.con, sql);
+        CHECK(first.reads == 1);
+        CHECK(read_relation(x.con, sql).reads == 0);
+        run(x.con, "CREATE TEMP TABLE t AS SELECT 2 AS x");
+        const auto moved = read_relation(x.con, sql);
+        CHECK(moved.reads == 1);
+        CHECK_FALSE(same(moved.key, first.key));
+        CHECK(read_relation(x.con, sql).reads == 0);
+    }
+}
+
+// Broken by: filing a relation by its text alone, so two connections with
+// other variables replace each other's entry and each read hashes.
+TEST_CASE("the same text with other variables is another entry", "[sources]") {
+    Counted x;
+    duckdb::Connection other(x.db);
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(5)");
+    run(x.con, "SET VARIABLE lo = 1");
+    run(other, "SET VARIABLE lo = 3");
+    const std::string sql = "SELECT x FROM t WHERE x >= getvariable('lo')";
+    const auto mine = read_relation(x.con, sql);
+    const auto theirs = read_relation(other, sql);
+    CHECK(mine.reads == 1);
+    CHECK(theirs.reads == 1);
+    CHECK_FALSE(same(mine.key, theirs.key));
+    CHECK(read_relation(x.con, sql).reads == 0);
+    CHECK(read_relation(other, sql).reads == 0);
+}
+
+namespace {
+
+/// A replacement scan of the test's own, as duckdb-python's lookup of
+/// Python's variables is: `ghost` names a subquery over the table `t`.
+duckdb::unique_ptr<duckdb::TableRef> ghost_scan(duckdb::ClientContext &context,
+                                                duckdb::ReplacementScanInput &input,
+                                                duckdb::optional_ptr<duckdb::ReplacementScanData>) {
+    if (input.table_name != "ghost") {
+        return nullptr;
+    }
+    duckdb::Parser parser(context);
+    parser.ParseQuery("SELECT x FROM t");
+    return duckdb::make_uniq<duckdb::SubqueryRef>(
+        duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+            std::move(parser.statements.front())));
+}
+
+} // namespace
+
+// Broken by: no watch around the bind, so the subquery the scan gives (a
+// plan of tables alone) is trusted, and the name bound again elsewhere is
+// recalled stale; or a watch left in the connection's list after the bind.
+TEST_CASE("a name resolved outside the catalog and DuckDB's file readers is in doubt",
+          "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(3)");
+    auto &scans = x.con.context->config.replacement_scans;
+    scans.push_back(duckdb::make_shared_ptr<duckdb::ReplacementScan>(ghost_scan));
+    const auto count = scans.size();
+    const auto before = full_reads();
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM ghost").has_value());
+    CHECK(full_reads() == before);
+    CHECK(scans.size() == count);
+    // The bind itself is unchanged: the name still reads its subquery.
+    CHECK(content_key(x.con, "SELECT * FROM ghost").rows == 3);
+    // A name the catalog holds is never asked of a scan.
+    CHECK(read_relation(x.con, "SELECT * FROM t").reads == 1);
+    CHECK(read_relation(x.con, "SELECT * FROM t").reads == 0);
+    CHECK(scans.size() == count);
 }

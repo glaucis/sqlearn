@@ -766,8 +766,41 @@ session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::S
     }
 }
 
+/// Key a relation by its sign when nothing it reads changed since its last
+/// key (spec 4.5, E1): its text, read through Python (`sql_query()`), bound
+/// again on the session's connection, where its replacement scan binds it,
+/// and `key_relation` decides. Called with the GIL held.
+/// @param con The session's connection.
+/// @param relation The relation, registered already (so it is of this
+///        database and its connection is open).
+/// @return Its key; `std::nullopt` in doubt (its text unreadable, or
+///         `key_relation`'s doubt), for `hash_object` to key it as before.
+std::optional<session::ContentKey> key_relation_of(duckdb::DuckDBPyConnection &con,
+                                                   const nb::object &relation) {
+    std::string sql;
+    try {
+        sql = utf8(relation.attr("sql_query")(), "relation's query");
+    } catch (const core::UserError &) {
+        return std::nullopt; // a lone surrogate in its text: hashed as before
+    } catch (const nb::python_error &) {
+        return std::nullopt; // no text to bind: hashed as before
+    }
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
+    auto &connection = con.con.GetConnection();
+    // The sign reads the catalogue and the files' facts, and the hash every
+    // row: no Python object is touched meanwhile.
+    const nb::gil_scoped_release release;
+    try {
+        return session::key_relation(connection, sql);
+    } catch (const core::UserError &error) {
+        throw core::UserError("DuckDB cannot read the relation passed.", error.why(),
+                              "check that the tables and files it reads still exist.");
+    }
+}
+
 /// Read an object in place through duckdb-python's source registry, a stream
-/// copied first, and key it by its content.
+/// copied first, and key it: a relation by its sign when nothing it reads
+/// changed, anything else by its content.
 /// @param con The session's connection.
 /// @param data The user's object.
 /// @return The source.
@@ -779,14 +812,17 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     const bool relation_passed = !stream && is_relation(data);
     const auto kind = stream ? type_name_of(data) : std::string();
     std::unique_ptr<StreamCopy> copy;
-    const auto content = hash_object(*con, *handle, kind, relation_passed, copy);
+    auto content = relation_passed ? key_relation_of(*con, data) : std::nullopt;
+    if (!content) {
+        content = hash_object(*con, *handle, kind, relation_passed, copy);
+    }
     if (copy) {
         handle.reset(); // copied: the stream is the user's again
     }
     const auto name = copy ? copy->table() : handle->Name();
     const nb::object py_con = nb::cast(con);
     nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
-    nb::object key = content_tuple(content);
+    nb::object key = content_tuple(*content);
     nb::object schema = schema_of(relation);
     return std::make_unique<Source>(std::move(relation), key, std::move(schema), key, nb::object(),
                                     std::move(handle), std::move(copy));

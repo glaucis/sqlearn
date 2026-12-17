@@ -3,13 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, parts 3 and 4 of #115 merged at
-`ee4b4d01` and `a4e00f86` (not pushed; the branches `change-detection-part-3`
-and `-part-4` kept until he says to delete them) ·
+Updated: 2026-12-17 · Branch: `change-detection-part-5` (part 5 of #115,
+built, **not merged**, not pushed), off `main` at `04b39cd0`, where parts 3
+and 4 are merged at `ee4b4d01` and `a4e00f86` (not pushed; the branches
+`change-detection-part-3` and `-part-4` kept until he says to delete them) ·
 `main`'s last push `a72feed2` (`push.yml` green on all five places, run
 49809478601); since then, not pushed: #115's spec, plans, the trial's findings
 and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
-part 4's `88a86c4b` (content `876dc70f`); this file's commit (docs only) passed
+part 5's `a32c2b94` (content `df3afd7c`); this file's commit (docs only) passed
 `just check local all`, so a push needs one more `just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
@@ -104,21 +105,45 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   saved-key warning says "its bytes differ" when only the saved key held a bytes
   hash (a restart after learning a fresh file). Waits on him: the push, the
   pytest download, the rulings below.
-- **Where a fresh session starts: part 5, relations**
-  (`docs/plans/2026-12-16-change-detection-part-5-relations.md`). Part 5 must
-  know: `key_one`, `escaped` and the memory of files are internal to `keys.cpp`,
-  and `file_key` takes a glob, so a relation's literal file list needs a
-  per-file entry point that escapes glob characters. Part 6 (ADR 0101) must
-  record: clock skew (a jump forward over 10 s within one tick, a network
-  server's clock behind); writes through `mmap`; FAT, exFAT and perhaps SMB
-  keeping no change time; Windows' `SetFileInformationByHandle` putting every
-  time back (all older than part 4); the footer as a digest; two memories; a
-  content-hashed local file's origin `None`; the stable key's ten fields; the
-  parked warning above. Part 5 must know: `filing()` gives a `Kind::query` no
-  sign, so a relation's SQL is never remembered (part 5 files it by its text and
-  every count); a relation's `sql_query()` now shows the qualified name. Part 6
-  must correct the spec's sentence that `nextval` moves no count (it moves the
-  count by 1, a needless hash).
+- **Part 5, E1 (relations), built on `change-detection-part-5`, not merged,
+  not pushed** (2026-12-17, his "Start part 5";
+  `docs/plans/archived/2026-12-16-change-detection-part-5-relations.md`). A
+  DuckDB relation over tables, views and local files nobody changed is keyed
+  with no read (`key_relation` beside `key_named`): its text from
+  `sql_query()` is bound on the session's connection (where duckdb-python
+  reads it), filed as a view is, signed by every attached database's count,
+  the settings, variables and their generation and version; DuckDB's own
+  file readers (`read_parquet`, `read_csv`, `read_json`, a path in `FROM`)
+  are allowed when every file is local, each by its part 4 facts and
+  footer, so a view over local files gains the same. A frame, a Python
+  function, `map`, a table function outside that list, a remote file, a file
+  too fresh, or a name resolved from a Python variable (a watch of
+  sqlearn's own placed first among the connection's replacement scans) makes
+  it a doubt, hashed as before. The review found that last case stale, for
+  views too (part 3's code, already merged on `main`): fixed here. Checks:
+  `just check local all` and `just loop` on all three at `a32c2b94`. Waits
+  on him: the merge, the push.
+- **Where a fresh session starts: part 6, the documents**
+  (`docs/plans/2026-12-16-change-detection-part-6-documents.md`): ADR 0101,
+  the glossary's "Data key" and "Stable key", the research archived, #115.
+  It must record, beyond its plan: from part 3, the spec's `nextval`
+  sentence (it moves the count by 1, a needless hash); from part 4, clock
+  skew (a jump forward over 10 s within one tick, a network server's clock
+  behind), writes through `mmap`, FAT, exFAT and perhaps SMB keeping no
+  change time, Windows' `SetFileInformationByHandle` putting every time
+  back (all older than part 4), the footer as a digest, two memories, a
+  content-hashed local file's origin `None`, the stable key's ten fields,
+  and **the parked warning** (it says "its bytes differ" when only the
+  saved key held a bytes hash: fix it, with a test and the spec sentence);
+  from part 5, E1 as built (bound on the session's connection,
+  `sql_query()` so `params=` relations hash, the readers allowed and the
+  dependency on `MultiFileBindData` and `GetAllFiles()`, the Python-variable
+  doubt), its costs (a miss binds twice; each sign read sniffs the CSVs and
+  reads every file's facts; footers re-read past 4096 files), extension
+  readers staying hashed, a file-reader answer trusted by its function's
+  name whichever scan gave it, and one observation to check: a pandas frame
+  changed in place under a relation over a Python variable kept its key, the
+  oracle agreeing (likely the relation reads the old data).
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -266,6 +291,18 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **#115 part 5: the merge, and the agent's rulings, his to overrule**
+  (2026-12-17; the commit messages carry each one's reason). A relation is
+  filed as a view is (its text, settings and variables, the temporary
+  database), so two connections keep two entries. Local files read through
+  DuckDB's own readers are trusted by their facts, a view over them too; a
+  file too fresh, remote, or a list out of reach is a doubt. `sql_query()`
+  is the text, so a relation with `params=` keeps its hash. The relation is
+  bound on the session's connection, not its own (the implementer's
+  deviation, confirmed: duckdb-python reads it there). A name resolved from
+  a Python variable is a doubt, found by a watch placed first among the
+  connection's replacement scans that asks the others in DuckDB's order. One
+  review seat covered the task and the branch (one task). (since 2026-12-17)
 - **#115 part 4: the pytest download, and the agent's rulings, his to
   overrule** (2026-12-17; the commit messages carry each one's
   reason). A file learned "too fresh" keeps its bytes' hash in its key for
@@ -592,8 +629,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 5, relations** (parts 3 and 4 merged, not pushed)
-   ("In progress" above), then part 6.
+0. **#115: merge part 5 into `main` on his word, then part 6, the
+   documents** ("In progress" above).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.

@@ -388,20 +388,19 @@ std::optional<Footer> footer_of(duckdb::Connection &con, const FileFacts &facts)
     return parquet_footer(con, facts.path);
 }
 
-/// Key one match: by its facts, and its bytes' hash when too fresh or learned
-/// so (the rule at `file_key`).
+/// Key one match whose facts were just read: by its facts, and its bytes'
+/// hash when too fresh or learned so (the rule at `file_key`).
 /// @param file The match.
-/// @param now The moment sqlearn looks.
+/// @param facts Its facts, read just before.
+/// @param fresh Whether they are too fresh.
 /// @param remember_old Whether a match never learned fresh is remembered:
 ///        not for a glob of more matches than the memory holds, which would
 ///        only push every entry out, its own included, on every read.
 /// @return Its key.
 /// @throws core::UserError When its facts or bytes cannot be read.
-FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
-                 std::chrono::sys_time<std::chrono::nanoseconds> now, bool remember_old) {
-    auto facts = file_facts(file);
+FileStat key_known(duckdb::Connection &con, const std::filesystem::path &file, FileFacts facts,
+                   bool fresh, bool remember_old) {
     const auto source = "file:" + facts.path;
-    const bool fresh = too_fresh(facts, now);
     const auto memo = file_signs().recall(source, facts);
     if (!fresh && memo && !memo->fresh) {
         // Confirmed when no longer fresh, its facts unchanged since: no write
@@ -433,6 +432,20 @@ FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
                               FileMemo{.bytes = bytes, .fresh = fresh, .footer = footer});
     }
     return {.facts = std::move(facts), .bytes = std::move(bytes), .footer = std::move(footer)};
+}
+
+/// Key one match: by its facts, and its bytes' hash when too fresh or learned
+/// so (the rule at `file_key`).
+/// @param file The match.
+/// @param now The moment sqlearn looks.
+/// @param remember_old As `key_known`.
+/// @return Its key.
+/// @throws core::UserError When its facts or bytes cannot be read.
+FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
+                 std::chrono::sys_time<std::chrono::nanoseconds> now, bool remember_old) {
+    auto facts = file_facts(file);
+    const bool fresh = too_fresh(facts, now);
+    return key_known(con, file, std::move(facts), fresh, remember_old);
 }
 
 } // namespace
@@ -500,6 +513,18 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
         return {};
     }
     return stats;
+}
+
+std::optional<FileStat> file_stat(duckdb::Connection &con, const std::filesystem::path &file,
+                                  bool remember_old,
+                                  std::chrono::sys_time<std::chrono::nanoseconds> now) {
+    auto facts = file_facts(file);
+    if (too_fresh(facts, now)) {
+        // Its bytes' hash would key it, but the query reading it is hashed
+        // whole instead: nothing of it is remembered.
+        return std::nullopt;
+    }
+    return key_known(con, file, std::move(facts), false, remember_old);
 }
 
 namespace {

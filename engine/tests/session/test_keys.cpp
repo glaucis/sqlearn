@@ -1230,3 +1230,24 @@ TEST_CASE("a glob whose every match is gone after the glob is refused, never a c
     set_after_bytes_hook({});
     file_signs().forget_all();
 }
+
+// Broken by: `file_stat` remembering every file whatever its caller says,
+// so a query over more files than the memory holds pushes every entry out,
+// its own included, on every read (part 4's rule for a glob).
+TEST_CASE("a file of a list over the memory's bound is not remembered", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    const auto old = after_written(file, std::chrono::seconds(11));
+    file_signs().forget_all();
+    const auto unremembered = sq::session::file_stat(f.con, file, false, old);
+    REQUIRE(unremembered.has_value());
+    CHECK(file_signs().size() == 0);
+    const auto remembered = sq::session::file_stat(f.con, file, true, old);
+    REQUIRE(remembered.has_value());
+    CHECK(file_signs().size() == 1);
+    // Too fresh: nothing, whatever the caller says.
+    CHECK_FALSE(
+        sq::session::file_stat(f.con, file, true, after_written(file, std::chrono::seconds(1))));
+}

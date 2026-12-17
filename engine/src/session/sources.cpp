@@ -29,6 +29,9 @@
 // counts it used, misc-include-cleaner does not.
 #include "duckdb/common/helper.hpp" // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp"
+#include "duckdb/common/multi_file/multi_file_list.hpp"
+#include "duckdb/common/multi_file/multi_file_states.hpp"
+#include "duckdb/common/open_file_info.hpp"
 #include "duckdb/common/optional_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
@@ -41,6 +44,7 @@
 #include "duckdb/function/aggregate_function.hpp"
 #include "duckdb/function/function.hpp"
 #include "duckdb/function/lambda_functions.hpp"
+#include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/function/scalar_function.hpp"
 #include "duckdb/function/table_function.hpp"
 #include "duckdb/function/window_function.hpp"
@@ -55,6 +59,8 @@
 #include "duckdb/main/user_settings.hpp"
 #include "duckdb/parser/column_definition.hpp"
 #include "duckdb/parser/column_list.hpp"
+#include "duckdb/parser/expression/function_expression.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -63,6 +69,7 @@
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp"
 #include "duckdb/parser/tableref/basetableref.hpp"
+#include "duckdb/parser/tableref/table_function_ref.hpp"
 #include "duckdb/planner/binder.hpp"
 #include "duckdb/planner/expression.hpp"
 #include "duckdb/planner/expression/bound_aggregate_expression.hpp"
@@ -344,14 +351,67 @@ std::vector<std::string> expression_doubts(duckdb::ClientContext &context,
     return doubts;
 }
 
-/// Read a table scan: the table it reads, or the doubt it is.
+/// The table functions a query may read local files through (spec 4.5, E1):
+/// DuckDB's own readers of Parquet, CSV and JSON, each of which reads its
+/// files and nothing else, under every name DuckDB gives them (a replacement
+/// scan of `'x.csv'` binds `read_csv_auto`). Their options (columns,
+/// filters, `union_by_name`, Hive partitions) are in the query's text, which
+/// files the read; the files they read are in the sign.
+constexpr auto kFileReaders = std::to_array<std::string_view>({
+    "read_parquet",
+    "parquet_scan",
+    "read_csv",
+    "read_csv_auto",
+    "read_json",
+    "read_json_auto",
+    "read_ndjson",
+    "read_ndjson_auto",
+});
+
+/// Read a table function's scan: the local files one of DuckDB's file
+/// readers reads, from its bound file list (`MultiFileBindData::file_list`,
+/// every glob expanded now), or the doubt it is: any other table function, a
+/// function of the same name that is not DuckDB's own, a list out of reach or
+/// empty, or a remote file.
+/// @param context The connection, in the binding's transaction.
+/// @param get The scan.
+/// @param resolved Where the files or the doubt go.
+void read_files(duckdb::ClientContext &context, const duckdb::LogicalGet &get, Resolved &resolved) {
+    const auto &name = get.function.GetName();
+    const auto text = name.GetIdentifierName();
+    if (std::ranges::find(kFileReaders, text) == kFileReaders.end() ||
+        !built_in(context, duckdb::CatalogType::TABLE_FUNCTION_ENTRY, name)) {
+        resolved.doubts.push_back("table function " + text);
+        return;
+    }
+    const auto *data = dynamic_cast<const duckdb::MultiFileBindData *>(get.bind_data.get());
+    if (data == nullptr || !data->file_list) {
+        resolved.doubts.push_back("the files of " + text + " out of reach");
+        return;
+    }
+    const auto files = data->file_list->GetAllFiles();
+    if (files.empty()) {
+        resolved.doubts.push_back("no file read by " + text);
+        return;
+    }
+    for (const auto &file : files) {
+        if (remote_database_path(file.path)) {
+            resolved.doubts.push_back("the remote file " + file.path);
+            return;
+        }
+        resolved.files.push_back(file.path);
+    }
+}
+
+/// Read a table scan: the table it reads, the files a file reader reads, or
+/// the doubt it is.
 /// @param context The connection.
 /// @param get The scan.
-/// @param resolved Where the table or the doubt goes.
+/// @param resolved Where the table, the files or the doubt goes.
 void read_get(duckdb::ClientContext &context, duckdb::LogicalGet &get, Resolved &resolved) {
     auto table = get.GetTable();
     if (!table) {
-        resolved.doubts.push_back("table function " + get.function.GetName().GetIdentifierName());
+        read_files(context, get, resolved);
         return;
     }
     if (get.at_clause) {
@@ -466,6 +526,116 @@ void table_macros(duckdb::ClientContext &context, const duckdb::StatementPropert
         }
     }
 }
+
+/// The prefix of the names duckdb-python's source registry gives (its
+/// `SOURCE_NAME_PREFIX`): each names one object handed over, never bound
+/// again to another, so what it resolves to is checked by the walk alone.
+constexpr std::string_view kSourcePrefix = "__duckdb_source_";
+
+/// What the name watch keeps: the doubts it adds, and its own scan, which it
+/// skips when it asks the others.
+struct NameWatchData : duckdb::ReplacementScanData {
+    explicit NameWatchData(std::vector<std::string> &doubts_p) : doubts(doubts_p) {}
+    /// Where a doubt goes.
+    std::vector<std::string> &doubts; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
+    /// The watch's own scan in the connection's list.
+    const duckdb::ReplacementScan *self = nullptr;
+};
+
+/// Say whether what a replacement scan gave for a name is trusted: a name of
+/// the source registry, or one of DuckDB's own file readers over a path
+/// (`FROM 'x.csv'`), whose files the walk reads from the bound plan.
+/// @param input The name.
+/// @param found What the scans gave for it.
+/// @return True when it is.
+bool trusted_replacement(const duckdb::ReplacementScanInput &input, const duckdb::TableRef &found) {
+    if (input.catalog_name.empty() && input.schema_name.empty() &&
+        input.table_name.starts_with(kSourcePrefix)) {
+        return true;
+    }
+    if (found.type != duckdb::TableReferenceType::TABLE_FUNCTION) {
+        return false;
+    }
+    const auto &function = found.Cast<duckdb::TableFunctionRef>().function;
+    if (!function || function->GetExpressionType() != duckdb::ExpressionType::FUNCTION) {
+        return false;
+    }
+    // The walk checks the function bound is DuckDB's own (`read_files`).
+    const auto name =
+        function->Cast<duckdb::FunctionExpression>().FunctionName().GetIdentifierName();
+    return std::ranges::find(kFileReaders, name) != kFileReaders.end();
+}
+
+/// The name watch (#115, ruling P5-6): a replacement scan of sqlearn's own,
+/// asked first for each name the catalog does not hold. It asks the other
+/// scans in the binder's order (the connection's, then the database's) and
+/// gives what they give, so the bind is unchanged; a name they resolve that
+/// is not trusted (`trusted_replacement`) is a doubt. Such a name is
+/// duckdb-python's lookup of the caller's Python variables: the variable
+/// can be bound again to another relation or frame, which moves no count,
+/// setting or file, so its read is never recalled.
+/// @param context The connection binding.
+/// @param input The name.
+/// @param data The watch's `NameWatchData`.
+/// @return What the other scans give, or nothing.
+duckdb::unique_ptr<duckdb::TableRef>
+watch_name(duckdb::ClientContext &context, duckdb::ReplacementScanInput &input,
+           duckdb::optional_ptr<duckdb::ReplacementScanData> data) {
+    auto &watch = data->Cast<NameWatchData>();
+    duckdb::unique_ptr<duckdb::TableRef> found;
+    for (const auto &scan : context.config.replacement_scans) {
+        if (scan.get() == watch.self) {
+            continue;
+        }
+        found = scan->function(context, input, scan->data.get());
+        if (found) {
+            break;
+        }
+    }
+    if (!found) {
+        for (const auto &scan : duckdb::DBConfig::GetConfig(context).replacement_scans.Snapshot()) {
+            found = scan->function(context, input, scan->data.get());
+            if (found) {
+                break;
+            }
+        }
+    }
+    if (found && !trusted_replacement(input, *found)) {
+        watch.doubts.push_back("the name " + input.table_name +
+                               " found outside the catalog (a Python variable)");
+    }
+    return found;
+}
+
+/// While alive, the name watch is first in the connection's own replacement
+/// scans (`ClientConfig::replacement_scans`, the connection's alone: no other
+/// connection sees or loses it); removed when it ends, an exception's way
+/// too. The connection binds on one thread at a time, its caller's.
+class NameWatch {
+public:
+    /// Put the watch first.
+    /// @param context The connection.
+    /// @param doubts Where its doubts go; outlives the watch.
+    NameWatch(duckdb::ClientContext &context, std::vector<std::string> &doubts)
+        : scans_(context.config.replacement_scans) {
+        auto data = duckdb::make_uniq<NameWatchData>(doubts);
+        auto &kept = *data;
+        scan_ = duckdb::make_shared_ptr<duckdb::ReplacementScan>(watch_name, std::move(data));
+        kept.self = scan_.get();
+        scans_.insert(scans_.begin(), scan_);
+    }
+    NameWatch(const NameWatch &) = delete;
+    NameWatch(NameWatch &&) = delete;
+    NameWatch &operator=(const NameWatch &) = delete;
+    NameWatch &operator=(NameWatch &&) = delete;
+    ~NameWatch() {
+        std::erase_if(scans_, [&](const auto &scan) { return scan.get() == scan_.get(); });
+    }
+
+private:
+    duckdb::vector<duckdb::shared_ptr<duckdb::ReplacementScan>> &scans_;
+    duckdb::shared_ptr<duckdb::ReplacementScan> scan_;
+};
 
 /// The one name of a query that is exactly `SELECT * FROM <name>`: no alias,
 /// no column names, no sample, no `AT`, nothing else in the query.
@@ -717,7 +887,10 @@ Resolved resolve(duckdb::ClientContext &context, std::string_view sql) {
                 classify(context, *ref, resolved);
             }
             duckdb::Planner planner(context);
-            planner.CreatePlan(std::move(parser.statements.front()));
+            {
+                const NameWatch watch(context, resolved.doubts);
+                planner.CreatePlan(std::move(parser.statements.front()));
+            }
             walk(context, *planner.plan, resolved);
             resolved.bare = resolved.bare && bare_scan(*planner.plan);
             read_databases(context, planner.properties, resolved);
@@ -806,7 +979,9 @@ std::string rebound_source_of(duckdb::ClientContext &context, std::string_view s
                               const Resolved &resolved, const Sign &sign) {
     // Each connection has a temporary database of its own, whose count the
     // sign holds: its oid keeps two connections' entries apart.
-    return std::format("rebound:{}:temp {}:{:016x}:{}", source_of(resolved.named),
+    return std::format("rebound:{}:temp {}:{:016x}:{}",
+                       resolved.kind == Kind::query ? std::string("query")
+                                                    : source_of(resolved.named),
                        context.client_data->temporary_objects->oid, settings_digest(sign), sql);
 }
 
