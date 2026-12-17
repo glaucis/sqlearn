@@ -10,7 +10,6 @@
 
 // std::strong_ordering, the result of the defaulted <=>: include-what-you-use
 // takes it from another header.
-#include <chrono>
 #include <compare> // IWYU pragma: keep
 #include <cstdint>
 #include <functional>
@@ -169,43 +168,6 @@ struct Resolved {
 /// @param resolved What `resolve` gave, `kind` a table.
 /// @return True when it is.
 [[nodiscard]] bool still_attached(duckdb::ClientContext &context, const Resolved &resolved);
-
-/// A bare table of a database file as the memory of signs knows it across
-/// attachments (spec 4.2, A2): attached again, the file is another database
-/// (a new `oid`), so its count says nothing of what happened while it was
-/// detached; the file's own facts do.
-struct Across {
-    /// Its filing: the file's real path, the schema and the table; no
-    /// `oid`, no address.
-    std::string source;
-    /// The table's sign without its attachment's parts (`"db:..."`,
-    /// `"table:..."`), with the file's facts, read through the file system
-    /// (`"file-facts:<file>:<size>:<modified>"`, or `":missing"`, for the
-    /// file and each of its write-ahead logs) and, from the attachment's
-    /// block manager, `"checkpoint-iteration:<n>"` and `"db-identifier:<hex>"`.
-    Sign sign;
-    /// Whether the file or a log was modified within `kTooFresh` of the
-    /// moment its facts were read (spec 4.3): a coarse clock may stamp a
-    /// later write with the same time, so nothing is remembered then.
-    bool fresh = true;
-};
-
-/// How recent a modification makes a file "too fresh" (spec 4.3).
-inline constexpr std::chrono::seconds kTooFresh{10};
-
-/// A bare table's filing and sign across attachments of its database file,
-/// its facts read now, never its data; read after `sign_of`, before the data
-/// and again after the hash.
-/// @param context The connection.
-/// @param resolved What `resolve` gave, `kind` a table and `bare`.
-/// @param sign Its sign, from `sign_of`.
-/// @return None, the read going by its attachment's count alone, unless the
-///         table's database is a local DuckDB file with an absolute path, a
-///         single-file storage, still attached, and written by no commit
-///         since its attachment (a write in it is not trusted to show in the
-///         file's facts yet).
-[[nodiscard]] std::optional<Across> across_attachments(duckdb::ClientContext &context,
-                                                       const Resolved &resolved, const Sign &sign);
 
 /// For the tests alone: run `hook` on this thread in each read of a table by
 /// its sign that hashes, after the sign is read and before the content is

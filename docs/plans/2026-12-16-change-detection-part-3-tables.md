@@ -229,6 +229,10 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 ### Task 5: A database file attached again (A2)
 
+*Built and withdrawn on 2026-12-17: the facts at the path and the file DuckDB
+has open can differ (a rename over the path while attached); a file attached
+again hashes once (the spec's A2 note).*
+
 **Files:**
 
 - Modify: `engine/src/session/sources.cpp`, `engine/src/session/reading.cpp`

@@ -215,6 +215,16 @@ Anything else is a hash. While the file is attached DuckDB's lock keeps other
 programs on the same machine from writing it (shown by the trial, T5;
 another machine over a shared folder: Tomas's accepted gap, #117).
 
+*Built and withdrawn on 2026-12-17 (part 3, Task 5):* the facts are read at
+the path, while DuckDB reads the file it has open, and the two can be
+different files: a copy of the same database (the same identifier and
+checkpoint number, edited apart) renamed over the path while it is attached
+left the second copy's facts filed under the first copy's data, and a later
+attachment recalled that stale key. A table of a file attached again is now
+hashed once, then keyed by its new attachment's write count. A later part may
+bring A2 back by capturing the path's file identity when the hook first sees
+the attachment.
+
 **The identity, as the trial showed it (T3):** (an id sqlearn gives each
 DuckDB instance when it installs the hook; the attachment's `oid`). DuckDB
 hands every attachment, temporary databases included, an `oid` from one
