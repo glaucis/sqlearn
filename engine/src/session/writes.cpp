@@ -163,6 +163,11 @@ public:
         if (auto modified = transaction.ModifiedDatabase()) {
             noted_.insert(modified->oid);
         }
+        if (noted_.empty()) {
+            // A commit that wrote nothing, as every read's: no count moves,
+            // so the instance's lock is not taken.
+            return;
+        }
         const std::scoped_lock guard(counts_->lock);
         for (const auto oid : noted_) {
             ++counts_->writes[DatabaseId{.instance = counts_->instance, .oid = oid}];
