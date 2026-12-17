@@ -43,8 +43,9 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   0101). Loading a saved pipeline fills the store by it.
 - **Write count:** the number of writing commits of one attached database
   (`write_count`, kept by a commit hook sqlearn installs). It only goes up and
-  moves for every committed write of any kind and from any connection, never
-  for a read, a rollback or a write to another database. It is the sign of a
+  moves for every committed write of any kind and from any connection, for no
+  read but one that advances a sequence (`nextval`), and never for a rollback
+  or a write to another database. It is the sign of a
   table, view or relation: unchanged, the remembered key is given with no read
   (ADR 0101).
 - **Memory of signs:** the session's record, process-wide, of the sign each
@@ -55,8 +56,9 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   and keys, never data; empty after a restart (ADR 0101).
 - **Too fresh:** a local file whose modification or change time is within 10
   seconds of the moment sqlearn looks, so it could be written again with every
-  fact unchanged. Its bytes are hashed and kept in its key until it is not
-  fresh (ADR 0101).
+  fact unchanged. Its bytes' hash is kept in its key for as long as its facts
+  stay the same; once it is no longer fresh its bytes are hashed once more to
+  confirm, then it is recalled with no read (ADR 0101).
 - **Stream:** an input DuckDB can read only once (an Arrow reader, a Polars
   LazyFrame): sqlearn copies it once into its own private database, so it can
   be hashed and read again, and the user's stream is theirs again.
