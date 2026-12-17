@@ -300,6 +300,10 @@ bool Scale::learns() const {
     return true;
 }
 
+std::optional<step::Kind> Scale::declared() const {
+    return step::Kind::stable;
+}
+
 bool Scale::keep() const {
     return keep_;
 }

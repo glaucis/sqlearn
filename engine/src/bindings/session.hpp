@@ -1,7 +1,8 @@
 /// @file
 /// The process's one session (the old `_config.py`): the configuration
 /// `sq.set_config` changes (`out`, `connection`, `memory`) and sqlearn's own
-/// connection, under one lock.
+/// connection, under one lock; and the inspections of undeclared steps it
+/// remembers (ADR 0075).
 #pragma once
 
 #include <nanobind/nanobind.h>
@@ -15,6 +16,10 @@ namespace duckdb {
 class DuckDBPyConnection;
 } // namespace duckdb
 
+namespace sq::compose {
+class Inspections;
+} // namespace sq::compose
+
 namespace sq::bindings {
 
 /// The configuration and sqlearn's own connection, one for the process.
@@ -26,7 +31,7 @@ namespace sq::bindings {
 /// when the interpreter is gone are left, not dropped.
 class Session {
 public:
-    Session() = default;
+    Session();
     Session(const Session &) = delete;
     Session(Session &&) = delete;
     Session &operator=(const Session &) = delete;
@@ -61,8 +66,14 @@ public:
              std::optional<std::shared_ptr<duckdb::DuckDBPyConnection>> connection,
              std::optional<std::optional<std::uint64_t>> memory);
 
-    /// Restore the defaults and let sqlearn's own connection go.
+    /// Restore the defaults, let sqlearn's own connection go, and forget
+    /// every inspection.
     void reset();
+
+    /// Return the session's inspections: each undeclared step's kind, by its
+    /// identity, remembered until `reset`. Safe to use without the GIL.
+    /// @return Them.
+    [[nodiscard]] compose::Inspections &inspections() { return *inspections_; }
 
     /// The three fields, read at one time.
     struct Snapshot {
@@ -100,6 +111,7 @@ private:
     nanobind::object user_; // the user's connection, null for none
     nanobind::object own_;  // sqlearn's own connection, null until opened
     std::optional<std::uint64_t> memory_;
+    std::unique_ptr<compose::Inspections> inspections_;
 };
 
 /// Return the process's one session.

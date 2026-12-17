@@ -71,6 +71,27 @@ class Step:
         The suffix of the output `keep` adds; refused without `keep`, which
         it names, and refused empty, which names nothing.
 
+    Notes
+    -----
+    A step is static when its output columns do not depend on what it
+    learns, dynamic when they do (a one-hot encoder's columns are its
+    categories). sqlearn finds out by itself: it calls ``to_apply`` once
+    with placeholders for the learned values, and one expression back means
+    static; outputs back, or any error (``if learned.low == 0`` cannot be
+    answered before learning), means dynamic. The answer is remembered for
+    the session by the step's class and settings; a step with a function
+    among its settings is asked again each time.
+
+    A step may say instead, as an attribute of its class or, when a setting
+    decides it, of the instance: ``static = True`` or ``dynamic = True``
+    (declaring both is refused); ``creates``, the type of the columns a
+    dynamic step creates, a DuckDB type or its name (``"INTEGER"``);
+    ``keeps_inputs = True`` when a dynamic step's outputs include each column
+    it reads under its own name; ``copies_inputs = True`` when, with
+    ``keep``, it also creates a copy of each column it reads, of that
+    column's type. A declared step is trusted, and ``to_apply`` is not
+    called to find out.
+
     Examples
     --------
     >>> import numpy as np

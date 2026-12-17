@@ -22,6 +22,9 @@
 #include "steps/impute.hpp"
 #include "steps/scale.hpp"
 
+#include "duckdb/common/error_data.hpp"
+#include "duckdb/common/exception.hpp"
+#include "duckdb/common/type_visitor.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
@@ -481,6 +484,170 @@ Settings settings_of(nb::handle object) {
     return out;
 }
 
+/// What a Python step declares of its kind (ADR 0075): its attributes
+/// `static`, `dynamic`, `creates`, `keeps_inputs` and `copies_inputs`, read
+/// from the instance, or from its class when the instance has none, so a
+/// setting may decide them.
+struct Declarations {
+    std::optional<step::Kind> kind;
+    bool both = false;
+    std::optional<duckdb::LogicalType> creates;
+    bool keeps_inputs = false;
+    bool copies_inputs = false;
+};
+
+/// Return the type a step's `creates` names: a DuckDB type, or its name,
+/// parsed by DuckDB's own parser as DuckDB's built-in types. The GIL must be
+/// held.
+/// @param given The attribute's value.
+/// @param cls The step's class's name, for a refusal.
+/// @param name The step's name.
+/// @return The type.
+/// @throws core::StepError When it is neither, or names no type DuckDB has.
+duckdb::LogicalType created_type(nb::handle given, const std::string &cls,
+                                 const std::string &name) {
+    const nb::object type = nb::module_::import_("duckdb").attr("sqltypes").attr("DuckDBPyType");
+    if (!nb::isinstance<nb::str>(given) && !nb::isinstance(given, type)) {
+        throw core::StepError(
+            std::format("{}.creates is a{} {}, not a DuckDB type.", cls,
+                        std::string_view("aeiouAEIOU").contains(kind_of(given).front()) ? "n" : "",
+                        kind_of(given)),
+            "creates is the type of the columns a dynamic step creates.",
+            "give a DuckDB type, such as duckdb.sqltypes.INTEGER, or its name, such as "
+            "\"INTEGER\".",
+            name, 0);
+    }
+    const auto text = utf8(nb::str(given), "type's name");
+    duckdb::LogicalType parsed;
+    std::string why;
+    try {
+        parsed = duckdb::UnboundType::TryParseAndDefaultBind(text);
+    } catch (const duckdb::Exception &error) {
+        why = duckdb::ErrorData(error).RawMessage();
+    }
+    if (why.empty() && (parsed.id() == duckdb::LogicalTypeId::INVALID ||
+                        duckdb::TypeVisitor::Contains(parsed, duckdb::LogicalTypeId::UNBOUND))) {
+        why = std::format("DuckDB has no built-in type named \"{}\".", text);
+    }
+    if (!why.empty()) {
+        throw core::StepError(std::format("{}.creates is '{}', which DuckDB does not read as a "
+                                          "type.",
+                                          cls, printable(nb::str(given))),
+                              why,
+                              "give a DuckDB type, such as duckdb.sqltypes.INTEGER, or the name "
+                              "of one of DuckDB's built-in types, such as \"INTEGER\".",
+                              name, 0);
+    }
+    return parsed;
+}
+
+/// Return a step's declarations, read from the object. The GIL must be
+/// held. `dynamic` true declares the step dynamic; else `static` given
+/// declares it static when true, dynamic when false (the old `classify`).
+/// @param object The step.
+/// @param cls Its class's name.
+/// @param name Its name.
+/// @return Them.
+Declarations declarations_of(nb::handle object, const std::string &cls, const std::string &name) {
+    const auto truth = [&](const char *attribute) -> std::optional<bool> {
+        const nb::object given = nb::getattr(object, attribute, nb::none());
+        if (given.is_none()) {
+            return std::nullopt;
+        }
+        return nb::cast<bool>(nb::bool_(given));
+    };
+    Declarations out;
+    const auto is_static = truth("static");
+    const auto is_dynamic = truth("dynamic");
+    out.both = is_static.value_or(false) && is_dynamic.value_or(false);
+    if (is_dynamic.value_or(false)) {
+        out.kind = step::Kind::dynamic;
+    } else if (is_static) {
+        out.kind = *is_static ? step::Kind::stable : step::Kind::dynamic;
+    }
+    const nb::object creates = nb::getattr(object, "creates", nb::none());
+    if (!creates.is_none()) {
+        out.creates = created_type(creates, cls, name);
+    }
+    out.keeps_inputs = truth("keeps_inputs").value_or(false);
+    out.copies_inputs = truth("copies_inputs").value_or(false);
+    return out;
+}
+
+/// The attribute of a step's own class holding its number, given when the
+/// class is made (`step_class`): two classes of one name are two identities.
+constexpr const char *identity_attribute = "_sqlearn_identity";
+
+/// Return whether a setting can key an identity by its repr: a function's
+/// repr, and an object's default one, hold an address a later object may
+/// reuse once it is collected (the old `_by_identity`). The GIL must be held.
+/// @param value The setting's value.
+/// @return False for such a value.
+bool keyed_by_repr(nb::handle value) {
+    const nb::module_ types = nb::module_::import_("types");
+    for (const char *kind :
+         {"FunctionType", "MethodType", "BuiltinFunctionType", "BuiltinMethodType"}) {
+        if (nb::isinstance(value, types.attr(kind))) {
+            return false;
+        }
+    }
+    if (nb::isinstance(value, nb::module_::import_("functools").attr("partial"))) {
+        return false;
+    }
+    const nb::object object_repr = nb::module_::import_("builtins").attr("object").attr("__repr__");
+    return !value.type().attr("__repr__").is(object_repr);
+}
+
+/// Return a Python step's identity: its class's module, qualified name and
+/// number, and the repr of each `__init__` setting as the instance holds it;
+/// nothing when a setting cannot key it, or Python cannot read it. The GIL
+/// must be held.
+/// @param object The step.
+/// @return The identity, or nothing.
+std::optional<std::string> identity_of(nb::handle object) {
+    try {
+        const nb::handle cls = object.type();
+        std::string out = printable(nb::str(cls.attr("__module__"))) + "." +
+                          printable(nb::str(cls.attr("__qualname__")));
+        const nb::object own = cls.attr("__dict__");
+        if (nb::cast<bool>(own.attr("__contains__")(identity_attribute))) {
+            // str() of the number, as a handle: nb::str of an object takes it
+            // as a str already.
+            const nb::object number = own.attr("__getitem__")(identity_attribute);
+            out += "#" + printable(nb::str(nb::handle(number)));
+        }
+        const nb::module_ inspect = nb::module_::import_("inspect");
+        const nb::object parameter = inspect.attr("Parameter");
+        const nb::object held = nb::getattr(object, "__dict__", nb::dict());
+        out += '(';
+        std::string_view separator;
+        bool first = true;
+        for (const nb::handle one :
+             inspect.attr("signature")(cls.attr("__init__")).attr("parameters").attr("values")()) {
+            if (std::exchange(first, false)) {
+                continue; // self
+            }
+            const nb::object kind = one.attr("kind");
+            if (kind.is(parameter.attr("VAR_POSITIONAL")) ||
+                kind.is(parameter.attr("VAR_KEYWORD"))) {
+                continue;
+            }
+            const nb::object value = held.attr("get")(one.attr("name"), one.attr("default"));
+            if (!keyed_by_repr(value)) {
+                return std::nullopt;
+            }
+            out += std::exchange(separator, ", ");
+            out += printable(nb::str(one.attr("name"))) + "=" + repr_text(value);
+        }
+        return out + ')';
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_Exception)) {
+            throw; // KeyboardInterrupt and its kind stop it
+        }
+        return std::nullopt; // never remembered: inspected each time
+    }
+}
+
 /// A Python step as the compositor sees it: each of its methods called on
 /// the Python object, the GIL taken back for the call (the compositor runs
 /// with it released), its expressions bridged as G1's. Made and dropped with
@@ -493,7 +660,8 @@ public:
         : object_(nb::borrow(object)), class_(kind_of(object)), name_(default_name(object)),
           settings_(settings_of(object)), to_learn_(nb::getattr(object, "to_learn", nb::none())),
           to_apply_(nb::getattr(object, "to_apply", nb::none())),
-          two_(to_apply_.is_none() || takes_learned(to_apply_)) {}
+          two_(to_apply_.is_none() || takes_learned(to_apply_)),
+          declarations_(declarations_of(object, class_, name_)) {}
     PyStep(const PyStep &) = delete;
     PyStep(PyStep &&) = delete;
     PyStep &operator=(const PyStep &) = delete;
@@ -597,6 +765,28 @@ public:
 
     [[nodiscard]] std::optional<std::string> suffix() const override { return settings_.suffix; }
 
+    [[nodiscard]] std::optional<step::Kind> declared() const override { return declarations_.kind; }
+
+    [[nodiscard]] bool declares_both_kinds() const override { return declarations_.both; }
+
+    [[nodiscard]] std::optional<duckdb::LogicalType> creates() const override {
+        return declarations_.creates;
+    }
+
+    [[nodiscard]] bool keeps_inputs() const override { return declarations_.keeps_inputs; }
+
+    [[nodiscard]] bool copies_inputs() const override { return declarations_.copies_inputs; }
+
+    /// Return the step's identity, read when first asked: its class and the
+    /// repr of its settings (`identity_of`).
+    [[nodiscard]] std::optional<std::string> identity() const override {
+        const nb::gil_scoped_acquire acquire;
+        if (!identity_) {
+            identity_ = identity_of(object_);
+        }
+        return *identity_;
+    }
+
 private:
     /// Return one column's learned values as `to_apply` reads them: each an
     /// expression, a LIST a Python list. The GIL must be held.
@@ -638,6 +828,9 @@ private:
     nb::object to_learn_;
     nb::object to_apply_;
     bool two_ = true;
+    Declarations declarations_;
+    /// The identity, once read; nothing inside when the step has none.
+    mutable std::optional<std::optional<std::string>> identity_;
 };
 
 /// The attribute of a step's class naming the engine's own step it is, such
@@ -977,6 +1170,24 @@ public:
 
     [[nodiscard]] std::optional<std::string> suffix() const override { return inner_->suffix(); }
 
+    [[nodiscard]] std::optional<step::Kind> declared() const override { return inner_->declared(); }
+
+    [[nodiscard]] bool declares_both_kinds() const override {
+        return inner_->declares_both_kinds();
+    }
+
+    [[nodiscard]] std::optional<duckdb::LogicalType> creates() const override {
+        return inner_->creates();
+    }
+
+    [[nodiscard]] bool keeps_inputs() const override { return inner_->keeps_inputs(); }
+
+    [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
+
+    [[nodiscard]] std::optional<std::string> identity() const override {
+        return inner_->identity();
+    }
+
     [[nodiscard]] std::optional<std::string>
     call(std::span<const std::pair<std::string, std::string>> settings) const override {
         return inner_->call(settings);
@@ -1096,6 +1307,11 @@ void step_class(const nb::handle &cls) {
             names.push_back(printable(nb::str(one)));
         }
         step::refuse_reserved(name, names);
+        // Each class its own number, never reused: two classes of one name
+        // are two identities, and an inspection is never recalled for a
+        // class it was not made for.
+        static std::atomic<std::uint64_t> classes{0};
+        nb::setattr(cls, identity_attribute, nb::int_(++classes));
     });
 }
 
@@ -1438,6 +1654,52 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
     });
 }
 
+/// Return a step's kind over data: its declaration, else the session's
+/// remembered inspection, else an inspection (`compose::kind_of`); the step
+/// placed first, so a step declaring both kinds is refused. A test hook.
+/// @param step The step.
+/// @param data The data reaching it, any input `read` reads.
+/// @return "static" or "dynamic".
+std::string step_kind(const nb::object &step, const nb::object &data) {
+    return guarded([&] {
+        const RunLock run;
+        const auto wrapped = as_step(step, std::nullopt);
+        const auto read = read_data(data, false);
+        const auto con = session().connection();
+        step::Kind kind = step::Kind::stable;
+        {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+            auto &connection = con->con.GetConnection();
+            const nb::gil_scoped_release release;
+            const auto input = compose::input(connection, read.sql);
+            const std::array<const step::Step *, 1> steps{wrapped.get()};
+            const auto chain = compose::place(connection, input, steps);
+            kind = compose::kind_of(*wrapped, chain.front().schema, session().inspections());
+        }
+        return std::string(kind == step::Kind::stable ? "static" : "dynamic");
+    });
+}
+
+/// Return what a step declares, as the engine reads it. A test hook.
+/// @param step The step.
+/// @return `(kind, creates, keeps_inputs, copies_inputs)`: the kind
+///     "static", "dynamic" or None, the created type's name or None.
+nb::tuple step_declarations(const nb::object &step) {
+    return guarded([&] {
+        const auto wrapped = as_step(step, std::nullopt);
+        nb::object kind = nb::none();
+        if (const auto declared = wrapped->declared()) {
+            kind = py_str(*declared == step::Kind::stable ? "static" : "dynamic");
+        }
+        nb::object creates = nb::none();
+        if (const auto type = wrapped->creates()) {
+            creates = py_str(type->ToString());
+        }
+        return nb::make_tuple(kind, creates, nb::bool_(wrapped->keeps_inputs()),
+                              nb::bool_(wrapped->copies_inputs()));
+    });
+}
+
 /// Return a step's default name: the engine's own step's name for a class
 /// naming one, else "step" (`sq.Step.default_name`).
 /// @param step The step.
@@ -1678,6 +1940,11 @@ void add_steps(nb::module_ &m) {
           "stores it.");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
+    m.def("_step_kind", &step_kind, nb::arg("step"), nb::arg("data"),
+          "Return a step's kind over data, \"static\" or \"dynamic\": declared, remembered\n"
+          "or inspected.");
+    m.def("_step_declarations", &step_declarations, nb::arg("step"),
+          "Return what a step declares: (kind, creates, keeps_inputs, copies_inputs).");
     m.def(
         "_live_learned", [] { return guarded([] { return live_learned.load(); }); },
         "Return how many bound learned values are alive, for the test that none leaks.");

@@ -33,6 +33,7 @@ cc_library(
     srcs = [
         "apply.cpp",
         "input.cpp",
+        "inspect.cpp",
         "learn.cpp",
         "levels.cpp",
         "mode.cpp",
@@ -69,6 +70,7 @@ sq_tidy_tests(
     srcs = [
         "apply.cpp",
         "input.cpp",
+        "inspect.cpp",
         "learn.cpp",
         "levels.cpp",
         "mode.cpp",

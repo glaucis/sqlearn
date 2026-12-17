@@ -521,3 +521,8 @@ TEST_CASE("the imputer prints as the shortest call that rebuilds it", "[steps][i
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the imputer declares itself static", "[steps][impute]") {
+    CHECK(imputer(text("median")).declared() == sq::step::Kind::stable);
+    CHECK(imputer(text("mean")).identity() == std::nullopt);
+}

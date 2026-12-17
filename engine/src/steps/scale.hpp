@@ -187,6 +187,11 @@ public:
     /// @return True.
     [[nodiscard]] bool learns() const override;
 
+    /// Return the kind the step declares: static, its one output a column, the scaled column, known
+    /// before it learns.
+    /// @return `step::Kind::stable`.
+    [[nodiscard]] std::optional<step::Kind> declared() const override;
+
     /// Return the `keep` setting.
     /// @return Whether each column is kept beside its scaled one.
     [[nodiscard]] bool keep() const override;

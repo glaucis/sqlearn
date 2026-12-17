@@ -573,6 +573,10 @@ bool Impute::learns() const {
                                [&](const auto &entry) { return learned(entry.second); });
 }
 
+std::optional<step::Kind> Impute::declared() const {
+    return step::Kind::stable;
+}
+
 bool Impute::keep() const {
     return keep_;
 }

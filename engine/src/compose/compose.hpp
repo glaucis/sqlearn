@@ -22,14 +22,18 @@
 #include "duckdb/parser/statement/copy_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
+#include <cstddef>
 #include <cstdint>
 
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace sq::compose {
@@ -61,6 +65,61 @@ struct Placed {
     step::Schema schema;
 };
 
+/// The answers of the inspections a session made: each undeclared step's
+/// kind, by its identity (`step::Step::identity`), so a step of one class and
+/// settings is inspected once a session. Safe to share between threads.
+class Inspections {
+public:
+    Inspections() = default;
+    Inspections(const Inspections &) = delete;
+    Inspections(Inspections &&) = delete;
+    Inspections &operator=(const Inspections &) = delete;
+    Inspections &operator=(Inspections &&) = delete;
+    ~Inspections() = default;
+
+    /// Return the answer remembered for an identity.
+    /// @param identity The step's identity.
+    /// @return Its kind, or nothing when none is remembered.
+    [[nodiscard]] std::optional<step::Kind> recall(const std::string &identity) const;
+
+    /// Remember the answer of an inspection.
+    /// @param identity The step's identity.
+    /// @param kind Its kind.
+    void remember(const std::string &identity, step::Kind kind);
+
+    /// Forget every answer, as a new session starts.
+    void clear();
+
+    /// Return how many answers are remembered.
+    /// @return Their count.
+    [[nodiscard]] std::size_t size() const;
+
+private:
+    mutable std::mutex mutex_;
+    std::unordered_map<std::string, step::Kind> kinds_;
+};
+
+/// Return whether a step is static or dynamic (spec §4.2, ADR 0075, ADR
+/// 0028): its declaration when it has one, trusted; else the answer
+/// remembered for its identity; else the inspection, remembered when the step
+/// has an identity: `to_learn` on the first column it reads (a column named
+/// `x` of no type when it reads none), then `to_apply` with references in
+/// place of its learned values (`step::Learned::references`, stage `learn`,
+/// slots `v0`, `v1`, ...). One expression back is static; outputs back, or
+/// anything thrown (caught and never shown, as a value only learning knows
+/// may be needed), is dynamic. A step declaring both kinds is refused by
+/// `place`, not here.
+/// @param step The step.
+/// @param reaching The columns reaching it.
+/// @param memory The session's inspections.
+/// @return Its kind.
+/// @throws core::StepError From the step's `inputs`, which an inspection does
+///     not catch.
+/// @throws duckdb::InterruptException When the connection is interrupted
+///     during the inspection.
+[[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
+                                 Inspections &memory);
+
 /// Place steps in a chain over an input.
 /// @param con The connection the input runs on: each step's output is bound
 ///     there once, for the schema the next step sees (a column graph will
@@ -68,8 +127,9 @@ struct Placed {
 /// @param input The chain's input.
 /// @param steps The steps, in their order; each must outlive the result.
 /// @return Each step placed, in order.
-/// @throws core::StepError From a step's own method, or for a column it
-///     reads that does not reach it, naming the step and its position.
+/// @throws core::StepError From a step's own method, for a step declaring
+///     both kinds, or for a column it reads that does not reach it, naming
+///     the step and its position.
 /// @throws core::UserError When DuckDB refuses a step's output.
 [[nodiscard]] std::vector<Placed> place(duckdb::Connection &con, const Input &input,
                                         std::span<const step::Step *const> steps);

@@ -254,3 +254,56 @@ TEST_CASE("an empty suffix is refused", "[step][keep]") {
         }
     }
 }
+
+namespace {
+
+/// A step overriding nothing it need not: what a step declares by default.
+class Plain final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "plain"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const sq::step::Schema &schema) const override {
+        (void)schema;
+        return {};
+    }
+
+    [[nodiscard]] sq::step::Learns to_learn(const sq::step::Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const sq::step::Field &x,
+                                   const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+};
+
+} // namespace
+
+TEST_CASE("a step declares nothing unless it says so", "[step][declarations]") {
+    const Plain plain;
+    CHECK_FALSE(plain.declared().has_value());
+    CHECK_FALSE(plain.creates().has_value());
+    CHECK_FALSE(plain.keeps_inputs());
+    CHECK_FALSE(plain.copies_inputs());
+    CHECK_FALSE(plain.identity().has_value());
+    CHECK_FALSE(plain.declares_both_kinds());
+}
+
+TEST_CASE("declaring both kinds is refused with the step's name and position",
+          "[step][declarations]") {
+    try {
+        sq::step::refuse_both_kinds("both", 2);
+        FAIL("refuse_both_kinds did not throw");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "both (step 2) declares both static=True and dynamic=True, which contradict each "
+              "other. Why: static says its outputs never depend on what it learns, dynamic that "
+              "they do. Fix: declare one, or neither (sqlearn will then detect it).");
+        CHECK(error.step() == "both");
+        CHECK(error.position() == 2);
+    }
+}

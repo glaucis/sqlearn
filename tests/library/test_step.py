@@ -15,6 +15,7 @@ import _duckdb
 import duckdb
 import pandas as pd
 import pytest
+from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
@@ -526,3 +527,145 @@ def test_a_default_name_that_raises_passes_its_error_through():
 
     with pytest.raises(ValueError, match="no name"):
         Broken(to_apply=lambda x: x).apply(ages(1))
+
+
+class Raising(sq.Step):
+    """A step whose `to_apply` raises: inspecting it would fail."""
+
+    def to_apply(self, x, learned):
+        """Refuse to build anything."""
+        raise RuntimeError("to_apply was called")
+
+
+class Counted(sq.Step):
+    """A step that needs its learned value's truth (`if learned.low == 0`),
+    so an inspection fails on a placeholder; it counts its `to_apply` calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the column's smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """Shift the column by its smallest value, unless that is zero."""
+        type(self).calls += 1
+        if learned.low == 0:
+            return x
+        return x - learned.low
+
+
+class Settled(sq.Step):
+    """A step whose kind a setting decides, on the instance."""
+
+    def __init__(self, cols=None, *, labels=False):
+        super().__init__(cols)
+        self.labels = labels
+        if labels:
+            self.dynamic = True
+            self.creates = sqltypes.INTEGER
+
+    def to_apply(self, x, learned):
+        """Raise: a declared step is never inspected."""
+        raise RuntimeError("to_apply was called")
+
+
+def test_a_step_declares_static_as_an_attribute():
+    """`static = True` on the class is trusted: the step is not inspected.
+    Break: inspect a declared step: its `to_apply` raises, so it is dynamic.
+    """
+    declared = type("Declared", (Raising,), {"static": True})
+    assert engine._step_kind(declared(), ages(1)) == "static"
+    assert engine._step_declarations(declared()) == ("static", None, False, False)
+    # Undeclared, the same step is inspected, and its failure makes it dynamic.
+    assert engine._step_kind(Raising(), ages(1)) == "dynamic"
+    assert engine._step_declarations(Raising()) == (None, None, False, False)
+
+
+def test_a_setting_may_decide_the_declaration():
+    """An instance attribute set in `__init__` declares, over the class's."""
+    assert engine._step_kind(Settled(labels=True), ages(1)) == "dynamic"
+    assert engine._step_declarations(Settled(labels=True)) == (
+        "dynamic",
+        "INTEGER",
+        False,
+        False,
+    )
+    # Undeclared, it is inspected, and its to_apply raises.
+    assert engine._step_kind(Settled(), ages(1)) == "dynamic"
+    assert engine._step_declarations(Settled()) == (None, None, False, False)
+
+
+def test_creates_takes_a_type_name():
+    """`creates` is a DuckDB type or its name, parsed by DuckDB."""
+    kind = type(
+        "Encoder",
+        (sq.Step,),
+        {"dynamic": True, "creates": "decimal(18, 3)", "keeps_inputs": True},
+    )
+    assert engine._step_declarations(kind()) == (
+        "dynamic",
+        "DECIMAL(18,3)",
+        True,
+        False,
+    )
+    nested = type("Nested", (sq.Step,), {"creates": "STRUCT(a INTEGER, b VARCHAR[])"})
+    assert engine._step_declarations(nested())[1] == "STRUCT(a INTEGER, b VARCHAR[])"
+    wrong = type("Wrong", (sq.Step,), {"creates": "no such type"})
+    with pytest.raises(StepError, match=r"Wrong\.creates is 'no such type'"):
+        engine._step_declarations(wrong())
+
+
+def test_declaring_static_and_dynamic_is_refused():
+    """Both declared contradict each other: refused when the step is placed,
+    in the old text."""
+    both = type("Both", (sq.Step,), {"static": True, "dynamic": True})
+    with pytest.raises(StepError) as raised:
+        both().apply(ages(1))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) declares both static=True and dynamic=True, which contradict "
+        "each other. Why: static says its outputs never depend on what it learns, "
+        "dynamic that they do. Fix: declare one, or neither (sqlearn will then "
+        "detect it)."
+    )
+
+
+def test_an_undeclared_step_is_inspected_once_a_session():
+    """The inspection's answer is remembered by class and settings until the
+    session is reset. Break: forget the answer: three inspections, not one.
+    """
+    Counted.calls = 0
+    for _ in range(3):
+        assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
+    assert Counted.calls == 1
+    # Other settings are another identity.
+    assert engine._step_kind(Counted(["age"], keep=True), ages(1)) == "dynamic"
+    assert Counted.calls == 2
+    engine._reset_session()
+    assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
+    assert Counted.calls == 3
+
+
+def test_a_step_with_a_function_setting_is_inspected_each_time():
+    """A function's repr holds an address a later function may reuse, so a
+    step with one is never remembered."""
+    calls = []
+
+    def shift(x, learned):
+        calls.append(1)
+        return x
+
+    for _ in range(2):
+        assert engine._step_kind(sq.Step(to_apply=shift), ages(1)) == "static"
+    assert len(calls) == 2
+
+
+def test_two_classes_of_one_name_are_two_identities():
+    """Classes made by `type` under one name keep their own answers."""
+    first = type("Twin", (sq.Step,), {"to_apply": lambda self, x, learned: x})
+    second = type(
+        "Twin", (sq.Step,), {"to_apply": lambda self, x, learned: {"a": x, "b": x}}
+    )
+    assert engine._step_kind(first(), ages(1)) == "static"
+    assert engine._step_kind(second(), ages(1)) == "dynamic"

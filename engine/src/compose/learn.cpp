@@ -593,6 +593,9 @@ std::vector<Placed> place(duckdb::Connection &con, const Input &input,
                       .name = step->name(),
                       .columns = {},
                       .schema = schema};
+        if (step->declares_both_kinds()) {
+            step::refuse_both_kinds(placed.name, placed.position);
+        }
         placed.columns = detail::as_step(placed, [&] {
             step::refuse_suffix_without_keep(placed.name, step->keep(), step->suffix());
             return step->inputs(placed.schema);

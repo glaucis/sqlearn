@@ -439,3 +439,8 @@ TEST_CASE("the scaler refuses distinct and a range that is none when made", "[st
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the scaler declares itself static", "[steps][scale]") {
+    const Scale scale(std::nullopt, false, std::nullopt);
+    CHECK(scale.declared() == sq::step::Kind::stable);
+}

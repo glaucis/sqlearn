@@ -17,6 +17,7 @@
 
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
+#include <cstdint>
 #include <memory> // IWYU pragma: keep
 #include <optional>
 #include <span>
@@ -124,6 +125,16 @@ private:
     std::vector<Entry> entries_;
 };
 
+/// Whether a step's output columns are known before it learns (ADR 0028,
+/// spec §4.2): a static step's do not depend on its learned values, a
+/// dynamic step's do (a one-hot encoder's columns are its categories).
+/// `static` is a keyword, so the C++ name is `stable`; Python's attribute is
+/// `static`.
+enum class Kind : std::uint8_t {
+    stable,  ///< Its outputs are known before it learns.
+    dynamic, ///< Its outputs depend on what it learns.
+};
+
 /// The contract a C++ or Python step implements.
 class Step {
 public:
@@ -178,6 +189,44 @@ public:
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
 
+    /// Return the kind the step declares (ADR 0075): trusted, so the step is
+    /// not inspected. Nothing unless overridden.
+    /// @return Its kind, or nothing: the step is inspected.
+    [[nodiscard]] virtual std::optional<Kind> declared() const { return std::nullopt; }
+
+    /// Return whether the step declares both kinds, which contradict each
+    /// other: `place` refuses it (`refuse_both_kinds`). False unless
+    /// overridden; a Python step's `static` and `dynamic` both true say so.
+    /// @return Whether both are declared.
+    [[nodiscard]] virtual bool declares_both_kinds() const { return false; }
+
+    /// Return the type of the columns a dynamic step creates, the planner's
+    /// only knowledge of them before the step learns (ADR 0074). Nothing
+    /// unless overridden.
+    /// @return The type, or nothing.
+    [[nodiscard]] virtual std::optional<duckdb::LogicalType> creates() const {
+        return std::nullopt;
+    }
+
+    /// Return whether a dynamic step's outputs include each column it reads
+    /// under its own name, so a later reader of that column waits for the
+    /// run after it learns. False unless overridden.
+    /// @return The declaration.
+    [[nodiscard]] virtual bool keeps_inputs() const { return false; }
+
+    /// Return whether a dynamic step with `keep` also creates a copy of each
+    /// column it reads, of that column's own type (`creates` then types only
+    /// the other columns it creates). False unless overridden.
+    /// @return The declaration.
+    [[nodiscard]] virtual bool copies_inputs() const { return false; }
+
+    /// Return the step's identity: its class and its settings, the key under
+    /// which an inspection's answer is remembered for the session. Two steps
+    /// of one identity must inspect alike. Nothing unless overridden.
+    /// @return The identity, or nothing: the step is never remembered, and
+    ///     inspected each time it is asked.
+    [[nodiscard]] virtual std::optional<std::string> identity() const { return std::nullopt; }
+
     /// Return the shortest call that rebuilds the step, for its `repr`, when
     /// the step picks it (`sq.impute.median(cols='age')`). Nothing unless
     /// overridden: the step prints as its kind called with its settings by
@@ -225,6 +274,13 @@ public:
 ///     position (0): whoever knows the step's position names it.
 void refuse_suffix_without_keep(std::string_view step, bool keep,
                                 const std::optional<std::string> &suffix);
+
+/// Refuse a step declaring both kinds, static and dynamic, which contradict
+/// each other (the old `plan`'s refusal, its text kept).
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_both_kinds(std::string_view step, int position);
 
 /// Refuse a step's class that defines `learn` or `apply`, the actions on
 /// data, which are sqlearn's own.

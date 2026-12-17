@@ -1,7 +1,8 @@
 /// @file
 /// The guard on a step's class: `learn` and `apply` are the actions on data,
 /// sqlearn's own, so a step defining either is refused when its class is
-/// made, not when it runs (spec §4.2); and the labels `keep` and `suffix`
+/// made, not when it runs (spec §4.2); a step declaring both kinds is refused
+/// when it is placed; and the labels `keep` and `suffix`
 /// give a column's outputs (ADR 0035).
 #include "step/step.hpp"
 
@@ -62,6 +63,15 @@ std::vector<Output> labelled(Applied applied, std::string_view step, bool keep,
         }
     }
     return outputs;
+}
+
+void refuse_both_kinds(std::string_view step, int position) {
+    throw core::StepError(
+        std::format("{} (step {}) declares both static=True and dynamic=True, which contradict "
+                    "each other.",
+                    step, position),
+        "static says its outputs never depend on what it learns, dynamic that they do.",
+        "declare one, or neither (sqlearn will then detect it).", std::string(step), position);
 }
 
 void refuse_reserved(std::string_view class_name, std::span<const std::string> defined) {
