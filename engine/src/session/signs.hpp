@@ -34,8 +34,9 @@ struct Sign {
 /// it was remembered (then the bytes are hashed once more before the entry
 /// is trusted).
 struct FileMemo {
-    /// The lowercase hex SHA-256 of its bytes.
-    std::string bytes;
+    /// The lowercase hex SHA-256 of its bytes, or nothing for a file never
+    /// learned fresh, which its facts alone key.
+    std::optional<std::string> bytes;
     /// Whether its facts were too fresh when remembered.
     bool fresh;
     /// Its Parquet footer's text, when DuckDB reads it as Parquet.

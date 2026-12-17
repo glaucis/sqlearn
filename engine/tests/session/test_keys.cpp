@@ -954,6 +954,40 @@ TEST_CASE("a recalled Parquet key reads no footer", "[keys]") {
     CHECK(third.at(0).footer.has_value());
 }
 
+// Broken by: a file never learned fresh not being remembered, so an old
+// Parquet file reads its footer on every read.
+TEST_CASE("an old Parquet file's footer is read once, then recalled", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    constexpr int kFiles = 5;
+    for (int i = 0; i < kFiles; ++i) {
+        write_parquet(f, folder.path / std::format("p{}.parquet", i), i);
+    }
+    file_signs().forget_all();
+    const auto old = after_written(folder.path / "p4.parquet", std::chrono::seconds(11));
+    const auto pattern = (folder.path / "*.parquet").string();
+    const auto footers = footer_reads();
+    const auto bytes = byte_reads();
+    const auto first = file_key(f.con, pattern, old);
+    CHECK(footer_reads() == footers + kFiles);
+    const auto second = file_key(f.con, pattern, old);
+    CHECK(footer_reads() == footers + kFiles); // recalled: no footer read
+    CHECK(byte_reads() == bytes);
+    REQUIRE(second.size() == kFiles);
+    for (std::size_t i = 0; i < second.size(); ++i) {
+        CHECK(second.at(i).footer.has_value());
+        CHECK(second.at(i).footer == first.at(i).footer);
+        CHECK(second.at(i).facts == first.at(i).facts);
+        CHECK_FALSE(second.at(i).bytes.has_value());
+    }
+    // The oracle, which remembers nothing, gives the same key.
+    const SignBypass bypass;
+    const auto oracle = file_key(f.con, pattern, old);
+    for (std::size_t i = 0; i < oracle.size(); ++i) {
+        CHECK(oracle.at(i).footer == second.at(i).footer);
+    }
+}
+
 // Broken by: the footer read reaching beyond the file's end (the data pages).
 TEST_CASE("a Parquet footer is one read at the file's end", "[keys]") {
     Fixture f;

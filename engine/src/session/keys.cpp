@@ -397,7 +397,13 @@ FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
     }
     if (!fresh && !memo) {
         // Never learned fresh: its facts alone are its key, and its footer.
+        // Both are remembered, so a later read recalls them with no footer
+        // read, when its facts did not move during this one.
         auto footer = footer_of(con, facts);
+        if (file_facts(file) == facts) {
+            file_signs().remember(
+                source, facts, FileMemo{.bytes = std::nullopt, .fresh = false, .footer = footer});
+        }
         return {.facts = std::move(facts), .bytes = std::nullopt, .footer = std::move(footer)};
     }
     // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
