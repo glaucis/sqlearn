@@ -231,16 +231,18 @@ class ChangeSequences(RuleBasedStateMachine):
             before = self.last.get(name)
             if before is None:
                 event("a first read")
-                key = assert_key(name, changed=False, before=None)
+                # The model does not follow the signs (a table may be
+                # recalled or hashed): the count is free, the key checked.
+                key = assert_key(name, changed=False, before=None, reads=None)
             elif Counter(before[1]) != Counter(rows):
                 event("other rows: a new key")
-                key = assert_key(name, changed=True, before=before[0])
+                key = assert_key(name, changed=True, before=before[0], reads=None)
             elif name not in self.touched:
                 event("untouched: the last key")
-                key = assert_key(name, changed=False, before=before[0])
+                key = assert_key(name, changed=False, before=before[0], reads=None)
             else:  # the same rows, perhaps in another order: the oracle alone
                 event("the same rows touched: the oracle's key")
-                key = assert_key(name, changed=False, before=None)
+                key = assert_key(name, changed=False, before=None, reads=None)
             self.last[name] = (key, list(rows))
         self.touched = set()
 

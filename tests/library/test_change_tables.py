@@ -9,6 +9,7 @@ the later parts of #115 replace more hashes by cheaper questions, and these
 tests hold them to the same answers.
 """
 
+import sys
 import threading
 
 import _duckdb
@@ -133,7 +134,8 @@ def test_a_rolled_back_write_keeps_the_key(con):
     con.execute("BEGIN")
     con.execute("INSERT INTO t VALUES (3)")
     con.execute("ROLLBACK")
-    assert_key("t", changed=False, before=first)
+    # A rolled back write commits nothing, so moves no count: recalled.
+    assert_key("t", changed=False, before=first, reads=0)
 
 
 def test_a_read_inside_an_open_transaction_keys_what_it_sees():
@@ -300,7 +302,9 @@ def test_the_same_file_attached_twice_has_one_key(tmp_path):
         sq.set_config(connection=first_con)
         one = assert_key("t", changed=False, before=None)
         sq.set_config(connection=second_con)
-        assert_key("t", changed=False, before=one)
+        # One instance for both (DuckDB's cache of instances by path), so
+        # one database and one count: recalled.
+        assert_key("t", changed=False, before=one, reads=0)
     finally:
         engine._reset_session()
         first_con.close()
@@ -327,6 +331,12 @@ def test_a_file_attached_read_only_is_keyed_by_its_content(tmp_path):
         con.execute(f"ATTACH '{path}' AS ro (READ_ONLY)")
         key = assert_key("ro.t", changed=False, before=None)
         assert key == _key_of_rows(1, 2)
+        # A read-only file attachment is a doubt on Windows alone, where the
+        # trial never ran (#115 part 3): hashed there at every read, recalled
+        # elsewhere.
+        assert_key(
+            "ro.t", changed=False, before=key, reads=1 if sys.platform == "win32" else 0
+        )
     finally:
         engine._reset_session()
         con.close()

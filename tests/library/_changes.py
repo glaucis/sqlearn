@@ -9,7 +9,7 @@ from sqlearn import _native
 _engine = _native.load(_duckdb.__file__)
 
 
-def assert_key(data, *, changed, before, reads=None):
+def assert_key(data, *, changed, before, reads=1):
     """Read `data` and check its key.
 
     The key must equal the oracle's (a fresh full read), so it is never
@@ -26,7 +26,10 @@ def assert_key(data, *, changed, before, reads=None):
     before : tuple or None
         The key of an earlier read, or None when there is none to compare.
     reads : int or None
-        The full reads the `read` call must make exactly; None allows 0 or 1.
+        The full reads the `read` call must make exactly: 1, a hash, unless
+        the test says 0, a key recalled. None allows either, for the
+        Hypothesis state machine alone, whose model does not follow the
+        signs; a test with a fixed script states its count.
 
     Returns
     -------
@@ -42,7 +45,7 @@ def assert_key(data, *, changed, before, reads=None):
     made = _engine._full_reads() - start
     assert made in (0, 1)
     if reads is not None:
-        assert made == reads
+        assert made == reads, f"{made} full reads, expected {reads}"
     assert key == _engine._fresh_key(data)
     if before is not None:
         assert (key != before) == changed
