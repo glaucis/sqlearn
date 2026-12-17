@@ -180,7 +180,7 @@ class Step:
         step_learn(self, data)
         return self
 
-    def apply(self, data: object, out: object = None) -> duckdb.DuckDBPyRelation:
+    def apply(self, data: object, out: object = None) -> object:
         """Apply what the step learned to data.
 
         Columns the step does not touch pass through, in their order.
@@ -189,19 +189,27 @@ class Step:
         ----------
         data : object
             Any input sqlearn reads.
-        out : None
-            None, for DuckDB's lazy relation.
+        out : {"pandas", "polars", "numpy", "arrow"} or Output or None
+            The form the result is handed back in: None takes the session's
+            default (``sq.set_config(out=...)``), itself DuckDB's lazy
+            relation unless set; a name converts it by DuckDB's own
+            conversion (``"numpy"`` is a dict of column name to array); an
+            output such as ``sq.out.parquet(path)`` has DuckDB write the
+            file.
 
         Returns
         -------
-        duckdb.DuckDBPyRelation
-            The lazy relation, the learned values written in.
+        object
+            The lazy relation, the learned values written in; its conversion;
+            or the path of the file written.
 
         Raises
         ------
         StepError
             When the step learns and has not learned yet, or the data lacks
             a column it learned on.
+        SqlearnError
+            When `out` is no output kind, or names a library not installed.
 
         Examples
         --------
@@ -216,6 +224,12 @@ class Step:
     @property
     def learned(self) -> Learned:
         """What the step learned; empty for a step that learns nothing.
+
+        Returns
+        -------
+        Learned
+            The values learned, read by name (``learned.<name>``) or by
+            column (``learned["<column>"]``).
 
         Raises
         ------

@@ -20,7 +20,7 @@ except ImportError as _exc:
 
 _native.load(_duckdb.__file__)
 
-from sqlearn import agg, errors, fn
+from sqlearn import agg, errors, fn, out
 from sqlearn._config import Config, get_config, set_config
 from sqlearn._selectors import cols
 from sqlearn._steps import Step
@@ -34,6 +34,7 @@ __all__ = [
     "errors",
     "fn",
     "get_config",
+    "out",
     "set_config",
     "version",
 ]

@@ -8,7 +8,8 @@
 /// runs as a tree (`Connection::Query(unique_ptr<SQLStatement>)`), never as
 /// text, and returns one row holding every learned value. The apply
 /// statement holds no learn stage: each learned value is written in as a
-/// constant, and its text, printed once by DuckDB, is checked to read back.
+/// constant, and its text, printed once by DuckDB, is checked to read back;
+/// written to a file, it runs as a tree inside DuckDB's `COPY ... TO`.
 #pragma once
 
 #include "expr/tree.hpp"
@@ -18,7 +19,10 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/statement/copy_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
+
+#include <cstdint>
 
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -127,6 +131,45 @@ apply_statement(const Input &input, std::span<const Placed> chain,
 ///     the column and both types (a bug).
 [[nodiscard]] std::string apply_sql(const duckdb::SelectStatement &statement,
                                     duckdb::Connection &con);
+
+/// A file format DuckDB's `COPY ... TO` writes that sqlearn names (spec
+/// §4.5, ADR 0100): the formats of the extensions the module links. Excel,
+/// Delta, Iceberg and the rest are extensions it does not, and DuckDB's own
+/// `COPY` names more formats only for reading back what it wrote.
+enum class FileFormat : std::uint8_t {
+    parquet, ///< Parquet.
+    csv,     ///< CSV, with a header row.
+    json,    ///< JSON, one object a line.
+};
+
+/// Return DuckDB's name for a file format, as `COPY`'s `FORMAT` takes it.
+/// @param format The format.
+/// @return `parquet`, `csv` or `json`.
+[[nodiscard]] std::string_view format_name(FileFormat format);
+
+/// Return the statement that writes an apply statement's rows to a file:
+/// `COPY (<query>) TO '<path>' (FORMAT <format>)` as DuckDB's tree, never as
+/// text, so the path is a string of the tree, never quoted into SQL. A CSV
+/// file is given its header row, a JSON file one object a line, each said
+/// in the options rather than left to DuckDB's defaults.
+/// @param statement The apply statement, as `apply_statement` gives it;
+///     copied.
+/// @param path The file to write, UTF-8.
+/// @param format Its format.
+/// @return The statement.
+[[nodiscard]] duckdb::unique_ptr<duckdb::CopyStatement>
+copy_statement(const duckdb::SelectStatement &statement, std::string path, FileFormat format);
+
+/// Write an apply statement's rows to a file: DuckDB runs `copy_statement`'s
+/// tree on the connection, streaming, never through memory of sqlearn's.
+/// @param con The connection the statement runs on.
+/// @param statement The apply statement.
+/// @param path The file to write, UTF-8; written over when it exists.
+/// @param format Its format.
+/// @throws core::UserError When DuckDB cannot write it (its folder missing,
+///     or not writable), naming the path, with DuckDB's reason.
+void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
+           const std::string &path, FileFormat format);
 
 /// Return the expression that computes an aggregate a step learns: the one
 /// place an aggregate is rendered (#99's seam, where a mean may become

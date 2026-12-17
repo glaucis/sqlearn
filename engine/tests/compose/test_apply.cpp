@@ -24,9 +24,11 @@
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/constant_expression.hpp"
 #include "duckdb/parser/literal.hpp"
+#include "duckdb/parser/parsed_data/copy_info.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/statement/copy_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp" // IWYU pragma: keep
 #include "duckdb/parser/tableref/emptytableref.hpp"
@@ -34,7 +36,11 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <format>
 #include <limits>
 #include <optional>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
@@ -43,6 +49,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -472,6 +479,135 @@ TEST_CASE("an apply query whose text reads back as another type is refused", "[c
         CHECK(message ==
               "the apply query's column 'flag' of type BOOLEAN reads back as 'flag' of type "
               "INTEGER");
+    }
+}
+
+/// Return the apply statement of a step adding one to `a`, over a row whose
+/// text holds a quote.
+duckdb::unique_ptr<duckdb::SelectStatement> plus_one(duckdb::Connection &con) {
+    const Kept kept({"a"}, false, std::nullopt);
+    const Input input = sq::compose::input(con, "SELECT 1 AS a, 'it''s' AS b");
+    const std::vector<const sq::step::Step *> steps{&kept};
+    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    const std::vector<Values> none{{}};
+    return sq::compose::apply_statement(input, chain, none);
+}
+
+/// Return the options a copy statement gives a format, by name.
+std::vector<std::string> option_names(const duckdb::CopyInfo &info) {
+    std::vector<std::string> names;
+    for (const auto &[name, values] : info.options) {
+        (void)values;
+        names.push_back(name.GetIdentifierName());
+    }
+    return names;
+}
+
+/// A folder of its own under the system's temporary folder, removed with
+/// everything in it when the test ends.
+class Folder {
+public:
+    Folder()
+        : path_(std::filesystem::temp_directory_path() /
+                std::format("sqlearn-copy-{}",
+                            std::chrono::steady_clock::now().time_since_epoch().count())) {
+        std::filesystem::create_directories(path_);
+    }
+    Folder(const Folder &) = delete;
+    Folder(Folder &&) = delete;
+    Folder &operator=(const Folder &) = delete;
+    Folder &operator=(Folder &&) = delete;
+    ~Folder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+
+    /// Return a file's path in it, as UTF-8 text.
+    [[nodiscard]] std::string file(std::string_view name) const {
+        const auto utf8 = (path_ / std::filesystem::path(name)).u8string();
+        return {utf8.begin(), utf8.end()};
+    }
+
+private:
+    std::filesystem::path path_;
+};
+
+TEST_CASE("a copy statement writes the apply query to a file, its path a string of the tree",
+          "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const auto statement = plus_one(con);
+    const std::string path = "it's here.out";
+    for (const auto format : {sq::compose::FileFormat::parquet, sq::compose::FileFormat::csv,
+                              sq::compose::FileFormat::json}) {
+        const auto copy = sq::compose::copy_statement(*statement, path, format);
+        REQUIRE(copy->info);
+        const duckdb::CopyInfo &info = *copy->info;
+        const std::string name(sq::compose::format_name(format));
+        INFO(name);
+        CHECK(!info.is_from);
+        CHECK(info.file_path == path);
+        CHECK(info.file_path_expression == nullptr);
+        CHECK(info.format == name);
+        CHECK(!info.is_format_auto_detected);
+        REQUIRE(info.select_statement);
+        CHECK(info.select_statement->Equals(statement->node.get()));
+        if (format == sq::compose::FileFormat::csv) {
+            CHECK(option_names(info) == std::vector<std::string>{"header"});
+            CHECK(info.options.at(duckdb::Identifier("header")).at(0) ==
+                  duckdb::Value::BOOLEAN(true));
+        } else if (format == sq::compose::FileFormat::json) {
+            CHECK(option_names(info) == std::vector<std::string>{"array"});
+            CHECK(info.options.at(duckdb::Identifier("array")).at(0) ==
+                  duckdb::Value::BOOLEAN(false));
+        } else {
+            CHECK(option_names(info).empty());
+        }
+    }
+    CHECK(std::string(sq::compose::format_name(sq::compose::FileFormat::parquet)) == "parquet");
+    CHECK(std::string(sq::compose::format_name(sq::compose::FileFormat::csv)) == "csv");
+    CHECK(std::string(sq::compose::format_name(sq::compose::FileFormat::json)) == "json");
+}
+
+TEST_CASE("write has DuckDB write each file, which reads back as the rows applied",
+          "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const auto statement = plus_one(con);
+    const Folder folder;
+    const std::vector<std::pair<sq::compose::FileFormat, std::string>> readers{
+        {sq::compose::FileFormat::parquet, "read_parquet"},
+        {sq::compose::FileFormat::csv, "read_csv"},
+        {sq::compose::FileFormat::json, "read_json"},
+    };
+    for (const auto &[format, reader] : readers) {
+        const std::string path = folder.file(std::format("it's {}.out", reader));
+        INFO(path);
+        sq::compose::write(con, *statement, path, format);
+        const auto result =
+            con.Query(std::format("SELECT a, b FROM {}($1)", reader), duckdb::Value(path));
+        INFO(result->GetError());
+        REQUIRE_FALSE(result->HasError());
+        const auto row = row_of(*result);
+        CHECK(row.at(0).GetValue<std::int64_t>() == 2);
+        CHECK(row.at(1).ToString() == "it's");
+    }
+}
+
+TEST_CASE("write refuses a folder that does not exist, naming the path", "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const auto statement = plus_one(con);
+    const Folder folder;
+    const std::string path = folder.file("missing/it.parquet");
+    try {
+        sq::compose::write(con, *statement, path, sq::compose::FileFormat::parquet);
+        FAIL("write did not refuse a folder that does not exist");
+    } catch (const sq::core::UserError &error) {
+        const std::string message = error.message();
+        INFO(message);
+        CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
+        CHECK(message.contains("Fix: "));
     }
 }
 

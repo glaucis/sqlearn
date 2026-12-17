@@ -39,5 +39,9 @@ sqlearn.fn.lower(x: duckdb._expression.Expression | object) -> duckdb._expressio
 sqlearn.fn.sqrt(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.fn.upper(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.get_config() -> 'Config'
+sqlearn.out: module
+sqlearn.out.csv(path: str | os.PathLike[str]) -> sqlearn._native.Output
+sqlearn.out.json(path: str | os.PathLike[str]) -> sqlearn._native.Output
+sqlearn.out.parquet(path: str | os.PathLike[str]) -> sqlearn._native.Output
 sqlearn.set_config(*, out: 'object | None' = <object object at 0x...>, connection: 'duckdb.DuckDBPyConnection | object | None' = <object object at 0x...>, memory: 'int | str | object | None' = <object object at 0x...>) -> 'None'
 sqlearn.version() -> str

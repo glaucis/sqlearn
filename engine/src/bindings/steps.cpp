@@ -806,17 +806,173 @@ void hold(const nb::handle &kept) {
     (void)kept;
 }
 
-/// Apply a step to data: the lazy relation of the apply query, its learned
-/// values written in.
+/// How many bound file outputs are alive, for the test that none leaks.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::size_t> live_outputs{0};
+
+/// A file a result is written to: `sq.out.parquet(path)` and its kin, bound
+/// as `Output` (the old `_output.Output`).
+struct FileOutput {
+    /// Make the output.
+    /// @param path The file to write, UTF-8.
+    /// @param format Its format.
+    FileOutput(std::string path, compose::FileFormat format)
+        : path(std::move(path)), format(format) {
+        ++live_outputs;
+    }
+    FileOutput(const FileOutput &other) : path(other.path), format(other.format) { ++live_outputs; }
+    FileOutput(FileOutput &&other) noexcept : path(std::move(other.path)), format(other.format) {
+        ++live_outputs;
+    }
+    FileOutput &operator=(const FileOutput &) = delete;
+    FileOutput &operator=(FileOutput &&) = delete;
+    ~FileOutput() { --live_outputs; }
+
+    /// Return whether two outputs name the same file and format.
+    /// @param other The other.
+    /// @return Whether they do.
+    bool operator==(const FileOutput &other) const {
+        return path == other.path && format == other.format;
+    }
+
+    std::string path;
+    compose::FileFormat format;
+};
+
+/// The forms `apply` hands a result back in (spec §4.5, ADR 0023, ADR 0100).
+enum class Kind : std::uint8_t {
+    relation, ///< DuckDB's lazy relation.
+    pandas,   ///< A pandas DataFrame.
+    polars,   ///< A Polars DataFrame.
+    numpy,    ///< A dict of column name to numpy array.
+    arrow,    ///< A pyarrow Table.
+    file,     ///< A file DuckDB writes; its path.
+};
+
+/// The form `out=` names, read once before a run.
+struct Destination {
+    Kind kind = Kind::relation;
+    std::optional<FileOutput> file; ///< For `Kind::file`.
+};
+
+/// A name `out=` takes, the kind it names and the modules it needs, in
+/// the order DuckDB's conversion imports them.
+struct Named {
+    std::string_view name;
+    Kind kind;
+    std::vector<std::string_view> modules;
+};
+
+/// Return the names `out=` takes, in the order the refusal lists them.
+/// @return Them.
+const std::array<Named, 4> &named_kinds() {
+    // Polars' frame is made by DuckDB from a pyarrow Table.
+    static const std::array<Named, 4> kinds{{
+        {.name = "pandas", .kind = Kind::pandas, .modules = {"pandas"}},
+        {.name = "polars", .kind = Kind::polars, .modules = {"polars", "pyarrow"}},
+        {.name = "numpy", .kind = Kind::numpy, .modules = {"numpy"}},
+        {.name = "arrow", .kind = Kind::arrow, .modules = {"pyarrow"}},
+    }};
+    return kinds;
+}
+
+/// Refuse an output kind not listed.
+/// @param out What `out=` was, or the session's default.
+/// @throws core::UserError Naming it and the kinds listed.
+[[noreturn]] void refuse_kind(const nb::handle &out) {
+    std::string names;
+    for (const auto &named : named_kinds()) {
+        names += std::format("'{}', ", named.name);
+    }
+    throw core::UserError(
+        std::format("out={} is not an output kind.", repr_text(out)),
+        "out= names the form a result is handed back in.",
+        std::format("Pass one of {}an output such as sq.out.parquet(path), or None for a lazy "
+                    "relation.",
+                    names));
+}
+
+/// Refuse an output kind whose library is not installed (the old `_library`):
+/// each module it needs is imported, so a missing one is found before a run.
+/// The GIL must be held.
+/// @param named The kind.
+/// @throws core::UserError Naming the module and how to install it.
+void need_modules(const Named &named) {
+    for (const auto module : named.modules) {
+        try {
+            (void)nb::module_::import_(std::string(module).c_str());
+        } catch (nb::python_error &error) {
+            if (!error.matches(PyExc_ModuleNotFoundError)) {
+                throw;
+            }
+            throw core::UserError(
+                std::format("out='{}' needs {}, which is not installed.", named.name, module),
+                std::format("DuckDB hands a result over as {} through {} itself.", named.name,
+                            module),
+                std::format("install it (uv add {}), or choose another output.", module));
+        }
+    }
+}
+
+/// Read what `out=` names: given, or else the session's default; refused
+/// before anything runs when it is no kind, or its library is missing.
+/// The GIL must be held.
+/// @param given What `out=` was.
+/// @return The form to hand over.
+/// @throws core::UserError When it is no kind, or names a missing library.
+Destination destination(const nb::object &given) {
+    const nb::object out = given.is_none() ? session().out() : given;
+    if (out.is_none()) {
+        return {};
+    }
+    if (nb::isinstance<FileOutput>(out)) {
+        return {.kind = Kind::file, .file = nb::cast<const FileOutput &>(out)};
+    }
+    if (nb::isinstance<nb::str>(out)) {
+        const std::string name = printable(out);
+        for (const auto &named : named_kinds()) {
+            if (name == named.name) {
+                need_modules(named);
+                return {.kind = named.kind, .file = std::nullopt};
+            }
+        }
+    }
+    refuse_kind(out);
+}
+
+/// Hand a lazy relation over in the form asked for, by DuckDB's own
+/// conversions (the old `to_output`); a file is written before.
+/// @param relation The relation.
+/// @param to The form.
+/// @return The relation, or what it converts to.
+nb::object hand_over(const nb::object &relation, const Destination &to) {
+    switch (to.kind) {
+    case Kind::pandas:
+        return relation.attr("df")();
+    case Kind::polars:
+        return relation.attr("pl")();
+    case Kind::numpy:
+        return relation.attr("fetchnumpy")();
+    case Kind::arrow:
+        return relation.attr("to_arrow_table")();
+    case Kind::relation:
+    case Kind::file:
+        break;
+    }
+    return relation;
+}
+
+/// Apply a step to data, handed back in the form `out=` names: the lazy
+/// relation of the apply query, its learned values written in, DuckDB's
+/// conversion of it, or the path of the file DuckDB wrote it to.
 /// @param step The step.
 /// @param data The data, any input `read` reads.
-/// @param out The form to hand over; only None for now.
-/// @return The relation.
+/// @param out The form to hand over: None for the session's default, a
+///     kind's name, or a `FileOutput`.
+/// @return The relation, its conversion, or the path written.
 nb::object step_apply(const nb::object &step, const nb::object &data, const nb::object &out) {
     return guarded([&] {
-        if (!out.is_none()) {
-            throw nb::type_error("out= other than None is not supported yet");
-        }
+        const Destination to = destination(out);
         const RunLock run;
         auto [columns, values] = applying(step);
         const PyStep wrapped(step, columns);
@@ -837,14 +993,59 @@ nb::object step_apply(const nb::object &step, const nb::object &data, const nb::
             const auto chain = compose::place(connection, input, steps);
             const std::array<step::Values, 1> all{std::move(values)};
             const auto statement = compose::apply_statement(input, chain, all);
+            // Checked as the relation's is, so a step's error reads the same
+            // whatever the output; a file is then written from the tree.
             text = compose::apply_sql(*statement, connection);
+            if (to.file) {
+                compose::write(connection, *statement, to.file->path, to.file->format);
+            }
+        }
+        if (to.file) {
+            return nb::object(py_str(to.file->path));
         }
         nb::object relation = nb::cast(con).attr("sql")(py_str(text));
         // The relation reads what the source registered: the source lives
         // as long as the relation does (the old `_hold`).
         (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
                                                                read.source);
-        return relation;
+        return hand_over(relation, to);
+    });
+}
+
+/// Return the text of a path: a str as it is, a path-like by `os.fspath`.
+/// @param path The path.
+/// @return Its UTF-8 text.
+/// @throws nb::type_error When it is neither, or a path-like of bytes.
+std::string path_text(const nb::handle &path) {
+    nb::object text = nb::borrow(path);
+    if (!nb::isinstance<nb::str>(path)) {
+        if (!nb::hasattr(path, "__fspath__")) {
+            const auto message = std::format("a path must be a str or a path-like, not {}",
+                                             nb::cast<std::string>(nb::type_name(path.type())));
+            throw nb::type_error(message.c_str());
+        }
+        text = nb::module_::import_("os").attr("fspath")(path);
+    }
+    return utf8(text, "path");
+}
+
+/// Return a file output, for `sq.out.parquet` and its kin.
+/// @param path The file to write: a str or a path-like.
+/// @param format DuckDB's name for its format: parquet, csv or json.
+/// @return The output.
+/// @throws nb::value_error For another format (a bug of `sqlearn.out`).
+FileOutput out_file(const nb::handle &path, const std::string &format) {
+    return guarded([&] {
+        for (const auto one :
+             {compose::FileFormat::parquet, compose::FileFormat::csv, compose::FileFormat::json}) {
+            if (format == compose::format_name(one)) {
+                return FileOutput(path_text(path), one);
+            }
+        }
+        const auto message = std::format("cannot write '{}' files; the formats are parquet, "
+                                         "csv and json",
+                                         format);
+        throw nb::value_error(message.c_str());
     });
 }
 
@@ -947,9 +1148,72 @@ Examples
 3
 )";
 
+constexpr const char *output_doc =
+    R"(Where a result goes when it is not handed back in memory: a file.
+
+Build one with `sq.out.parquet`, `sq.out.csv` or `sq.out.json`. DuckDB writes
+the file itself (``COPY ... TO``), streaming, never through Python's memory.
+
+Attributes
+----------
+path : str
+    The file to write.
+format : str
+    DuckDB's name for the file format: ``parquet``, ``csv`` or ``json``.
+
+Examples
+--------
+>>> import sqlearn as sq
+>>> sq.out.parquet("prepared.parquet")
+Output(path='prepared.parquet', format='parquet')
+)";
+
+/// Add `Output` and `out_file` to the module.
+/// @param m The _native module.
+void add_out(nb::module_ &m) {
+    m.def("out_file", &out_file, nb::arg("path"), nb::arg("format"),
+          nb::sig("def out_file(path: object, format: str) -> Output"),
+          "Return the output writing a result to a file of a format DuckDB writes.");
+    // A module loaded again (sqlearn._native.load) finds the type bound.
+    if (nb::type<FileOutput>().is_valid()) {
+        m.attr("Output") = nb::type<FileOutput>();
+        return;
+    }
+    using Self = const FileOutput &;
+    nb::class_<FileOutput>(m, "Output", output_doc)
+        .def_prop_ro(
+            "path", [](Self self) { return py_str(self.path); }, "The file to write.")
+        .def_prop_ro(
+            "format", [](Self self) { return py_str(compose::format_name(self.format)); },
+            "DuckDB's name for the file format: parquet, csv or json.")
+        .def(
+            "__eq__",
+            [](Self self, const nb::handle &other) -> nb::object {
+                if (!nb::isinstance<FileOutput>(other)) {
+                    return nb::borrow(Py_NotImplemented);
+                }
+                return nb::bool_(self == nb::cast<const FileOutput &>(other));
+            },
+            nb::arg("other").none(), nb::sig("def __eq__(self, other: object, /) -> bool"))
+        .def(
+            "__hash__",
+            [](Self self) {
+                return nb::hash(
+                    nb::make_tuple(py_str(self.path), py_str(compose::format_name(self.format))));
+            },
+            nb::sig("def __hash__(self) -> int"))
+        .def("__repr__", [](Self self) {
+            return guarded([&] {
+                return std::format("Output(path={}, format='{}')", repr_text(py_str(self.path)),
+                                   compose::format_name(self.format));
+            });
+        });
+}
+
 } // namespace
 
 void add_steps(nb::module_ &m) {
+    add_out(m);
     m.def("step_class", &step_class, nb::arg("name"), nb::arg("defined"),
           nb::sig("def step_class(name: str, defined: list[str]) -> None"),
           "Refuse a step's class that defines learn or apply, sqlearn's own actions.");
@@ -957,10 +1221,10 @@ void add_steps(nb::module_ &m) {
           nb::sig("def step_learn(step: object, data: object) -> None"),
           "Learn a step from data in one query, and keep what it learned on it.");
     m.def("step_apply", &step_apply, nb::arg("step"), nb::arg("data"), nb::arg("out").none(),
-          nb::sig("def step_apply(step: object, data: object, out: object) -> "
-                  "duckdb.DuckDBPyRelation"),
-          "Return the lazy relation of a step applied to data, its learned values\n"
-          "written in.");
+          nb::sig("def step_apply(step: object, data: object, out: object) -> object"),
+          "Apply a step to data, its learned values written in, handed back as out=\n"
+          "names: the lazy relation, DuckDB's conversion of it, or the path of the\n"
+          "file DuckDB wrote.");
     m.def("step_learned", &step_learned, nb::arg("step"),
           nb::sig("def step_learned(step: object) -> Learned"),
           "Return what a step learned; empty for a step that learns nothing.");
@@ -969,6 +1233,9 @@ void add_steps(nb::module_ &m) {
     m.def(
         "_live_learned", [] { return guarded([] { return live_learned.load(); }); },
         "Return how many bound learned values are alive, for the test that none leaks.");
+    m.def(
+        "_live_outputs", [] { return guarded([] { return live_outputs.load(); }); },
+        "Return how many bound file outputs are alive, for the test that none leaks.");
     // A module loaded again (sqlearn._native.load) finds the type bound.
     if (nb::type<BoundLearned>().is_valid()) {
         m.attr("Learned") = nb::type<BoundLearned>();

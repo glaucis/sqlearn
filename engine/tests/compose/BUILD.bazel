@@ -38,12 +38,17 @@ constraint_value(
     constraint_setting = ":program_flavor",
 )
 
-# DuckDB's core_functions, registered when the program loads: the steps'
-# aggregates (`favg`) live there, as in the module (//engine/tests/session
-# registers it the same way).
+# DuckDB's core_functions, json and parquet, registered when the program
+# loads: the steps' aggregates (`favg`) live in the first, as in the module
+# (//engine/tests/session registers it the same way); the files an apply
+# query is written to (`COPY ... TO`) are the other two's.
 sq_static_extension_registration(
     name = "registration",
-    extensions = ["core_functions"],
+    extensions = [
+        "core_functions",
+        "json",
+        "parquet",
+    ],
 )
 
 # The program. DuckDB's libraries come last, after what calls them; the
@@ -81,6 +86,8 @@ cc_binary(
     ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:json",
+        "//engine/bazel/duckdb:parquet",
     ],
 )
 

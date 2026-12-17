@@ -48,6 +48,13 @@ class Clip(sq.Step):
         return sq.fn.least(sq.fn.greatest(x, learned.low), learned.high)
 
 
+def relation(result: object) -> duckdb.DuckDBPyRelation:
+    """Return what `apply` handed back with no `out=`: DuckDB's lazy
+    relation, as the session's default is."""
+    assert isinstance(result, duckdb.DuckDBPyRelation)
+    return result
+
+
 def ages(*values: int) -> duckdb.DuckDBPyRelation:
     """Return a relation of one column `age`, on the session's connection."""
     rows = ", ".join(f"({v})" for v in values)
@@ -165,7 +172,7 @@ def test_a_step_that_learns_nothing_applies_without_learn():
     """A step with no `to_learn` applies straight away; its `learned` is empty."""
     upper = sq.Step(to_apply=lambda x: sq.fn.upper(x))
     data = engine._connection().sql("SELECT * FROM (VALUES ('a'), ('b')) v(name)")
-    assert upper.apply(data).fetchall() == [("A",), ("B",)]
+    assert relation(upper.apply(data)).fetchall() == [("A",), ("B",)]
     assert dir(upper.learned) == []
     assert "learns nothing" in repr(upper.learned)
 
@@ -206,7 +213,7 @@ def test_extra_and_reordered_columns_pass_through():
     data = engine._connection().sql(
         "SELECT * FROM (VALUES ('x', 500, 7)) v(name, age, extra)"
     )
-    out = clip.apply(data)
+    out = relation(clip.apply(data))
     assert out.columns == ["name", "age", "extra"]
     assert out.fetchall() == [("x", 100, 7)]
 
@@ -297,7 +304,9 @@ def test_keep_adds_the_output_beside_the_column_named_by_the_step():
     Break: `Stages::apply` labels with keep false: the output replaces `age`.
     """
     clip = Clip(["age"], keep=True).learn(ages(1, 100))
-    out = clip.apply(engine._connection().sql("SELECT 500 AS age, 7 AS other"))
+    out = relation(
+        clip.apply(engine._connection().sql("SELECT 500 AS age, 7 AS other"))
+    )
     assert out.columns == ["age", "age_clip", "other"]
     assert out.fetchall() == [(500, 100, 7)]
 
@@ -305,7 +314,7 @@ def test_keep_adds_the_output_beside_the_column_named_by_the_step():
 def test_a_suffix_names_the_kept_output():
     """`suffix="z"` names the output `keep` adds `<column>_z`."""
     clip = Clip(["age"], keep=True, suffix="z").learn(ages(1, 100))
-    out = clip.apply(ages(500))
+    out = relation(clip.apply(ages(500)))
     assert out.columns == ["age", "age_z"]
     assert out.fetchall() == [(500, 100)]
 
@@ -314,7 +323,9 @@ def test_a_kept_output_clashing_with_a_column_is_numbered():
     """A kept output whose name the data has is numbered; the data's column
     keeps its name (ADR 0035, rule 1)."""
     clip = Clip(["age"], keep=True, suffix="z").learn(ages(1, 100))
-    out = clip.apply(engine._connection().sql("SELECT 500 AS age, 3 AS AGE_Z"))
+    out = relation(
+        clip.apply(engine._connection().sql("SELECT 500 AS age, 3 AS AGE_Z"))
+    )
     assert out.columns == ["age", "age_z_2", "AGE_Z"]
     assert out.fetchall() == [(500, 100, 3)]
 
@@ -347,7 +358,7 @@ def test_a_plain_steps_kept_output_is_named_step():
     """
     step = sq.Step(to_apply=lambda x: x + 1, keep=True)
     assert step.default_name() == "step"
-    out = step.apply(ages(1))
+    out = relation(step.apply(ages(1)))
     assert out.columns == ["age", "age_step"]
     assert out.fetchall() == [(1, 2)]
 
