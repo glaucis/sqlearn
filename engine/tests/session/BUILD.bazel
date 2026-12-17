@@ -5,7 +5,9 @@
 # :session_test_sanitized, runs the same program in the sanitized DuckDB's
 # configuration (engine/bazel/sanitize.bzl), every object under the
 # sanitizers (macOS alone, the full tier). Not on Windows: no DuckDB-linked
-# program is built there (decision 1 of part 5 of the build loop). Its tests:
+# program is built there (decision 1 of part 5 of the build loop). A file's
+# facts have a program of their own, :test_facts, which links no DuckDB,
+# built and run in every flavour on every place, Windows included. Its tests:
 #   tools/bin/bazel test //engine/tests/session:all
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
@@ -111,6 +113,38 @@ sq_launched_test(
     programs = [":test_session_release"],
     run = ":test_session_release",
     target_compatible_with = SQ_NOT_ON_WINDOWS,
+)
+
+# A file's facts' test program: the library //engine/src/session:facts alone,
+# with no DuckDB, so it is built in the flavour the command names and runs on
+# every place, Windows included, as //engine/tests/dist:reference_test.
+cc_binary(
+    name = "test_facts",
+    testonly = True,
+    srcs = ["test_facts.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    linkopts = SQ_LINKOPTS,
+    linkstatic = True,
+    local_defines = SQ_DEFINES,
+    deps = [
+        "//engine/src/core:core_module",
+        "//engine/src/session:facts",
+        "@catch2",
+        "@catch2//:catch2_main",
+    ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS,
+)
+
+sq_launched_test(
+    name = "facts_test",
+    size = "small",
+    programs = [":test_facts"],
+    run = ":test_facts",
+)
+
+sq_tidy_tests(
+    srcs = ["test_facts.cpp"],
+    target = ":test_facts",
 )
 
 # The program in the sanitized DuckDB's configuration: compiled and linked
