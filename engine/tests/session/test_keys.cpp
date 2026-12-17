@@ -1184,3 +1184,49 @@ TEST_CASE("a glob past the memory's bound remembers none of its old files", "[ke
     CHECK(footer_reads() == start);
     file_signs().forget_all();
 }
+
+// Broken by: a match gone between the glob and its facts being skipped (the
+// rest then keyed by facts though DuckDB reads another set of files), or its
+// error leaving `file_key` (a failed read, or a crash).
+TEST_CASE("a match gone after the glob keys the rest of the glob by its content", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.csv";
+    const auto b = folder.path / "b.csv";
+    std::ofstream(a) << "x\n1\n";
+    std::ofstream(b) << "x\n2\n";
+    file_signs().forget_all();
+    const HookCleared cleared;
+    // Run after the first match's bytes are hashed (both are fresh), so the
+    // second is gone between the glob and its facts.
+    set_after_bytes_hook([&b] { std::filesystem::remove(b); });
+    const auto named = key_named(f.con, Named::file, (folder.path / "*.csv").string(), true, false);
+    set_after_bytes_hook({});
+    CHECK(named.files.empty());
+    REQUIRE(named.content.has_value());
+    const auto alone = content_key(f.con, "SELECT * FROM '" + a.string() + "'");
+    CHECK(named.content.value_or(alone).rows == 1);
+    CHECK(named.content.value_or(alone).hash == alone.hash);
+    file_signs().forget_all();
+}
+
+// Broken by: the vanished matches' error reaching the user as anything but
+// DuckDB's own refusal to read what no longer exists.
+TEST_CASE("a glob whose every match is gone after the glob is refused, never a crash", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto a = folder.path / "a.csv";
+    const auto b = folder.path / "b.csv";
+    std::ofstream(a) << "x\n1\n";
+    std::ofstream(b) << "x\n2\n";
+    file_signs().forget_all();
+    const HookCleared cleared;
+    set_after_bytes_hook([&a, &b] {
+        std::filesystem::remove(a);
+        std::filesystem::remove(b);
+    });
+    CHECK_THROWS_AS(key_named(f.con, Named::file, (folder.path / "*.csv").string(), true, false),
+                    UserError);
+    set_after_bytes_hook({});
+    file_signs().forget_all();
+}
