@@ -9,6 +9,8 @@ qmd: {metadata: {type: adr, tags: [api-design, scikit-learn, estimator, pipeline
 # 0003: scikit-learn-style API
 
 Status: accepted (2026-11-03). Amended by
+[ADR 0102](0102-the-apis-names.md): learned state is `.learned`, not
+attributes ending in `_`. Amended by
 [ADR 0013](0013-learn-apply-train-predict.md): the verbs are `learn` and
 `apply` for steps, `train` and `predict` for models, not `fit`, `transform`
 and `fit_transform`. Amended by

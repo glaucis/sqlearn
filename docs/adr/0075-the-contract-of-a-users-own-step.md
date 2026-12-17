@@ -8,9 +8,11 @@ qmd: {metadata: {type: adr, tags: [steps, custom-steps, static-dynamic, step-con
 ---
 # 0075: The contract of a user's own step
 
-Status: accepted (2026-11-27). Written on Tomas's decision of 2026-11-27, in the
-docs cleanup, to consolidate the records below: it states their rules as they
-stand and takes no new decision. Supersedes
+Status: accepted (2026-11-27). Amended by [ADR 0102](0102-the-apis-names.md): a
+user's step defines `to_learn` and `to_apply`, not `learn` and `apply`, and its
+hook is `after_learn`. Written on Tomas's decision of 2026-11-27, in the docs
+cleanup, to consolidate the records below: it states their rules as they stand
+and takes no new decision. Supersedes
 [ADR 0019](archived/0019-custom-steps-and-failure-feedback.md),
 [ADR 0027](archived/0027-a-user-step-may-declare-itself-dynamic.md),
 [ADR 0028](archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md) and

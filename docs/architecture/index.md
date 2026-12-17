@@ -21,6 +21,7 @@ writing
 testing
 libraries
 stores
+api
 crash-reports
 validation
 ../adr/index
