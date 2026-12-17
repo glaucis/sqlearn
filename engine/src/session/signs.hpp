@@ -39,8 +39,9 @@ struct FileMemo {
     /// The lowercase hex SHA-256 of its bytes, or nothing for a file never
     /// learned fresh, which its facts alone key.
     std::optional<std::string> bytes;
-    /// Whether its facts were too fresh when remembered.
-    bool fresh;
+    /// Whether its facts were too fresh when remembered. True by default,
+    /// the safe side: a fresh entry is hashed again before it is trusted.
+    bool fresh{true};
     /// Its Parquet footer's row count and digest, when DuckDB reads it as
     /// Parquet.
     std::optional<Footer> footer{};
