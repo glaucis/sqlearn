@@ -128,7 +128,8 @@ inline constexpr std::chrono::seconds kFreshMargin{10};
 /// Key the files a path or glob names by their facts, and by their bytes'
 /// hash too when too fresh (spec 4.3). Each match's facts are read before
 /// any byte. A match whose modification or change time is within
-/// `kFreshMargin` of `now`, or after it, is hashed, its facts read again
+/// `kFreshMargin` (the tests' `set_fresh_margin`) of `now`, or after it, is
+/// hashed, its facts read again
 /// after: equal, it is remembered fresh (the memory of files, `file_signs`);
 /// different, the key is given and nothing remembered. A match remembered
 /// fresh under equal facts, no longer fresh, is hashed once more: the same
@@ -148,6 +149,12 @@ inline constexpr std::chrono::seconds kFreshMargin{10};
 [[nodiscard]] std::vector<FileStat>
 file_key(duckdb::Connection &con, std::string_view pattern,
          std::chrono::sys_time<std::chrono::nanoseconds> now = std::chrono::system_clock::now());
+
+/// The tests' seam: set the margin of the "too fresh" rule (0 makes no file
+/// written in the past fresh, so the facts alone decide); `kFreshMargin`
+/// puts it back. Process-wide.
+/// @param margin The margin.
+void set_fresh_margin(std::chrono::nanoseconds margin) noexcept;
 
 /// The tests' seam: run after a file's bytes are hashed, before its facts
 /// are read again, on this thread; an empty function clears it.

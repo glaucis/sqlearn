@@ -839,3 +839,22 @@ TEST_CASE("a glob of 10,000 files none fresh reads no byte", "[keys]") {
     CHECK(byte_reads() == bytes);
     CHECK(full_reads() == full);
 }
+
+// Broken by: `hash_bytes` letting its error out of `file_key` (catching
+// nothing), so an unreadable fresh file fails the read instead of keying
+// the whole input by its content.
+TEST_CASE("a fresh file whose bytes cannot be read keys the whole input by its content", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const auto file = folder.path / "d.csv";
+    std::ofstream(file) << "x\n1\n";
+    std::filesystem::permissions(file, std::filesystem::perms::none);
+    const bool readable = std::ifstream(file).is_open(); // root reads anything
+    const auto start = byte_reads();
+    const auto keys = file_key(f.con, file.string(), after_written(file, std::chrono::seconds(1)));
+    std::filesystem::permissions(file, std::filesystem::perms::owner_all);
+    if (!readable) {
+        CHECK(keys.empty());
+        CHECK(byte_reads() == start);
+    }
+}

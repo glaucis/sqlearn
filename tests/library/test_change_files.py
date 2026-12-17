@@ -27,12 +27,31 @@ engine = _native.load(_duckdb.__file__)
 _T0 = 1_000_000_000_000_000_000  # a modification time, in nanoseconds
 
 
+_MARGIN = 10.0  # the too-fresh rule's margin, in seconds
+
+
 @pytest.fixture(autouse=True)
 def _fresh_session():
-    """Each test starts and leaves the session at its defaults."""
+    """Each test starts and leaves the session, and the too-fresh margin, at
+    their defaults."""
     engine._reset_session()
+    engine._set_fresh_margin(_MARGIN)
     yield
+    engine._set_fresh_margin(_MARGIN)
     engine._reset_session()
+
+
+@pytest.fixture(params=["fresh", "facts"])
+def freshness(request):
+    """Run a change test twice: with every file too fresh, as each is when
+    just written (its key holds its bytes' hash), and with the margin 0, so
+    its facts alone decide (its key holds no hash). Yields the mode."""
+    global _facts_alone
+    _facts_alone = request.param == "facts"
+    if _facts_alone:
+        engine._set_fresh_margin(0)
+    yield request.param
+    _facts_alone = False
 
 
 def _write(path, text, mtime_ns):
@@ -62,11 +81,17 @@ def assert_same_as_oracle(key, oracle):
             assert entry[8] == _sha256(entry[0])
 
 
+_facts_alone = False  # set by `freshness`: no key may hold a hash
+
+
 def assert_file_key(data, *, changed, before):
     """Read `data`; its key must be the oracle's and differ from `before`
     exactly when `changed` (a file is keyed by its stat: no full read)."""
     key = _native.read(data).key
     assert_same_as_oracle(key, engine._fresh_key(data))
+    if _facts_alone:
+        files = cast("tuple[tuple[object, ...], ...]", key[1])
+        assert all(entry[8] is None for entry in files), key
     if before is not None:
         assert (key != before) == changed
     return key
@@ -99,7 +124,7 @@ def shape(request, tmp_path):
     return target, lambda: str(folder / "d*.csv")
 
 
-def test_a_file_touched_without_change_keeps_its_content(shape):
+def test_a_file_touched_without_change_keeps_its_content(shape, freshness):
     """Setting the modification time again changes no byte: the key may move,
     and is the key a fresh read gives; the content reads the same.
     Break: `file_key` (keys.cpp) keeps a key from before the touch, a cache
@@ -114,7 +139,7 @@ def test_a_file_touched_without_change_keeps_its_content(shape):
     assert _rows(data()) == before
 
 
-def test_a_file_replaced_by_rename_gets_a_new_key(shape):
+def test_a_file_replaced_by_rename_gets_a_new_key(shape, freshness):
     """A new file of another size, with the same modification time, renamed
     over the old one: a new key, and the key is the oracle's.
     Break: `file_key` (keys.cpp) drops the size from `FileStat` (`size * 0`).
@@ -132,7 +157,7 @@ def test_a_file_replaced_by_rename_gets_a_new_key(shape):
     assert (3,) in _rows(data())
 
 
-def test_a_file_deleted_and_made_anew_gets_a_new_key(shape):
+def test_a_file_deleted_and_made_anew_gets_a_new_key(shape, freshness):
     """The file is deleted, then made again with other content: a new key.
     Break: `file_key` (keys.cpp) drops the modification time from
     `FileStat`, so a new file of the same size keeps the key (this test's
@@ -151,7 +176,7 @@ def test_a_file_deleted_and_made_anew_gets_a_new_key(shape):
     assert (2,) in _rows(data())
 
 
-def test_a_glob_gaining_or_losing_a_file_gets_a_new_key(tmp_path):
+def test_a_glob_gaining_or_losing_a_file_gets_a_new_key(tmp_path, freshness):
     """A glob's key follows the set of files it matches. A file made anew
     with its old bytes and time is a new file (a new change time, perhaps a
     new identity), so the last step's key may move; it is the oracle's.
@@ -223,7 +248,7 @@ def test_a_file_on_a_shared_folder_gets_a_new_key():
 
 
 def test_a_file_rewritten_at_the_same_size_with_its_time_put_back_gets_a_new_key(
-    shape,
+    shape, freshness
 ):
     """The same size, the modification time put back: the content differs,
     and the change time, which no tool sets back, gives a new key.

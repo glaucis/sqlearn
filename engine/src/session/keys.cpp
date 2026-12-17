@@ -35,6 +35,10 @@
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
+// std::ratio, a duration's period: include-what-you-use counts it used,
+// misc-include-cleaner does not.
+#include <ratio> // IWYU pragma: keep
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -62,6 +66,13 @@ std::atomic<std::uint64_t> full_read_count{0};
 /// The files whose bytes were hashed so far.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::uint64_t> byte_read_count{0};
+
+/// The default margin of the "too fresh" rule, in nanoseconds.
+constexpr std::int64_t kFreshMarginNs = std::chrono::nanoseconds(kFreshMargin).count();
+
+/// The margin of the "too fresh" rule, which the tests alone change.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::int64_t> fresh_margin_ns{kFreshMarginNs};
 
 /// The sort of the memory of the last reads: a database file and a table.
 using Place = std::pair<std::string, std::string>;
@@ -193,38 +204,57 @@ thread_local std::function<void()>
 /// memory whole.
 constexpr std::size_t kChunk = std::size_t{1} << 20U;
 
+/// The error for a file whose bytes cannot be hashed.
+/// @param facts Its facts, whose path is UTF-8 already: a name the system's
+///        code page cannot spell (Windows) is shown as it is.
+/// @param why What failed.
+/// @return The error, which `file_key` turns into the whole input's content
+///         hash.
+core::UserError unhashable(const FileFacts &facts, std::string_view why) {
+    return {std::format("The file '{}' cannot be read.", facts.path), std::string(why),
+            "Check that the path names an existing file sqlearn may read."};
+}
+
 /// Hash a file's bytes, streamed in chunks through DuckDB's own SHA-256.
 /// @param file The file.
+/// @param facts Its facts, read just before.
 /// @return The lowercase hex SHA-256 of its bytes.
-/// @throws core::UserError When it cannot be opened or read.
-std::string hash_bytes(const std::filesystem::path &file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        throw core::UserError(std::format("Cannot read '{}'.", file.string()),
-                              "The file could not be opened.",
-                              "Check that it exists and is readable.");
-    }
-    duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
-    std::string chunk(kChunk, '\0');
-    while (in) {
-        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const auto got = static_cast<std::size_t>(in.gcount());
-        if (got == 0) {
-            break;
+/// @throws core::UserError When it cannot be opened or read whole (a read
+///         ending before its size, as a lock or an error mid-stream leaves
+///         it); no other exception leaves it.
+std::string hash_bytes(const std::filesystem::path &file, const FileFacts &facts) {
+    try {
+        std::ifstream in(file, std::ios::binary);
+        if (!in) {
+            throw unhashable(facts, "It could not be opened.");
         }
-        if (got < chunk.size()) {
-            chunk.resize(got);
+        duckdb_mbedtls::MbedTlsWrapper::SHA256State state;
+        std::string chunk(kChunk, '\0');
+        std::uint64_t hashed = 0;
+        while (in) {
+            in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+            const auto got = static_cast<std::size_t>(in.gcount());
+            if (got == 0) {
+                break;
+            }
+            if (got < chunk.size()) {
+                chunk.resize(got);
+            }
+            state.AddString(chunk);
+            hashed += got;
         }
-        state.AddString(chunk);
+        if (in.bad() || hashed != facts.size) {
+            throw unhashable(facts, "Its bytes could not be read whole.");
+        }
+        ++byte_read_count;
+        std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
+        state.FinishHex(hex.data());
+        return hex;
+    } catch (const std::runtime_error &error) {
+        // A stream's or the hash's own error (std::ios_base::failure and
+        // std::system_error are runtime errors): unreadable, never a crash.
+        throw unhashable(facts, error.what());
     }
-    if (in.bad()) {
-        throw core::UserError(std::format("Cannot read '{}'.", file.string()),
-                              "Reading its bytes failed.", "Check that it is readable.");
-    }
-    ++byte_read_count;
-    std::string hex(duckdb_mbedtls::MbedTlsWrapper::SHA256_HASH_LENGTH_TEXT, '\0');
-    state.FinishHex(hex.data());
-    return hex;
 }
 
 /// Say whether a file's facts are too fresh to know it by alone.
@@ -233,7 +263,8 @@ std::string hash_bytes(const std::filesystem::path &file) {
 /// @return True when its modification or change time is within the margin of
 ///         `now`, or after it.
 bool too_fresh(const FileFacts &facts, std::chrono::sys_time<std::chrono::nanoseconds> now) {
-    const auto since = (now - kFreshMargin).time_since_epoch().count();
+    const auto since =
+        (now - std::chrono::nanoseconds(fresh_margin_ns.load())).time_since_epoch().count();
     return facts.mtime_ns > since || facts.ctime_ns > since;
 }
 
@@ -260,7 +291,7 @@ FileStat key_one(const std::filesystem::path &file,
     }
     // Too fresh now, or learned fresh and to be confirmed: hash its bytes,
     // and remember them only when its facts did not move during the read.
-    auto bytes = hash_bytes(file);
+    auto bytes = hash_bytes(file, facts);
     if (after_bytes_hook) {
         after_bytes_hook();
     }
@@ -274,6 +305,10 @@ FileStat key_one(const std::filesystem::path &file,
 
 std::uint64_t byte_reads() noexcept {
     return byte_read_count.load();
+}
+
+void set_fresh_margin(std::chrono::nanoseconds margin) noexcept {
+    fresh_margin_ns.store(margin.count());
 }
 
 void set_after_bytes_hook(std::function<void()> hook) {

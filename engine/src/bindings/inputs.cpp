@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -802,6 +803,15 @@ void add_inputs(nb::module_ &m) {
         "_full_reads", [] { return session::full_reads(); },
         "Return how many content hashes this process has computed, for the tests\n"
         "that count full reads.");
+    m.def(
+        "_set_fresh_margin",
+        [](double seconds) {
+            session::set_fresh_margin(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::duration<double>(seconds)));
+        },
+        nb::arg("seconds"), nb::sig("def _set_fresh_margin(seconds: float) -> None"),
+        "Set the margin of the too-fresh rule, for the tests that key files by\n"
+        "their facts alone (0); 10 puts the default back.");
     m.def(
         "_byte_reads", [] { return session::byte_reads(); },
         "Return how many files' bytes this process has hashed (files too fresh\n"
