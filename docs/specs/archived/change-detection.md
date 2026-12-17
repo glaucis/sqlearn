@@ -2,20 +2,24 @@
 type: spec
 tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine]
 summary: "Design spec for issue #115: sqlearn asks the cheapest question first to know whether an input's data changed (a count of writes for DuckDB tables, the file system's facts for local files) and hashes only when in doubt, never giving a stale answer."
-related: [docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, engine/src/session/keys.cpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md]
+related: [docs/questions/archived/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, engine/src/session/keys.cpp, engine/src/session/reading.cpp, engine/src/bindings/inputs.cpp, GLOSSARY.md]
 qmd: {metadata: {type: spec, tags: [change-detection, data-key, hashing, duckdb, metadata, session, inputs, native-engine], archived: false}}
 mdindex: [qmd=09d235]
 ---
 # Knowing that data changed: the cheapest question first
 
+Archived 2026-12-17: all six parts are built; what it describes lives on in
+[ADR 0101](../../adr/0101-knowing-that-data-changed.md), the glossary and issue
+#115.
+
 Status: approved by Tomas (2026-12-16: "Approve"); designed with him on
 2026-12-16, case by case. Amended by him the same day: remote files stay
 hashed (§4.3, B2). Issue
 [#115](https://github.com/glaucis/sqlearn/issues/115). The research it rests on:
-[change-detection-metadata.md](../questions/change-detection-metadata.md).
+[change-detection-metadata.md](../../questions/archived/change-detection-metadata.md).
 Amends G2's data key
-([ADR 0100](../adr/0100-g2-the-session-and-inputs.md), spec
-[§4.3](archived/native-engine-g2-session-and-inputs.md)).
+([ADR 0100](../../adr/0100-g2-the-session-and-inputs.md), spec
+[§4.3](native-engine-g2-session-and-inputs.md)).
 
 ## 1. Why
 
@@ -149,9 +153,14 @@ was noted. It saw every write path the trial tried (SQL's `INSERT`,
 `UPDATE`, `DELETE`, `TRUNCATE`, `ALTER`, `DROP` and `CREATE`, `CREATE INDEX`,
 `COPY FROM`, `MERGE`, both appenders, the C API, explicit transactions, other
 connections, writes to an attached file, and duckdb-python's paths), and no
-read, setting, variable, rollback or failed write. `nextval` in a plain
+read, setting, variable, rollback or failed write. ~~`nextval` in a plain
 `SELECT` advances a sequence with no count moved: no table's data changes,
-and a view calling it is in doubt anyway. Not tried: `IMPORT DATABASE`,
+and a view calling it is in doubt anyway.~~ *Corrected (2026-12-17, part 6):*
+as built, `nextval` in a plain `SELECT` moves its database's count by one,
+the sequence's write being a commit that wrote (`test_writes.cpp`, "each
+committed write moves its database's write count"): a needless hash of that
+database's tables, never a stale key; the trial's form of the hook saw no
+move (T1). Not tried: `IMPORT DATABASE`,
 `COPY FROM DATABASE`, an extension's own writes; part 3's tests add them.
 
 | # | Case | Rule |
@@ -282,7 +291,7 @@ folds `getvariable` into a plain constant at bind, which a list of what is
 allowed cannot refuse, and `SET VARIABLE` moves no count and is no setting,
 so a view holding a variable would be trusted after it changed. **Tomas,
 2026-12-16: "Add the variables"**
-([change-detection-trial.md](../questions/archived/change-detection-trial.md),
+([change-detection-trial.md](../../questions/archived/change-detection-trial.md),
 question 2): the connection's variables join the settings in the view's
 memory (above), and A4 follows its rule.
 
@@ -322,7 +331,9 @@ empty, so a key holding a bytes' hash is found again by hashing the bytes once.
 *Amended (2026-12-17, as built in part 4, the controller's ruling):* after a
 restart a file not fresh then is keyed by its facts alone, with no read, so a
 saved key holding a bytes' hash differs from today's and the pipeline learns
-once more, its warning saying the bytes differ when every fact is equal. That
+once more, its warning saying the bytes were hashed when saved and are not
+now (task 0 of part 6; it says the bytes differ only when both keys hold a
+hash and the hashes differ). That
 costs one learning pass, never a stale answer (§8 allows a restored file
 reading as changed). G5 and G11 inherit an obligation: their lookup of a saved
 key may hash the file's bytes once when the saved entry holds a bytes' hash
@@ -347,16 +358,16 @@ keeps G2's content hash: read on every call, always right, no new code and
 nothing taken on a server's word. A user who repeats calls on a large remote
 file downloads it once and passes the local path, which is B1.
 
-Trusting the server's version tag (ETag) was designed, then set aside as a
-later part (§7): it cannot be tested here against a real store, and "never a
-stale answer" must not rest on what is untested. What the official
-documentation promises for each store is recorded in the
-[research](../questions/change-detection-metadata.md), "Remote stores: what
-the documentation promises".
+Trusting the server's version tag (ETag) was designed, then set aside as a later
+part (§7): it cannot be tested here against a real store, and "never a stale
+answer" must not rest on what is untested. What the official documentation
+promises for each store is recorded in the
+[research](../../questions/archived/change-detection-metadata.md), "Remote
+stores: what the documentation promises".
 
 **B3, an Arrow dataset: hashed, as today.** Tomas, 2026-12-16: "Keep them
 hashed"
-([the trial's questions](../questions/archived/change-detection-trial.md),
+([the trial's questions](../../questions/archived/change-detection-trial.md),
 question 3). The design was the dataset's own list of files, each by B1, plus
 its schema, partitioning and filter. The trial refuted it (T11): the file list,
 schema and partitioning are public, but a filtered dataset lists the same files
@@ -487,8 +498,8 @@ The plan is an index with one plan a part.
   and row count).
 - `GLOSSARY.md`: **data key** amended; **write count** and **memory of
   signs** added.
-- `docs/questions/change-detection-metadata.md` archived, its answer here
-  and in the ADR.
+- `docs/questions/archived/change-detection-metadata.md` archived, its answer
+  here and in the ADR.
 - The storage read kept for the changed-in-place warning (#50) stays as it
   is.
 - `HANDOFF.md` and issue #115.
@@ -526,7 +537,7 @@ spec.
 ## 9. Open questions
 
 None from the trial: Tomas answered all three on 2026-12-16
-([the trial's questions](../questions/archived/change-detection-trial.md)).
+([the trial's questions](../../questions/archived/change-detection-trial.md)).
 
 Not measured, and offered to him without an answer yet: the
 hash's cost beside a plain pass over the same table (about 1 GB, under a

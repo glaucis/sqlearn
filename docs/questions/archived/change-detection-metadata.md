@@ -8,6 +8,8 @@ qmd: {metadata: {type: question, tags: [change-detection, duckdb, hashing, cachi
 ---
 # Knowing when an input's data changed, without hashing all of it
 
+Archived 2026-12-17: the work is built; its answer is in the spec and ADR 0101.
+
 Research for issue #115, 2026-12-15. DuckDB v2.0.1 (`8d78114e`, the submodule
 `engine/duckdb-python/external/duckdb`), duckdb-python as pinned, pandas 3.1.0,
 numpy 2.5.4, Polars 2.2.0, pyarrow 26.0.1, all from the repository's `.venv`.
@@ -486,7 +488,7 @@ all remote... simple and safe"); this is kept for the later part.
 
 Run on 2026-12-16 on the throwaway branch `trial-115` (deleted after part 1; its
 code is in the appendix, "The trial's code"), following
-[part 1's plan](../plans/archived/2026-12-16-change-detection-part-1-trial.md).
+[part 1's plan](../../plans/archived/2026-12-16-change-detection-part-1-trial.md).
 A point is **shown** only by an experiment's output, **refuted** by a
 counter-example, and **unverified** otherwise. The outputs are pasted as they
 ran, trimmed of temporary folder names. What rests on reading DuckDB's source,
@@ -713,7 +715,7 @@ outside what DuckDB itself supports; that a table larger than DuckDB's memory
 would then read some blocks again from disk is reasoning, not shown. That the
 file's facts would catch the change at the next attach was not run (they would
 differ by size and times, as T13 shows for any rewrite). The question for Tomas:
-[the trial's questions](archived/change-detection-trial.md), question 1.
+[the trial's questions](change-detection-trial.md), question 1.
 
 ### T6. A transaction left open: the stale answer shown, and how to see it (macOS)
 
@@ -794,7 +796,7 @@ plan a variable is only a constant, which any list must allow; and
 `SET VARIABLE` moves no count (T1) and is no setting. As written, a view
 holding a variable, its value then changed, would be trusted: a stale
 answer. So A4 cannot follow its rule as written. The question for Tomas:
-[the trial's questions](archived/change-detection-trial.md), question 2. A macro
+[the trial's questions](change-detection-trial.md), question 2. A macro
 cannot change without a write to its database, which the binder records
 (T7, the macro in `m`). Added after the review: `current_schema()`,
 `current_database()` and `version()` stay functions in the bound plan
@@ -845,7 +847,7 @@ private `_scan_options`; DuckDB honours it (4 of 8 rows). So sqlearn cannot
 tell, through public attributes, whether a dataset carries a filter, and the
 spec forbids private internals where it matters. B3 therefore stays hashed
 unless Tomas rules otherwise:
-[the trial's questions](archived/change-detection-trial.md), question 3.
+[the trial's questions](change-detection-trial.md), question 3.
 
 ### T12. Parquet's row count and statistics from the footer alone: shown (macOS)
 

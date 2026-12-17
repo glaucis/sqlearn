@@ -2,19 +2,19 @@
 type: question
 tags: [change-detection, trial, duckdb, data-key, views, datasets]
 summary: "Three questions for Tomas from part 1 of issue #115 (the trial): a database file on a folder another machine shares, a view holding a variable, and an Arrow dataset whose filter is private."
-related: [docs/questions/change-detection-metadata.md, docs/specs/change-detection.md, docs/plans/2026-12-16-change-detection.md]
+related: [docs/questions/archived/change-detection-metadata.md, docs/specs/archived/change-detection.md, docs/plans/archived/2026-12-16-change-detection.md]
 qmd: {metadata: {type: question, tags: [change-detection, trial, duckdb, data-key, views, datasets], archived: false}}
 mdindex: [qmd=cd5d68]
 ---
 # What the trial left for Tomas to decide
 
 Answered on 2026-12-16, all three: the answers are in the
-[spec](../../specs/change-detection.md) (§4.2 and §4.3); archived. Part 1 of
-[#115](https://github.com/glaucis/sqlearn/issues/115) showed or refuted each
-unproven point of the [spec](../../specs/change-detection.md); the findings are
-in [the research](../change-detection-metadata.md), "The trial". The commit hook
-works on every path a user can reach, so group A's design stands. Three points
-need his word before parts 3 to 5 are planned. Each has the agent's
+[spec](../../specs/archived/change-detection.md) (§4.2 and §4.3); archived. Part
+1 of [#115](https://github.com/glaucis/sqlearn/issues/115) showed or refuted
+each unproven point of the [spec](../../specs/archived/change-detection.md); the
+findings are in [the research](change-detection-metadata.md), "The trial". The
+commit hook works on every path a user can reach, so group A's design stands.
+Three points need his word before parts 3 to 5 are planned. Each has the agent's
 recommendation first.
 
 ## 1. A database file in a folder another machine shares

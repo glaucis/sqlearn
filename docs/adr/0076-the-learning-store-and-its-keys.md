@@ -10,9 +10,12 @@ qmd: {metadata: {type: adr, tags: [learning-store, cache, keys, fingerprint, fol
 
 Status: accepted (2026-11-27). Amended by
 [ADR 0100](0100-g2-the-session-and-inputs.md): the data key (Polars and Arrow
-hashed by content, a DuckDB table keyed by content). Written on
-Tomas's decision of 2026-11-27, in the docs cleanup, to consolidate the records
-below: it states their rules as they stand and takes no new decision. Supersedes
+hashed by content, a DuckDB table keyed by content). Amended by
+[ADR 0101](0101-knowing-that-data-changed.md): how each input's key is found (a
+sign first, the hash only in doubt), its table and fingerprint lines corrected.
+Written on Tomas's decision of 2026-11-27, in the docs cleanup, to consolidate
+the records below: it states their rules as they stand and takes no new
+decision. Supersedes
 [ADR 0014](archived/0014-learning-store.md),
 [ADR 0021](archived/0021-inputs-and-how-the-store-knows-them.md),
 [ADR 0024](archived/0024-store-keys-follow-what-a-step-reads.md) and
@@ -38,25 +41,27 @@ and ADR 0040 changes the shape of the fold part.
 - **An entry's key has three parts:** the data, the fold, and the steps
   (ADR 0014, with 0021 and 0024 applied below). Before learning, sqlearn looks
   in the store, and an entry is reused only when all three match (ADR 0014).
-- **The data part.** `learn`, `train` and a search accept anything DuckDB
-  reads: files (Parquet, CSV, JSON, globs such as `data/*.csv`), DuckDB tables
-  and relations, and pandas, Polars and Arrow tables in memory. DuckDB reads
-  the in-memory ones itself (ADR 0021). The store recognises each kind as
-  cheaply as is safe (ADR 0021):
+- **The data part.** `learn`, `train` and a search accept anything DuckDB reads:
+  files (Parquet, CSV, JSON, globs such as `data/*.csv`), DuckDB tables and
+  relations, and pandas, Polars and Arrow tables in memory. DuckDB reads the
+  in-memory ones itself (ADR 0021). The store recognises each kind as cheaply as
+  is safe (ADR 0021):
 
   | input | recognised by |
   |---|---|
-  | file | path, size, modification time |
-  | DuckDB table | connection, name, row count |
-  | DuckDB relation | its connection and SQL text (ADR 0029) |
-  | Polars, Arrow | the object itself (they are immutable) |
+  | file | path, size, modification time (corrected by [ADR 0101](0101-knowing-that-data-changed.md): a local file by every fact its file system keeps, its bytes' hash when too fresh and a Parquet footer; a remote file by its content's hash) |
+  | DuckDB table | connection, name, row count (corrected by [ADR 0101](0101-knowing-that-data-changed.md): its content's hash, given with no read while its database's write count and the connection's settings and variables stay the same) |
+  | DuckDB relation | its connection and SQL text (ADR 0029) (corrected by [ADR 0101](0101-knowing-that-data-changed.md): its content's hash, given with no read while every source's sign stays the same) |
+  | Polars, Arrow | the object itself (they are immutable) (corrected by [ADR 0101](0101-knowing-that-data-changed.md): they are not immutable; their content's hash) |
   | pandas, numpy | a fingerprint of the values and their row order |
 
 - **The fingerprint** is a hash computed by DuckDB, once per call to `learn`,
-  `train` or a search, never once per fold. It covers row order because folds
-  are tied to rows. DuckDB's hash of a row skips the column names, so the key
-  of a frame, a table or a relation also holds its column names and types, in
-  order (ADR 0021).
+  `train` or a search, never once per fold (corrected by
+  [ADR 0101](0101-knowing-that-data-changed.md): once per call only when no
+  remembered sign gives the key; a frame, a stream and anything in doubt are
+  hashed on every call). It covers row order because folds are tied to rows.
+  DuckDB's hash of a row skips the column names, so the key of a frame, a table
+  or a relation also holds its column names and types, in order (ADR 0021).
 - **The store never keeps the user's data alive**, and nothing watches the
   data in the background: the key is compared only when a call is made
   (ADR 0021). A relation of another connection is refused, as

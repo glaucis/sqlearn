@@ -109,7 +109,7 @@
       "query": "detect a changed input file from its metadata before hashing it",
       "type": "semantic",
       "expected_files": [
-        "docs/questions/change-detection-metadata.md"
+        "docs/questions/archived/change-detection-metadata.md"
       ],
       "expected_in_top_k": 3
     },
@@ -237,7 +237,7 @@
       "query": "intent: Detecting changed input files by metadata before hashing them, the open question.\nlex: metadata mtime hashing change detection\nvec: detect a changed input file from its metadata before hashing it",
       "type": "semantic",
       "expected_files": [
-        "docs/questions/change-detection-metadata.md"
+        "docs/questions/archived/change-detection-metadata.md"
       ],
       "expected_in_top_k": 3
     },

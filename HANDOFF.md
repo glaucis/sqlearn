@@ -3,15 +3,17 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, parts 3, 4 and 5 of #115 merged at
-`ee4b4d01`, `a4e00f86` and `3b3b7614` (not pushed; the branches
-`change-detection-part-3`, `-part-4` and `-part-5` kept until he says to
-delete them) ·
+Updated: 2026-12-17 · Branch: `change-detection-part-6` (part 6 of #115,
+built, **not merged**, not pushed), off `main` at `90b329c6`, where parts 3,
+4 and 5 are merged at `ee4b4d01`, `a4e00f86` and `3b3b7614` (not pushed; the
+branches `change-detection-part-3`, `-part-4` and `-part-5` kept until he
+says to delete them) ·
 `main`'s last push `a72feed2` (`push.yml` green on all five places, run
 49809478601); since then, not pushed: #115's spec, plans, the trial's findings
 and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
-part 5's `a32c2b94` (content `df3afd7c`); this file's commit (docs only) passed
-`just check local all`, so a push needs one more `just loop`
+part 6's `6b61e385` (content `7c138cf1`); `15fff0d0` (docs and a comment) and
+this file's commit passed `just check local all`, so a push needs one more
+`just loop`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -20,16 +22,16 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**#115, knowing that data changed without a hash: spec approved, part 1 (the
-trial) done, its three questions answered, parts 2 to 6 planned** (Tomas,
+**#115, knowing that data changed without a hash: all six parts built,
+parts 1 to 5 merged into `main`, part 6 on its branch, none pushed** (Tomas,
 2026-12-16: "Approve", after going through every case one at a time). The rule:
 the cheapest question first, the hash only when in doubt, never a stale answer.
 DuckDB tables by a count of writing commits (a commit hook), local files by the
 file system's facts; remote files and tables of another kind of database stay
 hashed (his "hash all remote... simple and safe", after the approval); frames in
 memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
-`docs/specs/change-detection.md`, index plan
-`docs/plans/2026-12-16-change-detection.md`, part 1
+`docs/specs/archived/change-detection.md`, index plan
+`docs/plans/archived/2026-12-16-change-detection.md`, part 1
 `docs/plans/archived/2026-12-16-change-detection-part-1-trial.md`.
 
 - **Part 1, the trial, done** (2026-12-16, in this session itself, on a
@@ -123,27 +125,39 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   views too (part 3's code, already merged on `main`): fixed here. Checks:
   `just check local all` and `just loop` on all three at `a32c2b94`. Waits
   on him: the push.
-- **Where a fresh session starts: part 6, the documents**
-  (`docs/plans/2026-12-16-change-detection-part-6-documents.md`): ADR 0101,
-  the glossary's "Data key" and "Stable key", the research archived, #115.
-  It must record, beyond its plan: from part 3, the spec's `nextval`
-  sentence (it moves the count by 1, a needless hash); from part 4, clock
-  skew (a jump forward over 10 s within one tick, a network server's clock
-  behind), writes through `mmap`, FAT, exFAT and perhaps SMB keeping no
-  change time, Windows' `SetFileInformationByHandle` putting every time
-  back (all older than part 4), the footer as a digest, two memories, a
-  content-hashed local file's origin `None`, the stable key's ten fields,
-  and **the parked warning** (it says "its bytes differ" when only the
-  saved key held a bytes hash: fix it, with a test and the spec sentence);
-  from part 5, E1 as built (bound on the session's connection,
-  `sql_query()` so `params=` relations hash, the readers allowed and the
-  dependency on `MultiFileBindData` and `GetAllFiles()`, the Python-variable
-  doubt), its costs (a miss binds twice; each sign read sniffs the CSVs and
-  reads every file's facts; footers re-read past 4096 files), extension
-  readers staying hashed, a file-reader answer trusted by its function's
-  name whichever scan gave it, and one observation to check: a pandas frame
-  changed in place under a relation over a Python variable kept its key, the
-  oracle agreeing (likely the relation reads the old data).
+- **Part 6, the documents, built on `change-detection-part-6`, not merged,
+  not pushed** (2026-12-17, his "Start part 6";
+  `docs/plans/archived/2026-12-16-change-detection-part-6-documents.md`).
+  ADR 0101 (how sqlearn knows that data changed: each kind's sign, why it is
+  exact, its doubts and the test that shows it, the costs, the residual
+  windows, what is untried); ADRs 0076 and 0100 amended to point at it; the
+  glossary (**Data key**, **Stable key** rewritten; **Sign**, **Write
+  count**, **Memory of signs**, **Too fresh** added); the inventory; the
+  spec, the index plan, part 6's plan and the research archived; `CLAUDE.md`
+  saying #115 is built. A Task 0 first fixed the parked warning (it names a
+  bytes hash taken only when saved, or only now) and explained the frame
+  observation (duckdb-python keeps a copy of the frame a relation resolved,
+  and pandas 3.1's copy-on-write sends `df.loc` to a new buffer, so the key
+  follows what the relation returns; a test pins it). Every task reviewed;
+  the ADR's 122 cited tests and 14 quotes checked. Checks: `just loop` on all
+  three at `6b61e385`; `just check local all` at `15fff0d0` (docs and a
+  comment since). **With it, #115's six parts are built.** Waits on him: the
+  merge, the push, then the comment on #115 and its closing (draft below,
+  ruling P6-2).
+- **The draft comment for #115** (post on his word, after the push, then
+  close the issue): "Built in six parts and merged into `main`: the trial
+  (part 1), the tests proving today's hash (2), DuckDB tables, views and
+  temporary tables by a write count kept by a commit hook (3), local files
+  by every fact their file system keeps, a too-fresh file by its bytes, a
+  Parquet file by its footer (4), relations over those (5), and ADR 0101
+  with the documents (6). The rule: the cheapest question first, the hash
+  only in doubt, never a stale answer; frames, streams, LazyFrames, Arrow
+  datasets, remote files and other databases' tables stay hashed. ADR 0101
+  lists each kind's sign, its doubts, the costs, the residual windows and
+  what is untried; the spec's later parts (the hash during the learning
+  pass, only the columns read, a count per table, raw memory hashed in
+  C++, a LazyFrame over files, a remote file by its server's tag) each wait
+  on a measurement and his go-ahead."
 - **Part 2's deferred minors** (the final review's triage: none blocks):
   the put-back strict xfail has no `raises=AssertionError`; a `finally`
   whose `_reset_session` raises leaves a connection open; when both threads
@@ -291,6 +305,19 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
+- **#115 part 6: the merge, the push, the comment on #115, and the agent's
+  rulings, his to overrule** (2026-12-17). A Task 0 of code came first in a
+  documents part, because parts 3 to 5 parked the warning's fix and the
+  frame observation there. #115 is commented on and closed only after the
+  push, on his word, so the draft waits under "In progress". ADR 0076's
+  file, relation and fingerprint lines were corrected too, beyond the two
+  rows the plan named, since they had become false. The glossary gained
+  **Sign** and **Too fresh** beside the plan's two terms, as ADR 0101 defines
+  them. Untried, as ADR 0101 lists: part 2's shared-folder test (the Linux
+  machine's `.venv` has no pytest: installing it is a download, his word),
+  pyarrow-backed frames under a relation, another kind of database, an
+  Arrow table, dict or list changed in place, and five doubts in `resolve`
+  with no test of their own. (since 2026-12-17)
 - **#115 part 5: the agent's rulings, his to overrule**
   (2026-12-17; the commit messages carry each one's reason). A relation is
   filed as a view is (its text, settings and variables, the temporary
@@ -389,11 +416,11 @@ run; both stay unarchived until it runs), ADR 0089.
   (since 2026-12-16)
 - **Idea filed 2026-12-16**: #117 (a DuckDB file another machine writes over
   a shared folder, the trial's T5). (since 2026-12-16)
-- **Ideas filed 2026-12-15, for his review later**: #114 (DuckDB's own
-  signed extensions installed in our build), #115 (metadata before hashing;
-  the research in `docs/questions/change-detection-metadata.md`, the testing
-  plan and the platform notes on the issue), #116 (sqlearn independent of row
-  order, an order-free key). (since 2026-12-15)
+- **Ideas filed 2026-12-15, for his review later**: #114 (DuckDB's own signed
+  extensions installed in our build), #115 (metadata before hashing; the
+  research in `docs/questions/archived/change-detection-metadata.md`, the
+  testing plan and the platform notes on the issue), #116 (sqlearn independent
+  of row order, an order-free key). (since 2026-12-15)
 
 - **`just clean windows-vm` refuses on a compaction that is not running**
   (2026-12-15, three times): "prl_disk_tool still compacts …harddisk.hdd"
@@ -629,8 +656,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115, part 6, the documents** (parts 3 to 5 merged, not pushed)
-   ("In progress" above).
+0. **#115: merge part 6 into `main` on his word, push, then comment on and
+   close #115** (the draft under "In progress").
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
@@ -817,12 +844,13 @@ and what is only planned. Do not reopen what he has ruled.
 - **#115's trial (part 1)** (2026-12-16, on `trial-115`, deleted): every
   unproven point of the spec shown or refuted on the Mac, the Linux machine
   (ext4 and virtiofs) and the Windows VM (ReFS and NTFS); the findings in
-  `docs/questions/change-detection-metadata.md`, "The trial", the spec amended,
-  three questions in `docs/questions/archived/change-detection-trial.md`.
-  Reviewed by a fresh reviewer against the raw outputs (no Critical; its six
-  Important and five Minor findings fixed, three by running the case). The Linux
-  machine's service was started by hand and stopped after; the Windows VM woken,
-  reset once for nothing (the zsh trap below), and suspended again.
+  `docs/questions/archived/change-detection-metadata.md`, "The trial", the spec
+  amended, three questions in
+  `docs/questions/archived/change-detection-trial.md`. Reviewed by a fresh
+  reviewer against the raw outputs (no Critical; its six Important and five
+  Minor findings fixed, three by running the case). The Linux machine's service
+  was started by hand and stopped after; the Windows VM woken, reset once for
+  nothing (the zsh trap below), and suspended again.
 
 - **The slow GitHub places, measured** (2026-12-16, his "do this task
   here"): macOS's 15 to 21 minutes were mostly runfiles trees made for

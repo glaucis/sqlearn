@@ -1031,6 +1031,39 @@ def test_a_file_whose_bytes_alone_changed_since_saved_says_so(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize(
+    ("saved_bytes", "now_bytes", "reason"),
+    [
+        # Saved while too fresh, unchanged and no longer fresh after a
+        # restart: no bytes differ, only when they were hashed.
+        ("a" * 64, None, "its bytes were hashed when saved and are not now"),
+        (None, "a" * 64, "its bytes are hashed now and were not when saved"),
+    ],
+)
+def test_a_file_whose_bytes_were_hashed_only_once_never_says_they_differ(
+    tmp_path, monkeypatch, saved_bytes, now_bytes, reason
+):
+    """Every fact equal, one key alone holding the bytes' hash (spec §4.3's
+    restart case): the reason says when they were hashed, never that the
+    bytes differ."""
+    path = tmp_path / "c.csv"
+    real = str(path.resolve())
+    monkeypatch.chdir(tmp_path)
+    origin = ("file", os.path.realpath(tmp_path), "c.csv")
+    with pytest.warns(SqlearnWarning) as caught:
+        _native.warn_changed_since_saved(
+            origin,
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, now_bytes, None),)),
+            "p.json",
+            ("file", ((real, 1, 1, 4, None, 7, 0, 1, saved_bytes, None),)),
+        )
+    assert str(caught[0].message) == (
+        f"c.csv changed since the values in p.json were learned ({reason}), "
+        "so sqlearn learned them again. Fix: save the pipeline again to keep "
+        "the new values."
+    )
+
+
+@pytest.mark.parametrize(
     ("saved", "now", "reason"),
     [
         # A key saved before every fact was read: its form, not a fact.

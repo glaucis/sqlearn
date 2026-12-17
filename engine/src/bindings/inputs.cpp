@@ -620,6 +620,33 @@ bool fields_differ(const std::vector<nb::object> &a, const std::vector<nb::objec
     return false;
 }
 
+/// Say how the bytes' hashes of two keys differ: that the bytes differ only
+/// when both keys hold a hash, else which key alone took one (a key saved
+/// while its file was too fresh, the same file not fresh now).
+/// @param before The saved key's matches.
+/// @param after Today's.
+/// @param bytes The field of the bytes' hash.
+/// @return The clause.
+std::string bytes_clause(const Stats &before, const Stats &after, std::size_t bytes) {
+    bool saved_alone = false;
+    for (const auto &entry : before) {
+        const auto found = after.find(entry.first);
+        if (found == after.end() || entry.second.size() <= bytes || found->second.size() <= bytes) {
+            continue;
+        }
+        const bool was = !entry.second.at(bytes).is_none();
+        const bool is = !found->second.at(bytes).is_none();
+        if (was && is && !entry.second.at(bytes).equal(found->second.at(bytes))) {
+            return "its bytes differ";
+        }
+        saved_alone = saved_alone || (was && !is);
+    }
+    // The last fallback is unreachable: the caller asks only when a bytes
+    // field differs.
+    return saved_alone ? "its bytes were hashed when saved and are not now"
+                       : "its bytes are hashed now and were not when saved";
+}
+
 /// Say what differs between two file keys of the same source.
 /// @param saved The key the saved file holds.
 /// @param now The key now.
@@ -653,7 +680,7 @@ std::string why_files_changed(const nb::handle &saved, const nb::handle &now) {
     } else if (any_differ(kOtherFacts, kBytes)) {
         said.emplace_back("its file system's facts differ: its change time, identity or device");
     } else if (any_differ(kBytes, kFooter)) {
-        said.emplace_back("its bytes differ");
+        said.emplace_back(bytes_clause(before, after, kBytes));
     } else if (any_differ(kFooter, kFooter + 1)) {
         said.emplace_back("its Parquet footer differs");
     }

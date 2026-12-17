@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan]
 summary: "Part 1 plan for issue #115: a throwaway trial on a branch never merged that shows or refutes each unproven point of the change-detection spec (the commit hook, database identity, the file lock, a view's sources, datasets, file facts per platform) and writes the findings down."
-related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/bindings/inputs.cpp, engine/tests/session/BUILD.bazel]
+related: [docs/plans/archived/2026-12-16-change-detection.md, docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/bindings/inputs.cpp, engine/tests/session/BUILD.bazel]
 qmd: {metadata: {type: task, tags: [change-detection, trial, spike, duckdb, commit-hook, implementation-plan], archived: false}}
 mdindex: [qmd=c74840]
 ---
@@ -26,12 +26,13 @@ evidence, pasted into the findings.
 binding for the Python paths, Catch2 in the session test program, Python
 scripts run with `.venv/bin/python -I`.
 
-**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
 (§4.2, §4.3, §5 part 1)
 
 ## Global Constraints
 
-The [index plan](../2026-12-16-change-detection.md)'s, all of them. The trial's
+The [index plan](2026-12-16-change-detection.md)'s, all of them. The trial's
 own:
 
 - Nothing of the branch `trial-115` is merged; `main` gets documents only.
@@ -203,13 +204,13 @@ where Python cannot read a fact).
 ### Task 8: The findings, and the end of the branch
 
 **Files (on `main`):**
-- Modify: `docs/questions/change-detection-metadata.md` (a section "The
+- Modify: `docs/questions/archived/change-detection-metadata.md` (a section "The
   trial", one entry a point: shown, refuted or unverified, with the output
   that says so and the place it ran on; the scripts in the appendix)
-- Modify: `docs/specs/change-detection.md` (each rule the trial refuted
+- Modify: `docs/specs/archived/change-detection.md` (each rule the trial refuted
   changed to "stays hashed", with the reason; each "to be shown by the
   trial" replaced by what it showed)
-- Modify: `docs/plans/2026-12-16-change-detection.md` (part 1's state),
+- Modify: `docs/plans/archived/2026-12-16-change-detection.md` (part 1's state),
   `HANDOFF.md`
 
 - [x] **Step 1:** Write the findings. **If the commit hook failed any path

@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, duckdb, write-count, signs, cache, views, implementation-plan]
 summary: "Implementation plan for part 3 of change detection: keying DuckDB tables and views via a per-database write count, a bounded memory of signs, and bound-plan sign resolution, falling back to content hashing in doubt."
-related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/reading.cpp, engine/src/session/session.hpp, engine/src/bindings/session.cpp]
+related: [docs/plans/archived/2026-12-16-change-detection.md, docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, engine/src/session/reading.cpp, engine/src/session/session.hpp, engine/src/bindings/session.cpp]
 mdindex: [type=0ebb42, tags=058886, summary=20de63, related=cad77e, qmd=58b65b]
 qmd: {metadata: {type: task, tags: [change-detection, duckdb, write-count, signs, cache, views, implementation-plan], archived: false}}
 ---
@@ -29,14 +29,15 @@ today's `content_key`, remembered unless in doubt.
 (`ExtensionCallback`, `ClientContextState`, `MetaTransaction`, `Planner`,
 `StatementProperties`), Catch2, RapidCheck, nanobind, pytest.
 
-**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md)
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
 §4.1, §4.2, §4.5 (E1 uses Task 5's sign), §8; the trial's T1 to T8 and their
-code in [the research](../../questions/change-detection-metadata.md)'s appendix,
-"The trial's code", the starting point for Tasks 1 and 4.
+code in [the research](../../questions/archived/change-detection-metadata.md)'s
+appendix, "The trial's code", the starting point for Tasks 1 and 4.
 
 ## Global Constraints
 
-The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 - Part 2's tests pass unchanged after every task; only their counts of full
   reads go down, and each lowered count is asserted.

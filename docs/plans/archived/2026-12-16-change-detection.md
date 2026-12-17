@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session]
 summary: "Index plan for issue #115: the six parts that make sqlearn ask the cheapest question first to know whether data changed (the trial, the tests, DuckDB tables, files, relations, the ADR), with their order, constraints and review focus."
-related: [docs/specs/change-detection.md, docs/plans/archived/2026-12-16-change-detection-part-1-trial.md, docs/questions/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
+related: [docs/specs/archived/change-detection.md, docs/plans/archived/2026-12-16-change-detection-part-1-trial.md, docs/questions/archived/change-detection-metadata.md, docs/adr/0100-g2-the-session-and-inputs.md]
 qmd: {metadata: {type: task, tags: [change-detection, data-key, implementation-plan, index-plan, duckdb, session], archived: false}}
 mdindex: [qmd=00db17]
 ---
@@ -12,6 +12,9 @@ mdindex: [qmd=00db17]
 > superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
+
+Archived 2026-12-17: all six parts are built; recorded in ADR 0101 (issue
+#115).
 
 **Goal:** sqlearn recognises unchanged data without reading it wherever a
 cheap exact sign exists, and hashes only when in doubt, never giving a stale
@@ -28,7 +31,8 @@ the database.
 **Tech Stack:** C++23, DuckDB 2.0's and duckdb-python's C++, nanobind,
 Catch2, RapidCheck, pytest, Hypothesis, Bazel under `just`.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md)
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
 
 ## Global Constraints
 
@@ -77,12 +81,12 @@ Each line's test belongs to the part named; the spec's §4.6 lists it by name.
 
 | Part | What | Plan | State |
 |---|---|---|---|
-| 1 | The trial: each unproven point shown or refuted | [part 1](archived/2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 |
-| 2 | The tests of the spec's §4.6, proving today's hash | [part 2](archived/2026-12-16-change-detection-part-2-tests.md) | built and merged 2026-12-16 (`0fe5bea9`) |
-| 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](archived/2026-12-16-change-detection-part-3-tables.md) | built and merged 2026-12-17 (`ee4b4d01`) |
-| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](archived/2026-12-16-change-detection-part-4-files.md) | built and merged 2026-12-17 (`a4e00f86`) |
-| 5 | E1: relations | [part 5](archived/2026-12-16-change-detection-part-5-relations.md) | built and merged 2026-12-17 (`3b3b7614`) |
-| 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | [part 6](2026-12-16-change-detection-part-6-documents.md) | to do |
+| 1 | The trial: each unproven point shown or refuted | [part 1](2026-12-16-change-detection-part-1-trial.md) | done 2026-12-16 |
+| 2 | The tests of the spec's §4.6, proving today's hash | [part 2](2026-12-16-change-detection-part-2-tests.md) | built and merged 2026-12-16 (`0fe5bea9`) |
+| 3 | Group A: the write count, the memory of signs, tables, temporary tables, views | [part 3](2026-12-16-change-detection-part-3-tables.md) | built and merged 2026-12-17 (`ee4b4d01`) |
+| 4 | Group B: the file's facts and the "too fresh" rule (remote files and datasets stay hashed) | [part 4](2026-12-16-change-detection-part-4-files.md) | built and merged 2026-12-17 (`a4e00f86`) |
+| 5 | E1: relations | [part 5](2026-12-16-change-detection-part-5-relations.md) | built and merged 2026-12-17 (`3b3b7614`) |
+| 6 | ADR 0101, the glossary, the research archived, `HANDOFF.md`, #115 | [part 6](2026-12-16-change-detection-part-6-documents.md) | built 2026-12-17 |
 
 Parts 2 to 6 were planned on 2026-12-16 from part 1's findings and Tomas's
 three answers. They run in order: part 2's tests first, proving today's
@@ -103,4 +107,4 @@ Where the work will land (to be fixed by each part's plan):
 ## Open questions
 
 None. The trial's three questions were answered on 2026-12-16
-([archived](../questions/archived/change-detection-trial.md)).
+([archived](../../questions/archived/change-detection-trial.md)).

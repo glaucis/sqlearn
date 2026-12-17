@@ -2,7 +2,7 @@
 type: task
 tags: [change-detection, local-files, file-facts, cache-keys, parquet, implementation-plan, cross-platform]
 summary: "Implementation plan (part 4 of change detection) for keying local files by all stable file-system facts, hashing 'too fresh' files, adding Parquet footer data, and keeping remote files and Arrow datasets hashed."
-related: [docs/plans/2026-12-16-change-detection.md, docs/specs/change-detection.md, docs/questions/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, engine/tests/session/test_keys.cpp]
+related: [docs/plans/archived/2026-12-16-change-detection.md, docs/specs/archived/change-detection.md, docs/questions/archived/change-detection-metadata.md, engine/src/session/session.hpp, engine/src/session/keys.cpp, engine/src/bindings/inputs.cpp, engine/tests/session/test_keys.cpp]
 mdindex: [type=0ebb42, tags=39f5c1, summary=25cc16, related=a5243f, qmd=7f1b0e]
 qmd: {metadata: {type: task, tags: [change-detection, local-files, file-facts, cache-keys, parquet, implementation-plan, cross-platform], archived: false}}
 ---
@@ -34,13 +34,14 @@ count and digest.
 **Tech Stack:** C++23, POSIX and Win32 file APIs, DuckDB's `read_blob`,
 `sha256`, `parquet_file_metadata` and `parquet_metadata`, Catch2, pytest.
 
-**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md) §4.3
-(B1, the "too fresh" rule; B2 and B3 stay hashed); the trial's T12 and T13
-in [the research](../../questions/change-detection-metadata.md).
+**Spec:**
+[docs/specs/archived/change-detection.md](../../specs/archived/change-detection.md)
+§4.3 (B1, the "too fresh" rule; B2 and B3 stay hashed); the trial's T12 and T13
+in [the research](../../questions/archived/change-detection-metadata.md).
 
 ## Global Constraints
 
-The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 
 - The facts, per the spec's table: real path, size, modification time (ns),
   change time (Windows' `FILE_BASIC_INFO.ChangeTime`), birth time where the
