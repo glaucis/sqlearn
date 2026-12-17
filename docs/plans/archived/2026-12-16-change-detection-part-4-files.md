@@ -34,13 +34,13 @@ count and digest.
 **Tech Stack:** C++23, POSIX and Win32 file APIs, DuckDB's `read_blob`,
 `sha256`, `parquet_file_metadata` and `parquet_metadata`, Catch2, pytest.
 
-**Spec:** [docs/specs/change-detection.md](../specs/change-detection.md) §4.3
+**Spec:** [docs/specs/change-detection.md](../../specs/change-detection.md) §4.3
 (B1, the "too fresh" rule; B2 and B3 stay hashed); the trial's T12 and T13
-in [the research](../questions/change-detection-metadata.md).
+in [the research](../../questions/change-detection-metadata.md).
 
 ## Global Constraints
 
-The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
+The [index plan](../2026-12-16-change-detection.md)'s, all of them, and:
 
 - The facts, per the spec's table: real path, size, modification time (ns),
   change time (Windows' `FILE_BASIC_INFO.ChangeTime`), birth time where the
@@ -96,13 +96,13 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   - `FileFacts file_facts(const std::filesystem::path &path);` throws
     `core::UserError` when the file cannot be read, naming it.
 
-- [ ] **Step 1:** Tests, each on a temporary file: `"a rewrite of the same
+- [x] **Step 1:** Tests, each on a temporary file: `"a rewrite of the same
   size moves the change time even with the modification time put back"`,
   `"a replace by rename gives another identity"`, `"the facts of an
   unchanged file are equal"`, `"a missing file is a UserError naming it"`,
   `"a birth time is given on macOS and Linux"` (skipped where `statx`
   lacks it, with the file system named).
-- [ ] **Step 2:** Stub; `tools/bin/bazel test //engine/tests/session:all`;
+- [x] **Step 2:** Stub; `tools/bin/bazel test //engine/tests/session:all`;
   fail on assertions. Implement; pass. Then `just loop`, which runs it on
   the Linux machine and the Windows VM, before the commit `feat: read a
   file's facts on each place (#115)`.
@@ -123,10 +123,10 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   }`; the Python key `("file", ((path, size, mtime_ns, ctime_ns, birth_ns,
   identity, device, bytes), ...))`, `None` for a missing birth time or bytes.
 
-- [ ] **Step 1:** Remove the `xfail` mark from part 2's
+- [x] **Step 1:** Remove the `xfail` mark from part 2's
       `test_a_file_rewritten_at_the_same_size_with_its_time_put_back_gets_a_new_key`;
       run `just test local python`; expected: it fails (today's key).
-- [ ] **Step 2:** Implement; run; expected: passes, with every other test of
+- [x] **Step 2:** Implement; run; expected: passes, with every other test of
   `test_inputs.py` (the file key's tests updated to the new form, each
   change named in the commit). Commit `feat: a file is keyed by every fact
   its file system keeps (#115)`.
@@ -153,12 +153,12 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
   for as long as the facts stay the same, and the bytes are streamed through
   DuckDB's core SHA-256 wrapper, never `sha256(read_blob(...))`.
 
-- [ ] **Step 1:** Remove the second `xfail` of part 2 (the same tick) and
+- [x] **Step 1:** Remove the second `xfail` of part 2 (the same tick) and
   add `"a fresh file is hashed until it is not fresh, then known by its
   facts"` (clock injected: `file_key` takes a `now` for tests), `"a file
   changed during its read is not remembered"`, Review Focus 4 (a glob of
   10,000 small files, no fresh one: `byte_reads()` unchanged).
-- [ ] **Step 2:** Run; expected: fail. Implement; pass. Commit `feat: a
+- [x] **Step 2:** Run; expected: fail. Implement; pass. Commit `feat: a
   file too fresh to trust is known by its bytes (#115)`.
 
 ### Task 4: Parquet's footer
@@ -168,21 +168,28 @@ The [index plan](2026-12-16-change-detection.md)'s, all of them, and:
 - Modify: `engine/src/session/keys.cpp`
 - Test: `engine/tests/session/test_keys.cpp`
 
-- [ ] **Step 1:** Test `"a Parquet file's key holds its row count and
+- [x] **Step 1:** Test `"a Parquet file's key holds its row count and
   statistics from the footer alone"`: the key's extra part equals
   `parquet_file_metadata`'s `num_rows` and `parquet_metadata`'s per-column
   `stats_min`, `stats_max`, `stats_null_count`, and DuckDB's file-system log
   (`enable_logging('FileSystem')`) shows one read of at most 262,144 bytes
   at the file's end (T12).
-- [ ] **Step 2:** Run; fail; implement (only for a path DuckDB reads as
+- [x] **Step 2:** Run; fail; implement (only for a path DuckDB reads as
   Parquet); pass. Commit `feat: a Parquet file's key holds its footer
   (#115)`.
 
 ### Task 5: The five places
 
-- [ ] **Step 1:** `just check local all`, `just test local engine python`,
+- [x] **Step 1:** `just check local all`, `just test local engine python`,
   `just verify local`, `just loop`, the Linux machine running part 2's
   shared-folder test on the checkout's virtiofs share.
-- [ ] **Step 2:** A fresh reviewer against the Review Focus; fixes red then
+- [x] **Step 2:** A fresh reviewer against the Review Focus; fixes red then
   green. Tick this plan, the index plan, `HANDOFF.md`; commit. A push on
   Tomas's word.
+- Done 2026-12-17: `just check local all`, `just verify local` and
+  `just loop` passed on macOS, Linux arm64 and Windows arm64 at
+  `88a86c4b`. Part 2's shared-folder test did not run: the Linux machine's
+  `.venv` has no pytest and installing it is a download, waiting on Tomas.
+  The final review's fix wave ran (rulings P4-11 to P4-13); one finding is
+  parked for part 6 (the saved-key warning says "its bytes differ" when only
+  the saved key held a bytes hash). Not pushed, not merged.
