@@ -3,15 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, #115's parts 3 to 6 merged at
-`ee4b4d01`, `a4e00f86`, `3b3b7614` and `6787ccf1` (not pushed; the branches
-`change-detection-part-3` to `-part-6` kept until he says to delete them) ·
-`main`'s last push `a72feed2` (`push.yml` green on all five places, run
-49809478601); since then, not pushed: #115's spec, plans, the trial's findings
-and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
-part 6's `6b61e385` (content `7c138cf1`); `15fff0d0` (docs and a comment) and
-this file's commit passed `just check local all`, so a push needs one more
-`just loop`
+Updated: 2026-12-17 · Branch: `main`, pushed at `62855f14` (`push.yml` green on
+all five places, run 50026940773; Checks and Site green), #115's six parts in
+it; the branches `change-detection-part-3` to `-part-6` kept until he says to
+delete them · Checks: `just loop` passed on all three at `62855f14`; this
+file's commit (docs only) passed `just check local all`
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -139,8 +135,9 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   follows what the relation returns; a test pins it). Every task reviewed;
   the ADR's 122 cited tests and 14 quotes checked. Checks: `just loop` on all
   three at `6b61e385`; `just check local all` at `15fff0d0` (docs and a
-  comment since). **With it, #115's six parts are built.** Waits on him: the
-  push, then the comment on #115 and its closing (draft below, ruling P6-2).
+  comment since). **With it, #115's six parts are built.** Pushed 2026-12-17
+  (his "Loop and push"; `62855f14` green on the five places). Waits on him:
+  the comment on #115 and its closing (draft below, ruling P6-2).
 - **The draft comment for #115** (post on his word, after the push, then
   close the issue): "Built in six parts and merged into `main`: the trial
   (part 1), the tests proving today's hash (2), DuckDB tables, views and
@@ -653,8 +650,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: push on his word (one more `just loop` first), then comment on and
-   close #115** (the draft under "In progress").
+0. **#115: comment on and close it on his word** (the draft under "In
+   progress"; pushed and green since 2026-12-17).
 
 The order recommended. Each task: tests seen failing first, deliberate
 breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
@@ -701,6 +698,16 @@ in two layers, exact references in C++ first). DuckDB stays built from source
 ("then lets compile it"), by Bazel since part 5 (ADR 0093).
 
 ## Dead ends and traps
+
+- **A test's size is its whole target's time limit on GitHub's slower
+  runners** (2026-12-17, the push of #115, run 50018411565): `session_test`
+  (small, 60 s) took 45 s on Linux arm64 and timed out on Linux x64 and macOS;
+  `test_change_sequences` (medium, 300 s) took 174 s on Linux arm64 and timed
+  out on macOS and both Windows places. `just loop` never shows it (the Mac and
+  the VMs are faster). Fixed in `62855f14` (the session test medium; 50
+  generated sequences by change, the 200 in the full tier's
+  `test_change_sequences_slow`). Size a new test from its slowest place,
+  with room.
 
 - **The Python test runner is strict about skips both ways**
   (`engine/bazel/pytest_main.py`, 2026-12-16): a skip its target does not
