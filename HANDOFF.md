@@ -3,11 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `change-detection-part-6` (part 6 of #115,
-built, **not merged**, not pushed), off `main` at `90b329c6`, where parts 3,
-4 and 5 are merged at `ee4b4d01`, `a4e00f86` and `3b3b7614` (not pushed; the
-branches `change-detection-part-3`, `-part-4` and `-part-5` kept until he
-says to delete them) ·
+Updated: 2026-12-17 · Branch: `main`, #115's parts 3 to 6 merged at
+`ee4b4d01`, `a4e00f86`, `3b3b7614` and `6787ccf1` (not pushed; the branches
+`change-detection-part-3` to `-part-6` kept until he says to delete them) ·
 `main`'s last push `a72feed2` (`push.yml` green on all five places, run
 49809478601); since then, not pushed: #115's spec, plans, the trial's findings
 and part 2, merged at `0fe5bea9` · Checks: `just loop` passed on all three at
@@ -22,8 +20,8 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**#115, knowing that data changed without a hash: all six parts built,
-parts 1 to 5 merged into `main`, part 6 on its branch, none pushed** (Tomas,
+**#115, knowing that data changed without a hash: all six parts built and
+merged into `main`, none pushed** (Tomas,
 2026-12-16: "Approve", after going through every case one at a time). The rule:
 the cheapest question first, the hash only when in doubt, never a stale answer.
 DuckDB tables by a count of writing commits (a commit hook), local files by the
@@ -125,8 +123,8 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   views too (part 3's code, already merged on `main`): fixed here. Checks:
   `just check local all` and `just loop` on all three at `a32c2b94`. Waits
   on him: the push.
-- **Part 6, the documents, built on `change-detection-part-6`, not merged,
-  not pushed** (2026-12-17, his "Start part 6";
+- **Part 6, the documents, built and merged into `main`** (`6787ccf1`, his
+  "Merge locally"; **not pushed**) (2026-12-17, his "Start part 6";
   `docs/plans/archived/2026-12-16-change-detection-part-6-documents.md`).
   ADR 0101 (how sqlearn knows that data changed: each kind's sign, why it is
   exact, its doubts and the test that shows it, the costs, the residual
@@ -142,8 +140,7 @@ memory, streams and LazyFrames keep the hash (his "hash" for each). Spec
   the ADR's 122 cited tests and 14 quotes checked. Checks: `just loop` on all
   three at `6b61e385`; `just check local all` at `15fff0d0` (docs and a
   comment since). **With it, #115's six parts are built.** Waits on him: the
-  merge, the push, then the comment on #115 and its closing (draft below,
-  ruling P6-2).
+  push, then the comment on #115 and its closing (draft below, ruling P6-2).
 - **The draft comment for #115** (post on his word, after the push, then
   close the issue): "Built in six parts and merged into `main`: the trial
   (part 1), the tests proving today's hash (2), DuckDB tables, views and
@@ -305,8 +302,8 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **#115 part 6: the merge, the push, the comment on #115, and the agent's
-  rulings, his to overrule** (2026-12-17). A Task 0 of code came first in a
+- **#115 part 6: the push, the comment on #115, and the agent's rulings,
+  his to overrule** (2026-12-17). A Task 0 of code came first in a
   documents part, because parts 3 to 5 parked the warning's fix and the
   frame observation there. #115 is commented on and closed only after the
   push, on his word, so the draft waits under "In progress". ADR 0076's
@@ -656,7 +653,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Next up
 
-0. **#115: merge part 6 into `main` on his word, push, then comment on and
+0. **#115: push on his word (one more `just loop` first), then comment on and
    close #115** (the draft under "In progress").
 
 The order recommended. Each task: tests seen failing first, deliberate
