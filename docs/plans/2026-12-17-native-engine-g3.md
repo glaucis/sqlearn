@@ -40,7 +40,7 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
 
 ## The parts
 
-- [ ] **Part 1, the contract and a static step alone** (Tasks 1 to 8):
+- [x] **Part 1, the contract and a static step alone** (Tasks 1 to 8):
   [2026-12-17-native-engine-g3-part-1.md](2026-12-17-native-engine-g3-part-1.md):
   ADR 0102, the rules page and its check; the C++ contract; the compositor's
   trees for a chain of static steps, the standard deviation's two passes, the
@@ -77,6 +77,34 @@ Calls of the plan's, against the spec's letter, for Tomas to overrule:
 - **Windows runs the new libraries' code through the Python tests only**, as
   G1's `expr` and G2's `session`: no DuckDB-linked C++ test program is built on
   Windows.
+
+## Carried to later parts (from Part 1's reviews)
+
+- **Part 2:** the read-back type table widened to every type a mode can
+  learn (TIMETZ, TIMESTAMP_S and _MS, TIME_NS, BIT, BIGNUM, UNION, deep
+  nesting, its cost linear); the aggregate lookup catching only DuckDB's
+  "not found", not every `duckdb::Exception`; a test of the target-statistics
+  marker's refusal; an `after_learn` order test that can fail; a near-constant
+  column for the scaler's rounding bound (with `center`, `spread`,
+  `feature_range`); a test of the unkeyed read's warning for an edited
+  database file's table; a test of the validation runner's rules.
+- **Part 3:** one set of stages shared by `place` and `plan` (a step's
+  `to_learn` and `to_apply` run twice per learn today); a lambda body's
+  column references pointed at the stage (case); the learn stage's plain
+  aggregates folded into the first pass (three reads today for a scaler);
+  a file output binding its query once; the guard checking every class in
+  the MRO, not `vars(cls)` alone.
+- **Part 4:** `.learned` read before `learn` worded for `.learned`; the
+  learned table padded by code points; a `COPY` failing at run time given
+  its own `Fix:`; `default_name` not building a C++ step each call; the
+  duplications (`value_slot`, `has_values`, "please report" three times);
+  `keep` refused unless a bool; `default_name`'s surrogate branch tested;
+  public signatures naming `sqlearn._steps` and `sqlearn._native`; the
+  missing-column check against DuckDB's case rule; whether `infinite`
+  belongs in `.learned` (Tomas's call); ADR 0103's departures: the old
+  messages in the what/Why/Fix form (no rows, all missing, infinity),
+  `suffix` without `keep` and an empty `suffix` refused, #119 until fixed,
+  the scaler's bound overflowing near 1e200 as scikit-learn's does.
 
 ## Global Constraints
 

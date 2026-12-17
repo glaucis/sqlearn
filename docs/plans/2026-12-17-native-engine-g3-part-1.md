@@ -65,7 +65,7 @@ step at once both finish with their own values (Task 5).
   - `def broken(named: list[tuple[str, object]]) -> list[str]` — one line a
     rule broken, `"<name>: <rule>"`; empty when all hold.
 
-- [ ] **Step 1: Write ADR 0102** from the spec's §4.1, §4.2 and §4.7: the two
+- [x] **Step 1: Write ADR 0102** from the spec's §4.1, §4.2 and §4.7: the two
   kinds of user; `learn`, `apply`, `learned`; `.learned` in place of the
   trailing underscore, and why (a setting and a learned value share names:
   the scaler's `center`, the imputer's `value`); `to_learn`, `to_apply`,
@@ -73,10 +73,10 @@ step at once both finish with their own values (Task 5).
   that learns nothing applies without `learn`. Tomas's words as the spec
   quotes them. Amends ADR 0003 and ADR 0013 (learned state) and ADR 0075 (the
   method names). Commit `docs: ADR 0102, the API's names (#82)`.
-- [ ] **Step 2: Write `docs/architecture/api.md`**, the checklist of spec
+- [x] **Step 2: Write `docs/architecture/api.md`**, the checklist of spec
   §4.7, each rule linked to its ADR, each marked "checked" or "for the
   reviewer" as the check below decides it.
-- [ ] **Step 3: Write the failing tests** in `test_api_rules.py`, each building
+- [x] **Step 3: Write the failing tests** in `test_api_rules.py`, each building
       a fake list of names:
       `test_a_public_name_ending_in_an_underscore_breaks_a_rule`
       (`("sqlearn.scale.center_", 1.0)` → one line naming it);
@@ -85,12 +85,12 @@ step at once both finish with their own values (Task 5).
       `test_a_step_without_learned_breaks_a_rule`;
       `test_the_public_api_keeps_the_rules` (`broken(names()) == []` on the real
       package).
-- [ ] **Step 4: Run** `tools/bin/bazel test //tests/engine:test_api_rules` →
+- [x] **Step 4: Run** `tools/bin/bazel test //tests/engine:test_api_rules` →
   fails (no `names`, no `broken`).
-- [ ] **Step 5: Implement** `names()` and `broken()`; regenerate the record
+- [x] **Step 5: Implement** `names()` and `broken()`; regenerate the record
   (`just build local api`).
-- [ ] **Step 6: Run** `just test local python` → PASS.
-- [ ] **Step 7: Commit** `test: the API's rules, checked (#82)`.
+- [x] **Step 6: Run** `just test local python` → PASS.
+- [x] **Step 7: Commit** `test: the API's rules, checked (#82)`.
 
 ### Task 2: The C++ step contract
 
@@ -147,7 +147,7 @@ step at once both finish with their own values (Task 5).
     — throws `core::StepError` with the guard's message (spec §4.2), for the
     first of `learn`, `apply` the class defines.
 
-- [ ] **Step 1: Write the failing tests** in `test_step.cpp`:
+- [x] **Step 1: Write the failing tests** in `test_step.cpp`:
   `"a learned value is a reference to its slot while a chain learns"`
   (`Learned::references("l01_scale", {{"center", "v0"}})["center"]` prints
   `l01_scale.v0`); `"a learned value is a constant once known"` (a DOUBLE
@@ -156,11 +156,11 @@ step at once both finish with their own values (Task 5).
   `"a step defining learn is refused when its class is made"` (the message of
   spec §4.2, byte for byte, `Fix: rename learn to to_learn.`);
   `"a step defining apply is refused too"`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/step:all` → fails to
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/step:all` → fails to
   build.
-- [ ] **Step 3: Implement** the library and the tests' BUILD, `sq_checks()`.
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit** `feat: the step contract in C++ (#82)`.
+- [x] **Step 3: Implement** the library and the tests' BUILD, `sq_checks()`.
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit** `feat: the step contract in C++ (#82)`.
 
 ### Task 3: The compositor's learn query
 
@@ -208,7 +208,7 @@ step at once both finish with their own values (Task 5).
     `expr::Tree render(const duckdb::ParsedExpression &aggregate);` in
     `compose.hpp`, identity in Part 1 but for the markers of Task 4.
 
-- [ ] **Step 1: Write the failing tests** in `test_learn.cpp`, each with a
+- [x] **Step 1: Write the failing tests** in `test_learn.cpp`, each with a
   stub `step::Step` learning `favg(present(x))` over chosen columns:
   `"a step alone learns in one statement"` (one row, the mean of `(1), (2),
   (3)` is 2.0); `"two steps learn in one statement, the second from the
@@ -220,11 +220,11 @@ step at once both finish with their own values (Task 5).
   holds no `l01_`); `"the learn statement is a tree, not text"` (a spy: no
   call of DuckDB's parser while `learn` runs, with `ClientContext`'s query
   logging or the parser counted).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fails
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fails
   to build.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit**
       `feat: the compositor learns a chain in one statement (#82)`.
 
 ### Task 4: Two passes, and the apply query that reads back
@@ -258,7 +258,7 @@ step at once both finish with their own values (Task 5).
     names and types as the tree; a difference is a `core::Error` naming the
     column and both types.
 
-- [ ] **Step 1: Write the failing tests**: in `test_passes.cpp`,
+- [x] **Step 1: Write the failing tests**: in `test_passes.cpp`,
   `"the standard deviation is two compensated passes"` (of `[1, 2, 3, 4]`
   is `sqrt(1.25)` exactly; of 100,000 copies of `1/3` is exactly 0);
   `"a variance and a standard deviation of one column share their passes"`;
@@ -274,10 +274,10 @@ step at once both finish with their own values (Task 5).
   read back: passed as a prepared parameter or refused with a `Fix:`, the
   test deciding, recorded in the commit message. `"untouched columns pass
   through in their order"`; `"apply has no learn stage"`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit** `feat: the two passes and the apply query (#82)`.
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` → fail.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit** `feat: the two passes and the apply query (#82)`.
 
 ### Task 5: `sq.Step`, `.learned`, `learn` and `apply`
 
@@ -321,7 +321,7 @@ step at once both finish with their own values (Task 5).
   learn computes. Fix: <name>.learn(data) first."`); a learned column missing
   from the data to apply is refused, naming it.
 
-- [ ] **Step 1: Write the failing tests** in `test_step.py`:
+- [x] **Step 1: Write the failing tests** in `test_step.py`:
   `test_a_user_step_learns_and_applies` (a `Clip` as spec §4.2 on
   `(1), (50), (100)` clips to its 1% and 99% quantiles — use `sq.agg.min`
   and `sq.agg.max` in Part 1, quantiles arrive in Part 2);
@@ -340,11 +340,11 @@ step at once both finish with their own values (Task 5).
   named); `test_two_threads_learn_their_own_steps`;
   `test_learn_takes_no_content_key` (a spy on G2's hash counter: no full read
   for the key).
-- [ ] **Step 2: Run** `just test local python` → fails (no `sqlearn.Step`).
-- [ ] **Step 3: Implement**; add `sqlearn.Step` to `tests/public_api.txt`.
-- [ ] **Step 4: Run** `just test local python` and `just test local engine` →
+- [x] **Step 2: Run** `just test local python` → fails (no `sqlearn.Step`).
+- [x] **Step 3: Implement**; add `sqlearn.Step` to `tests/public_api.txt`.
+- [x] **Step 4: Run** `just test local python` and `just test local engine` →
   PASS.
-- [ ] **Step 5: Commit** `feat: sq.Step, learned values, learn and apply (#82)`.
+- [x] **Step 5: Commit** `feat: sq.Step, learned values, learn and apply (#82)`.
 
 ### Task 6: The output kinds and `sq.out`
 
@@ -367,14 +367,14 @@ step at once both finish with their own values (Task 5).
   refused with the old message. The C++ builds the `COPY` as a tree
   (`duckdb::CopyStatement`), never text.
 
-- [ ] **Step 1: Write the failing tests** in `test_out.py`: one per kind;
+- [x] **Step 1: Write the failing tests** in `test_out.py`: one per kind;
   `test_a_file_is_written_by_duckdb_and_its_path_returned` (Parquet, CSV,
   JSON, each read back equal); `test_the_sessions_default_out_is_used`;
   `test_an_unknown_out_is_refused`; `test_a_path_with_a_quote_and_a_space`.
-- [ ] **Step 2: Run** `just test local python` → fails.
-- [ ] **Step 3: Implement**; record `sqlearn.out` and its names.
-- [ ] **Step 4: Run** `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: the output kinds and sq.out (#82)`.
+- [x] **Step 2: Run** `just test local python` → fails.
+- [x] **Step 3: Implement**; record `sqlearn.out` and its names.
+- [x] **Step 4: Run** `just test local python` → PASS.
+- [x] **Step 5: Commit** `feat: the output kinds and sq.out (#82)`.
 
 ### Task 7: `sq.scale.standard`, validated
 
@@ -406,21 +406,21 @@ step at once both finish with their own values (Task 5).
   `(x::DOUBLE - center) / scale`. `center`, `spread` and `feature_range` join
   in Part 2, with the sort their other values need.
 
-- [ ] **Step 1: Write the failing tests**: in `test_scale.cpp`, `"a constant
+- [x] **Step 1: Write the failing tests**: in `test_scale.cpp`, `"a constant
   column is divided by one"`, `"the scale is the population standard
   deviation"`; in `test_scale.py`, `test_scaling_matches_the_learned_values`,
   `test_nan_and_null_are_left_out_and_null_stays_null` (a float column with
   NaN, NULL and -0.0), `test_an_all_missing_column_is_refused_at_learn`,
   `test_infinity_is_refused_at_learn`, `test_a_text_column_chosen_is_refused`,
   `test_learned_is_a_table_of_center_and_scale`.
-- [ ] **Step 2: Run** `just test local engine` and `just test local python` →
+- [x] **Step 2: Run** `just test local engine` and `just test local python` →
   fail.
-- [ ] **Step 3: Implement**, then port the validation: scikit-learn's
+- [x] **Step 3: Implement**, then port the validation: scikit-learn's
   `StandardScaler` on the old datasets' cases, the old bounds (2 ULPs for the
   divisor, ADR 0078), `just build local results` for its results file.
-- [ ] **Step 4: Run** `just test local engine`, `just test local python`,
+- [x] **Step 4: Run** `just test local engine`, `just test local python`,
   `just validate local preprocessing` → PASS.
-- [ ] **Step 5: Commit** `feat: sq.scale.standard, validated (#82)`.
+- [x] **Step 5: Commit** `feat: sq.scale.standard, validated (#82)`.
 
 ### Task 8: Part 1's close
 
@@ -428,9 +428,9 @@ step at once both finish with their own values (Task 5).
 - Modify: `docs/plans/2026-12-17-native-engine-g3.md` (Part 1 ticked),
   `HANDOFF.md`, `docs/architecture/engine-inventory.md`
 
-- [ ] **Step 1: Run** `just check local all`, `just validate local
+- [x] **Step 1: Run** `just check local all`, `just validate local
   preprocessing`, `just verify local`, then `just loop`; name every failure.
-- [ ] **Step 2: Request** a whole-branch review
+- [x] **Step 2: Request** a whole-branch review
       (superpowers:requesting-code-review); fix what it finds, re-reviewed.
-- [ ] **Step 3: Commit** `docs: G3 Part 1 built (#82)`, and put the merge to
+- [x] **Step 3: Commit** `docs: G3 Part 1 built (#82)`, and put the merge to
   Tomas.

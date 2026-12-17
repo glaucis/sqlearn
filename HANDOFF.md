@@ -16,19 +16,26 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G3 (#82), steps, the compositor and the planner: spec approved,
-plans written, not started** (2026-12-17, his "yes lets do g3", "yes i
-approve"). Spec `docs/specs/native-engine-g3-steps.md`, index plan
-`docs/plans/2026-12-17-native-engine-g3.md` (four parts), part 1's plan
-`docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks); parts 2 to 4's
-plans are written as each part before them merges. Decided with him: a step
-works alone (`step.learn(t).apply(t)`), `sq.Pipeline` in G5; learned values
-under `.learned`, no underscores; `to_learn` and `to_apply` inside a user's
-step, a class defining `learn` or `apply` refused; a step that learns nothing
-applies without `learn`; the compositor on DuckDB's own trees (approach A);
-the API's names in ADR 0102, a rules page `docs/architecture/api.md` and a
-check. Idea filed with it: #118 (a JIT or AOT apply pass). Waits on him: the
-plan's review and the way to run it (subagent-driven or native).
+**Phase 4's G3 (#82), steps, the compositor and the planner: Part 1 built
+on `g3-part-1`, not merged, not pushed** (2026-12-17, his "yes lets do g3",
+"yes i approve", "Subagent-driven"). Spec
+`docs/specs/native-engine-g3-steps.md`, index plan
+`docs/plans/2026-12-17-native-engine-g3.md` (four parts; its "Carried to
+later parts" lists what Part 1's reviews left for Parts 2 to 4), Part 1's
+plan `docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks, ticked).
+Built: ADR 0102 (the API's names), `docs/architecture/api.md` and its check;
+the C++ step contract (`engine/src/step`); the compositor on DuckDB's own
+trees (`engine/src/compose`: the learn query run as a tree, the standard
+deviation's two passes, the apply query checked to read back); `sq.Step`
+with `to_learn`, `to_apply`, `.learned`, `learn`, `apply`, `keep`,
+`suffix`, the guard; `out=` and `sq.out`; `sq.scale.standard` in C++,
+validated against scikit-learn (worst 1 ULP, bounds 1 and 2). Every task
+reviewed, the branch reviewed whole, its fix wave re-reviewed. Checks:
+`just check local all`, `just validate local preprocessing`,
+`just verify local` at `95bb75f6`; `just loop` at the branch's tip. Filed
+with it: #118 (a JIT or AOT apply pass), #119 (G2's read renames a column
+differing only in case, `Age`, `age_1`). Waits on him: the merge, the
+rulings below, then Part 2's plan.
 
 **#115, knowing that data changed without a hash: all six parts built,
 merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
@@ -311,6 +318,19 @@ run; both stay unarchived until it runs), ADR 0089.
   starts `push.yml`, so the ref runs `bazel.yml` twice at once.
 
 ## Waiting on the user
+
+- **G3 Part 1's rulings, his to overrule** (2026-12-17): one process-wide
+  lock serialises sqlearn's runs (the session's one connection refuses two
+  threads at once; revisit in G5); a step's name for a kept output is its
+  `default_name()`, `"step"` for `sq.Step`; `suffix` without `keep`, and an
+  empty `suffix`, refused (the old Python ignored them); the old messages for
+  no rows, all missing and infinity now in the what/Why/Fix form; input with
+  two columns of exactly one name refused; a subclass of a built-in step
+  refused when made, and its inherited `to_apply`/`after_learn` refuse;
+  `learn` reads its input unkeyed (`read(..., keyed=False)`), G2's refusals
+  and warnings kept; the scaler's `.learned` shows `infinite` (0.0) beside
+  `center` and `scale`, as the old step did: keep it public? (since
+  2026-12-17)
 
 - **#115 part 6: the agent's rulings, his to overrule** (2026-12-17). A Task 0
   of code came first in a documents part, because parts 3 to 5 parked the
