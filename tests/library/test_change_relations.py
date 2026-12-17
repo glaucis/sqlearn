@@ -212,3 +212,71 @@ def test_a_relation_of_a_cursor_in_an_open_transaction_is_keyed_by_what_is_commi
     second = assert_key(relation, changed=True, before=first)
     assert second[2] == 2
     assert_key(relation, changed=False, before=second, reads=0)
+
+
+def test_a_relation_whose_name_falls_to_a_python_variable_is_hashed():
+    """A name no table has falls to DuckDB's lookup of the caller's Python
+    variables: a relation there is read through its text, which no count,
+    setting or file follows, so the read is hashed every time and the key
+    follows the variable bound again.
+    Break: the walk (sources.cpp) trusting the variable's subquery, whose
+    plan holds tables alone, so the rebound variable is recalled stale.
+    """
+    con = engine._connection()
+    con.execute("CREATE TABLE u AS SELECT range AS x FROM range(10)")
+    con.execute("CREATE TABLE rel AS SELECT 1 AS x")
+    outer = con.sql("SELECT count(*) AS n, sum(x) AS s FROM rel")
+    con.execute("DROP TABLE rel")
+    keys = []
+    for bound in (5, 1):
+        rel = con.sql(f"SELECT x FROM u WHERE x > {bound}")
+        assert rel is not None
+        for _ in range(2):
+            start = engine._full_reads()
+            key = _native.read(outer).key
+            assert engine._full_reads() - start == 1
+            assert key == engine._fresh_key(outer)
+            keys.append(key)
+    assert keys[0] == keys[1] != keys[2] == keys[3]
+
+
+def test_a_view_whose_name_falls_to_a_python_variable_is_hashed():
+    """The same through a view, bound again by name at every read.
+    Break: as above, through `key_named`'s view.
+    """
+    con = engine._connection()
+    con.execute("CREATE TABLE u AS SELECT range AS x FROM range(10)")
+    con.execute("CREATE TABLE rel AS SELECT 1 AS x")
+    con.execute("CREATE VIEW v AS SELECT count(*) AS n, sum(x) AS s FROM rel")
+    con.execute("DROP TABLE rel")
+    keys = []
+    for bound in (5, 1):
+        rel = con.sql(f"SELECT x FROM u WHERE x > {bound}")
+        assert rel is not None
+        for _ in range(2):
+            start = engine._full_reads()
+            key = _native.read("v").key
+            assert engine._full_reads() - start == 1
+            assert key == engine._fresh_key("v")
+            keys.append(key)
+    assert keys[0] == keys[1] != keys[2] == keys[3]
+
+
+def test_a_relation_over_a_registered_relation_is_still_recalled():
+    """A relation naming a Python relation when it is built holds it as a
+    registered source, one object that never changes: read by its sign,
+    recalled while nobody writes, and unchanged by the variable bound again.
+    Break: making every name a replacement scan gives a doubt, registered
+    sources too, so the second read hashes.
+    """
+    con = engine._connection()
+    con.execute("CREATE TABLE u AS SELECT range AS x FROM range(10)")
+    rel = con.sql("SELECT x FROM u WHERE x > 5")
+    outer = con.sql("SELECT count(*) AS n, sum(x) AS s FROM rel")
+    first = assert_key(outer, changed=False, before=None)
+    assert_key(outer, changed=False, before=first, reads=0)
+    rel = con.sql("SELECT x FROM u WHERE x > 1")
+    assert rel is not None
+    assert_key(outer, changed=False, before=first, reads=0)
+    con.execute("INSERT INTO u VALUES (20)")
+    assert_key(outer, changed=True, before=first)

@@ -14,11 +14,16 @@
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/main/client_config.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -1148,4 +1153,45 @@ TEST_CASE("the same text with other variables is another entry", "[sources]") {
     CHECK_FALSE(same(mine.key, theirs.key));
     CHECK(read_relation(x.con, sql).reads == 0);
     CHECK(read_relation(other, sql).reads == 0);
+}
+
+namespace {
+
+/// A replacement scan of the test's own, as duckdb-python's lookup of
+/// Python's variables is: `ghost` names a subquery over the table `t`.
+duckdb::unique_ptr<duckdb::TableRef> ghost_scan(duckdb::ClientContext &context,
+                                                duckdb::ReplacementScanInput &input,
+                                                duckdb::optional_ptr<duckdb::ReplacementScanData>) {
+    if (input.table_name != "ghost") {
+        return nullptr;
+    }
+    duckdb::Parser parser(context);
+    parser.ParseQuery("SELECT x FROM t");
+    return duckdb::make_uniq<duckdb::SubqueryRef>(
+        duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+            std::move(parser.statements.front())));
+}
+
+} // namespace
+
+// Broken by: no watch around the bind, so the subquery the scan gives (a
+// plan of tables alone) is trusted, and the name bound again elsewhere is
+// recalled stale; or a watch left in the connection's list after the bind.
+TEST_CASE("a name resolved outside the catalog and DuckDB's file readers is in doubt",
+          "[sources]") {
+    Counted x;
+    run(x.con, "CREATE TABLE t AS SELECT range AS x FROM range(3)");
+    auto &scans = x.con.context->config.replacement_scans;
+    scans.push_back(duckdb::make_shared_ptr<duckdb::ReplacementScan>(ghost_scan));
+    const auto count = scans.size();
+    const auto before = full_reads();
+    CHECK_FALSE(key_relation(x.con, "SELECT * FROM ghost").has_value());
+    CHECK(full_reads() == before);
+    CHECK(scans.size() == count);
+    // The bind itself is unchanged: the name still reads its subquery.
+    CHECK(content_key(x.con, "SELECT * FROM ghost").rows == 3);
+    // A name the catalog holds is never asked of a scan.
+    CHECK(read_relation(x.con, "SELECT * FROM t").reads == 1);
+    CHECK(read_relation(x.con, "SELECT * FROM t").reads == 0);
+    CHECK(scans.size() == count);
 }
