@@ -15,6 +15,8 @@
 #           range) against exact values, numpy and DuckDB's avg beside them
 #   dist    the 32 distribution functions within 4 ULPs of mpmath's committed
 #           references (validation/sqlearn/dist/), the open list aside
+#   preprocessing  the preprocessing steps (sq.scale.standard so far)
+#           against exact values, scikit-learn and numpy
 #
 # fast reruns a runner when what it reads changed since it passed (Bazel's
 # cache: the module, validation/, the lock's packages); deep and sweep rerun it
@@ -22,7 +24,7 @@
 # the committed results, from .venv. No option is read. Not on Windows, where
 # no check runs.
 
-# Validate the areas named: gram, linalg, dist, agg
+# Validate the areas named: gram, linalg, dist, agg, preprocessing
 [group('tasks')]
 [positional-arguments]
 validate *words:
@@ -51,3 +53,9 @@ _validate-dist depth="fast":
 [metadata('bazel', 'systems=macos linux')]
 _validate-agg depth="fast":
     {{ bazel_type }} validate agg {{ depth }}
+
+# Validate the preprocessing steps against exact values and scikit-learn
+[private]
+[metadata('bazel', 'systems=macos linux')]
+_validate-preprocessing depth="fast":
+    {{ bazel_type }} validate preprocessing {{ depth }}

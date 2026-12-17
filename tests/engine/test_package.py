@@ -23,7 +23,7 @@ registration), besides sqlearn's own."""
 
 def test_the_package_gives_only_the_bindings_names():
     """sqlearn gives its version, Config, Step, agg, cols, errors, fn,
-    get_config, out, set_config and version(), no more."""
+    get_config, out, scale, set_config and version(), no more."""
     assert sq.__all__ == [
         "Config",
         "Step",
@@ -34,6 +34,7 @@ def test_the_package_gives_only_the_bindings_names():
         "fn",
         "get_config",
         "out",
+        "scale",
         "set_config",
         "version",
     ]

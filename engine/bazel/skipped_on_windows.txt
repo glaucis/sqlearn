@@ -490,6 +490,7 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 
 [dev]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -1034,6 +1035,8 @@
 //tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_out_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_out_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_scale_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_scale_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_selectors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_selectors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_step_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -1180,9 +1183,11 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [debug]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -1614,9 +1619,11 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 
 [release]
 //engine/bazel/blas:openblas_records_test BLAS's records; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10 of part 8a's plan)
@@ -2161,6 +2168,8 @@
 //tests/library:test_names_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_out_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_out_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_scale_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
+//tests/library:test_scale_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_selectors_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_selectors_py314 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
 //tests/library:test_step_py313 Python 3.13's or 3.14's twin; Windows' tests run on 3.12 alone, as just/test.just runs them today (ruling 10)
@@ -2307,6 +2316,8 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB; no DuckDB-linked program is built on Windows (decision 1 of part 5 of the build loop)
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/step:step_test_sanitized the step contract's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
 //engine/tests/compose:compose_test_sanitized the compositor's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)
+//engine/tests/steps:steps_test_sanitized the built-in steps' test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

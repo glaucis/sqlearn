@@ -99,7 +99,7 @@ def test_the_report_leaves_out_the_bindings_tests_and_libraries():
     )
     assert arguments == [
         "-instr-profile=/e/build/coverage/x.profdata",
-        "-ignore-filename-regex=/src/(bindings|compose|expr|session|step)/",
+        "-ignore-filename-regex=/src/(bindings|compose|expr|session|step|steps)/",
         "/p/a",
         "-object",
         "/p/b",

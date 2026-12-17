@@ -43,8 +43,10 @@ cc_library(
     visibility = [
         "//engine/src/bindings:__pkg__",
         "//engine/src/compose:__pkg__",
+        "//engine/src/steps:__pkg__",
         "//engine/tests/compose:__pkg__",
         "//engine/tests/step:__pkg__",
+        "//engine/tests/steps:__pkg__",
     ],
     deps = [
         "//engine/src/core:core_module",

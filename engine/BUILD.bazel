@@ -246,6 +246,7 @@ sq_groups_manifest(
         "engine/src/expr",
         "engine/src/session",
         "engine/src/step",
+        "engine/src/steps",
         "engine/extension",
     ],
     visibility = ["//tests/validation:__pkg__"],

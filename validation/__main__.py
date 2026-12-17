@@ -33,6 +33,7 @@ RUNNERS: tuple[str, ...] = (
     "validation.sqlearn.linalg.validate_linalg",
     "validation.sqlearn.dist.validate_dist",
     "validation.sqlearn.agg.validate_agg",
+    "validation.sqlearn.preprocessing.validate_preprocessing",
 )
 """The runners, by module. Each is a type of ``just validate local <area>``
 (``_validate-<area>`` in ``just/validate.just``), the area its name without

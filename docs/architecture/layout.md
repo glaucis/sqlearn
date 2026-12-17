@@ -47,11 +47,13 @@ sqlearn/
                          learned values, no group either); compose/
                          (the compositor: a chain of steps as one
                          statement of DuckDB's trees, no group
-                         either); and bindings/ (nanobind, built
-                         only in the module)
+                         either); steps/ (the built-in steps, such as
+                         the standard scaler, no group either); and
+                         bindings/ (nanobind, built only in the
+                         module)
     tests/               each group's Catch2 program, expr/'s,
-                         session/'s, step/'s and compose/'s (linked
-                         with DuckDB, not on Windows), the
+                         session/'s, step/'s, compose/'s and steps/'s
+                         (linked with DuckDB, not on Windows), the
                          must-not-compile tests, the canaries
     extension/           the sqlearn DuckDB extension, its SQL tests
                          in test/sql/

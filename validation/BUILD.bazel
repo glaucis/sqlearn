@@ -60,6 +60,13 @@ sq_validate_test(
     runner = "validation.sqlearn.agg.validate_agg",
 )
 
+# The preprocessing steps (sq.scale.standard so far) against exact values,
+# scikit-learn and numpy.
+sq_validate_test(
+    name = "validate_preprocessing_test",
+    runner = "validation.sqlearn.preprocessing.validate_preprocessing",
+)
+
 # mpmath's references of the distribution functions: read by the gate and by
 # //tests/engine:test_dist_references, on every place.
 filegroup(

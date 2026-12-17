@@ -17,8 +17,8 @@
 #include "group/group.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+#include "steps/scale.hpp"
 
-#include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
@@ -452,6 +452,32 @@ bool takes_learned(nb::handle function) {
     return positional != 1;
 }
 
+/// The settings every step reads from its Python object: `cols`, `keep`
+/// and `suffix`.
+struct Settings {
+    std::optional<select::Selector> cols;
+    bool keep = false;
+    std::optional<std::string> suffix;
+};
+
+/// Read a step's `cols`, `keep` and `suffix`. The GIL must be held.
+/// @param object The step.
+/// @return Its settings: `cols` as a selector, `keep` by its truth, `suffix`
+///     as UTF-8.
+Settings settings_of(nb::handle object) {
+    Settings out;
+    const nb::object cols = nb::getattr(object, "cols", nb::none());
+    if (!cols.is_none()) {
+        out.cols = selector_of(cols);
+    }
+    out.keep = nb::cast<bool>(nb::bool_(nb::getattr(object, "keep", nb::bool_(false))));
+    const nb::object suffix = nb::getattr(object, "suffix", nb::none());
+    if (!suffix.is_none()) {
+        out.suffix = utf8(suffix, "suffix");
+    }
+    return out;
+}
+
 /// A Python step as the compositor sees it: each of its methods called on
 /// the Python object, the GIL taken back for the call (the compositor runs
 /// with it released), its expressions bridged as G1's. Made and dropped with
@@ -460,24 +486,11 @@ class PyStep final : public step::Step {
 public:
     /// Wrap a Python step.
     /// @param object The step, an instance of `sq.Step`.
-    /// @param columns The columns it learned on, which it reads when it
-    ///     applies; nothing to resolve `cols` against the data.
-    PyStep(nb::handle object, std::optional<std::vector<std::string>> columns)
+    explicit PyStep(nb::handle object)
         : object_(nb::borrow(object)), class_(kind_of(object)), name_(default_name(object)),
-          columns_(std::move(columns)) {
-        const nb::object cols = nb::getattr(object, "cols", nb::none());
-        if (!cols.is_none()) {
-            cols_ = selector_of(cols);
-        }
-        keep_ = nb::cast<bool>(nb::bool_(nb::getattr(object, "keep", nb::bool_(false))));
-        const nb::object suffix = nb::getattr(object, "suffix", nb::none());
-        if (!suffix.is_none()) {
-            suffix_ = utf8(suffix, "suffix");
-        }
-        to_learn_ = nb::getattr(object, "to_learn", nb::none());
-        to_apply_ = nb::getattr(object, "to_apply", nb::none());
-        two_ = to_apply_.is_none() || takes_learned(to_apply_);
-    }
+          settings_(settings_of(object)), to_learn_(nb::getattr(object, "to_learn", nb::none())),
+          to_apply_(nb::getattr(object, "to_apply", nb::none())),
+          two_(to_apply_.is_none() || takes_learned(to_apply_)) {}
     PyStep(const PyStep &) = delete;
     PyStep(PyStep &&) = delete;
     PyStep &operator=(const PyStep &) = delete;
@@ -487,30 +500,14 @@ public:
     [[nodiscard]] std::string name() const override { return name_; }
 
     [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
-        std::vector<std::string> out;
-        if (columns_) {
-            for (const auto &field : schema) {
-                if (std::ranges::find(*columns_, field.name) != columns_->end()) {
-                    out.push_back(field.name);
-                }
-            }
-            return out;
-        }
-        if (!cols_) {
+        if (!settings_.cols) {
+            std::vector<std::string> out;
             for (const auto &field : schema) {
                 out.push_back(field.name);
             }
             return out;
         }
-        select::Schema typed;
-        typed.reserve(schema.size());
-        for (const auto &field : schema) {
-            typed.emplace_back(field.name,
-                               select::Type{.name = field.type.ToString(),
-                                            .id = duckdb::StringUtil::Lower(
-                                                duckdb::LogicalTypeIdToString(field.type.id()))});
-        }
-        return cols_->resolve(typed);
+        return settings_.cols->resolve(steps::selectable(schema));
     }
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
@@ -593,9 +590,9 @@ public:
 
     [[nodiscard]] bool learns() const override { return !to_learn_.is_none(); }
 
-    [[nodiscard]] bool keep() const override { return keep_; }
+    [[nodiscard]] bool keep() const override { return settings_.keep; }
 
-    [[nodiscard]] std::optional<std::string> suffix() const override { return suffix_; }
+    [[nodiscard]] std::optional<std::string> suffix() const override { return settings_.suffix; }
 
 private:
     /// Return one column's learned values as `to_apply` reads them: each an
@@ -634,14 +631,113 @@ private:
     nb::object object_;
     std::string class_;
     std::string name_;
-    std::optional<std::vector<std::string>> columns_;
-    std::optional<select::Selector> cols_;
-    bool keep_ = false;
-    std::optional<std::string> suffix_;
+    Settings settings_;
     nb::object to_learn_;
     nb::object to_apply_;
     bool two_ = true;
 };
+
+/// The attribute of a step's class naming the engine's own step it is, such
+/// as `scale.standard`: `sq.<kind>` builds it.
+constexpr const char *native_attribute = "_sqlearn_native";
+
+/// Return the engine's own step a step's class names, or nothing.
+/// @param object The step.
+/// @return Its kind, such as `scale.standard`; nothing for a user's step.
+std::optional<std::string> native_kind(nb::handle object) {
+    const nb::object kind = nb::getattr(object.type(), native_attribute, nb::none());
+    if (kind.is_none()) {
+        return std::nullopt;
+    }
+    return utf8(kind, "built-in step's kind");
+}
+
+/// Return the engine's own step a step's class names, its settings read from
+/// the object. The GIL must be held.
+/// @param object The step.
+/// @param kind Its kind, as `native_kind` gives it.
+/// @return The C++ step.
+/// @throws core::Error For a kind the engine has no step of (a bug).
+std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind) {
+    auto [cols, keep, suffix] = settings_of(object);
+    if (kind == "scale.standard") {
+        return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix));
+    }
+    throw core::Error(std::format("the engine has no built-in step '{}'", kind),
+                      "a class of sqlearn's names a step its engine does not build, a bug in "
+                      "sqlearn",
+                      "please report it at https://github.com/glaucis/sqlearn/issues");
+}
+
+/// A step applied to the columns it learned on: `inputs` gives those the data
+/// holds, in the data's order, and every other method is the step's own.
+class LearnedOn final : public step::Step {
+public:
+    /// Restrict a step to columns.
+    /// @param inner The step.
+    /// @param columns The columns it learned on.
+    LearnedOn(std::unique_ptr<step::Step> inner, std::vector<std::string> columns)
+        : inner_(std::move(inner)), columns_(std::move(columns)) {}
+    LearnedOn(const LearnedOn &) = delete;
+    LearnedOn(LearnedOn &&) = delete;
+    LearnedOn &operator=(const LearnedOn &) = delete;
+    LearnedOn &operator=(LearnedOn &&) = delete;
+    ~LearnedOn() override = default;
+
+    [[nodiscard]] std::string name() const override { return inner_->name(); }
+
+    [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
+        std::vector<std::string> out;
+        for (const auto &field : schema) {
+            if (std::ranges::find(columns_, field.name) != columns_.end()) {
+                out.push_back(field.name);
+            }
+        }
+        return out;
+    }
+
+    [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
+        return inner_->to_learn(x);
+    }
+
+    [[nodiscard]] step::Applied to_apply(const step::Field &x,
+                                         const step::Learned &learned) const override {
+        return inner_->to_apply(x, learned);
+    }
+
+    void after_learn(const step::Values &values) const override { inner_->after_learn(values); }
+
+    [[nodiscard]] bool learns() const override { return inner_->learns(); }
+
+    [[nodiscard]] bool keep() const override { return inner_->keep(); }
+
+    [[nodiscard]] std::optional<std::string> suffix() const override { return inner_->suffix(); }
+
+private:
+    std::unique_ptr<step::Step> inner_;
+    std::vector<std::string> columns_;
+};
+
+/// Return a Python step as the compositor sees it: the engine's own step its
+/// class names, or its own methods called (`PyStep`). Made and dropped with
+/// the GIL held.
+/// @param object The step.
+/// @param columns The columns it learned on, which it reads when it applies;
+///     nothing to resolve `cols` against the data.
+/// @return The step.
+std::unique_ptr<step::Step> as_step(nb::handle object,
+                                    std::optional<std::vector<std::string>> columns) {
+    std::unique_ptr<step::Step> out;
+    if (const auto kind = native_kind(object)) {
+        out = native_step(object, *kind);
+    } else {
+        out = std::make_unique<PyStep>(object);
+    }
+    if (columns) {
+        return std::make_unique<LearnedOn>(std::move(out), *std::move(columns));
+    }
+    return out;
+}
 
 /// The lock every `learn` and `apply` holds from its read to its last call
 /// on the session's connection: duckdb-python refuses a connection used by
@@ -729,7 +825,7 @@ void step_class(const nb::handle &name, const nb::handle &defined) {
 void step_learn(const nb::object &step, const nb::object &data) {
     guarded([&] {
         const RunLock run;
-        const PyStep wrapped(step, std::nullopt);
+        const auto wrapped = as_step(step, std::nullopt);
         const auto read = read_data(data, true);
         const auto con = session().connection();
         std::vector<step::Values> learned;
@@ -740,12 +836,12 @@ void step_learn(const nb::object &step, const nb::object &data) {
             // methods take the GIL back for their calls.
             const nb::gil_scoped_release release;
             const auto input = compose::input(connection, read.sql);
-            const std::array<const step::Step *, 1> steps{&wrapped};
+            const std::array<const step::Step *, 1> steps{wrapped.get()};
             const auto chain = compose::place(connection, input, steps);
             learned = compose::learn(connection, input, chain);
         }
         nb::setattr(step, learned_attribute,
-                    nb::cast(BoundLearned::of_step(wrapped.name(), std::move(learned.front()))));
+                    nb::cast(BoundLearned::of_step(wrapped->name(), std::move(learned.front()))));
     });
 }
 
@@ -762,13 +858,13 @@ struct Applying {
 /// @return Its columns and values.
 /// @throws core::StepError When the step learns and has not learned.
 Applying applying(const nb::object &step) {
-    const PyStep probe(step, std::nullopt);
-    if (!probe.learns()) {
+    const auto probe = as_step(step, std::nullopt);
+    if (!probe->learns()) {
         return {};
     }
     const BoundLearned *learned = learned_of(step);
     if (learned == nullptr) {
-        refuse_not_learned(probe.name());
+        refuse_not_learned(probe->name());
     }
     Applying out{.columns = std::vector<std::string>(), .values = *learned->values()};
     for (const auto &column : out.values) {
@@ -975,7 +1071,7 @@ nb::object step_apply(const nb::object &step, const nb::object &data, const nb::
         const Destination to = destination(out);
         const RunLock run;
         auto [columns, values] = applying(step);
-        const PyStep wrapped(step, columns);
+        const auto wrapped = as_step(step, columns);
         const auto read = read_data(data, false);
         const auto con = session().connection();
         std::string text;
@@ -987,9 +1083,9 @@ nb::object step_apply(const nb::object &step, const nb::object &data, const nb::
             const nb::gil_scoped_release release;
             const auto input = compose::input(connection, read.sql);
             if (columns) {
-                refuse_missing(wrapped.name(), *columns, input.schema);
+                refuse_missing(wrapped->name(), *columns, input.schema);
             }
-            const std::array<const step::Step *, 1> steps{&wrapped};
+            const std::array<const step::Step *, 1> steps{wrapped.get()};
             const auto chain = compose::place(connection, input, steps);
             const std::array<step::Values, 1> all{std::move(values)};
             const auto statement = compose::apply_statement(input, chain, all);
@@ -1049,6 +1145,19 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
     });
 }
 
+/// Return a step's default name: the engine's own step's name for a class
+/// naming one, else "step" (`sq.Step.default_name`).
+/// @param step The step.
+/// @return The name.
+std::string step_name(const nb::object &step) {
+    return guarded([&]() -> std::string {
+        if (const auto kind = native_kind(step)) {
+            return native_step(step, *kind)->name();
+        }
+        return "step";
+    });
+}
+
 /// Return a step's learned values; empty for a step that learns nothing.
 /// @param step The step.
 /// @return Them.
@@ -1057,11 +1166,11 @@ nb::object step_learned(const nb::object &step) {
         if (const BoundLearned *learned = learned_of(step)) {
             return nb::cast(*learned);
         }
-        const PyStep probe(step, std::nullopt);
-        if (probe.learns()) {
-            refuse_not_learned(probe.name());
+        const auto probe = as_step(step, std::nullopt);
+        if (probe->learns()) {
+            refuse_not_learned(probe->name());
         }
-        return nb::cast(BoundLearned::of_step(probe.name(), {}));
+        return nb::cast(BoundLearned::of_step(probe->name(), {}));
     });
 }
 
@@ -1117,7 +1226,10 @@ std::string step_repr(const nb::object &step) {
             }
             first = false; // self
         }
-        auto text = group::call_repr(kind_of(step), {}, settings);
+        // The engine's own step prints as the call that builds it,
+        // `sq.scale.standard(...)`; a user's as its class.
+        const auto kind = native_kind(step);
+        auto text = group::call_repr(kind ? "sq." + *kind : kind_of(step), {}, settings);
         const BoundLearned *learned = learned_of(step);
         if (learned != nullptr && !learned->names().empty()) {
             text += "\n" + learned->repr();
@@ -1228,6 +1340,9 @@ void add_steps(nb::module_ &m) {
     m.def("step_learned", &step_learned, nb::arg("step"),
           nb::sig("def step_learned(step: object) -> Learned"),
           "Return what a step learned; empty for a step that learns nothing.");
+    m.def("step_name", &step_name, nb::arg("step"), nb::sig("def step_name(step: object) -> str"),
+          "Return a step's default name: the engine's own step's for a built-in step, else\n"
+          "\"step\".");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
     m.def(

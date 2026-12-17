@@ -2,13 +2,17 @@
 
 The rules are the engine's (``engine/src/step``, ``engine/src/compose``,
 bound in ``engine/src/bindings/steps.cpp``); this module hands each call to
-them. Only what Python alone holds stays here: the class a user subclasses.
+them. Only what Python alone holds stays here: the class a user subclasses,
+and the classes and groups of the engine's own steps (``engine/src/steps``),
+each naming its C++ step in ``_sqlearn_native``.
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from typing import cast
 
 import duckdb
 
+from sqlearn._group import Group, columns_arg
 from sqlearn._native import (
     Learned,
     Selector,
@@ -16,10 +20,11 @@ from sqlearn._native import (
     step_class,
     step_learn,
     step_learned,
+    step_name,
     step_repr,
 )
 
-__all__ = ["Learned", "Step"]
+__all__ = ["Learned", "Scale", "ScaleGroup", "Step", "scale"]
 
 
 class Step:
@@ -151,7 +156,7 @@ class Step:
         >>> sq.Step().default_name()
         'step'
         """
-        return "step"
+        return step_name(self)
 
     def learn(self, data: object) -> "Step":
         """Learn the step's values from data, in one query.
@@ -264,3 +269,107 @@ class Step:
     def __repr__(self) -> str:
         """Return the step's settings, and what it learned once it has."""
         return step_repr(self)
+
+
+class Scale(Step):
+    """Centre numeric columns on their mean and divide them by their spread.
+
+    Build it with ``sq.scale.standard``. Each column becomes
+    ``(x - center) / scale``, as DOUBLE, as scikit-learn's
+    ``StandardScaler``: the centre is the mean and the spread the population
+    standard deviation, learned over the column's present values (neither
+    NULL nor NaN). A spread at the level of rounding counts as 1, as
+    scikit-learn judges it (the standard deviation by its variance's rounding
+    bound), so a constant column scales to 0. A column every value of which
+    is missing, or one holding infinity, is refused at ``learn``.
+
+    Parameters
+    ----------
+    cols : Selector or str or sequence of str, optional
+        The columns to scale; by default the numeric ones.
+    keep : bool, default False
+        Keep the input column and add the scaled one beside it.
+    suffix : str, optional
+        Suffix of the scaled column when `keep` is True; defaults to the
+        step's name.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import sqlearn as sq
+    >>> data = {"x": np.array([1.0, 2.0, 3.0, 4.0])}
+    >>> scaler = sq.scale.standard().learn(data)
+    >>> scaler.learned.center
+    {'x': 2.5}
+    >>> scaler.apply(data, out="numpy")["x"].round(3).tolist()
+    [-1.342, -0.447, 0.447, 1.342]
+    """
+
+    _sqlearn_native = "scale.standard"
+
+    def __init__(
+        self,
+        cols: Selector | str | Sequence[str] | None = None,
+        *,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> None:
+        super().__init__(cols, keep=keep, suffix=suffix)
+
+
+class ScaleGroup(Group):
+    """Scale numeric columns: ``sq.scale.standard`` and, later, its kin.
+
+    Each shortcut is a method building one step.
+
+    Examples
+    --------
+    >>> import sqlearn as sq
+    >>> sq.scale.standard("age")
+    sq.scale.standard(cols='age')
+    """
+
+    def standard(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+        suffix: str | None = None,
+    ) -> Scale:
+        """Subtract the mean, divide by the standard deviation.
+
+        As scikit-learn's ``StandardScaler``: the population standard
+        deviation; a column whose variance is within rounding of 0 is
+        constant and divided by 1, as scikit-learn's.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default the numeric ones.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the scaled one.
+        suffix : str, optional
+            Suffix of the scaled column when `keep` is True.
+
+        Returns
+        -------
+        Scale
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.scale.standard("age")
+        sq.scale.standard(cols='age')
+        """
+        chosen = cast(
+            "Selector | str | Sequence[str] | None",
+            columns_arg(names, cols, allow_dict=False),
+        )
+        return Scale(chosen, keep=keep, suffix=suffix)
+
+
+scale = ScaleGroup("scale")
+"""The scaling steps: ``sq.scale.standard(...)``."""

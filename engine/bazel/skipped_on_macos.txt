@@ -298,6 +298,7 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 
 [tsan]
 //engine/bazel/blas:openblas_records_test OpenBLAS's step's records; macOS's BLAS and LAPACK are Accelerate's, so no OpenBLAS is built there (engine/bazel/blas)
@@ -476,6 +477,7 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 
 [tysan]
 //engine/bazel/blas:openblas_records_test OpenBLAS's step's records; macOS's BLAS and LAPACK are Accelerate's, so no OpenBLAS is built there (engine/bazel/blas)
@@ -601,6 +603,7 @@
 //engine/tests/session:session_test the session library's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/step:step_test the step contract's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 //engine/tests/compose:compose_test the compositor's test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
+//engine/tests/steps:steps_test the built-in steps' test program, linked with DuckDB, whose libraries are skipped under the locked LLVM on macOS: DuckDB is never compiled by a second compiler (engine/bazel/duckdb/library.bzl)
 
 [sanitized-sql]
 

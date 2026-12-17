@@ -1,0 +1,222 @@
+/// @file
+/// The standard scaler (scale.hpp): its learned values and its expression
+/// as DuckDB's own trees, the old `Scale`'s with `method="standard"`.
+#include "steps/scale.hpp"
+
+#include "agg/agg.hpp"
+#include "core/expects.hpp"
+#include "expr/aggregates.hpp"
+#include "expr/tree.hpp"
+#include "select/select.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/enums/expression_type.hpp"
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"
+#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/parser/expression/case_expression.hpp"
+#include "duckdb/parser/expression/cast_expression.hpp"
+#include "duckdb/parser/expression/comparison_expression.hpp"
+#include "duckdb/parser/expression/function_expression.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <limits>
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace sq::steps {
+
+namespace {
+
+/// Return `x` cast to DOUBLE.
+/// @param x The expression.
+/// @return `CAST(x AS DOUBLE)`.
+expr::Tree as_double(expr::Tree x) {
+    return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE, std::move(x));
+}
+
+/// Return a DOUBLE constant.
+/// @param number The number.
+/// @return Its tree.
+expr::Tree number(double number) {
+    return expr::constant(duckdb::Value::DOUBLE(number));
+}
+
+/// Return DuckDB's arithmetic operator over two operands.
+/// @param op The operator: `+`, `-`, `*` or `/`.
+/// @param left The left operand.
+/// @param right The right operand.
+/// @return `left op right`.
+expr::Tree arithmetic(std::string_view op, expr::Tree left, expr::Tree right) {
+    duckdb::vector<expr::Tree> children;
+    children.push_back(std::move(left));
+    children.push_back(std::move(right));
+    return duckdb::make_uniq<duckdb::FunctionExpression>(
+        duckdb::Identifier(std::string(op)), std::move(children), nullptr, nullptr, false, true);
+}
+
+/// Return a built-in aggregate's expression over a column.
+/// @param name The aggregate's name in `sq.agg`.
+/// @param x The column.
+/// @return Its expression (expr::build).
+expr::Tree aggregate(std::string_view name, const expr::Tree &x) {
+    const agg::Aggregate *found = agg::lookup(name);
+    SQ_EXPECTS(found != nullptr);
+    return expr::build(*found, x->Copy());
+}
+
+/// Return `CASE WHEN when THEN then ELSE otherwise END`.
+/// @param when The condition.
+/// @param then The value where it holds.
+/// @param otherwise The value elsewhere.
+/// @return The CASE.
+expr::Tree when(expr::Tree when, expr::Tree then, expr::Tree otherwise) {
+    auto out = duckdb::make_uniq<duckdb::CaseExpression>();
+    duckdb::CaseCheck check;
+    check.when_expr = std::move(when);
+    check.then_expr = std::move(then);
+    out->CaseChecksMutable().push_back(std::move(check));
+    out->ElseMutable() = std::move(otherwise);
+    return out;
+}
+
+/// Return whether a column's spread is at the level of rounding: none. As
+/// scikit-learn's `_is_constant_feature` judges a standard deviation, by the
+/// variance against its bound on the rounding of a two-pass variance (the
+/// old `_constant`). NULL (no value) is not constant.
+/// @param x The column.
+/// @return `var <= n * eps * var + (n * mean * eps) * (n * mean * eps)`.
+expr::Tree constant(const expr::Tree &x) {
+    const auto n = [&x] { return as_double(aggregate("count", x)); };
+    const auto rounding = [&] {
+        return arithmetic("*", arithmetic("*", n(), aggregate("mean", x)), number(eps));
+    };
+    auto bound =
+        arithmetic("+", arithmetic("*", arithmetic("*", n(), number(eps)), aggregate("var", x)),
+                   arithmetic("*", rounding(), rounding()));
+    return duckdb::make_uniq<duckdb::ComparisonExpression>(
+        duckdb::ExpressionType::COMPARE_LESSTHANOREQUALTO, aggregate("var", x), std::move(bound));
+}
+
+/// Return the aggregate saying whether a column holds infinity (the old
+/// `infinite`).
+/// @param x The column.
+/// @return `max(CASE WHEN isinf(x::DOUBLE) THEN 'inf'::DOUBLE ELSE 0.0 END)`.
+expr::Tree infinite(const expr::Tree &x) {
+    std::vector<expr::Tree> test;
+    test.push_back(as_double(x->Copy()));
+    auto flag = when(expr::call("isinf", std::move(test)),
+                     number(std::numeric_limits<double>::infinity()), number(0.0));
+    std::vector<expr::Tree> args;
+    args.push_back(std::move(flag));
+    return expr::call("max", std::move(args));
+}
+
+/// Return a column's learned value.
+/// @param values The column's values.
+/// @param name The learned name.
+/// @return The value; NULL when it learned no such name.
+duckdb::Value learned_value(const step::ColumnValues &values, std::string_view name) {
+    const auto found =
+        std::ranges::find(values.values, name, &std::pair<std::string, duckdb::Value>::first);
+    return found == values.values.end() ? duckdb::Value() : found->second;
+}
+
+} // namespace
+
+select::Schema selectable(const step::Schema &schema) {
+    select::Schema typed;
+    typed.reserve(schema.size());
+    for (const auto &field : schema) {
+        typed.emplace_back(field.name,
+                           select::Type{.name = field.type.ToString(),
+                                        .id = duckdb::StringUtil::Lower(
+                                            duckdb::LogicalTypeIdToString(field.type.id()))});
+    }
+    return typed;
+}
+
+Scale::Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix)
+    : cols_(std::move(cols)), keep_(keep), suffix_(std::move(suffix)) {}
+
+std::string Scale::name() const {
+    return "standard";
+}
+
+std::vector<std::string> Scale::inputs(const step::Schema &schema) const {
+    const auto typed = selectable(schema);
+    auto chosen = (cols_ ? *cols_ : select::Selector::numeric()).resolve(typed);
+    for (const auto &column : chosen) {
+        const auto found =
+            std::ranges::find(typed, column, &std::pair<std::string, select::Type>::first);
+        if (found != typed.end() && !select::is_numeric(found->second.name)) {
+            throw core::StepError(std::format("cannot scale column {}, which is {}.",
+                                              select::python_repr(column), found->second.name),
+                                  "scaling subtracts and divides, which takes numbers.",
+                                  "choose numeric columns with cols=, or encode the column as "
+                                  "numbers before this step.",
+                                  name(), 0);
+        }
+    }
+    return chosen;
+}
+
+step::Learns Scale::to_learn(const step::Field &x) const {
+    const expr::Tree column = expr::column(x.name);
+    step::Learns learns;
+    learns.push_back({.name = "center", .aggregate = as_double(aggregate("mean", column))});
+    learns.push_back(
+        {.name = "scale",
+         .aggregate = when(constant(column), number(1.0), as_double(aggregate("std", column)))});
+    learns.push_back({.name = "infinite", .aggregate = infinite(column)});
+    return learns;
+}
+
+step::Applied Scale::to_apply(const step::Field &x, const step::Learned &learned) const {
+    auto centred = arithmetic("-", as_double(expr::column(x.name)), learned["center"].Copy());
+    return arithmetic("/", std::move(centred), learned["scale"].Copy());
+}
+
+void Scale::after_learn(const step::Values &values) const {
+    for (const auto &column : values) {
+        if (learned_value(column, "center").IsNull() || learned_value(column, "scale").IsNull()) {
+            throw core::StepError(
+                std::format("cannot learn from column {}: every value is missing.",
+                            select::python_repr(column.column)),
+                "there is nothing to learn from.", "drop the column, or exclude it with cols=.",
+                name(), 0);
+        }
+        const duckdb::Value flag = learned_value(column, "infinite");
+        if (!flag.IsNull() && !std::isfinite(flag.GetValue<double>())) {
+            throw core::StepError(std::format("cannot learn from column {}: it contains infinity.",
+                                              select::python_repr(column.column)),
+                                  "infinity makes what is learned meaningless.",
+                                  "replace the infinite values with NULL before this step.", name(),
+                                  0);
+        }
+    }
+}
+
+bool Scale::learns() const {
+    return true;
+}
+
+bool Scale::keep() const {
+    return keep_;
+}
+
+std::optional<std::string> Scale::suffix() const {
+    return suffix_;
+}
+
+} // namespace sq::steps

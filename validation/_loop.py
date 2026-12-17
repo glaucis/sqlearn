@@ -355,7 +355,10 @@ MAC_STAGES: tuple[Stage, ...] = (
     _stage(
         "SQL and validations",
         UNIX,
-        (*_types("test", "sql"), *_types("validate", "gram", "linalg", "dist", "agg")),
+        (
+            *_types("test", "sql"),
+            *_types("validate", "gram", "linalg", "dist", "agg", "preprocessing"),
+        ),
     ),
     _stage("Python tests", EVERY, _types("test", "python")),
     _stage(
