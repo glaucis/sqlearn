@@ -163,6 +163,15 @@ def test_keep_adds_the_scaled_column_beside_the_column():
     assert suffixed.columns == ["a", "a_z"]
 
 
+def test_an_empty_suffix_is_refused():
+    """An empty suffix names nothing: refused with a message about suffix.
+    Break: "" read as no suffix's label: "gives the column twice"."""
+    data = {"a": np.array([1.0, 3.0])}
+    with pytest.raises(StepError) as raised:
+        sq.scale.standard(keep=True, suffix="").learn(data)
+    assert str(raised.value).startswith("standard has suffix='', an empty name.")
+
+
 def test_names_and_cols_together_are_refused():
     """Columns given both by name and by cols= are refused, as every group's.
     Break: cols= silently wins."""

@@ -236,3 +236,21 @@ TEST_CASE("a suffix without keep is refused", "[step][keep]") {
     CHECK_NOTHROW(refuse_suffix_without_keep("scale", true, "z"));
     CHECK_NOTHROW(refuse_suffix_without_keep("scale", false, std::nullopt));
 }
+
+TEST_CASE("an empty suffix is refused", "[step][keep]") {
+    // An empty label means the column itself, so an empty suffix would give
+    // the column twice; it names nothing, with keep or without.
+    for (const bool keep : {true, false}) {
+        try {
+            refuse_suffix_without_keep("scale", keep, "");
+            FAIL("refuse_suffix_without_keep did not throw");
+        } catch (const StepError &error) {
+            CHECK(error.message() ==
+                  "scale has suffix='', an empty name. Why: suffix names the column keep adds "
+                  "beside each column it reads, <column>_<suffix>; an empty suffix names "
+                  "nothing. Fix: give suffix a name of its own, or leave it out and the "
+                  "step's name labels the column.");
+            CHECK(error.position() == 0);
+        }
+    }
+}

@@ -23,6 +23,17 @@ namespace sq::step {
 
 void refuse_suffix_without_keep(std::string_view step, bool keep,
                                 const std::optional<std::string> &suffix) {
+    // An empty label means the column itself, so an empty suffix would give
+    // the column twice: it names nothing, with keep or without.
+    if (suffix && suffix->empty()) {
+        throw core::StepError(
+            std::format("{} has suffix='', an empty name.", step),
+            "suffix names the column keep adds beside each column it reads, "
+            "<column>_<suffix>; an empty suffix names nothing.",
+            "give suffix a name of its own, or leave it out and the step's name labels the "
+            "column.",
+            std::string(step), 0);
+    }
     if (suffix && !keep) {
         throw core::StepError(
             std::format("{} has suffix='{}' without keep=True.", step, *suffix),

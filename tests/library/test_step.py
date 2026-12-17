@@ -339,6 +339,17 @@ def test_a_suffix_without_keep_is_refused():
     assert raised.value.position == 1
 
 
+def test_an_empty_suffix_is_refused():
+    """An empty suffix names nothing: refused with its own message, not as
+    the column given twice.
+    Break: "" read as no suffix's label: the output is the column itself."""
+    with pytest.raises(StepError) as raised:
+        Clip(["age"], keep=True, suffix="").learn(ages(1, 100))
+    assert str(raised.value).startswith("clip has suffix='', an empty name.")
+    assert "Fix: give suffix a name of its own" in str(raised.value)
+    assert raised.value.position == 1
+
+
 def test_a_missing_file_is_refused_as_any_read_refuses_it():
     """A string naming no table and no file is refused with G2's message, by
     `learn` as by every read.

@@ -56,7 +56,7 @@ class Step:
         plain step. A name the data already has is numbered: ``_2``, ``_3``.
     suffix : str, optional
         The suffix of the output `keep` adds; refused without `keep`, which
-        it names.
+        it names, and refused empty, which names nothing.
 
     Examples
     --------
@@ -311,7 +311,7 @@ class Scale(Step):
         Keep the input column and add the scaled one beside it.
     suffix : str, optional
         Suffix of the scaled column when `keep` is True; defaults to the
-        step's name.
+        step's name. Refused empty.
 
     Examples
     --------
@@ -371,7 +371,7 @@ class ScaleGroup(Group):
         keep : bool, default False
             Keep the input column beside the scaled one.
         suffix : str, optional
-            Suffix of the scaled column when `keep` is True.
+            Suffix of the scaled column when `keep` is True; refused empty.
 
         Returns
         -------

@@ -197,11 +197,12 @@ public:
                                            const std::optional<std::string> &suffix);
 
 /// Refuse a `suffix` given without `keep`: it names the column `keep` adds,
-/// so alone it would be ignored.
+/// so alone it would be ignored. Refuse an empty `suffix` too: it names
+/// nothing, and an empty label means the column itself.
 /// @param step The step's name.
 /// @param keep The `keep` setting.
 /// @param suffix The `suffix` setting.
-/// @throws core::StepError When `suffix` is given without `keep`, naming no
+/// @throws core::StepError When `suffix` is empty, or given without `keep`, naming no
 ///     position (0): whoever knows the step's position names it.
 void refuse_suffix_without_keep(std::string_view step, bool keep,
                                 const std::optional<std::string> &suffix);
