@@ -392,10 +392,13 @@ std::optional<Footer> footer_of(duckdb::Connection &con, const FileFacts &facts)
 /// so (the rule at `file_key`).
 /// @param file The match.
 /// @param now The moment sqlearn looks.
+/// @param remember_old Whether a match never learned fresh is remembered:
+///        not for a glob of more matches than the memory holds, which would
+///        only push every entry out, its own included, on every read.
 /// @return Its key.
 /// @throws core::UserError When its facts or bytes cannot be read.
 FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
-                 std::chrono::sys_time<std::chrono::nanoseconds> now) {
+                 std::chrono::sys_time<std::chrono::nanoseconds> now, bool remember_old) {
     auto facts = file_facts(file);
     const auto source = "file:" + facts.path;
     const bool fresh = too_fresh(facts, now);
@@ -408,9 +411,10 @@ FileStat key_one(duckdb::Connection &con, const std::filesystem::path &file,
     if (!fresh && !memo) {
         // Never learned fresh: its facts alone are its key, and its footer.
         // Both are remembered, so a later read recalls them with no footer
-        // read, when its facts did not move during this one.
+        // read, when its facts did not move during this one; a file nothing
+        // was read of (not Parquet) needs no second look at its facts.
         auto footer = footer_of(con, facts);
-        if (file_facts(file) == facts) {
+        if (remember_old && (!footer || file_facts(file) == facts)) {
             file_signs().remember(
                 source, facts, FileMemo{.bytes = std::nullopt, .fresh = false, .footer = footer});
         }
@@ -453,33 +457,37 @@ std::vector<FileStat> file_key(duckdb::Connection &con, std::string_view pattern
                                std::chrono::sys_time<std::chrono::nanoseconds> now) {
     const auto found =
         run(con, "SELECT file FROM glob(" + literal(pattern) + ") ORDER BY file", "the files");
-    std::vector<FileStat> stats;
-    bool unknown = false;
+    std::vector<std::filesystem::path> matches;
     while (const auto chunk = found->Fetch()) {
         for (std::size_t row = 0; row < chunk->size(); ++row) {
             // DuckDB's text is UTF-8: a path made from a plain string would
             // read it in Windows' code page.
             const auto text = chunk->GetValue(0, row).ToString();
-            const std::filesystem::path match(std::u8string(text.begin(), text.end()));
-            try {
-                stats.push_back(key_one(con, match, now));
-            } catch (const core::UserError &) {
-                std::error_code ec;
-                const auto status = std::filesystem::status(match, ec);
-                if (!ec && std::filesystem::exists(status) &&
-                    !std::filesystem::is_regular_file(status)) {
-                    // A folder, FIFO, device or socket is no file: it
-                    // matches nothing, so DuckDB never opens it (a FIFO
-                    // with no writer would block the read).
-                    continue;
-                }
-                // A regular file whose facts or bytes cannot be read (a name
-                // the system refuses, no permission), or one gone since the
-                // glob: no key follows this match's data. The whole input is
-                // then hashed, so its key is one kind, never some matches by
-                // their facts and others by their content.
-                unknown = true;
+            matches.emplace_back(std::u8string(text.begin(), text.end()));
+        }
+    }
+    const bool remember_old = matches.size() <= FileMemory::kBound;
+    std::vector<FileStat> stats;
+    bool unknown = false;
+    for (const auto &match : matches) {
+        try {
+            stats.push_back(key_one(con, match, now, remember_old));
+        } catch (const core::UserError &) {
+            std::error_code ec;
+            const auto status = std::filesystem::status(match, ec);
+            if (!ec && std::filesystem::exists(status) &&
+                !std::filesystem::is_regular_file(status)) {
+                // A folder, FIFO, device or socket is no file: it matches
+                // nothing, so DuckDB never opens it (a FIFO with no writer
+                // would block the read).
+                continue;
             }
+            // A regular file whose facts or bytes cannot be read (a name the
+            // system refuses, no permission), or one gone since the glob: no
+            // key follows this match's data. The whole input is then hashed,
+            // so its key is one kind, never some matches by their facts and
+            // others by their content.
+            unknown = true;
         }
     }
     if (stats.empty() && !unknown) {

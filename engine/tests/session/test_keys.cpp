@@ -843,6 +843,7 @@ TEST_CASE("a glob of 10,000 files none fresh reads no byte", "[keys]") {
     CHECK(std::ranges::none_of(keys, [](const auto &key) { return key.bytes.has_value(); }));
     CHECK(byte_reads() == bytes);
     CHECK(full_reads() == full);
+    file_signs().forget_all();
 }
 
 // Broken by: `hash_bytes` letting its error out of `file_key` (catching
@@ -1133,4 +1134,53 @@ TEST_CASE("a Parquet footer differing in one statistic has another digest", "[ke
     REQUIRE(fb.has_value());
     CHECK(fa.value_or(sq::session::Footer{}).rows == fb.value_or(sq::session::Footer{}).rows);
     CHECK(fa != fb);
+}
+
+// Broken by: a glob of more old files than the memory holds remembering
+// them: each read then thrashes the memory, forgetting every other file's
+// entry, and pays every footer again anyway.
+TEST_CASE("a glob past the memory's bound remembers none of its old files", "[keys]") {
+    Fixture f;
+    const Folder folder;
+    const Folder elsewhere;
+    constexpr std::size_t kMatches = sq::session::FileMemory::kBound + 1;
+    const auto kept = elsewhere.path / "kept.parquet";
+    write_parquet(f, kept, 0);
+    const auto model = folder.path / "f00000.parquet";
+    write_parquet(f, model, 0);
+    for (std::size_t i = 1; i < kMatches; ++i) {
+        std::filesystem::copy_file(model, folder.path / std::format("f{:05}.parquet", i));
+    }
+    const auto now = after_written(folder.path / std::format("f{:05}.parquet", kMatches - 1),
+                                   std::chrono::seconds(11));
+    const auto pattern = (folder.path / "*.parquet").string();
+    file_signs().forget_all();
+    // Another old file, remembered: recalled with no footer read.
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    auto start = footer_reads();
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    CHECK(footer_reads() == start);
+
+    start = footer_reads();
+    const auto first = file_key(f.con, pattern, now);
+    CHECK(footer_reads() == start + kMatches);
+    const auto second = file_key(f.con, pattern, now);
+    CHECK(footer_reads() == start + 2 * kMatches);
+    CHECK(file_signs().size() == 1); // the other file's entry alone
+    REQUIRE(second.size() == kMatches);
+    {
+        const SignBypass bypass;
+        const auto oracle = file_key(f.con, pattern, now);
+        REQUIRE(oracle.size() == kMatches);
+        for (std::size_t i = 0; i < kMatches; ++i) {
+            CHECK(second.at(i).facts == oracle.at(i).facts);
+            CHECK(second.at(i).bytes == oracle.at(i).bytes);
+            CHECK(second.at(i).footer == oracle.at(i).footer);
+        }
+    }
+    // The other file's entry survived both reads.
+    start = footer_reads();
+    static_cast<void>(file_key(f.con, kept.string(), now));
+    CHECK(footer_reads() == start);
+    file_signs().forget_all();
 }
