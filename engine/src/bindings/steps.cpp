@@ -991,6 +991,33 @@ template <class Call> nb::object raising(const Caller &caller, const Call &call)
     }
 }
 
+/// Read what one of a step's own methods returned, so a failure while it is
+/// read is the step's (#126): Python's error raised by the object returned
+/// (a Mapping whose own iteration raises, an expression DuckDB's Python
+/// cannot print) becomes `step::Raised` of the method, and sqlearn's refusal
+/// of it (a name UTF-8 cannot hold, an expression past
+/// `max_expression_depth`) a `StepError` naming the step, for whoever calls
+/// the step to place; the user's interrupt stops as raised. The GIL must be
+/// held.
+/// @param caller The step and its method.
+/// @param read The read.
+/// @return What `read` returns.
+template <class Read>
+auto reading_answer(const Caller &caller, const Read &read) -> decltype(read()) {
+    try {
+        return read();
+    } catch (const core::StepError &) {
+        throw;
+    } catch (const core::UserError &error) {
+        throw core::StepError(error.what(), error.why(), error.fix(), std::string(caller.name), 0);
+    } catch (const nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw core::Stop(std::current_exception());
+        }
+        raise_step(std::string(caller.method), error);
+    }
+}
+
 /// Return the call that builds a step as its `repr` prints it
 /// (`step_repr`), for a report of sqlearn's bug: its class's name when a
 /// setting's `repr` raises. The GIL must be held.
@@ -1123,35 +1150,7 @@ public:
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
         const nb::gil_scoped_acquire acquire;
         const nb::object given = raising(caller("to_learn"), [&] { return to_learn_(column(x)); });
-        if (!is_mapping(given)) {
-            throw core::StepError(
-                std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
-                            article(type_kind(given)), type_kind(given)),
-                "to_learn says what to learn from a column: each learned name and the aggregate "
-                "computing it.",
-                "return a dict, such as {'low': sq.agg.min(x)}.", name_, 0);
-        }
-        const nb::object type = expression_type();
-        step::Learns learns;
-        for (const auto &[key, value] : pairs_of(given)) {
-            if (!nb::isinstance<nb::str>(key)) {
-                throw core::StepError(std::format("{}.to_learn gave a name of type {}, not a str.",
-                                                  class_, type_kind(key)),
-                                      "each learned value is read by its name, as learned.<name>.",
-                                      "name each learned value with a str.", name_, 0);
-            }
-            auto name = utf8(key, "learned name");
-            if (!is_expression(value, type)) {
-                throw core::StepError(
-                    std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", class_, name,
-                                article(type_kind(value)), type_kind(value)),
-                    "each learned value is an aggregate over the column, built as SQL.",
-                    std::format("give an aggregate of x, such as {{'{}': sq.agg.min(x)}}.", name),
-                    name_, 0);
-            }
-            learns.push_back({.name = std::move(name), .aggregate = from_python(value)});
-        }
-        return learns;
+        return reading_answer(caller("to_learn"), [&] { return learns_of(given); });
     }
 
     [[nodiscard]] step::Applied to_apply(const step::Field &x,
@@ -1163,35 +1162,7 @@ public:
         }
         const nb::object given = two_ ? applied_with(x, xs, learned)
                                       : raising(caller("to_apply"), [&] { return to_apply_(xs); });
-        const nb::object type = expression_type();
-        if (is_expression(given, type)) {
-            return from_python(given);
-        }
-        if (!is_mapping(given) && !nb::isinstance<nb::list>(given) &&
-            !nb::isinstance<nb::tuple>(given)) {
-            throw core::StepError(
-                std::format("{}.to_apply returned a{} {}, not an expression.", class_,
-                            article(type_kind(given)), type_kind(given)),
-                "to_apply builds the SQL that applies the step to a column.",
-                "return one expression, a dict {label: expression}, or (label, expression) pairs.",
-                name_, 0);
-        }
-        std::vector<step::Output> outputs;
-        for (const auto &[label, expression] : pairs_of(given)) {
-            if (!nb::isinstance<nb::str>(label) || !is_expression(expression, type)) {
-                throw core::StepError(
-                    std::format("{}.to_apply gave an output that is not a str label and an "
-                                "expression.",
-                                class_),
-                    "each output is a label, \"\" for the column itself, and its expression.",
-                    "return one expression, a dict {label: expression}, or (label, expression) "
-                    "pairs.",
-                    name_, 0);
-            }
-            outputs.push_back(
-                {.label = utf8(label, "output label"), .expression = from_python(expression)});
-        }
-        return outputs;
+        return reading_answer(caller("to_apply"), [&] { return applied_of(given); });
     }
 
     void after_learn(const step::Values &values) const override {
@@ -1248,6 +1219,78 @@ public:
     using step::Step::call;
 
 private:
+    /// Read what `to_learn` returned. The GIL must be held.
+    /// @param given It.
+    /// @return What to learn.
+    /// @throws core::StepError When it is no mapping of names to expressions.
+    [[nodiscard]] step::Learns learns_of(const nb::object &given) const {
+        if (!is_mapping(given)) {
+            throw core::StepError(
+                std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
+                            article(type_kind(given)), type_kind(given)),
+                "to_learn says what to learn from a column: each learned name and the aggregate "
+                "computing it.",
+                "return a dict, such as {'low': sq.agg.min(x)}.", name_, 0);
+        }
+        const nb::object type = expression_type();
+        step::Learns learns;
+        for (const auto &[key, value] : pairs_of(given)) {
+            if (!nb::isinstance<nb::str>(key)) {
+                throw core::StepError(std::format("{}.to_learn gave a name of type {}, not a str.",
+                                                  class_, type_kind(key)),
+                                      "each learned value is read by its name, as learned.<name>.",
+                                      "name each learned value with a str.", name_, 0);
+            }
+            auto name = utf8(key, "learned name");
+            if (!is_expression(value, type)) {
+                throw core::StepError(
+                    std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", class_, name,
+                                article(type_kind(value)), type_kind(value)),
+                    "each learned value is an aggregate over the column, built as SQL.",
+                    std::format("give an aggregate of x, such as {{'{}': sq.agg.min(x)}}.", name),
+                    name_, 0);
+            }
+            learns.push_back({.name = std::move(name), .aggregate = from_python(value)});
+        }
+        return learns;
+    }
+
+    /// Read what `to_apply` returned. The GIL must be held.
+    /// @param given It.
+    /// @return The step's outputs.
+    /// @throws core::StepError When it is no expression, mapping or pairs.
+    [[nodiscard]] step::Applied applied_of(const nb::object &given) const {
+        const nb::object type = expression_type();
+        if (is_expression(given, type)) {
+            return from_python(given);
+        }
+        if (!is_mapping(given) && !nb::isinstance<nb::list>(given) &&
+            !nb::isinstance<nb::tuple>(given)) {
+            throw core::StepError(
+                std::format("{}.to_apply returned a{} {}, not an expression.", class_,
+                            article(type_kind(given)), type_kind(given)),
+                "to_apply builds the SQL that applies the step to a column.",
+                "return one expression, a dict {label: expression}, or (label, expression) pairs.",
+                name_, 0);
+        }
+        std::vector<step::Output> outputs;
+        for (const auto &[label, expression] : pairs_of(given)) {
+            if (!nb::isinstance<nb::str>(label) || !is_expression(expression, type)) {
+                throw core::StepError(
+                    std::format("{}.to_apply gave an output that is not a str label and an "
+                                "expression.",
+                                class_),
+                    "each output is a label, \"\" for the column itself, and its expression.",
+                    "return one expression, a dict {label: expression}, or (label, expression) "
+                    "pairs.",
+                    name_, 0);
+            }
+            outputs.push_back(
+                {.label = utf8(label, "output label"), .expression = from_python(expression)});
+        }
+        return outputs;
+    }
+
     /// Name one of the step's methods, for a refusal of a nested run.
     /// @param method The method.
     /// @return The step and the method.
