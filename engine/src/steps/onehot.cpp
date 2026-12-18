@@ -94,7 +94,7 @@ OneHot::OneHot(std::optional<select::Selector> cols, bool keep,
 }
 
 std::string OneHot::name() const {
-    return "onehot";
+    return std::string(own_name);
 }
 
 std::vector<std::string> OneHot::inputs(const step::Schema &schema) const {

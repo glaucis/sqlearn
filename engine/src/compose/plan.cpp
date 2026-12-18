@@ -23,7 +23,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <format>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -124,7 +123,7 @@ std::pair<bool, std::vector<step::Output>> static_outputs(const Placed &placed,
         std::vector<std::pair<std::string, std::string>> slots;
         if (step.learns()) {
             for (std::size_t slot = 0; auto &learn : step.to_learn(x)) {
-                slots.emplace_back(std::move(learn.name), std::format("v{}", slot));
+                slots.emplace_back(std::move(learn.name), detail::value_slot(slot));
                 ++slot;
             }
         }
@@ -346,7 +345,8 @@ Placed Planner::place(const step::Step &step) const {
                   .schema = known()};
     // The known columns' types are exact, so a refusal of them repeats on
     // the real schema: it is raised here, naming the step.
-    placed.columns = detail::as_step(placed, [&] { return step.inputs(placed.schema); });
+    placed.columns =
+        detail::as_step(placed, [&] { return detail::inputs_in(step, placed.schema); });
     return placed;
 }
 

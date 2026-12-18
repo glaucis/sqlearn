@@ -10,6 +10,7 @@ import datetime
 import gc
 import threading
 import warnings
+from typing import cast
 
 import _duckdb
 import duckdb
@@ -1021,3 +1022,96 @@ def test_a_step_reading_a_missing_column_names_column_and_step():
         '"no_such_column" not found in FROM clause! Fix: read only columns that '
         "reach the step, or add an earlier step that makes the column."
     )
+
+
+def test_a_missing_column_follows_duckdbs_case_rule():
+    """DuckDB finds a column whatever the case it is asked in, so data to
+    apply holding `age` where the step learned on `Age` has the column,
+    which is read under the data's own spelling; a column truly absent is
+    still refused. Break: compare the names exactly: `Age` is refused as
+    missing though DuckDB finds `age`."""
+    learned_on = engine._connection().sql('SELECT * FROM (VALUES (1), (100)) v("Age")')
+    clip = Clip().learn(learned_on)
+    data = engine._connection().sql("SELECT 500 AS age, 7 AS other")
+    out = relation(clip.apply(data))
+    assert out.columns == ["age", "other"]
+    assert out.fetchall() == [(100, 7)]
+    with pytest.raises(StepError, match="which the data to apply lacks"):
+        clip.apply(engine._connection().sql("SELECT 500 AS other"))
+
+
+def test_learned_read_before_learn_says_learned():
+    """`.learned` read before `learn` is refused in its own words, not as
+    an `apply`. Break: the apply wording."""
+    with pytest.raises(StepError) as raised:
+        _ = Clip(["age"]).learned
+    assert str(raised.value) == (
+        "clip has not learned yet. Why: .learned holds the values learn computes. "
+        "Fix: clip.learn(data) first."
+    )
+    assert raised.value.step == "clip"
+
+
+def test_the_learned_table_is_padded_by_code_points():
+    """A column name of accented letters is padded as it is shown: by its
+    code points, not its UTF-8 bytes. Break: pad by bytes: the accented
+    row's values start four columns early."""
+    data = engine._connection().sql('SELECT 1 AS "a\u00f1o\u00f1o\u00f1o", 2 AS b')
+    assert repr(Clip().learn(data).learned) == (
+        "column   low  high\na\u00f1o\u00f1o\u00f1o  1    1\nb        2    2"
+    )
+
+
+def test_default_name_keeps_a_lone_surrogate_out():
+    """A `default_name()` returning text with a lone surrogate (which UTF-8
+    cannot hold) is the step's error, naming its class, as a non-str is.
+    Break: let the conversion's own refusal through: it names no class and
+    no position."""
+
+    class Broken(sq.Step):
+        def default_name(self):
+            return "a\ud800"
+
+    with pytest.raises(StepError) as raised:
+        Broken(to_apply=lambda x: x).apply(ages(1))
+    assert str(raised.value).startswith(
+        "Broken.default_name returned text UTF-8 cannot hold. Why: "
+    )
+    assert raised.value.step == "Broken"
+    assert raised.value.position == 0
+
+
+def test_keep_is_refused_unless_a_bool():
+    """`keep` is True or False, as `indicator` is: any other value, even a
+    truthy one, is refused naming it, for a step of sqlearn's and a user's.
+    Break: read it by its truth: 'yes' and 1 keep the column."""
+    for make, who in (
+        (lambda keep: sq.scale.standard(keep=keep), "sq.scale.standard"),
+        (lambda keep: Clip(keep=keep), "Clip"),
+    ):
+        for given, shown in (("yes", "'yes'"), (1, "1"), (None, "None")):
+            with pytest.raises(SqlearnError) as raised:
+                make(given).learn(ages(1, 2))
+            assert str(raised.value) == (
+                f"{who} got keep={shown}, which is not True or False. Why: keep "
+                "says whether to keep each column the step reads and add its "
+                "output beside it. Fix: give keep=True or keep=False."
+            )
+
+
+def test_numpy_bools_are_bools():
+    """numpy's booleans count as bools, as scikit-learn takes them: `keep`
+    and `indicator` accept them. Break: only Python's own bool is one: both
+    are refused."""
+    import numpy as np
+
+    yes, no = cast("bool", np.True_), cast("bool", np.False_)
+    data = ages(1, 2, 3)
+    kept = sq.scale.standard(keep=yes).learn(data)
+    assert relation(kept.apply(data)).columns == ["age", "age_standard"]
+    plain = sq.scale.standard(keep=no).learn(data)
+    assert relation(plain.apply(data)).columns == ["age"]
+    holes = engine._connection().sql("SELECT * FROM (VALUES (1.0), (NULL)) v(age)")
+    imputer = sq.impute(indicator=yes).learn(holes)
+    assert relation(imputer.apply(holes)).columns == ["age", "age_missing"]
+    sq.impute(indicator=no).learn(holes)

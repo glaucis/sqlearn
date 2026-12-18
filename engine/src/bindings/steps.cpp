@@ -26,9 +26,12 @@
 #include "memory/memory.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+#include "steps/onehot.hpp"
+#include "steps/scale.hpp"
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/type_visitor.hpp"
 #include "duckdb/common/types.hpp"
@@ -114,8 +117,21 @@ const duckdb::Value *find_value(const step::ColumnValues &values, std::string_vi
     return found == values.values.end() ? nullptr : &found->second;
 }
 
-/// Return the lines of a table, each cell left-aligned in its column, two
-/// spaces between columns, no space at a line's end.
+/// Return the width of a text as Python's `len` counts it: its code points,
+/// not the bytes of its UTF-8.
+/// @param text UTF-8 text.
+/// @return The number of code points.
+std::size_t code_points(std::string_view text) {
+    // A UTF-8 continuation byte is 10xxxxxx: every other byte starts a code point.
+    constexpr unsigned char marker_bits = 0xC0;
+    constexpr unsigned char continuation = 0x80;
+    return static_cast<std::size_t>(std::ranges::count_if(text, [](const char byte) {
+        return (static_cast<unsigned char>(byte) & marker_bits) != continuation;
+    }));
+}
+
+/// Return the lines of a table, each cell left-aligned in its column (by
+/// code points), two spaces between columns, no space at a line's end.
 /// @param rows The rows, the header first; each as long as the header.
 /// @return The table.
 std::string table(const std::vector<std::vector<std::string>> &rows) {
@@ -123,7 +139,7 @@ std::string table(const std::vector<std::vector<std::string>> &rows) {
     for (const auto &row : rows) {
         widths.resize(std::max(widths.size(), row.size()), 0);
         for (std::size_t i = 0; i < row.size(); ++i) {
-            widths.at(i) = std::max(widths.at(i), row.at(i).size());
+            widths.at(i) = std::max(widths.at(i), code_points(row.at(i)));
         }
     }
     std::string out;
@@ -132,7 +148,7 @@ std::string table(const std::vector<std::vector<std::string>> &rows) {
         for (std::size_t i = 0; i < row.size(); ++i) {
             line += row.at(i);
             if (i + 1 < row.size()) {
-                line += std::string(widths.at(i) - row.at(i).size() + 2, ' ');
+                line += std::string(widths.at(i) - code_points(row.at(i)) + 2, ' ');
             }
         }
         while (!line.empty() && line.back() == ' ') {
@@ -383,8 +399,17 @@ private:
 /// Return the name of a value's type, for a message.
 /// @param value The value.
 /// @return `list`, `int`, ...
-std::string kind_of(nb::handle value) {
+std::string type_kind(nb::handle value) {
     return printable(nb::getattr(value.type(), "__name__"));
+}
+
+/// Return what follows "a" before a type's name: "n" before a vowel ("an
+/// int"), else "".
+/// @param type The name.
+/// @return "n" or "".
+std::string_view article(std::string_view type) {
+    constexpr std::string_view vowels = "aeiouAEIOU";
+    return !type.empty() && vowels.contains(type.front()) ? "n" : "";
 }
 
 /// Return a step's name, as a pipeline names a step given alone: its
@@ -403,14 +428,11 @@ std::string default_name(nb::handle step) {
         return "step";
     }
     const nb::object given = method();
-    const auto cls = kind_of(step);
+    const auto cls = type_kind(step);
     if (!nb::isinstance<nb::str>(given)) {
-        const auto kind = kind_of(given);
-        constexpr std::string_view vowels = "aeiouAEIOU";
-        const std::string_view article =
-            !kind.empty() && vowels.contains(kind.front()) ? "an" : "a";
+        const auto kind = type_kind(given);
         throw core::StepError(
-            std::format("{}.default_name returned {} {}, not a str.", cls, article, kind),
+            std::format("{}.default_name returned a{} {}, not a str.", cls, article(kind), kind),
             "a step's name labels the output keep adds and names the step in its errors.",
             "return a str, such as \"clip\".", cls, 0);
     }
@@ -479,9 +501,8 @@ duckdb::LogicalType created_type(nb::handle given, const std::string &cls,
     const nb::object type = nb::module_::import_("duckdb").attr("sqltypes").attr("DuckDBPyType");
     if (!nb::isinstance<nb::str>(given) && !nb::isinstance(given, type)) {
         throw core::StepError(
-            std::format("{}.creates is a{} {}, not a DuckDB type.", cls,
-                        std::string_view("aeiouAEIOU").contains(kind_of(given).front()) ? "n" : "",
-                        kind_of(given)),
+            std::format("{}.creates is a{} {}, not a DuckDB type.", cls, article(type_kind(given)),
+                        type_kind(given)),
             "creates is the type of the columns a dynamic step creates.",
             "give a DuckDB type, such as duckdb.sqltypes.INTEGER, or its name, such as "
             "\"INTEGER\".",
@@ -726,7 +747,7 @@ public:
     /// Wrap a Python step.
     /// @param object The step, an instance of `sq.Step`.
     explicit PyStep(nb::handle object)
-        : object_(nb::borrow(object)), class_(kind_of(object)), name_(default_name(object)),
+        : object_(nb::borrow(object)), class_(type_kind(object)), name_(default_name(object)),
           settings_(settings_of(object)), to_learn_(nb::getattr(object, "to_learn", nb::none())),
           to_apply_(nb::getattr(object, "to_apply", nb::none())),
           two_(to_apply_.is_none() || takes_learned(to_apply_)),
@@ -756,7 +777,7 @@ public:
         if (!is_mapping(given)) {
             throw core::StepError(
                 std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
-                            article(kind_of(given)), kind_of(given)),
+                            article(type_kind(given)), type_kind(given)),
                 "to_learn says what to learn from a column: each learned name and the aggregate "
                 "computing it.",
                 "return a dict, such as {'low': sq.agg.min(x)}.", name_, 0);
@@ -766,7 +787,7 @@ public:
         for (const auto &[key, value] : pairs_of(given)) {
             if (!nb::isinstance<nb::str>(key)) {
                 throw core::StepError(std::format("{}.to_learn gave a name of type {}, not a str.",
-                                                  class_, kind_of(key)),
+                                                  class_, type_kind(key)),
                                       "each learned value is read by its name, as learned.<name>.",
                                       "name each learned value with a str.", name_, 0);
             }
@@ -774,7 +795,7 @@ public:
             if (!is_expression(value, type)) {
                 throw core::StepError(
                     std::format("{}.to_learn gave '{}' as a{} {}, not an expression.", class_, name,
-                                article(kind_of(value)), kind_of(value)),
+                                article(type_kind(value)), type_kind(value)),
                     "each learned value is an aggregate over the column, built as SQL.",
                     std::format("give an aggregate of x, such as {{'{}': sq.agg.min(x)}}.", name),
                     name_, 0);
@@ -801,7 +822,7 @@ public:
             !nb::isinstance<nb::tuple>(given)) {
             throw core::StepError(
                 std::format("{}.to_apply returned a{} {}, not an expression.", class_,
-                            article(kind_of(given)), kind_of(given)),
+                            article(type_kind(given)), type_kind(given)),
                 "to_apply builds the SQL that applies the step to a column.",
                 "return one expression, a dict {label: expression}, or (label, expression) pairs.",
                 name_, 0);
@@ -938,14 +959,6 @@ private:
         return nb::module_::import_("duckdb").attr("ColumnExpression")(py_str(x.name));
     }
 
-    /// Return the article before a type's name: "n" before a vowel.
-    /// @param type The name.
-    /// @return "n" or "".
-    [[nodiscard]] static std::string_view article(std::string_view type) {
-        constexpr std::string_view vowels = "aeiouAEIOU";
-        return !type.empty() && vowels.contains(type.front()) ? "n" : "";
-    }
-
     nb::object object_;
     std::string class_;
     std::string name_;
@@ -995,6 +1008,10 @@ public:
 
     [[nodiscard]] bool declares_both_kinds() const override {
         return inner_->declares_both_kinds();
+    }
+
+    void refuse_own_settings(std::string_view step) const override {
+        inner_->refuse_own_settings(step);
     }
 
     [[nodiscard]] std::optional<duckdb::LogicalType> creates() const override {
@@ -1163,9 +1180,11 @@ const BoundLearned *learned_of(nb::handle step) {
 
 /// Refuse a step that learns and has not learned.
 /// @param name The step's name.
-[[noreturn]] void refuse_not_learned(const std::string &name) {
+/// @param asked What was asked of it: `apply`, or `.learned`.
+[[noreturn]] void refuse_not_learned(const std::string &name, std::string_view asked) {
     throw core::StepError(std::format("{} has not learned yet.", name),
-                          "apply writes in the values learn computes.",
+                          asked == "apply" ? "apply writes in the values learn computes."
+                                           : ".learned holds the values learn computes.",
                           std::format("{}.learn(data) first.", name), name, 1);
 }
 
@@ -1593,7 +1612,7 @@ Applying applying(const nb::object &step) {
     }
     const BoundLearned *learned = learned_of(step);
     if (learned == nullptr) {
-        refuse_not_learned(probe->name());
+        refuse_not_learned(probe->name(), "apply");
     }
     Applying out{.columns = std::vector<std::string>(),
                  .values = *learned->values(),
@@ -1612,7 +1631,10 @@ Applying applying(const nb::object &step) {
 void refuse_missing(const std::string &name, const std::vector<std::string> &columns,
                     const step::Schema &schema) {
     for (const auto &column : columns) {
-        if (std::ranges::find(schema, column, &step::Field::name) != schema.end()) {
+        // As DuckDB finds a column: whatever the case it is asked in.
+        const duckdb::Identifier asked(column);
+        if (std::ranges::any_of(schema,
+                                [&](const step::Field &field) { return asked == field.name; })) {
             continue;
         }
         std::string known;
@@ -2037,6 +2059,14 @@ nb::tuple step_declarations(const nb::object &step) {
 std::string step_name(const nb::object &step) {
     return guarded([&]() -> std::string {
         if (const auto kind = native_kind(step)) {
+            // Only the imputer's name follows its settings (its fill value):
+            // the others' is the same for every step of their kind.
+            if (*kind == "scale.standard") {
+                return std::string(steps::Scale::own_name);
+            }
+            if (*kind == "encode.onehot") {
+                return std::string(steps::OneHot::own_name);
+            }
             return native_step(step, *kind)->name();
         }
         return "step";
@@ -2053,7 +2083,7 @@ nb::object step_learned(const nb::object &step) {
         }
         const auto probe = as_step(step, std::nullopt);
         if (probe->learns()) {
-            refuse_not_learned(probe->name());
+            refuse_not_learned(probe->name(), ".learned");
         }
         return nb::cast(BoundLearned::of_step(probe->name(), {}));
     });
@@ -2104,9 +2134,11 @@ std::string call_of(const nb::object &step,
                     const std::vector<std::pair<std::string, std::string>> &settings) {
     const auto kind = native_kind(step);
     if (!kind) {
-        return group::call_repr(kind_of(step), {}, settings);
+        return group::call_repr(type_kind(step), {}, settings);
     }
-    if (settings.empty()) {
+    // Only the imputer prints a call of its own (`Step::call`): building the
+    // others' C++ step would give the same call and may refuse a setting.
+    if (settings.empty() || *kind != "impute") {
         return group::call_repr("sq." + *kind, {}, settings);
     }
     std::unique_ptr<step::Step> native;
@@ -2149,7 +2181,7 @@ std::string call_text(const nb::object &step) {
     } catch (const nb::python_error &) {
         // A setting whose `repr` raises: the report names the class alone,
         // and the error it is part of is raised as it is.
-        return kind_of(step);
+        return type_kind(step);
     }
 }
 

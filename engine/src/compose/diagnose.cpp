@@ -134,7 +134,7 @@ std::string typed_columns(const Placed &placed) {
     std::vector<std::string> names = placed.columns;
     if (names.empty()) {
         try {
-            names = placed.step->inputs(placed.schema);
+            names = detail::inputs_in(*placed.step, placed.schema);
         } catch (const core::UserError &) {
             names.clear(); // its own refusal: the report lists none
         }

@@ -84,13 +84,6 @@ constexpr std::string_view source_stage = "source";
 /// A learn stage's column holding the rows that reached it.
 constexpr std::string_view rows_slot = "n";
 
-/// Return the name of a learn stage's column holding one value.
-/// @param slot The value's index in the stage.
-/// @return `v0`, `v1`, ….
-std::string value_slot(std::size_t slot) {
-    return std::format("v{}", slot);
-}
-
 /// Return the names a stage gives its columns: each column's own, unless it
 /// equals an earlier one but for case, when it is `<name>_1`, `<name>_2`, …,
 /// the first such name no column of the stage holds or is named.
@@ -141,12 +134,6 @@ std::optional<std::size_t> column_of(const Frame &frame, std::string_view name) 
 expr::Tree reference(const Frame &frame, std::size_t column) {
     return duckdb::make_uniq<duckdb::ColumnRefExpression>(duckdb::Identifier(frame.held.at(column)),
                                                           duckdb::Identifier(frame.stage));
-}
-
-/// Return whether a step's learning holds any value, so it has a learn stage.
-bool has_values(const ToLearn &learning) {
-    return std::ranges::any_of(learning,
-                               [](const step::Learns &learns) { return !learns.empty(); });
 }
 
 /// The names of the lambda parameters in scope at a node.
@@ -345,7 +332,10 @@ ToLearn learning_of(const Placed &placed) {
 }
 
 step::Learned constants_of(const step::Values &values, const std::string &column, bool as_values) {
-    const auto found = std::ranges::find(values, column, &step::ColumnValues::column);
+    // As DuckDB finds a column: whatever the case it is asked in.
+    const duckdb::Identifier asked(column);
+    const auto found = std::ranges::find_if(
+        values, [&](const step::ColumnValues &one) { return asked == one.column; });
     if (found == values.end()) {
         return step::Learned::constants({.column = column, .values = {}}, as_values);
     }
@@ -554,6 +544,43 @@ std::optional<std::string> missing_of(const Placed &placed) {
     return std::nullopt;
 }
 
+std::string value_slot(std::size_t slot) {
+    return std::format("v{}", slot);
+}
+
+std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema) {
+    std::vector<std::string> columns = step.inputs(schema);
+    for (std::string &column : columns) {
+        if (std::ranges::find(schema, column, &step::Field::name) != schema.end()) {
+            continue;
+        }
+        // As DuckDB finds a column: whatever the case it is asked in, under
+        // the data's own spelling.
+        const duckdb::Identifier asked(column);
+        const auto found = std::ranges::find_if(
+            schema, [&](const step::Field &field) { return asked == field.name; });
+        if (found != schema.end()) {
+            column = found->name;
+        }
+    }
+    return columns;
+}
+
+bool has_values(const ToLearn &learning) {
+    return std::ranges::any_of(learning,
+                               [](const step::Learns &learns) { return !learns.empty(); });
+}
+
+void refuse_settings(const Placed &placed) {
+    if (placed.step->declares_both_kinds()) {
+        step::refuse_both_kinds(placed.name, placed.position);
+    }
+    as_step(placed, [&] {
+        step::refuse_suffix_without_keep(placed.name, placed.step->keep(), placed.step->suffix());
+        placed.step->refuse_own_settings(placed.name);
+    });
+}
+
 /// Refuse a column a step reads that does not reach it.
 void refuse_missing(const Placed &placed) {
     const auto column = missing_of(placed);
@@ -575,12 +602,15 @@ void refuse_missing(const Placed &placed) {
 
 namespace {
 
+using detail::has_values;
 using detail::LearnStage;
 using detail::missing_of;
 using detail::refuse_missing;
+using detail::refuse_settings;
 using detail::Slot;
 using detail::Stages;
 using detail::ToLearn;
+using detail::value_slot;
 
 /// Return a column's learned values as `to_apply` reads them while a chain
 /// learns: each a reference to its slot in the step's learn stage.
@@ -592,7 +622,7 @@ step::Learned learned_of(std::string_view stage, const step::Learns &learns, std
     std::vector<std::pair<std::string, std::string>> references;
     references.reserve(learns.size());
     for (const step::Learn &learn : learns) {
-        references.emplace_back(learn.name, std::format("v{}", first++));
+        references.emplace_back(learn.name, detail::value_slot(first++));
     }
     return step::Learned::references(stage, references);
 }
@@ -695,18 +725,6 @@ step::Values unpack(duckdb::DataChunk &row, std::size_t &at, const Placed &place
     }
     SQ_EXPECTS(slot == slots.end());
     return values;
-}
-
-/// Refuse what is wrong with a step before anything is planned: both kinds
-/// declared, or a suffix without keep.
-/// @param placed The step, at its position.
-void refuse_settings(const Placed &placed) {
-    if (placed.step->declares_both_kinds()) {
-        step::refuse_both_kinds(placed.name, placed.position);
-    }
-    detail::as_step(placed, [&] {
-        step::refuse_suffix_without_keep(placed.name, placed.step->keep(), placed.step->suffix());
-    });
 }
 
 /// Return a step placed at its position over the columns reaching it, the
@@ -889,7 +907,8 @@ std::size_t Walk::end() const {
 bool Walk::apply_known(Placed &placed, std::size_t index) {
     const Known &known = known_->at(index);
     if (applied_all_ && known.check) {
-        const auto now = detail::as_step(placed, [&] { return placed.step->inputs(schema_); });
+        const auto now =
+            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
         if (now != known.columns) {
             built_.mismatch = index;
             return false;
@@ -918,7 +937,8 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
 }
 
 bool Walk::learn_or_wait(Placed &placed, std::size_t index, bool read_after) {
-    placed.columns = detail::as_step(placed, [&] { return placed.step->inputs(schema_); });
+    placed.columns =
+        detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
     if (applied_all_) {
         refuse_missing(placed);
     }
@@ -983,14 +1003,15 @@ bool Walk::learn(Placed &placed, std::size_t index, bool read_after) {
 bool Walk::apply_fresh(Placed &placed) {
     const auto nothing = [](std::size_t) { return step::Learned::constants({}); };
     if (applied_all_) {
-        placed.columns = detail::as_step(placed, [&] { return placed.step->inputs(schema_); });
+        placed.columns =
+            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
         refuse_missing(placed);
         stages_.apply(placed, nothing, std::nullopt);
         return true;
     }
     // Past a step not applied, what reaches it is not what will: a failure
     // here is the data's of this run, and the step waits.
-    auto columns = detail::unless_refused([&] { return placed.step->inputs(schema_); });
+    auto columns = detail::unless_refused([&] { return detail::inputs_in(*placed.step, schema_); });
     if (!columns) {
         return false;
     }
@@ -1008,7 +1029,8 @@ bool Walk::apply_fresh(Placed &placed) {
 void Walk::unapplied(Placed &placed, bool dynamic) {
     applied_all_ = false;
     if (placed.columns.empty()) {
-        auto columns = detail::unless_refused([&] { return placed.step->inputs(schema_); });
+        auto columns =
+            detail::unless_refused([&] { return detail::inputs_in(*placed.step, schema_); });
         if (!columns) {
             blocked_ = true;
             return;
@@ -1042,7 +1064,7 @@ void Walk::select(const Placed &placed, const LearnStage &stage) {
         duckdb::Identifier(detail::rows_slot), duckdb::Identifier(name)));
     for (std::size_t slot = 0; slot < stage.slots.size(); ++slot) {
         select_->select_list.push_back(duckdb::make_uniq<duckdb::ColumnRefExpression>(
-            duckdb::Identifier(detail::value_slot(slot)), duckdb::Identifier(name)));
+            duckdb::Identifier(value_slot(slot)), duckdb::Identifier(name)));
     }
 }
 

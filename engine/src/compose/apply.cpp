@@ -60,6 +60,15 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                           "learn gives one entry a step, empty for a step that learns nothing",
                           core::report_line());
     }
+    // Every step's settings are refused first, in learn's order, so a chain
+    // learn refuses at one step apply refuses at that step too.
+    for (std::size_t index = 0; const step::Step *const one : steps) {
+        detail::refuse_settings({.step = one,
+                                 .position = static_cast<int>(++index),
+                                 .name = one->name(),
+                                 .columns = {},
+                                 .schema = {}});
+    }
     detail::Stages stages(input, nullptr);
     step::Schema schema = input.schema;
     auto own = values.begin();
@@ -71,13 +80,8 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                       .name = step.name(),
                       .columns = {},
                       .schema = schema};
-        if (step.declares_both_kinds()) {
-            step::refuse_both_kinds(placed.name, placed.position);
-        }
-        placed.columns = detail::as_step(placed, [&] {
-            step::refuse_suffix_without_keep(placed.name, step.keep(), step.suffix());
-            return step.inputs(placed.schema);
-        });
+        placed.columns =
+            detail::as_step(placed, [&] { return detail::inputs_in(step, placed.schema); });
         detail::refuse_missing(placed);
         const detail::Frame before = stages.frame();
         const std::size_t mark = stages.mark();
@@ -200,14 +204,26 @@ void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
             throw OutOfMemory({}, false, true, first_line(error));
         }
         std::string what = std::format("DuckDB could not write the file '{}'.", path);
-        std::string fix =
-            "check that its folder exists and can be written, or choose another path.";
         if (!diagnosable(error)) {
             // The file's own failure (a missing folder): no step's, so the
             // chain is not run again.
-            throw core::UserError(std::move(what), error.Message(), std::move(fix));
+            throw core::UserError(
+                std::move(what), error.Message(),
+                "check that its folder exists and can be written, or choose another path.");
         }
-        throw Refused(std::move(what), error, std::move(fix));
+        // A step may be at fault; if the diagnosis finds none, this is what
+        // the user reads. A value DuckDB could not convert while the COPY
+        // ran, or a COPY DuckDB refused before running it.
+        if (of_the_data(error)) {
+            throw Refused(
+                std::move(what), error,
+                "the write failed while running: check that the values the steps give can "
+                "be written in the file's format, or choose another format.");
+        }
+        throw Refused(
+            std::move(what), error,
+            "the write was refused before it ran: check that the columns' names and types "
+            "suit the file's format, or choose another format.");
     }
 }
 

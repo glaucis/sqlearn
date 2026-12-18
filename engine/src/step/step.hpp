@@ -203,6 +203,14 @@ public:
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
 
+    /// Refuse settings of the step that contradict one another, beyond the
+    /// `suffix` without `keep` every step is checked for
+    /// (`refuse_suffix_without_keep`). Nothing unless overridden.
+    /// @param step The step's name.
+    /// @throws core::StepError When its settings contradict one another,
+    ///     naming no position (0): whoever knows the step's position names it.
+    virtual void refuse_own_settings(std::string_view step) const { (void)step; }
+
     /// Return the kind the step declares (ADR 0075): trusted, so the step is
     /// not inspected. Nothing unless overridden.
     /// @return Its kind, or nothing: the step is inspected.

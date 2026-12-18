@@ -25,6 +25,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -156,9 +157,7 @@ public:
     ///     the step's name.
     /// @param indicator Also create `<column>_missing` for each column with
     ///     a missing value when learned.
-    /// @throws core::UserError For a constant of a type no fill value has,
-    ///     or a suffix with `keep`, the indicator and no value, which names
-    ///     nothing.
+    /// @throws core::UserError For a constant of a type no fill value has.
     Impute(std::optional<select::Selector> cols, Fill value, bool keep,
            std::optional<std::string> suffix, bool indicator = false);
 
@@ -250,6 +249,12 @@ public:
     /// @return The `indicator` setting.
     [[nodiscard]] bool keeps_inputs() const override;
 
+    /// Refuse a suffix that names nothing: with `keep`, the indicator and no
+    /// value the column stays unfilled under its own name beside its flag.
+    /// @param step The step's name.
+    /// @throws core::StepError Then, with what, why and the fix, no position.
+    void refuse_own_settings(std::string_view step) const override;
+
     /// Return whether, with `keep`, it also creates a filled copy of each
     /// column, of the column's type (a dynamic step's name for it is known
     /// once it learns).
@@ -301,11 +306,6 @@ private:
     /// @param column The column.
     /// @return Its fill value.
     [[nodiscard]] const Fill &fill_of(const std::string &column) const;
-
-    /// Refuse a suffix that names nothing: with `keep`, the indicator and no
-    /// value the column stays unfilled under its own name beside its flag.
-    /// @throws core::UserError Then, with what, why and the fix.
-    void check_indicator_suffix() const;
 
     std::optional<select::Selector> cols_;
     std::optional<Fill> value_;

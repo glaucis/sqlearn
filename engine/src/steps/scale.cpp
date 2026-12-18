@@ -218,7 +218,7 @@ Scale::Scale(std::optional<select::Selector> cols, bool keep, std::optional<std:
 }
 
 std::string Scale::name() const {
-    return "standard";
+    return std::string(own_name);
 }
 
 std::vector<std::string> Scale::inputs(const step::Schema &schema) const {

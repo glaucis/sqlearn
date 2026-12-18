@@ -663,6 +663,34 @@ void refuse_missing(const Placed &placed);
 [[nodiscard]] step::Learned constants_of(const step::Values &values, const std::string &column,
                                          bool as_values = false);
 
+/// Return the name of a learn stage's column holding one value, the planner's
+/// and the compositor's alike.
+/// @param slot The value's index in the stage.
+/// @return `v0`, `v1`, ….
+[[nodiscard]] std::string value_slot(std::size_t slot);
+
+/// Return the columns a step reads from the columns reaching it, each under
+/// the spelling the data has: DuckDB finds a column whatever the case it is
+/// asked in, so a step naming `Age` where the data holds `age` reads `age`.
+/// A name no column matches is left as the step gave it.
+/// @param step The step.
+/// @param schema The columns reaching it.
+/// @return `step.inputs(schema)`, spelt as the data does.
+[[nodiscard]] std::vector<std::string> inputs_in(const step::Step &step,
+                                                 const step::Schema &schema);
+
+/// Return whether a step's learning holds any value, so it has a learn stage.
+/// @param learning What `to_learn` gave for each column the step reads.
+/// @return True when any column learns a value.
+[[nodiscard]] bool has_values(const ToLearn &learning);
+
+/// Refuse what is wrong with a step before anything is planned or built:
+/// both kinds declared, a suffix without keep, a setting of its own that
+/// contradicts another. Learning and applying refuse in this one order.
+/// @param placed The step, at its position.
+/// @throws core::StepError Naming the step and its position.
+void refuse_settings(const Placed &placed);
+
 /// Return what a step learns over the columns it reads.
 /// @param placed The step.
 /// @return What `to_learn` gives for each column it reads.

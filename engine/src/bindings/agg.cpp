@@ -145,6 +145,24 @@ std::optional<std::string> text_of(nb::handle text) {
     return std::string(data, static_cast<std::size_t>(size));
 }
 
+/// Say whether a value is a bool (see guard.hpp).
+bool is_bool_value(nb::handle value) {
+    if (nb::isinstance<nb::bool_>(value)) {
+        return true;
+    }
+    // numpy's bool is no subclass of Python's: told by its type's module and
+    // name, so numpy need not be imported here.
+    const nb::handle type = value.type();
+    const auto module_name = nb::getattr(type, "__module__", nb::none());
+    const auto type_name = nb::getattr(type, "__name__", nb::none());
+    if (!nb::isinstance<nb::str>(module_name) || !nb::isinstance<nb::str>(type_name)) {
+        return false;
+    }
+    return nb::cast<std::string>(module_name) == "numpy" &&
+           (nb::cast<std::string>(type_name) == "bool" ||
+            nb::cast<std::string>(type_name) == "bool_");
+}
+
 /// Return one value classified as the old checks' `isinstance` calls saw it.
 /// @param value Any Python value.
 /// @return Its kind, value and `repr`.
@@ -152,9 +170,9 @@ agg::Given::Item item_of(nb::handle value) {
     using Is = agg::Given::Is;
     agg::Given::Item out;
     out.repr = repr_of(value);
-    if (nb::isinstance<nb::bool_>(value)) {
+    if (is_bool_value(value)) {
         out.is = Is::boolean;
-        out.boolean = nb::cast<bool>(value);
+        out.boolean = nb::cast<bool>(nb::bool_(value));
     } else if (nb::isinstance<nb::int_>(value)) {
         out.is = Is::number;
         out.number = PyLong_AsDouble(value.ptr());
@@ -644,6 +662,10 @@ void drop_without_gil(nb::handle make) {
 
 agg::Given::Item classify(nb::handle value) {
     return item_of(value);
+}
+
+bool is_bool(nb::handle value) {
+    return is_bool_value(value);
 }
 
 std::optional<agg::Aggregate> aggregate_of(nb::handle value) {

@@ -124,6 +124,12 @@ void add_agg(nanobind::module_ &m);
 /// @return Its classification; a sequence's items are not read.
 [[nodiscard]] agg::Given::Item classify(nanobind::handle value);
 
+/// Say whether a Python value is a bool: Python's own, or numpy's (`np.True_`),
+/// as scikit-learn's parameter checks take a bool. The GIL must be held.
+/// @param value Any Python value.
+/// @return True for either kind of bool.
+[[nodiscard]] bool is_bool(nanobind::handle value);
+
 /// Return the aggregate a Python value is, when it is a bound `Aggregate`
 /// (`sq.agg.median`, or one of the user's own). The GIL must be held.
 /// @param value Any Python value.

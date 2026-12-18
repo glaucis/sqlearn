@@ -689,6 +689,28 @@ TEST_CASE("the imputer's settings refused when made", "[steps][impute]") {
     CHECK(Impute(std::nullopt, zero, false, std::nullopt).name() == "constant");
 }
 
+TEST_CASE("a suffix with keep, the indicator and no value names its step", "[steps][impute]") {
+    const Impute step(std::nullopt, fill(none()), true, "f", true);
+    try {
+        step.refuse_own_settings("indicator");
+        FAIL("the suffix was not refused");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "impute has suffix='f' with keep=True, indicator=True and no value. Why: with no "
+              "value the imputer keeps the column and adds only its missing column, so the "
+              "suffix names nothing. Fix: drop suffix, or give a value to fill with.");
+        CHECK(error.step() == "indicator");
+        CHECK(error.position() == 0);
+    }
+    // A value to fill, no keep, or no indicator: the suffix names an output.
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(text("median")), true, "f", true).refuse_own_settings("median"));
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(none()), false, "f", true).refuse_own_settings("indicator"));
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(none()), true, "f", false).refuse_own_settings("impute"));
+}
+
 TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
     Given::Item yes = item(Given::Is::boolean, "True");
     yes.boolean = true;

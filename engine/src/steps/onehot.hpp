@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace sq::steps {
 
@@ -32,6 +33,9 @@ public:
     ///     category, which its category names.
     OneHot(std::optional<select::Selector> cols, bool keep,
            const std::optional<std::string> &suffix = std::nullopt);
+
+    /// The step's name, whatever its settings.
+    static constexpr std::string_view own_name = "onehot";
 
     /// Return the step's name.
     /// @return `onehot`.

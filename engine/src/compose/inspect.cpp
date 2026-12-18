@@ -5,6 +5,7 @@
 /// place of its learned values, and the answer remembered by the step's
 /// identity until the session forgets it.
 #include "compose/compose.hpp"
+#include "compose/stages.hpp"
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
@@ -14,7 +15,6 @@
 #include "duckdb/common/types.hpp"
 
 #include <cstddef>
-#include <format>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -42,7 +42,7 @@ namespace {
 ///     interrupt in Python).
 /// @throws std::bad_alloc When memory ran out.
 step::Kind inspect(const step::Step &step, const step::Schema &reaching) {
-    const auto columns = step.inputs(reaching);
+    const auto columns = detail::inputs_in(step, reaching);
     step::Field x{.name = "x", .type = duckdb::LogicalType::SQLNULL};
     if (!columns.empty()) {
         for (const step::Field &field : reaching) {
@@ -57,7 +57,7 @@ step::Kind inspect(const step::Step &step, const step::Schema &reaching) {
         std::vector<std::pair<std::string, std::string>> slots;
         if (step.learns()) {
             for (std::size_t index = 0; auto &learn : step.to_learn(x)) {
-                slots.emplace_back(std::move(learn.name), std::format("v{}", index));
+                slots.emplace_back(std::move(learn.name), detail::value_slot(index));
                 ++index;
             }
         }

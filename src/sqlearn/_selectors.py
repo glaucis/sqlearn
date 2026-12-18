@@ -6,9 +6,18 @@ in ``engine/src/bindings/selectors.cpp``); `cols` hands each call to them.
 
 from duckdb.sqltypes import DuckDBPyType
 
-from sqlearn._native import Selector, numeric_columns, text_columns, to_selector
+from sqlearn._native import (
+    Selector,
+    numeric_columns,
+    publish_as,
+    text_columns,
+    to_selector,
+)
 
 __all__ = ["Schema", "Selector", "cols", "to_selector"]
+
+# Public signatures name the type as `sqlearn.Selector`, where it is exported.
+publish_as(Selector, "sqlearn")
 
 Schema = list[tuple[str, DuckDBPyType]]
 """An ordered list of ``(name, type)`` pairs, as a relation reports them."""

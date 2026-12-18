@@ -510,20 +510,23 @@ def test_indicator_with_keep_copies_the_input():
     assert out.columns == ["age", "age_missing"]
 
 
-def test_a_suffix_on_the_indicator_alone_with_keep_is_refused():
+def test_impute_suffix_with_no_value_names_its_step():
     """With `keep`, the indicator and no value, the column stays unfilled
-    under its own name beside its flag: no output takes the suffix, so it
-    is refused, not ignored. Break: drop the refusal: `age`, `age_missing`
-    and no `age_f`."""
+    under its own name beside its flag: no output takes the suffix, so it is
+    refused, not ignored, as a step's refusal is, naming the step and its
+    position. Break: drop the refusal: `age`, `age_missing` and no `age_f`;
+    or raise it as a user's mistake with no step: no `.position`."""
     data = people().select("age")
-    with pytest.raises(SqlearnError) as raised:
+    with pytest.raises(StepError) as raised:
         sq.impute(value=None, indicator=True, keep=True, suffix="f").learn(data)
-    text = str(raised.value)
-    assert text.startswith(
-        "sq.impute got suffix='f' with keep=True, indicator=True and no value."
+    assert str(raised.value) == (
+        "impute has suffix='f' with keep=True, indicator=True and no value. Why: "
+        "with no value the imputer keeps the column and adds only its missing "
+        "column, so the suffix names nothing. Fix: drop suffix, or give a value "
+        "to fill with."
     )
-    assert "Why:" in text
-    assert "Fix:" in text
+    assert raised.value.position == 1
+    assert raised.value.step == "indicator"
 
 
 def test_the_indicator_shortcut_prints_as_its_call():

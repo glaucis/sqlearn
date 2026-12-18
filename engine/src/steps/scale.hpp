@@ -134,6 +134,9 @@ public:
     Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix,
           Parts parts = Parts::standard());
 
+    /// The step's name, whatever its settings.
+    static constexpr std::string_view own_name = "standard";
+
     /// Return the step's name.
     /// @return `standard`.
     [[nodiscard]] std::string name() const override;

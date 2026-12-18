@@ -347,13 +347,36 @@ std::vector<std::pair<nb::object, nb::object>> pairs_of(const nb::object &given)
     return out;
 }
 
+namespace {
+
+/// Read a step's `keep`: True or False (numpy's too), as `indicator` is, never
+/// a value read by its truth. The GIL must be held.
+/// @param object The step.
+/// @return The setting; false when the step has none.
+/// @throws core::UserError Naming the step and the value, when it is no bool.
+bool keep_of(nb::handle object) {
+    const nb::object given = nb::getattr(object, "keep", nb::bool_(false));
+    if (is_bool(given)) {
+        return nb::cast<bool>(nb::bool_(given));
+    }
+    const auto kind = native_kind(object);
+    const std::string who =
+        kind ? "sq." + *kind : printable(nb::getattr(object.type(), "__name__"));
+    throw core::UserError(
+        std::format("{} got keep={}, which is not True or False.", who, classify(given).repr()),
+        "keep says whether to keep each column the step reads and add its output beside it.",
+        "give keep=True or keep=False.");
+}
+
+} // namespace
+
 Settings settings_of(nb::handle object) {
     Settings out;
     const nb::object cols = nb::getattr(object, "cols", nb::none());
     if (!cols.is_none()) {
         out.cols = selector_of(cols);
     }
-    out.keep = nb::cast<bool>(nb::bool_(nb::getattr(object, "keep", nb::bool_(false))));
+    out.keep = keep_of(object);
     const nb::object suffix = nb::getattr(object, "suffix", nb::none());
     if (!suffix.is_none()) {
         out.suffix = utf8(suffix, "suffix");

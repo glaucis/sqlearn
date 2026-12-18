@@ -987,3 +987,8 @@ class EncodeGroup(Group):
 
 encode = EncodeGroup("encode")
 """The encoding steps: ``sq.encode.onehot(...)``."""
+
+# Public signatures name the built-in steps' classes as `sqlearn.Scale` and so
+# on, where `sqlearn` exports them (a step pickles by that name).
+for _step_class in (Scale, Impute, OneHot):
+    _step_class.__module__ = "sqlearn"

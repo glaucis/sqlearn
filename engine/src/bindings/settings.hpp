@@ -43,8 +43,8 @@ struct Settings {
 
 /// Read a step's `cols`, `keep` and `suffix`. The GIL must be held.
 /// @param object The step.
-/// @return Its settings: `cols` as a selector, `keep` by its truth, `suffix`
-///     as UTF-8.
+/// @return Its settings: `cols` as a selector, `keep`, `suffix` as UTF-8.
+/// @throws core::UserError When `keep` is not True or False.
 [[nodiscard]] Settings settings_of(nanobind::handle object);
 
 /// The attribute of a step's class naming the engine's own step it is, such

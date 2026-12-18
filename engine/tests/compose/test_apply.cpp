@@ -29,6 +29,7 @@
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/sql_statement.hpp"
 #include "duckdb/parser/statement/copy_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp" // IWYU pragma: keep
@@ -592,6 +593,49 @@ TEST_CASE("a suffix without keep is refused, naming the step and its position",
     }
 }
 
+TEST_CASE("a step reads a column whatever the case it names it in, under the data's spelling",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // DuckDB finds `age` for `AGE`: the step reads the column the data has.
+    const Input input = sq::compose::input(con, "SELECT 1 AS age, 2 AS other");
+    const Kept step({"AGE"}, false, std::nullopt);
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Values> none{{}};
+    const auto statement = sq::compose::apply_chain(con, input, steps, none);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    REQUIRE_FALSE(result->HasError());
+    CHECK(names_of(*result) == std::vector<std::string>{"age", "other"});
+    const auto row = row_of(*result);
+    CHECK(row.at(0).GetValue<int>() == 2);
+    CHECK(row.at(1).GetValue<int>() == 2);
+    // A column the data lacks in any case is still refused.
+    const Kept absent({"gone"}, false, std::nullopt);
+    const std::vector<const sq::step::Step *> missing{&absent};
+    CHECK_THROWS_AS(sq::compose::apply_chain(con, input, missing, none), sq::core::StepError);
+}
+
+TEST_CASE("apply refuses in learn's order: every step's settings before any column",
+          "[compose][apply][keep]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1 AS age");
+    // Step 1 reads a column the data lacks; step 2 has a suffix without keep.
+    // Learning refuses the settings of every step before it reads a column,
+    // so apply names step 2, as learn does.
+    const Kept absent({"gone"}, false, std::nullopt);
+    const Kept suffixed({"age"}, false, "z");
+    const std::vector<const sq::step::Step *> steps{&absent, &suffixed};
+    const std::vector<Values> none{{}, {}};
+    try {
+        (void)sq::compose::apply_chain(con, input, steps, none);
+        FAIL("apply did not refuse");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "kept");
+        CHECK(error.position() == 2);
+    }
+}
+
 TEST_CASE("a marker in a step's to_apply is a bug", "[compose][apply]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
@@ -774,6 +818,55 @@ TEST_CASE("write refuses a folder that does not exist, naming the path", "[compo
         INFO(message);
         CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
         CHECK(message.contains("Fix: "));
+    }
+}
+
+/// Return a SELECT statement parsed from text.
+duckdb::unique_ptr<duckdb::SelectStatement> select_of(duckdb::Connection &con,
+                                                      const std::string &sql) {
+    auto statements = con.ExtractStatements(sql);
+    REQUIRE(statements.size() == 1);
+    return duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+        std::move(statements.front()));
+}
+
+TEST_CASE("a copy refused at bind says so, its fix not about the folder",
+          "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // DuckDB's binder refuses the select inside the COPY: no folder is at fault.
+    const auto statement = select_of(con, "SELECT missing_column");
+    const Folder folder;
+    const std::string path = folder.file("bound.parquet");
+    try {
+        sq::compose::write(con, *statement, path, sq::compose::FileFormat::parquet);
+        FAIL("write did not refuse a select DuckDB cannot bind");
+    } catch (const sq::compose::Refused &error) {
+        const std::string message = error.message();
+        INFO(message);
+        CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
+        CHECK(message.contains("refused before it ran"));
+        CHECK_FALSE(message.substr(message.find("Fix: ")).contains("folder"));
+    }
+}
+
+TEST_CASE("a copy failing while running has its own fix", "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // The conversion fails on the second row, while the COPY runs.
+    const auto statement =
+        select_of(con, "SELECT CAST(x AS INTEGER) AS n FROM (VALUES ('1'), ('a')) v(x)");
+    const Folder folder;
+    const std::string path = folder.file("running.parquet");
+    try {
+        sq::compose::write(con, *statement, path, sq::compose::FileFormat::parquet);
+        FAIL("write did not fail on a value it cannot convert");
+    } catch (const sq::compose::Refused &error) {
+        const std::string message = error.message();
+        INFO(message);
+        CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
+        CHECK(message.contains("failed while running"));
+        CHECK_FALSE(message.substr(message.find("Fix: ")).contains("folder"));
     }
 }
 
