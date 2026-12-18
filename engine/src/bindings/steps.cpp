@@ -68,6 +68,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -911,21 +912,73 @@ std::optional<std::string> identity_of(nb::handle object) {
     }
 }
 
+/// Which step's method is called, for a refusal that names it.
+struct Caller {
+    std::string_view method; ///< `to_learn`, `to_apply` or `after_learn`
+    const void *object;      ///< the Python step, compared by identity alone
+    std::string_view name;   ///< the step's name
+};
+
+/// A step's method ran sqlearn, or a query on its connection, while sqlearn
+/// ran it (#126's G6): a stop, so no catch of a step's failures reads it as
+/// the step's answer (an inspection would take it for a dynamic step); the
+/// run's entry refuses it, naming the step and its position
+/// (`refuse_reentered`).
+class Reentered final : public core::Stop {
+public:
+    /// Say which method ran sqlearn.
+    /// @param caller The step and its method.
+    /// @param cause What the method raised; null when it returned.
+    Reentered(const Caller &caller, std::exception_ptr cause)
+        : core::Stop(cause != nullptr
+                         ? std::move(cause)
+                         : std::make_exception_ptr(std::runtime_error("a nested run refused"))),
+          method_(caller.method), object_(caller.object), name_(caller.name) {}
+
+    /// Return the method.
+    /// @return Its name.
+    [[nodiscard]] const std::string &method() const noexcept { return method_; }
+
+    /// Return the Python step, for its identity alone.
+    /// @return It.
+    [[nodiscard]] const void *object() const noexcept { return object_; }
+
+    /// Return the step's name.
+    /// @return It.
+    [[nodiscard]] const std::string &name() const noexcept { return name_; }
+
+private:
+    std::string method_;
+    const void *object_;
+    std::string name_;
+};
+
 /// Call a step's own Python method: a KeyboardInterrupt, a SystemExit or a
 /// MemoryError it raises becomes `core::Stop`, which no catch of a step's
 /// failures takes (an inspection would read it as a dynamic step), and
-/// `guarded` raises it again as Python raised it. The GIL must be held.
+/// `guarded` raises it again as Python raised it; a call to sqlearn it made
+/// that was refused, raised or caught, becomes `Reentered`. The GIL must be
+/// held.
+/// @param caller The step and its method.
 /// @param call The call.
 /// @return What it returns.
-template <class Call> nb::object stoppable(const Call &call) {
+template <class Call> nb::object stoppable(const Caller &caller, const Call &call) {
+    nb::object out;
     try {
-        return call();
+        out = call();
     } catch (nb::python_error &error) {
         if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
             throw core::Stop(std::current_exception());
         }
+        if (take_reentered(&error)) {
+            throw Reentered(caller, std::current_exception());
+        }
         throw;
     }
+    if (take_reentered(nullptr)) {
+        throw Reentered(caller, nullptr);
+    }
+    return out;
 }
 
 /// Return the first line of a Python exception's message, as `str` gives it,
@@ -958,14 +1011,14 @@ std::string first_line_of(const nb::python_error &error) {
 /// Call one of a step's own Python methods (`stoppable`), turning an
 /// ordinary exception it raises into `step::Raised`, so whoever calls the
 /// step names it with its position. The GIL must be held.
-/// @param method The method's name.
+/// @param caller The step and its method.
 /// @param call The call.
 /// @return What it returns.
-template <class Call> nb::object raising(std::string_view method, const Call &call) {
+template <class Call> nb::object raising(const Caller &caller, const Call &call) {
     try {
-        return stoppable(call);
+        return stoppable(caller, call);
     } catch (const nb::python_error &error) {
-        raise_step(std::string(method), error);
+        raise_step(std::string(caller.method), error);
     }
 }
 
@@ -1011,7 +1064,7 @@ public:
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
         const nb::gil_scoped_acquire acquire;
-        const nb::object given = raising("to_learn", [&] { return to_learn_(column(x)); });
+        const nb::object given = raising(caller("to_learn"), [&] { return to_learn_(column(x)); });
         if (!is_mapping(given)) {
             throw core::StepError(
                 std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
@@ -1051,7 +1104,7 @@ public:
             return from_python(xs);
         }
         const nb::object given = two_ ? applied_with(x, xs, learned)
-                                      : raising("to_apply", [&] { return to_apply_(xs); });
+                                      : raising(caller("to_apply"), [&] { return to_apply_(xs); });
         const nb::object type = expression_type();
         if (is_expression(given, type)) {
             return from_python(given);
@@ -1085,7 +1138,7 @@ public:
 
     void after_learn(const step::Values &values) const override {
         const nb::gil_scoped_acquire acquire;
-        (void)raising("after_learn", [&] {
+        (void)raising(caller("after_learn"), [&] {
             return object_.attr("after_learn")(nb::cast(BoundLearned::of_step(name_, values)));
         });
     }
@@ -1137,6 +1190,13 @@ public:
     using step::Step::call;
 
 private:
+    /// Name one of the step's methods, for a refusal of a nested run.
+    /// @param method The method.
+    /// @return The step and the method.
+    [[nodiscard]] Caller caller(std::string_view method) const {
+        return {.method = method, .object = object_.ptr(), .name = name_};
+    }
+
     /// Call `to_apply` once with a column's learned values: for a dynamic
     /// step, once known, each a Python value (`step::Learned::as_values`),
     /// so it may build its names and SQL from them; else each an expression
@@ -1156,14 +1216,14 @@ private:
     [[nodiscard]] nb::object applied_with(const step::Field &x, const nb::object &xs,
                                           const step::Learned &learned) const {
         if (learned.as_values()) {
-            return raising("to_apply",
+            return raising(caller("to_apply"),
                            [&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
         }
         auto read = std::make_shared<std::string>();
         // Handing the values over reads every one, which is no read of the
         // step's: only a name Python reads counts (`Learned::was_read`).
         try {
-            nb::object applied = stoppable([&] {
+            nb::object applied = stoppable(caller("to_apply"), [&] {
                 const nb::object given = inside_of(x, learned, false, read);
                 learned.forget_reads();
                 return to_apply_(xs, given);
@@ -1493,12 +1553,19 @@ std::recursive_mutex &runs() {
 }
 
 /// Hold `runs()`, waited for with the GIL released, so a thread holding the
-/// lock can always take the GIL back. Made and dropped with the GIL held.
+/// lock can always take the GIL back, and mark the thread as running sqlearn
+/// (`InsideRun`). A step's method on the same thread asking for it again is
+/// refused first (`refuse_inside_run`), before anything is locked; another
+/// thread waits. Made and dropped with the GIL held.
 class RunLock {
 public:
     RunLock() : lock_(runs(), std::defer_lock) {
-        const nb::gil_scoped_release release;
-        lock_.lock();
+        refuse_inside_run();
+        {
+            const nb::gil_scoped_release release;
+            lock_.lock();
+        }
+        inside_.emplace();
     }
     RunLock(const RunLock &) = delete;
     RunLock(RunLock &&) = delete;
@@ -1508,7 +1575,46 @@ public:
 
 private:
     std::unique_lock<std::recursive_mutex> lock_;
+    std::optional<InsideRun> inside_; // after the lock, so dropped before it
 };
+
+/// Run work that calls a step's own code outside its methods (its name, its
+/// declarations, its attributes read), so that a call to sqlearn it made and
+/// that was refused is the error raised, whatever the code made of it (an
+/// attribute read that failed reads as "not learned"). The GIL must be held.
+/// @param work The work.
+/// @return What it returns.
+template <class Work> decltype(auto) refusing_reentry(const Work &work) {
+    try {
+        return work();
+    } catch (...) {
+        refuse_if_reentered();
+        throw;
+    }
+}
+
+/// Refuse a run whose step's method ran sqlearn, naming the step by its
+/// position among `steps` (the first, when it is none of them), what the
+/// method raised its cause. The GIL must be held.
+/// @param reentered What the step's method did.
+/// @param steps The run's steps, in order.
+/// @throws core::StepError Always.
+[[noreturn]] void refuse_reentered(const Reentered &reentered, const nb::list &steps) {
+    int position = 1;
+    for (int at = 1; const nb::handle step : steps) {
+        if (step.ptr() == reentered.object()) {
+            position = at;
+            break;
+        }
+        ++at;
+    }
+    auto error = reentered_error(reentered.name(), position, reentered.method());
+    try {
+        std::rethrow_exception(reentered.inner());
+    } catch (...) {
+        std::throw_with_nested(std::move(error));
+    }
+}
 
 /// Read what a step learned, kept on it by `learn`.
 /// @param step The step.
@@ -2012,7 +2118,7 @@ private:
 compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     refuse_repeated(steps, true);
     const RunLock run;
-    const auto wrapped = wrapped_steps(steps);
+    const auto wrapped = refusing_reentry([&] { return wrapped_steps(steps); });
     std::vector<const step::Step *> chain;
     chain.reserve(wrapped.size());
     for (const auto &one : wrapped) {
@@ -2026,6 +2132,7 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
+        const RunConnection marked(*con);
         // DuckDB binds, plans and runs each run's statement; the steps' own
         // methods take the GIL back for their calls.
         const nb::gil_scoped_release release;
@@ -2040,7 +2147,10 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     } catch (const compose::OutOfMemory &failed) {
         // The GIL held again and the connection's lock let go.
         refuse_out_of_memory(failed, chain, con, read.sql);
+    } catch (const Reentered &reentered) {
+        refuse_reentered(reentered, steps);
     }
+    refuse_if_reentered();
     auto frozen = freezing->take(learning);
     for (std::size_t at = 0; const nb::handle step : steps) {
         nb::setattr(step, learned_attribute,
@@ -2363,6 +2473,38 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
     }
 }
 
+/// Read what a step learned for `apply` (`applying`), a call to sqlearn its
+/// own code made meanwhile refused (`refusing_reentry`). The GIL must be held.
+/// @param step The step.
+/// @return What `applying` returns.
+Applying applying_refusing_reentry(nb::handle step) {
+    return refusing_reentry([&] { return applying(nb::borrow<nb::object>(step)); });
+}
+
+/// Look for the step that failed while a frame or array was handed over, by
+/// running the chain cut short (`compose::diagnose_apply`), as a file's
+/// write is diagnosed; returns when none did. The GIL must be held.
+/// @param chain The steps as the compositor sees them.
+/// @param values What each learned.
+/// @param kinds The kind each was learned as.
+/// @param con The connection it ran on.
+/// @param sql The input's query.
+/// @throws core::StepError Naming the step that failed.
+/// @throws Reentered When a step's method ran sqlearn meanwhile.
+void diagnose_handed_over(const std::vector<const step::Step *> &chain,
+                          const std::vector<step::Values> &values,
+                          const std::vector<std::optional<step::Kind>> &kinds,
+                          const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                          const std::string &sql) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+    auto &connection = con->con.GetConnection();
+    const RunConnection marked(*con);
+    const nb::gil_scoped_release release;
+    const auto input = compose::input(connection, sql);
+    compose::diagnose_apply(connection, input, chain, values, &session().inspections(), kinds,
+                            true);
+}
+
 /// Apply a chain of steps to data, handed back in the form `out=` names: the
 /// lazy relation of the apply query, every step's learned values written in,
 /// DuckDB's conversion of it, or the path of the file DuckDB wrote it to.
@@ -2383,7 +2525,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     values.reserve(steps.size());
     kinds.reserve(steps.size());
     for (const nb::handle one : steps) {
-        Applying given = applying(nb::borrow<nb::object>(one));
+        Applying given = applying_refusing_reentry(one);
         kinds.push_back(given.learned_as);
         if (wrapped.empty()) {
             first = given.columns;
@@ -2402,6 +2544,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
+        const RunConnection marked(*con);
         // DuckDB binds the apply query and prints it; the steps' own methods
         // take the GIL back for their calls.
         const nb::gil_scoped_release release;
@@ -2433,6 +2576,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     } catch (const compose::OutOfMemory &failed) {
         refuse_out_of_memory(failed, chain, con, read.sql);
     }
+    refuse_if_reentered();
     if (to.file) {
         return nb::object(py_str(to.file->path));
     }
@@ -2454,13 +2598,22 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         if (!diagnosable(error)) {
             throw;
         }
-        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        auto &connection = con->con.GetConnection();
-        const nb::gil_scoped_release release;
-        const auto input = compose::input(connection, read.sql);
-        compose::diagnose_apply(connection, input, chain, values, &session().inspections(), kinds,
-                                true);
+        diagnose_handed_over(chain, values, kinds, con, read.sql);
         throw;
+    }
+}
+
+/// Apply a chain of steps (`apply_steps`), a step's method that ran sqlearn
+/// refused naming it (`refuse_reentered`).
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over, as `apply_steps` takes it.
+/// @return What `apply_steps` returns.
+nb::object applied(const nb::list &steps, const nb::object &data, const nb::object &out) {
+    try {
+        return apply_steps(steps, data, out);
+    } catch (const Reentered &reentered) {
+        refuse_reentered(reentered, steps);
     }
 }
 
@@ -2475,7 +2628,7 @@ nb::object step_apply(const nb::object &step, const nb::object &data, const nb::
     return guarded([&] {
         nb::list steps;
         steps.append(step);
-        return apply_steps(steps, data, out);
+        return applied(steps, data, out);
     });
 }
 
@@ -2487,7 +2640,7 @@ nb::object step_apply(const nb::object &step, const nb::object &data, const nb::
 /// @param out The form to hand over, as `step_apply` takes it.
 /// @return The relation, its conversion, or the path written.
 nb::object chain_apply(const nb::list &steps, const nb::object &data, const nb::object &out) {
-    return guarded([&] { return apply_steps(steps, data, out); });
+    return guarded([&] { return applied(steps, data, out); });
 }
 
 /// Return the text of a path: a str as it is, a path-like by `os.fspath`.
@@ -2536,13 +2689,14 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
 std::string step_kind(const nb::object &step, const nb::object &data) {
     return guarded([&] {
         const RunLock run;
-        const auto wrapped = as_step(step, std::nullopt);
+        const auto wrapped = refusing_reentry([&] { return as_step(step, std::nullopt); });
         const auto read = read_data(data, false);
         const auto con = session().connection();
         step::Kind kind = step::Kind::stable;
-        {
+        try {
             const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
             auto &connection = con->con.GetConnection();
+            const RunConnection marked(*con);
             const nb::gil_scoped_release release;
             const auto input = compose::input(connection, read.sql);
             if (wrapped->declares_both_kinds()) {
@@ -2556,7 +2710,12 @@ std::string step_kind(const nb::object &step, const nb::object &data) {
             } catch (const step::Nondeterministic &) {
                 step::refuse_nondeterministic(wrapped->name(), 1);
             }
+        } catch (const Reentered &reentered) {
+            nb::list steps;
+            steps.append(step);
+            refuse_reentered(reentered, steps);
         }
+        refuse_if_reentered();
         return std::string(kind == step::Kind::stable ? "static" : "dynamic");
     });
 }

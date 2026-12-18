@@ -20,6 +20,7 @@
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
+#include "duckdb_python/engine/connection.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 
 #include <Python.h>
@@ -283,6 +284,87 @@ Session &session() {
 
 namespace {
 
+/// What every refusal of a nested run says, after what was called.
+constexpr std::string_view reentered_rule = "a step's method may not run sqlearn, or a query on "
+                                            "its connection, while sqlearn runs it.";
+constexpr std::string_view reentered_why =
+    "sqlearn calls a step's methods in the middle of its own run, holding its connection, so a "
+    "run or a query started from inside one would meet that connection in the middle of a "
+    "statement.";
+constexpr std::string_view reentered_fix =
+    "build what the step needs from x and its learned values (sq.agg, sq.fn), and learn, apply "
+    "or query anything else before or after this step's learn or apply, or on a connection of "
+    "its own (con.cursor()).";
+
+/// The run this thread is in: one a thread.
+struct RunState {
+    bool inside = false;  ///< the thread holds the run's lock
+    bool refused = false; ///< a call was refused since last asked
+    int marked = 0;       ///< connections marked (`RunConnection`)
+};
+
+/// Return this thread's run.
+/// @return It.
+RunState &run_state() {
+    thread_local RunState state;
+    return state;
+}
+
+} // namespace
+
+void refuse_inside_run() {
+    if (!run_state().inside) {
+        return;
+    }
+    run_state().refused = true;
+    throw core::UserError(
+        std::format("sqlearn was called from inside a step's method: {}", reentered_rule),
+        std::string(reentered_why), std::string(reentered_fix));
+}
+
+InsideRun::InsideRun() noexcept {
+    run_state() = {.inside = true, .refused = false, .marked = run_state().marked};
+}
+
+InsideRun::~InsideRun() {
+    run_state().inside = false;
+    run_state().refused = false;
+}
+
+RunConnection::RunConnection(duckdb::DuckDBPyConnection &con)
+    : scope_(std::make_unique<duckdb::engine::CallbackScope>(*con.con.GetConnection().context)) {
+    ++run_state().marked;
+}
+
+RunConnection::~RunConnection() {
+    --run_state().marked;
+}
+
+bool take_reentered(const nb::python_error *error) {
+    if (std::exchange(run_state().refused, false)) {
+        return true;
+    }
+    return error != nullptr && run_state().marked > 0 &&
+           error->matches(nb::module_::import_("_duckdb").attr("ResourceInUseException"));
+}
+
+core::StepError reentered_error(std::string step, int position, std::string_view method) {
+    auto what = std::format("{} (step {}) ran sqlearn from its {}(): {}", step, position, method,
+                            reentered_rule);
+    return {std::move(what), std::string(reentered_why), std::string(reentered_fix),
+            std::move(step), position};
+}
+
+void refuse_if_reentered() {
+    if (std::exchange(run_state().refused, false)) {
+        throw core::UserError(
+            std::format("sqlearn was called from a step while sqlearn ran it: {}", reentered_rule),
+            std::string(reentered_why), std::string(reentered_fix));
+    }
+}
+
+namespace {
+
 /// Return the sentinel `set_config` takes for a field left out: one object
 /// for the process, so every load of the module gives the same. Never
 /// dropped: it outlives the interpreter, as a type does.
@@ -351,6 +433,7 @@ PyConnection user_of(nb::handle connection) {
 /// @param memory None, bytes or a size DuckDB reads.
 void set_config(const nb::object &out, const nb::object &connection, const nb::object &memory) {
     guarded([&] {
+        refuse_inside_run();
         const auto left_out = [](const nb::object &value) { return value.is(unset()); };
         std::optional<nb::object> new_out;
         if (!left_out(out)) {
@@ -384,13 +467,19 @@ nb::tuple get_config() {
 
 /// Restore the session's defaults, for tests.
 void reset_session() {
-    guarded([] { session().reset(); });
+    guarded([] {
+        refuse_inside_run();
+        session().reset();
+    });
 }
 
 /// Return the connection the session computes in.
 /// @return The user's, else sqlearn's own.
 PyConnection connection() {
-    return guarded([] { return session().connection(); });
+    return guarded([] {
+        refuse_inside_run();
+        return session().connection();
+    });
 }
 
 /// Return a connection's `memory_limit`, exactly as DuckDB holds it.
@@ -398,6 +487,7 @@ PyConnection connection() {
 /// @return Bytes; `memory::unlimited` for none.
 std::uint64_t memory_limit_of(const PyConnection &con) {
     return guarded([&] {
+        refuse_inside_run();
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         return session::memory_limit(*con->con.GetConnection().context);
     });
@@ -426,6 +516,7 @@ std::pair<std::uint64_t, std::uint64_t> budget_and_limit(const PyConnection &con
 /// @return The budget less DuckDB's share, which counts as at most half.
 std::uint64_t memory_allowance() {
     return guarded([] {
+        refuse_inside_run();
         const auto [budget, limit] = budget_and_limit(session().connection());
         return memory::allowance(budget, limit);
     });
@@ -439,6 +530,7 @@ std::uint64_t memory_allowance() {
 void memory_check(const nb::object &relation, const std::vector<std::string> &columns,
                   const std::string &feed) {
     guarded([&] {
+        refuse_inside_run();
         const auto sql = nb::cast<std::string>(relation.attr("sql_query")());
         const auto con = session().connection();
         const auto budget = budget_and_limit(con).first;

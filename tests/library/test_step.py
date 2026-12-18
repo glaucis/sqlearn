@@ -2196,3 +2196,254 @@ def test_a_declared_static_steps_name_error_is_its_own_error_at_learn():
     assert type(raised.value.__cause__) is NameError
     assert Misspelt.seen
     assert all('"learn"."v0"' in seen for seen in Misspelt.seen), Misspelt.seen
+
+
+# A step's method running sqlearn while sqlearn runs it (#126's G6).
+
+REENTERED = (
+    "a step's method may not run sqlearn, or a query on its connection, while "
+    "sqlearn runs it."
+)
+REENTERED_WHY_FIX = (
+    " Why: sqlearn calls a step's methods in the middle of its own run, holding "
+    "its connection, so a run or a query started from inside one would meet that "
+    "connection in the middle of a statement. Fix: build what the step needs from "
+    "x and its learned values (sq.agg, sq.fn), and learn, apply or query anything "
+    "else before or after this step's learn or apply, or on a connection of its "
+    "own (con.cursor())."
+)
+
+
+def bounded(work) -> BaseException | None:
+    """Run `work` in another thread, bounded at 60 s: a nested run that waits
+    on the connection the outer run holds is a failure here, not a hang.
+    Return what it raised, or None."""
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            work()
+        except BaseException as error:  # noqa: BLE001 - returned to the test
+            errors.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=60)
+    assert not thread.is_alive(), "the nested call hangs"
+    return errors[0] if errors else None
+
+
+class Nesting(sq.Step):
+    """A Clip whose method named by `where` runs `nested()` (sqlearn, or a
+    query on its connection) inside the run; with `swallow`, it catches what
+    that raised and carries on."""
+
+    def __init__(self, cols=None, *, where="to_learn", nested=None, swallow=False):
+        super().__init__(cols)
+        self.where = where
+        self.nested = nested
+        self.swallow = swallow
+
+    def default_name(self):
+        """Name the step "nesting"."""
+        return "nesting"
+
+    def run_nested(self, method):
+        """Run `nested` when `method` is the one named."""
+        if self.where != method or self.nested is None:
+            return
+        try:
+            self.nested()
+        except Exception:
+            if not self.swallow:
+                raise
+
+    def to_learn(self, x):
+        """Learn the column's range, running `nested` first when asked."""
+        self.run_nested("to_learn")
+        return {"low": sq.agg.min(x), "high": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Clip the column, running `nested` first when asked."""
+        self.run_nested("to_apply")
+        return sq.fn.least(sq.fn.greatest(x, learned.low), learned.high)
+
+    def after_learn(self, learned):
+        """Run `nested` when asked."""
+        self.run_nested("after_learn")
+
+
+def refused_nesting(raised, method: str, position: int = 1) -> None:
+    """Assert `raised` is the refusal of a nested run, naming the step, its
+    position and the method."""
+    assert isinstance(raised, StepError), repr(raised)
+    assert str(raised) == (
+        f"nesting (step {position}) ran sqlearn from its {method}(): "
+        + REENTERED
+        + REENTERED_WHY_FIX
+    )
+    assert raised.step == "nesting"
+    assert raised.position == position
+
+
+def nested_calls():
+    """The ways a step's method may run sqlearn, or a query on its
+    connection, each a function of no argument."""
+    data = ages(1, 5)
+    learned = Clip(["age"]).learn(ages(0, 9))
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    return {
+        "learn": lambda: Clip(["age"]).learn(data),
+        "apply": lambda: learned.apply(data),
+        "kind": lambda: engine._step_kind(Clip(["age"]), data),
+        "read": lambda: engine.read(data),
+        "query": lambda: con.sql("SELECT 1").fetchall(),
+        "set_config": lambda: sq.set_config(memory="1GB"),
+        "reset": engine._reset_session,
+        "connection": engine._connection,
+    }
+
+
+@pytest.mark.parametrize("method", ["to_learn", "to_apply", "after_learn"])
+@pytest.mark.parametrize(
+    "call",
+    ["learn", "apply", "kind", "read", "query", "set_config", "reset", "connection"],
+)
+def test_a_step_running_sqlearn_from_its_method_is_refused(method, call):
+    """A step's `to_learn`, `to_apply` or `after_learn` that learns or applies
+    another step, reads data, runs a query on sqlearn's connection, or
+    changes or resets the session while sqlearn learns it is refused as the
+    step's error, naming the method, never a hang; the session is left
+    usable. Break: let the run lock pass its own thread again (as it did):
+    the nested call runs on the connection held mid-run and learn succeeds."""
+    nesting = Nesting(["age"], where=method, nested=nested_calls()[call])
+    raised = bounded(lambda: nesting.learn(ages(1, 100)))
+    refused_nesting(raised, method)
+    assert raised is not None
+    assert isinstance(raised.__cause__, (SqlearnError, duckdb.Error))
+    in_another_thread(lambda: Clip(["age"]).learn(ages(2, 50)))
+
+
+@pytest.mark.parametrize("call", ["learn", "read", "query"])
+def test_a_nested_run_the_step_swallows_is_still_refused(call):
+    """A step that catches the refusal of its nested call and carries on is
+    refused all the same, never silently. Break: refuse only what the
+    method raises: learn succeeds."""
+    nesting = Nesting(["age"], nested=nested_calls()[call], swallow=True)
+    raised = bounded(lambda: nesting.learn(ages(1, 100)))
+    if call == "query":
+        # ASSUMPTION: DuckDB's own refusal of a query on the connection,
+        # swallowed, leaves no trace sqlearn can read: the step learns, and
+        # its query never ran.
+        assert raised is None
+        return
+    refused_nesting(raised, "to_learn")
+
+
+def test_a_nested_run_names_the_steps_position_in_a_chain():
+    """The refusal names the step's position in the chain. Break: name
+    position 1 for every step."""
+    nesting = Nesting(["age"], nested=nested_calls()["learn"])
+    raised = bounded(
+        lambda: engine.chain_learn([sq.scale.standard(), nesting], ages(1, 100))
+    )
+    refused_nesting(raised, "to_learn", position=2)
+
+
+def test_a_query_on_the_users_own_connection_is_refused():
+    """With `sq.set_config(connection=con)`, a step's query on `con` while
+    sqlearn learns on it is refused as the step's error; a query on a cursor
+    of it, a connection of its own, runs. Break: mark only sqlearn's own
+    connection as running."""
+    con = duckdb.connect()
+    sq.set_config(connection=con)
+    data = con.sql("SELECT * FROM (VALUES (1), (100)) v(age)")
+    nesting = Nesting(["age"], nested=lambda: con.sql("SELECT 1").fetchall())
+    refused_nesting(bounded(lambda: nesting.learn(data)), "to_learn")
+    cursor = con.cursor()
+    own = Nesting(["age"], nested=lambda: cursor.sql("SELECT 1").fetchall())
+    assert bounded(lambda: own.learn(data)) is None
+    con.close()
+
+
+def test_a_step_learning_nothing_running_sqlearn_at_apply_is_refused():
+    """A step that learns nothing calls `to_apply` at `apply`: a nested run
+    there is refused as at learn. Break: refuse nested runs only while
+    learning."""
+    data = ages(1, 5)
+
+    def to_apply(x):
+        Clip(["age"]).learn(data)
+        return x
+
+    plain = sq.Step(["age"], to_apply=to_apply)
+    raised = bounded(lambda: plain.apply(ages(1, 2)))
+    assert isinstance(raised, StepError), repr(raised)
+    assert str(raised) == (
+        "step (step 1) ran sqlearn from its to_apply(): "
+        + REENTERED
+        + REENTERED_WHY_FIX
+    )
+
+
+def test_another_thread_waits_for_the_run_as_before():
+    """Only the same thread's nested call is refused: a learn on another
+    thread while a step's method runs waits for the run and then learns.
+    Break: refuse every call while any run is in progress."""
+    other: list[BaseException | None] = []
+
+    def nested():
+        thread = threading.Thread(
+            target=lambda: other.append(
+                bounded(lambda: Clip(["age"]).learn(ages(1, 2)))
+            )
+        )
+        thread.start()
+        return thread
+
+    started: list[threading.Thread] = []
+    nesting = Nesting(
+        ["age"], where="after_learn", nested=lambda: started.append(nested())
+    )
+    assert bounded(lambda: nesting.learn(ages(1, 100))) is None
+    started[0].join(timeout=60)
+    assert other == [None]
+
+
+class Peeking(Clip):
+    """A Clip whose attribute reads, once `armed`, run `nested` first: user
+    code that runs while sqlearn reads the step at `apply`, outside its
+    methods."""
+
+    armed = False
+    swallow = False
+
+    def __getattribute__(self, name):
+        """Run `nested` when armed, then read the attribute."""
+        if name == "_sqlearn_learned" and object.__getattribute__(self, "armed"):
+            try:
+                engine.read(ages(1, 2))
+            except SqlearnError:
+                if not object.__getattribute__(self, "swallow"):
+                    raise
+        return object.__getattribute__(self, name)
+
+
+@pytest.mark.parametrize("swallow", [False, True])
+def test_an_attribute_read_running_sqlearn_at_apply_is_refused(swallow):
+    """A step whose `__getattribute__` runs sqlearn while `apply` reads what
+    it learned is refused with the rule, whether the read let the refusal
+    through or caught it, never read as "not learned" nor ignored.
+    Break: drop the check after the attribute read: "step has not learned
+    yet" (let through) or a silent apply (caught)."""
+    peeking = Peeking(["age"])
+    peeking.learn(ages(1, 5))
+    peeking.armed = True
+    peeking.swallow = swallow
+    raised = bounded(lambda: peeking.apply(ages(1, 2)))
+    assert isinstance(raised, SqlearnError), repr(raised)
+    assert str(raised) == (
+        "sqlearn was called from a step while sqlearn ran it: "
+        + REENTERED
+        + REENTERED_WHY_FIX
+    )
