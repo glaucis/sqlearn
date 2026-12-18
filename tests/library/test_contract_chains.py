@@ -289,8 +289,8 @@ def on_a_small_stack[T](work: Callable[[], T]) -> T:
 
 
 # The warning's depth, from the stack's constants (`compose::stack_reserve`
-# and `stack_per_level`): one level past (1 MiB - 384 KiB) / 5 KiB.
-WARNED_FROM = (1024 - 384) // 5 + 1
+# and `stack_per_level`): one level past (1 MiB - 512 KiB) / 5,376 B.
+WARNED_FROM = (512 * 1024) // 5376 + 1
 
 
 def deep_relation(steps: int, source: str) -> tuple[list[Plus], list[str]]:
@@ -344,7 +344,7 @@ def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
     holds what the stack really takes). Break: a bound looser than the
     stack: the process ends."""
     steps = deepest_allowed()
-    assert steps > 100
+    assert steps > 50
     chain = [Plus(["a"]) for _ in range(steps)]
 
     def work() -> object:
@@ -408,7 +408,7 @@ class Learning(sq.Step):
 def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
     """Prints the facts the stack's constants rest on, for the place and
     build it runs in: the main thread's stack left, and the deepest a
-    thread of a 16 MiB stack went at 40 and 120 steps (static steps
+    thread of a 16 MiB stack went at two lengths (static steps
     learned, steps learning in a row learned, a lazy relation read), with
     each one's cost a level and fixed cost. Asserts only what holds
     anywhere: each cost is known and grows with the chain."""
@@ -431,17 +431,24 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
         return cast("int", reached)
 
     lines = [f"[stack] main thread: {left} bytes left ({left >> 10} KiB)"]
-    for name, measure in [
-        ("learn, static steps", lambda steps: learned(Plus, steps)),
-        ("learn, steps learning in a row", lambda steps: learned(Learning, steps)),
-        ("read of a lazy relation", read),
+    # The read under the warning's depth; the learns longer, where the
+    # levels outgrow DuckDB's fixed cost.
+    for name, measure, short, long in [
+        ("learn, static steps", lambda steps: learned(Plus, steps), 40, 120),
+        (
+            "learn, steps learning in a row",
+            lambda steps: learned(Learning, steps),
+            40,
+            120,
+        ),
+        ("read of a lazy relation", read, 30, 90),
     ]:
-        low, high = measure(40), measure(120)
+        low, high = measure(short), measure(long)
         assert high > low > 0
-        step = (high - low) / 80
+        step = (high - low) / (long - short)
         lines.append(
-            f"[stack] {name}: {low} bytes at 40 steps, {high} at 120; "
-            f"{step:.0f} bytes a step, {low - 40 * step:.0f} fixed"
+            f"[stack] {name}: {low} bytes at {short} steps, {high} at {long}; "
+            f"{step:.0f} bytes a step, {low - short * step:.0f} fixed"
         )
     with capsys.disabled():
         sys.stdout.write("\n" + "\n".join(lines) + "\n")
