@@ -34,6 +34,7 @@
 #include "duckdb/parser/query_node.hpp" // IWYU pragma: keep
 #include "duckdb/parser/tableref/emptytableref.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -192,22 +193,67 @@ duckdb::Value stand_in(const duckdb::LogicalType &type, std::size_t k) {
     return duckdb::Value(type);
 }
 
+/// Return every column reaching a step, `x` among them, so an aggregate over
+/// another column binds as it does when the chain learns.
+/// @param x The column inspected.
+/// @param reaching The columns reaching the step.
+/// @return The columns.
+step::Schema stand_in_schema(const step::Field &x, const step::Schema &reaching) {
+    step::Schema schema = reaching;
+    if (std::ranges::find(schema, x.name, &step::Field::name) == schema.end()) {
+        schema.push_back(x);
+    }
+    return schema;
+}
+
+/// Return an input of no data: each column a typed NULL.
+/// @param schema The columns.
+/// @return The input.
+Input stand_in_input(const step::Schema &schema) {
+    std::vector<expr::Tree> columns;
+    columns.reserve(schema.size());
+    for (const step::Field &field : schema) {
+        columns.push_back(named(
+            duckdb::make_uniq<duckdb::CastExpression>(field.type, expr::constant(duckdb::Value())),
+            field.name));
+    }
+    return {.query = select(std::move(columns), duckdb::make_uniq<duckdb::EmptyTableRef>()),
+            .schema = schema};
+}
+
+/// Run a step's method whose failure is the step's answer, never shown,
+/// letting through what stops the work and sqlearn's own bugs.
+/// @param call The call.
+/// @return What it returns, or nothing when it threw anything else.
+template <class Call> auto unless_failed(const Call &call) -> std::optional<decltype(call())> {
+    try {
+        return call();
+    } catch (const duckdb::InterruptException &) {
+        throw; // an interrupt stops the inspection; it says nothing of the step
+    } catch (const core::Stop &) {
+        throw; // the user's interrupt, raised inside a Python step
+    } catch (const std::bad_alloc &) {
+        throw; // memory ran out: nothing to learn of the step
+    } catch (const core::Error &) {
+        throw; // sqlearn's own bug, never read as the step's answer
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
 } // namespace
 
-std::optional<std::vector<duckdb::LogicalType>> learned_types(const step::Step &step,
-                                                              const step::Field &x,
-                                                              const step::Learns &learns,
-                                                              duckdb::ClientContext &context) {
+std::optional<std::vector<duckdb::LogicalType>>
+learned_types(const step::Step &step, const step::Field &x, const step::Schema &reaching,
+              const step::Learns &learns, duckdb::ClientContext &context) {
     try {
-        std::vector<expr::Tree> column;
-        column.push_back(named(
-            duckdb::make_uniq<duckdb::CastExpression>(x.type, expr::constant(duckdb::Value())),
-            x.name));
-        const Input in{.query =
-                           select(std::move(column), duckdb::make_uniq<duckdb::EmptyTableRef>()),
-                       .schema = {x}};
-        const Placed placed{
-            .step = &step, .position = 1, .name = step.name(), .columns = {x.name}, .schema = {x}};
+        step::Schema schema = stand_in_schema(x, reaching);
+        const Input in = stand_in_input(schema);
+        const Placed placed{.step = &step,
+                            .position = 1,
+                            .name = step.name(),
+                            .columns = {x.name},
+                            .schema = std::move(schema)};
         ToLearn learning(1);
         for (const step::Learn &learn : learns) {
             learning.front().push_back(
@@ -297,6 +343,48 @@ bool same_output(const step::Applied &first, const StandIns &first_set, const st
     return true;
 }
 
+Comparison compare_sets(const step::Step &step, const step::Field &x,
+                        std::span<const std::pair<std::string, std::string>> slots,
+                        const StandIns &constants, bool one_expression, bool name) {
+    const StandIns references(slots.size());
+    auto first = unless_failed([&] { return asked(step, x, slots, references); });
+    if (!first) {
+        return {.is = Compared::failed, .changed = {}};
+    }
+    if (one_expression && !std::holds_alternative<expr::Tree>(*first)) {
+        return {.is = Compared::different, .changed = {}};
+    }
+    if (slots.empty()) {
+        // Nothing learned: no value can change its answer.
+        return {.is = Compared::same, .changed = {}};
+    }
+    const auto second = unless_failed([&] { return asked(step, x, slots, constants); });
+    if (!second) {
+        return {.is = Compared::failed, .changed = {}};
+    }
+    if (same_output(*first, references, *second, constants)) {
+        return {.is = Compared::same, .changed = {}};
+    }
+    Comparison out{.is = Compared::different, .changed = {}};
+    if (!name) {
+        return out;
+    }
+    // Only after a difference: the first value whose constant alone changes
+    // the answer, else the first value.
+    out.changed = slots.front().first;
+    for (std::size_t k = 0; const auto &[learned, slot] : slots) {
+        StandIns mixed(slots.size());
+        mixed.at(k) = constants.at(k);
+        ++k;
+        const auto answer = unless_failed([&] { return asked(step, x, slots, mixed); });
+        if (!answer || !same_output(*first, references, *answer, mixed)) {
+            out.changed = learned;
+            break;
+        }
+    }
+    return out;
+}
+
 } // namespace detail
 
 namespace {
@@ -341,78 +429,24 @@ void learn_on(const step::Step &step, Asking &asking) {
     }
 }
 
-/// Run a step's method whose failure is the step's answer, never shown,
-/// letting through what stops the work and sqlearn's own bugs.
-/// @param call The call.
-/// @return What it returns, or nothing when it threw anything else.
-template <class Call> auto unless_failed(const Call &call) -> std::optional<decltype(call())> {
-    try {
-        return call();
-    } catch (const duckdb::InterruptException &) {
-        throw; // an interrupt stops the inspection; it says nothing of the step
-    } catch (const core::Stop &) {
-        throw; // the user's interrupt, raised inside a Python step
-    } catch (const std::bad_alloc &) {
-        throw; // memory ran out: nothing to learn of the step
-    } catch (const core::Error &) {
-        throw; // sqlearn's own bug, never read as the step's answer
-    } catch (...) {
-        return std::nullopt;
-    }
-}
-
-/// The two answers of a step's `to_apply`, each with its set of stand-ins.
-struct Answers {
-    step::Applied first;
-    detail::StandIns first_set;
-    step::Applied second;
-    detail::StandIns second_set;
-};
-
-/// Ask a step's `to_apply` with references, then with typed constants.
+/// Return a step's typed constants on its column: nothing when DuckDB does
+/// not bind what it learns.
 /// @param step The step.
-/// @param asking Its column and slots.
+/// @param asking Its column and what it learns there.
+/// @param reaching The columns reaching it.
 /// @param context The connection's context.
-/// @param one_only Stop after the first answer unless it is one
-///     expression.
-/// @return Both answers; the second the first again when the step learns
-///     nothing; nothing when either call threw, or the types do not bind.
-std::optional<Answers> answers(const step::Step &step, const Asking &asking,
-                               duckdb::ClientContext &context, bool one_only) {
-    detail::StandIns references(asking.slots.size());
-    auto first =
-        unless_failed([&] { return detail::asked(step, asking.x, asking.slots, references); });
-    if (!first || (one_only && !std::holds_alternative<expr::Tree>(*first))) {
-        return std::nullopt;
-    }
+/// @return The constants.
+std::optional<detail::StandIns> constants_on(const step::Step &step, const Asking &asking,
+                                             const step::Schema &reaching,
+                                             duckdb::ClientContext &context) {
     if (asking.slots.empty()) {
-        // Nothing learned: no value can change its answer, so it is asked
-        // once.
-        return Answers{.first = std::move(*first), .first_set = {}, .second = {}, .second_set = {}};
+        return detail::StandIns{};
     }
-    const auto types = detail::learned_types(step, asking.x, asking.learns, context);
+    const auto types = detail::learned_types(step, asking.x, reaching, asking.learns, context);
     if (!types) {
         return std::nullopt;
     }
-    auto constants = detail::typed_stand_ins(*types);
-    auto second =
-        unless_failed([&] { return detail::asked(step, asking.x, asking.slots, constants); });
-    if (!second) {
-        return std::nullopt;
-    }
-    return Answers{.first = std::move(*first),
-                   .first_set = std::move(references),
-                   .second = std::move(*second),
-                   .second_set = std::move(constants)};
-}
-
-/// Return whether the answers are one output; a step learning nothing has
-/// one answer.
-bool one_output(const Answers &given) {
-    if (given.first_set.empty()) {
-        return true;
-    }
-    return detail::same_output(given.first, given.first_set, given.second, given.second_set);
+    return detail::typed_stand_ins(*types);
 }
 
 /// Inspect an undeclared step.
@@ -421,7 +455,7 @@ bool one_output(const Answers &given) {
 step::Kind inspect(const step::Step &step, const step::Schema &reaching,
                    duckdb::ClientContext &context) {
     Asking asking_ = asking(step, reaching);
-    if (!unless_failed([&] {
+    if (!detail::unless_failed([&] {
             learn_on(step, asking_);
             return true;
         })) {
@@ -429,54 +463,42 @@ step::Kind inspect(const step::Step &step, const step::Schema &reaching,
         // learning knows (ADR 0075): never shown, it makes the step dynamic.
         return step::Kind::dynamic;
     }
-    const auto given = answers(step, asking_, context, true);
-    if (!given || !std::holds_alternative<expr::Tree>(given->first)) {
+    const auto constants = constants_on(step, asking_, reaching, context);
+    if (!constants) {
         return step::Kind::dynamic;
     }
-    return one_output(*given) ? step::Kind::stable : step::Kind::dynamic;
-}
-
-/// Return the first learned value whose constant alone changes a lying
-/// step's answer, asked only after the lie is found.
-/// @param step The step.
-/// @param asking Its column and slots.
-/// @param given Its two answers.
-/// @return The value's name.
-std::string changing(const step::Step &step, const Asking &asking, const Answers &given) {
-    for (std::size_t k = 0; k < asking.slots.size(); ++k) {
-        detail::StandIns mixed(asking.slots.size());
-        mixed.at(k) = given.second_set.at(k);
-        const auto answer =
-            unless_failed([&] { return detail::asked(step, asking.x, asking.slots, mixed); });
-        if (!answer || !detail::same_output(given.first, given.first_set, *answer, mixed)) {
-            return asking.slots.at(k).first;
-        }
-    }
-    return asking.slots.front().first;
+    const auto compared =
+        detail::compare_sets(step, asking_.x, asking_.slots, *constants, true, false);
+    return compared.is == detail::Compared::same ? step::Kind::stable : step::Kind::dynamic;
 }
 
 /// Check a user's step declared static (#126 G5): the same two sets.
-/// @return Whether the declaration held, or could not be checked (a
-///     failure, which learning raises).
+/// @return Whether the declaration held, or there was nothing to check (it
+///     learns nothing); false when it could not be checked (a failure, which
+///     learning raises).
 /// @throws step::NeedsLearned When the two answers differ.
 bool check_declared(const step::Step &step, const step::Schema &reaching,
                     duckdb::ClientContext &context) {
     Asking asking_ = asking(step, reaching);
-    if (!unless_failed([&] {
+    if (!detail::unless_failed([&] {
             learn_on(step, asking_);
             return true;
-        }) ||
-        asking_.slots.empty()) {
+        })) {
         return false;
     }
-    const auto given = answers(step, asking_, context, false);
-    if (!given) {
-        return false;
-    }
-    if (one_output(*given)) {
+    if (asking_.slots.empty()) {
         return true;
     }
-    throw step::NeedsLearned(changing(step, asking_, *given), false);
+    const auto constants = constants_on(step, asking_, reaching, context);
+    if (!constants) {
+        return false;
+    }
+    const auto compared =
+        detail::compare_sets(step, asking_.x, asking_.slots, *constants, false, true);
+    if (compared.is == detail::Compared::different) {
+        throw step::NeedsLearned(compared.changed, false);
+    }
+    return compared.is == detail::Compared::same;
 }
 
 /// The key a declared static step's check is remembered under, apart from

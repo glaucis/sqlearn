@@ -831,9 +831,10 @@ struct Built {
 class Walk {
 public:
     Walk(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
-         const Runs &plan, const std::vector<Known> &known, int run, bool safe)
-        : con_(&con), steps_(steps), plan_(&plan), known_(&known), run_(run), safe_(safe),
-          stages_(input, con.context.get()), schema_(input.schema),
+         const Runs &plan, const std::vector<Known> &known, int run, bool safe,
+         const std::vector<bool> &found)
+        : con_(&con), steps_(steps), plan_(&plan), known_(&known), found_(&found), run_(run),
+          safe_(safe), stages_(input, con.context.get()), schema_(input.schema),
           select_(duckdb::make_uniq<duckdb::SelectNode>()) {}
 
     /// Build the run.
@@ -854,9 +855,10 @@ private:
         return *steps_.subspan(index, 1).front();
     }
 
-    /// Return whether the planner made a step dynamic.
+    /// Return whether the planner made a step dynamic, or learning found it
+    /// dynamic on its real values (`found_dynamic`).
     [[nodiscard]] bool planned_dynamic(std::size_t index) const {
-        return plan_->steps.at(index).kind == step::Kind::dynamic;
+        return plan_->steps.at(index).kind == step::Kind::dynamic || found_->at(index);
     }
 
     /// Return whether a step may learn in this run: it has not learned, it
@@ -907,6 +909,7 @@ private:
     std::span<const step::Step *const> steps_;
     const Runs *plan_;
     const std::vector<Known> *known_;
+    const std::vector<bool> *found_;
     int run_;
     bool safe_;
     Stages stages_;
@@ -1139,7 +1142,7 @@ void Walk::visit(std::size_t index, bool read_after) {
         // its columns are first known: what the planner trusted of it is
         // checked against them before any later step of the run learns on
         // them (a step learned earlier on a guess is checked after it).
-        if (planned_dynamic(index) && known_->at(index).learned) {
+        if (plan_->steps.at(index).kind == step::Kind::dynamic && known_->at(index).learned) {
             refuse_untrue(placed, schema_, stages_.frame().from);
         }
     }
@@ -1325,6 +1328,68 @@ std::vector<Pass> take(duckdb::Connection &con, Built &built, int run, std::vect
     return passes;
 }
 
+/// Return whether a step learned as static gives, with its real values, the
+/// answer it gave with references on every column it read (#126 G5, G7):
+/// the check the inspection, on one column with stand-ins, can only guess.
+/// A user's step declared static that differs is refused.
+/// @param learner The step, as it learned in the run.
+/// @param one What it learned.
+/// @return Whether it is dynamic on its real values: a different answer,
+///     or a failure with them that references did not show.
+/// @throws core::StepError For a user's step declared static whose answer
+///     differs, naming the step and the value.
+bool dynamic_on_values(const Learner &learner, const Known &one) {
+    const step::Step &step = *learner.placed.step;
+    const auto declared = step.declared();
+    if (learner.dynamic || learner.as_values || step.built_in() ||
+        declared == step::Kind::dynamic) {
+        return false;
+    }
+    for (const step::ColumnValues &column : one.values) {
+        if (column.values.empty()) {
+            continue;
+        }
+        const auto field =
+            std::ranges::find(learner.placed.schema, column.column, &step::Field::name);
+        SQ_EXPECTS(field != learner.placed.schema.end());
+        std::vector<std::pair<std::string, std::string>> slots;
+        detail::StandIns constants;
+        for (const auto &[name, value] : column.values) {
+            slots.emplace_back(name, value_slot(slots.size()));
+            constants.emplace_back(value);
+        }
+        const auto compared =
+            detail::compare_sets(step, *field, slots, constants, false, declared.has_value());
+        if (compared.is == detail::Compared::same) {
+            continue;
+        }
+        if (declared) {
+            if (compared.is == detail::Compared::different) {
+                step::refuse_declared_static(learner.placed.name, learner.placed.position,
+                                             step::NeedsLearned(compared.changed, false));
+            }
+            continue; // a failure is the apply's to raise, with its own words
+        }
+        return true;
+    }
+    return false;
+}
+
+/// Return the first step learned in a run as static that its real values
+/// show dynamic (`dynamic_on_values`).
+/// @param built The run.
+/// @param known What learning knows, the run's learners' values read.
+/// @return Its index, or nothing.
+/// @throws core::StepError For a user's step declared static that differs.
+std::optional<std::size_t> found_dynamic(const Built &built, const std::vector<Known> &known) {
+    for (const Learner &learner : built.learners) {
+        if (dynamic_on_values(learner, known.at(learner.index))) {
+            return learner.index;
+        }
+    }
+    return std::nullopt;
+}
+
 /// Tell every step that learns what it learned, the last step first, so a
 /// later step's refusal leaves no earlier step told; every step's values
 /// were read before.
@@ -1335,6 +1400,20 @@ void tell(std::span<const step::Step *const> steps, const std::vector<Known> &kn
             detail::as_step(placed, [&] { placed.step->after_learn(known.at(index).values); });
         }
     }
+}
+
+/// Return the runs with each step's kind as it learned: dynamic when
+/// planned so, or found so on its values (`found_dynamic`).
+/// @param plan The runs planned.
+/// @param known What learning knows.
+/// @return The runs.
+Runs as_learned(Runs plan, const std::vector<Known> &known) {
+    for (std::size_t index = 0; index < known.size(); ++index) {
+        if (known.at(index).learned && known.at(index).dynamic) {
+            plan.steps.at(index).kind = step::Kind::dynamic;
+        }
+    }
+    return plan;
 }
 
 /// Return what a chain learned: the runs as they ran, the passes, and each
@@ -1376,7 +1455,8 @@ learn_statement(duckdb::Connection &con, const Input &input,
                 std::span<const step::Step *const> steps, Inspections &memory) {
     const Runs plan = planned(con, input, steps, memory);
     const std::vector<Known> known(steps.size());
-    return Walk(con, input, steps, plan, known, 0, false).build().statement;
+    const std::vector<bool> found(steps.size(), false);
+    return Walk(con, input, steps, plan, known, 0, false, found).build().statement;
 }
 
 Learning learn_chain(duckdb::Connection &con, const Input &input,
@@ -1384,9 +1464,11 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
     const Runs plan = planned(con, input, steps, memory);
     std::vector<Known> known(steps.size());
     std::vector<Pass> passes;
+    // The steps planned static that their real values showed dynamic.
+    std::vector<bool> found(steps.size(), false);
     bool safe = false;
     for (int run = 0; waiting(steps, known);) {
-        Built built = Walk(con, input, steps, plan, known, run, safe).build();
+        Built built = Walk(con, input, steps, plan, known, run, safe, found).build();
         if (built.mismatch) {
             // A step learned past an unapplied one reads other columns once
             // the chain applies whole: it and every step after it learn
@@ -1399,13 +1481,14 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
         for (const std::size_t index : built.checked) {
             known.at(index).check = false;
         }
+        std::vector<Pass> ran;
         try {
-            std::ranges::move(take(con, built, run, known), std::back_inserter(passes));
+            ran = take(con, built, run, known);
         } catch (const Refused &) {
             // Only now, after the failure: the run rebuilt one step longer
             // at a time until a step's own stages fail.
             const auto failure = first_failing(con, steps.size(), [&](std::size_t last) {
-                return Walk(con, input, steps, plan, known, run, safe).probes(last);
+                return Walk(con, input, steps, plan, known, run, safe, found).probes(last);
             });
             if (failure) {
                 refuse_failed(placed_at(steps, failure->index, failure->schema), failure->error,
@@ -1413,10 +1496,24 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
             }
             throw; // not reproduced: DuckDB's error as it was
         }
+        if (const auto first = found_dynamic(built, known)) {
+            // Its output in this run was built from references, so it and
+            // every step after it learn again, it as dynamic; the passes of
+            // the steps before it ran and stand.
+            found.at(*first) = true;
+            std::erase_if(
+                ran, [&](const Pass &pass) { return std::cmp_greater(pass.position, *first); });
+            std::ranges::move(ran, std::back_inserter(passes));
+            std::fill(known.begin() + static_cast<std::ptrdiff_t>(*first), known.end(), Known{});
+            safe = true;
+            continue;
+        }
+        std::ranges::move(ran, std::back_inserter(passes));
         ++run;
     }
     tell(steps, known);
-    return finish(plan, std::move(known), std::move(passes));
+    const Runs ran = as_learned(plan, known);
+    return finish(ran, std::move(known), std::move(passes));
 }
 
 } // namespace sq::compose

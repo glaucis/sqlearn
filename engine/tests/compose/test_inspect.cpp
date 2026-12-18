@@ -80,6 +80,9 @@ public:
 
     [[nodiscard]] Learns to_learn(const Field &x) const override {
         Learns learns;
+        if (nothing_) {
+            return learns;
+        }
         learns.push_back({.name = "low", .aggregate = sq::expr::call("min", [&] {
                                              std::vector<sq::expr::Tree> args;
                                              args.push_back(sq::expr::column(x.name));
@@ -142,6 +145,9 @@ public:
     /// Make the step a user's, as a Python step is.
     void users() { users_ = true; }
 
+    /// Make `to_learn` give nothing.
+    void learns_nothing() { nothing_ = true; }
+
     /// Return the type of `low` each call was given: nothing for a
     /// reference.
     [[nodiscard]] const std::vector<std::optional<duckdb::LogicalType>> &given() const {
@@ -160,6 +166,7 @@ public:
 private:
     Inspections *resets_ = nullptr;
     bool users_ = false;
+    bool nothing_ = false;
     mutable std::vector<std::optional<duckdb::LogicalType>> given_;
     Gives gives_;
     std::optional<Kind> declared_;
@@ -483,4 +490,16 @@ TEST_CASE("a user's static declaration that fails on a stand-in is left to learn
     failing.users();
     CHECK(kind_of(failing, reaching(), memory, connected.context()) == Kind::stable);
     CHECK(memory.size() == 0);
+}
+
+TEST_CASE("a user's static declaration learning nothing is remembered as checked",
+          "[compose][inspect]") {
+    // Nothing learned, nothing can lie: not checked again at each planning.
+    const Connected connected;
+    Inspections memory;
+    Probe empty(Gives::expression, Kind::stable, "empty()");
+    empty.users();
+    empty.learns_nothing();
+    CHECK(kind_of(empty, reaching(), memory, connected.context()) == Kind::stable);
+    CHECK(memory.size() == 1);
 }

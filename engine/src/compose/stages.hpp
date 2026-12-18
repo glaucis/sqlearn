@@ -711,11 +711,15 @@ void refuse_settings(const Placed &placed);
 using StandIns = std::vector<std::optional<duckdb::Value>>;
 
 /// Return the types a step's learned values bind to on one column: its
-/// learn stage built over a stand-in of the column (no row, a typed NULL)
-/// and bound, never run, so no data is read.
+/// learn stage built over a stand-in of every column reaching it (no row,
+/// each a typed NULL), so an aggregate over another column binds as when the
+/// chain learns, and bound, never run, so no input row is read. Binding may
+/// still do what DuckDB's binder does with a user's aggregate: sniff a file
+/// it names, or resolve a Python variable through a replacement scan.
 /// @param step The step.
-/// @param x The column.
-/// @param learns What `to_learn` gave for it.
+/// @param x The column, among `reaching` (added when not).
+/// @param reaching The columns reaching it.
+/// @param learns What `to_learn` gave for `x`.
 /// @param context The connection's context.
 /// @return Each slot's type, in order; nothing when DuckDB does not bind
 ///     them or the step refuses the column.
@@ -723,8 +727,8 @@ using StandIns = std::vector<std::optional<duckdb::Value>>;
 /// @throws std::bad_alloc When memory ran out.
 /// @throws core::Error For a bug of sqlearn's.
 [[nodiscard]] std::optional<std::vector<duckdb::LogicalType>>
-learned_types(const step::Step &step, const step::Field &x, const step::Learns &learns,
-              duckdb::ClientContext &context);
+learned_types(const step::Step &step, const step::Field &x, const step::Schema &reaching,
+              const step::Learns &learns, duckdb::ClientContext &context);
 
 /// Return a typed constant a slot, of each type given: a small integer
 /// cast to it, else a text cast to it (a date, a time, an interval, a
@@ -748,11 +752,14 @@ learned_types(const step::Step &step, const step::Field &x, const step::Learns &
 /// stand-ins, are one output: each answer's references to a slot the other
 /// set holds a constant for are read as that constant, then both must be
 /// one expression or the same outputs (labels, categories, count, order),
-/// each the same tree: every node of one class, type and alias, every
-/// constant of one type and not distinct from the other, and DuckDB's own
-/// equality of what is left. Trees are walked with an explicit stack (ADR
-/// 0098), never compared as text. A tree DuckDB's equality refuses is not
-/// the same.
+/// each the same tree. Trees are walked side by side with an explicit stack
+/// (ADR 0098), every node of one class, expression type and alias with as
+/// many children; then DuckDB's own `Equals` compares each node's own parts
+/// (a function's name, a cast's type, a literal by its kind and text), on
+/// trees already of one shape. Never compared as text; a tree `Equals`
+/// refuses is not the same. A reference inside a subquery is not reached by
+/// the walk, so it is not read as its constant: such a step is never the
+/// same (a false dynamic, which costs a run, never a wrong answer).
 /// @param first One answer.
 /// @param first_set Its stand-ins.
 /// @param second The other.
@@ -760,5 +767,41 @@ learned_types(const step::Step &step, const step::Field &x, const step::Learns &
 /// @return Whether they are one output.
 [[nodiscard]] bool same_output(const step::Applied &first, const StandIns &first_set,
                                const step::Applied &second, const StandIns &second_set);
+
+/// How a step's `to_apply` answered references and constants.
+enum class Compared : std::uint8_t {
+    same,      ///< One output (`same_output`).
+    different, ///< Not one output.
+    failed,    ///< A call threw: nothing is shown either way.
+};
+
+/// A comparison, and the learned value that changes the answer when asked
+/// and different.
+struct Comparison {
+    Compared is;
+    std::string changed;
+};
+
+/// Ask a step's `to_apply` on a column with references to its learned
+/// values, then with constants, and compare the answers (`same_output`).
+/// The reusable check: an inspection gives typed stand-ins, learning the
+/// real values.
+/// @param step The step.
+/// @param x The column.
+/// @param slots Each learned name and its slot.
+/// @param constants One constant a slot.
+/// @param one_expression Count outputs back (a mapping, pairs) under the
+///     references as different, without the second call.
+/// @param name Find, after a difference, the first value whose constant
+///     alone changes the answer (one more call a value), else the first.
+/// @return The comparison; a step learning nothing is asked once and the
+///     same.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws core::Stop When the step's method was stopped.
+/// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's.
+[[nodiscard]] Comparison compare_sets(const step::Step &step, const step::Field &x,
+                                      std::span<const std::pair<std::string, std::string>> slots,
+                                      const StandIns &constants, bool one_expression, bool name);
 
 } // namespace sq::compose::detail

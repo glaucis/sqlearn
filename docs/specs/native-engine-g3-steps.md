@@ -267,8 +267,11 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
   references are read as the constants, is static; a mapping, pairs,
   different trees, or anything raised is dynamic. A user's declared static
   step is checked by the same two sets once per class and settings, and
-  refused when they differ (#126 G5). How the placeholders are made in C++
-  and handed to Python is the builder's.
+  refused when they differ (#126 G5). Once a step planned static learns,
+  the same comparison runs on every column it read with its real values: a
+  difference makes it dynamic, learned again with every step after it, or,
+  declared static, refused. How the placeholders are made in C++ and handed
+  to Python is the builder's.
 - **Built-in steps are C++**, implementing the same contract through a C++
   interface; a Python step reaches the compositor through the bindings, which
   call its methods and bridge its expressions as G1 does (the native engine

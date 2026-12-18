@@ -940,3 +940,118 @@ def test_two_built_in_dynamic_steps_in_a_row_learn_as_one_by_one(name, keep):
     assert applied.columns == output.columns
     assert applied.types == output.types
     assert applied.fetchall() == output.fetchall()
+
+
+# The learn-time check of a static step (#126 G5, G7): once learned, its
+# `to_apply` with references is compared with `to_apply` with its real values
+# on every column it read; a different answer makes it dynamic, learned again,
+# or, declared static, refused.
+
+
+class TextOnSecond(sq.Step):
+    """Pass `a` through; compare `b` to the text of its learned largest value:
+    static on the first column, not on the second."""
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """`a` itself; 1.0 where `b` is the text of its top, else 0.0."""
+        if str(x) == '"a"':
+            return x
+        return (x == sq.fn.const(str(learned.top))).cast(sqltypes.DOUBLE)
+
+
+def two_columns() -> duckdb.DuckDBPyRelation:
+    """Return `a` (numbers) and `b` (text), two rows."""
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    data = con.sql("SELECT * FROM (VALUES (1.0::DOUBLE, 'x'), (2.0, 'y')) v(a, b)")
+    assert data is not None
+    return data
+
+
+def test_a_step_static_on_one_column_and_not_another_applies_as_learned():
+    """Inspected on `a`, it is static; learned, its answer on `b` differs
+    with the real value 'y', so it is dynamic and `b` is 1.0 where 'y'.
+    Break: check the first column only: `b` compares to "'y'", all 0.0."""
+    step = TextOnSecond()
+    assert engine._step_kind(step, two_columns()) == "static"
+    engine.chain_learn([step], two_columns())
+    out = relation(engine.chain_apply([step], two_columns()))
+    assert out.fetchall() == [(1.0, 0.0), (2.0, 1.0)]
+
+
+class ZeroIsSpecial(sq.Step):
+    """Python logic on the learned value's text: a zero smallest value
+    multiplies by 100, any other is subtracted."""
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """x * 100 when low is 0, else x - low."""
+        if str(learned.low) == "0":
+            return x * 100
+        return x - learned.low
+
+
+def test_a_step_whose_logic_turns_on_the_learned_value_matches_step_by_step():
+    """Its stand-ins give one answer, its real value 0 another: learned as
+    dynamic, the scaler after it learns on 0 and 1000, centre 500 and spread
+    500, as learning each step alone gives. Break: trust the inspection: the
+    scaler learns on x - 0, centre 5."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (0), (10)) v(age)")
+    steps = [ZeroIsSpecial(), sq.scale.standard()]
+    engine.chain_learn(steps, data)
+    out = relation(engine.chain_apply(steps, data))
+    assert out.fetchall() == [(-1.0,), (1.0,)]
+
+
+class DeclaredTextOnSecond(TextOnSecond):
+    """TextOnSecond declared static, which it is not on `b`."""
+
+    static = True
+
+
+def test_a_declared_static_step_lying_on_a_later_column_is_refused():
+    """The check on the first column passes; learned, `b`'s answer differs
+    with its real value: refused naming the value (G5). Break: check the
+    first column only: it learns and applies all 0.0, silently."""
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([sq.Step(), DeclaredTextOnSecond()], two_columns())
+    assert (raised.value.step, raised.value.position) == ("step", 2)
+    assert str(raised.value) == (
+        "step (step 2) is declared static, but its to_apply() uses learned.top, "
+        "which is only known after learning. Why: a step that needs learned values "
+        "to write its SQL is dynamic. Fix: remove static=True (sqlearn will then "
+        "detect it), or set dynamic=True."
+    )
+
+
+class OtherColumn(sq.Step):
+    """Learn from another column: the largest `b`, subtracted from `a`."""
+
+    def to_learn(self, x):
+        """Learn the largest `b`."""
+        return {"m": sq.agg.max(duckdb.ColumnExpression("b"))}
+
+    def to_apply(self, x, learned):
+        """x - m, as a double."""
+        return x - learned.m.cast(sqltypes.DOUBLE)
+
+
+def test_a_step_learning_from_another_column_is_static():
+    """Its stand-ins are typed by binding over every column reaching it, so
+    `max(b)` binds and the step is static; it applies a - 4. Break: bind over
+    the inspected column alone: dynamic, and `.cast` on a Python value
+    raises."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES (1.0::DOUBLE, 3), (2.0, 4)) v(a, b)"
+    )
+    assert engine._step_kind(OtherColumn(cols="a"), data) == "static"
+    step = OtherColumn(cols="a")
+    engine.chain_learn([step], data)
+    out = relation(engine.chain_apply([step], data))
+    assert out.fetchall() == [(-3.0, 3), (-2.0, 4)]
