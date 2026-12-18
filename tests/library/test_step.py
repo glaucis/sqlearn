@@ -19,7 +19,7 @@ from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import SqlearnWarning, StepError
+from sqlearn.errors import SqlearnError, SqlearnWarning, StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -505,6 +505,35 @@ def test_a_step_whose_apply_fails_while_handing_over_a_frame_is_named():
         engine.chain_apply([sq.Step(), step], texts("1", "a"), "pandas")
     assert (raised.value.step, raised.value.position) == ("as_number", 2)
     assert str(raised.value).startswith("as_number (step 2) fails while running.")
+
+
+class CountedApply(sq.Step):
+    """Learns nothing and applies the column as it is, counting its
+    `to_apply` calls."""
+
+    calls = 0
+
+    def to_apply(self, x, learned):
+        """The column itself, counted."""
+        type(self).calls += 1
+        return x
+
+
+def test_a_file_failing_for_its_folder_runs_no_diagnosis(tmp_path):
+    """A write that fails for its folder is no step's failure: the chain is
+    not built or run again, one read a step, before the error is raised.
+    Break: diagnose every refused write: to_apply is called again."""
+    step = CountedApply()
+    step.apply(texts("1"), out=sq.out.parquet(tmp_path / "warm.parquet"))
+    CountedApply.calls = 0
+    step.apply(texts("1"), out=sq.out.parquet(tmp_path / "ok.parquet"))
+    calls = CountedApply.calls
+    CountedApply.calls = 0
+    with pytest.raises(SqlearnError) as raised:
+        step.apply(texts("1"), out=sq.out.parquet(tmp_path / "missing" / "o.parquet"))
+    assert not isinstance(raised.value, StepError)
+    assert str(raised.value).startswith("DuckDB could not write the file ")
+    assert CountedApply.calls == calls
 
 
 def test_a_relation_handed_back_fails_in_duckdb_unchanged():

@@ -207,7 +207,8 @@ void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
         std::string fix =
             "check that its folder exists and can be written, or choose another path.";
         if (!diagnosable(error)) {
-            // Out of memory: its own diagnosis (Part 4's Task 3), no step's.
+            // Out of memory, or the file's own failure (a missing folder):
+            // no step's, so the chain is not run again.
             throw core::UserError(std::move(what), error.Message(), std::move(fix));
         }
         throw Refused(std::move(what), error, std::move(fix));

@@ -22,9 +22,12 @@
 
 namespace sq::compose {
 
-/// Return whether DuckDB's error starts a diagnosis: anything but an
-/// interrupt, which is the user's, and running out of memory, which has a
-/// diagnosis of its own (Part 4's Task 3).
+/// Return whether DuckDB's error starts a diagnosis, by its type alone: not
+/// an interrupt, which is the user's; not running out of memory, which has a
+/// diagnosis of its own (Part 4's Task 3); and not an error no step's SQL
+/// can cause (a file or folder, a permission, the network, the connection,
+/// a transaction, a resource in use, corrupt or unusable storage), which
+/// would cost a read of the data a step for nothing.
 /// @param error DuckDB's error.
 /// @return Whether a step is looked for.
 [[nodiscard]] bool diagnosable(const duckdb::ErrorData &error);

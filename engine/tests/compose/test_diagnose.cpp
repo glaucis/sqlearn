@@ -4,6 +4,7 @@
 /// step whose own stages fail is named; a step's own method that raised is
 /// named where it is called; an interrupt during the reruns stops it.
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 #include "compose/stages.hpp"
 
 #include "core/error.hpp"
@@ -11,6 +12,8 @@
 #include "select/select.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
+#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/types.hpp"
@@ -217,4 +220,19 @@ TEST_CASE("unless_refused lets an internal error through", "[compose][diagnose]"
     CHECK_FALSE(sq::compose::detail::unless_refused([]() -> int {
                     throw sq::step::Raised("to_apply", "TypeError", "no", nullptr);
                 }).has_value());
+}
+
+TEST_CASE("an error no step can cause starts no diagnosis", "[compose][diagnose]") {
+    using duckdb::ExceptionType;
+    for (const ExceptionType type :
+         {ExceptionType::IO, ExceptionType::PERMISSION, ExceptionType::NETWORK, ExceptionType::HTTP,
+          ExceptionType::CONNECTION, ExceptionType::TRANSACTION, ExceptionType::RESOURCE_IN_USE,
+          ExceptionType::DATA_CORRUPTION, ExceptionType::FATAL, ExceptionType::INTERRUPT,
+          ExceptionType::OUT_OF_MEMORY}) {
+        CHECK(!sq::compose::diagnosable(duckdb::ErrorData(type, "no")));
+    }
+    for (const ExceptionType type : {ExceptionType::CONVERSION, ExceptionType::BINDER,
+                                     ExceptionType::CATALOG, ExceptionType::INVALID_INPUT}) {
+        CHECK(sq::compose::diagnosable(duckdb::ErrorData(type, "no")));
+    }
 }

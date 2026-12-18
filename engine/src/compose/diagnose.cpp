@@ -11,6 +11,7 @@
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
@@ -24,6 +25,8 @@
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <exception>
 #include <format>
@@ -83,10 +86,29 @@ std::optional<Failure> attempt(duckdb::Connection &con,
 } // namespace
 
 bool diagnosable(const duckdb::ErrorData &error) {
-    // Out of memory is left to its own diagnosis, which names the steps
-    // learning and the memory's fixes (Part 4's Task 3), never a step's code.
-    return error.Type() != duckdb::ExceptionType::INTERRUPT &&
-           error.Type() != duckdb::ExceptionType::OUT_OF_MEMORY;
+    using duckdb::ExceptionType;
+    static constexpr std::array no_step{
+        // The user's interrupt, never a step's.
+        ExceptionType::INTERRUPT,
+        // Left to its own diagnosis, which names the steps learning and the
+        // memory's fixes (Part 4's Task 3), never a step's code.
+        ExceptionType::OUT_OF_MEMORY,
+        // The file or the place it is written to (a missing folder, a write
+        // denied, a remote store), the connection, the database's own state:
+        // nothing a step's SQL causes, and a rerun would read the data once
+        // a step for nothing.
+        ExceptionType::IO,
+        ExceptionType::PERMISSION,
+        ExceptionType::NETWORK,
+        ExceptionType::HTTP,
+        ExceptionType::CONNECTION,
+        ExceptionType::TRANSACTION,
+        ExceptionType::RESOURCE_IN_USE,
+        ExceptionType::DATA_CORRUPTION,
+        // The database is no longer usable: nothing more is run on it.
+        ExceptionType::FATAL,
+    };
+    return std::ranges::find(no_step, error.Type()) == no_step.end();
 }
 
 std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
