@@ -178,6 +178,11 @@ struct Runs {
     int count = 1;
 };
 
+/// The reason of the exact quantiles' one sort (`Pass::reason`): the read a
+/// diagnosis of running out of memory looks for to blame the median, by
+/// sqlearn's own label, never DuckDB's text.
+inline constexpr std::string_view quantiles_sort = "the exact quantiles' sort";
+
 /// One read of the data inside a run (spec §4.4, ADR 0078), one a stage that
 /// reads it, as DuckDB's plan does: the run, the step's position (from 1)
 /// and name, the stage reading, and why the read is needed, one of `"the
@@ -344,8 +349,10 @@ copy_statement(const duckdb::SelectStatement &statement, std::string path, FileF
 /// @throws Refused When DuckDB cannot write it (its folder missing, or not
 ///     writable, or a step failing while it runs), naming the path, with
 ///     DuckDB's reason; a diagnosis may name the step (`diagnose_apply`).
-/// @throws core::UserError When DuckDB ran out of memory, left to its own
-///     diagnosis.
+/// @throws core::UserError When DuckDB failed for a reason no step's SQL
+///     causes (`diagnosable`), naming the path.
+/// @throws OutOfMemory When DuckDB ran out of memory (`applying()`), the
+///     message the bindings'.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
            const std::string &path, FileFormat format);

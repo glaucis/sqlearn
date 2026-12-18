@@ -8,24 +8,40 @@
 /// holds and convert it.
 #include "bindings/steps.hpp"
 
+#include "session/session.hpp"
+#include "session/sources.hpp"
+
+// After the session's own headers, which declare DuckDB's classes ahead:
+// the compositor's header, read first, defines them, and include-what-you-use
+// would then ask those headers to include DuckDB's (as bindings/session.cpp).
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
 #include "bindings/settings.hpp"
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 #include "core/expects.hpp"
 #include "group/group.hpp"
+#include "memory/memory.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/type_visitor.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/client_properties.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/prepared_statement.hpp"
+#include "duckdb/main/query_result.hpp"
+#include "duckdb/parallel/task_scheduler.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/python_objects.hpp"
 
@@ -1153,6 +1169,250 @@ const BoundLearned *learned_of(nb::handle step) {
                           std::format("{}.learn(data) first.", name), name, 1);
 }
 
+/// The largest row group suggested: what the Gram benchmark wrote at 200
+/// columns (docs/benchmarks/gram-streaming.md).
+constexpr std::int64_t row_group_rows = 20'000;
+
+/// The fewest rows a row group is suggested, and the step suggestions round
+/// down to.
+constexpr std::int64_t row_group_step = 1'000;
+
+/// What the Parquet files an input reads hold at their widest: the largest
+/// row group's bytes uncompressed, every column it holds, and its rows.
+struct RowGroups {
+    std::uint64_t widest = 0;
+    std::int64_t rows = 0;
+};
+
+/// Return a count with its thousands grouped, as `f"{rows:,}"` writes it.
+/// @param count The count.
+/// @return For example `"3,000,000"`.
+std::string grouped(std::int64_t count) {
+    const std::string digits = std::to_string(count);
+    std::string out;
+    const std::size_t sign = digits.starts_with('-') ? 1 : 0;
+    for (std::size_t i = 0; i < digits.size(); ++i) {
+        if (i > sign && (digits.size() - i) % 3 == 0) {
+            out += ',';
+        }
+        out += digits.at(i);
+    }
+    return out;
+}
+
+/// Return the widest row group of the Parquet files an input reads: the
+/// local files DuckDB's readers read, as #115's sources list them from the
+/// bound plan (`session::resolve`), their metadata by `parquet_metadata`,
+/// the files a parameter, never the statement's text. Only after a failure.
+/// @param con The connection, its lock held.
+/// @param sql The input's query.
+/// @return The widest row group, or none when the input reads no local file,
+///     or a file whose metadata DuckDB cannot read as Parquet.
+std::optional<RowGroups> widest_row_group(duckdb::Connection &con, const std::string &sql) {
+    const auto resolved = session::resolve(*con.context, sql);
+    if (resolved.files.empty()) {
+        return std::nullopt;
+    }
+    duckdb::vector<duckdb::Value> files;
+    files.reserve(resolved.files.size());
+    for (const std::string &file : resolved.files) {
+        files.emplace_back(file);
+    }
+    const auto prepared =
+        con.Prepare("SELECT max(size)::UBIGINT, arg_max(rows, size)::BIGINT FROM (SELECT "
+                    "sum(total_uncompressed_size) AS size, any_value(row_group_num_rows) AS rows "
+                    "FROM parquet_metadata($1) GROUP BY file_name, row_group_id)");
+    if (prepared->HasError()) {
+        return std::nullopt;
+    }
+    duckdb::vector<duckdb::Value> values;
+    values.push_back(duckdb::Value::LIST(duckdb::LogicalType::VARCHAR, std::move(files)));
+    const auto result = prepared->Execute(values);
+    if (result->HasError()) {
+        con.context->ClearInterrupt();
+        return std::nullopt;
+    }
+    const auto chunk = result->Fetch();
+    if (!chunk || chunk->size() != 1 || chunk->GetValue(0, 0).IsNull()) {
+        return std::nullopt;
+    }
+    return RowGroups{.widest = chunk->GetValue(0, 0).GetValue<std::uint64_t>(),
+                     .rows = chunk->GetValue(1, 0).GetValue<std::int64_t>()};
+}
+
+/// The facts of the connection a message's fixes are written for, read
+/// after the failure.
+struct Room {
+    std::uint64_t threads = 1;
+    std::uint64_t limit = 0;
+    std::optional<RowGroups> groups;
+};
+
+/// Read the threads, the memory limit and the input's widest row group on
+/// the session's connection. The GIL must be held; it is released while
+/// DuckDB reads.
+/// @param con The connection.
+/// @param sql The input's query.
+/// @return Them.
+Room room_of(const std::shared_ptr<duckdb::DuckDBPyConnection> &con, const std::string &sql) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+    auto &connection = con->con.GetConnection();
+    const nb::gil_scoped_release release;
+    Room room;
+    room.threads = duckdb::TaskScheduler::GetScheduler(*connection.context).NumberOfThreads();
+    room.limit = session::memory_limit(*connection.context);
+    room.groups = widest_row_group(connection, sql);
+    return room;
+}
+
+/// Join fixes as the old messages did: `a, b, or c`; one alone as it is.
+/// @param fixes The fixes, at least one.
+/// @return Them, joined.
+std::string joined(const std::vector<std::string> &fixes) {
+    std::string out;
+    for (std::size_t at = 0; at < fixes.size(); ++at) {
+        if (at > 0) {
+            out += at + 1 == fixes.size() ? ", or " : ", ";
+        }
+        out += fixes.at(at);
+    }
+    return out;
+}
+
+/// Return what ran out of memory and why, before the row groups' sentence:
+/// the steps learning in the failed run named (all of them, as DuckDB's
+/// error names no stage; "a step" when none is known), the median blamed
+/// only when one of them sorts; or the steps applying.
+/// @param failed What ran out of memory.
+/// @param chain The chain, to name the steps.
+/// @return The what and the why.
+std::pair<std::string, std::string> memory_what_why(const compose::OutOfMemory &failed,
+                                                    std::span<const step::Step *const> chain) {
+    if (failed.applying()) {
+        return {"DuckDB ran out of memory while applying the steps.",
+                "DuckDB's memory_limit is too small for the data and its steps."};
+    }
+    std::vector<std::string> named;
+    for (const std::size_t index : failed.learning()) {
+        if (index < chain.size()) {
+            named.push_back(
+                std::format("'{}' (step {})", chain.subspan(index, 1).front()->name(), index + 1));
+        }
+    }
+    std::string where = "a step";
+    if (named.size() == 1) {
+        where = "step " + named.front();
+    } else if (!named.empty()) {
+        where = "one of the steps " + named.front();
+        for (std::size_t at = 1; at < named.size(); ++at) {
+            where += ", " + named.at(at);
+        }
+    }
+    std::string why = failed.sorts()
+                          ? "an exact median or quantile sorts its column, and DuckDB's "
+                            "memory_limit is too small for it (docs/benchmarks/median-reach.md)."
+                          : std::format("DuckDB's memory_limit is too small for what {}.",
+                                        named.size() > 1 ? "the steps learn" : "the step learns");
+    return {std::format("DuckDB ran out of memory while learning {}.", where), std::move(why)};
+}
+
+/// Return the fixes of memory and threads for the connection: more memory by
+/// `sq.set_config(memory=...)` on sqlearn's own, by `SET memory_limit` on
+/// one the user passed; fewer threads, left out at one thread.
+/// @param users Whether the user passed the connection.
+/// @param threads Its threads.
+/// @return The fixes.
+std::vector<std::string> memory_fixes(bool users, std::uint64_t threads) {
+    std::vector<std::string> fixes;
+    if (users) {
+        fixes.emplace_back("give DuckDB more memory with SET memory_limit = '...' on the "
+                           "connection passed to sq.set_config(connection=...)");
+    } else {
+        fixes.emplace_back("give DuckDB more memory with sq.set_config(memory=...), whose half "
+                           "is the memory_limit of sqlearn's own connection");
+    }
+    if (threads > 1) {
+        fixes.emplace_back(users ? "run it on fewer threads with SET threads = 1 on that connection"
+                                 : "run it on fewer threads by passing a connection with SET "
+                                   "threads = 1 to sq.set_config(connection=...)");
+    }
+    return fixes;
+}
+
+/// The share of the limit a thread's row group may take before the row
+/// groups are named: half (the old `_row_groups`).
+constexpr double row_group_share = 0.5;
+
+/// The share of the limit a suggested row group takes on each thread: a
+/// quarter.
+constexpr double suggested_share = 0.25;
+
+/// Return the row groups' sentence and fix when the input reads Parquet files
+/// whose widest row group, uncompressed, times the threads is over half the
+/// limit (DuckDB reads one row group at a time on each thread, holding every
+/// column it reads, issue #68); none otherwise.
+/// @param room The connection's threads, limit and the input's row groups.
+/// @return The sentence the why gains and the fix, or none.
+std::optional<std::pair<std::string, std::string>> row_group_hint(const Room &room) {
+    const auto &groups = room.groups;
+    if (!groups || room.limit >= memory::unlimited || groups->widest == 0) {
+        return std::nullopt;
+    }
+    const double threads = static_cast<double>(room.threads);
+    const double limit = static_cast<double>(room.limit);
+    const double widest = static_cast<double>(groups->widest);
+    if (widest * threads <= limit * row_group_share) {
+        return std::nullopt;
+    }
+    // Rows a group so that each thread's group fits in a quarter of the limit.
+    const double fit =
+        static_cast<double>(groups->rows) * limit * suggested_share / (widest * threads);
+    const auto rounded = (static_cast<std::int64_t>(fit) / row_group_step) * row_group_step;
+    const auto suggest = std::max(row_group_step, std::min(row_group_rows, rounded));
+    const std::string each = room.threads == 1
+                                 ? std::string("one thread reads")
+                                 : std::format("each of {} threads reads", room.threads);
+    return std::pair{
+        std::format(" DuckDB reads a Parquet file one row group at a time on each thread, "
+                    "holding every column it reads, and the file's largest row group is {} "
+                    "uncompressed ({} rows): {} one within a memory_limit of {}.",
+                    memory::megabytes(groups->widest), grouped(groups->rows), each,
+                    memory::megabytes(room.limit)),
+        std::format("write the file with smaller row groups, such as COPY (FROM 'data.parquet') "
+                    "TO 'smaller.parquet' (FORMAT parquet, ROW_GROUP_SIZE {})",
+                    suggest)};
+}
+
+/// Refuse what ran out of memory (ADR 0078, the old `_out_of_memory` and
+/// `applying_out_of_memory`): what (`memory_what_why`), why, with the
+/// Parquet files' row groups when they are too wide (`row_group_hint`), and
+/// the fixes for the connection (`memory_fixes`), the row groups', and
+/// `approx=True` only when a step learning sorts; then DuckDB's first line.
+/// The GIL must be held.
+/// @param failed What ran out of memory.
+/// @param chain The chain, to name the steps.
+/// @param con The connection it ran on.
+/// @param sql The input's query, for its files.
+/// @throws core::UserError Always.
+[[noreturn]] void refuse_out_of_memory(const compose::OutOfMemory &failed,
+                                       std::span<const step::Step *const> chain,
+                                       const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                                       const std::string &sql) {
+    const bool users = session().user_connection() == con;
+    const Room room = room_of(con, sql);
+    auto [what, why] = memory_what_why(failed, chain);
+    std::vector<std::string> fixes = memory_fixes(users, room.threads);
+    if (auto hint = row_group_hint(room)) {
+        why += hint->first;
+        fixes.push_back(std::move(hint->second));
+    }
+    if (!failed.applying() && failed.sorts()) {
+        fixes.emplace_back("pass approx=True to the median, which is close but not exact");
+    }
+    throw core::UserError(std::move(what), std::move(why),
+                          std::format("{}. DuckDB says: {}", joined(fixes), failed.duckdb()));
+}
+
 /// Read data for a step, unkeyed: the source, kept alive by the caller, and
 /// its query.
 struct Read {
@@ -1257,7 +1517,7 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     const auto read = read_data(data, true);
     const auto con = session().connection();
     compose::Learning learning;
-    {
+    try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
         // DuckDB binds, plans and runs each run's statement; the steps' own
@@ -1265,6 +1525,9 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
         const nb::gil_scoped_release release;
         const auto input = compose::input(connection, read.sql);
         learning = compose::learn_chain(connection, input, chain, session().inspections());
+    } catch (const compose::OutOfMemory &failed) {
+        // The GIL held again and the connection's lock let go.
+        refuse_out_of_memory(failed, chain, con, read.sql);
     }
     for (std::size_t at = 0; const nb::handle step : steps) {
         nb::setattr(step, learned_attribute,
@@ -1528,7 +1791,7 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
 
 /// Return whether DuckDB's Python error, raised while a frame or array is
 /// handed over, starts a diagnosis: one of DuckDB's errors, but neither an
-/// interrupt nor running out of memory (diagnosed apart, Part 4's Task 3).
+/// interrupt nor running out of memory (explained apart, `refuse_out_of_memory`).
 /// Read by its type, never its text. The GIL must be held.
 /// @param error The error.
 /// @return Whether a step is looked for.
@@ -1537,6 +1800,24 @@ bool diagnosable(const nb::python_error &error) {
     return error.matches(duckdb_module.attr("Error")) &&
            !error.matches(duckdb_module.attr("InterruptException")) &&
            !error.matches(duckdb_module.attr("OutOfMemoryException"));
+}
+
+/// Refuse DuckDB's Python error raised while a frame or array is handed
+/// over, when it is running out of memory: as a file's (`applying`), read by
+/// its type, never its text; anything else returns. The GIL must be held.
+/// @param error The error.
+/// @param chain The chain applied.
+/// @param con The connection it ran on.
+/// @param sql The input's query.
+/// @throws core::UserError When DuckDB ran out of memory.
+void refuse_handed_over_out_of_memory(const nb::python_error &error,
+                                      std::span<const step::Step *const> chain,
+                                      const std::shared_ptr<duckdb::DuckDBPyConnection> &con,
+                                      const std::string &sql) {
+    if (error.matches(nb::module_::import_("duckdb").attr("OutOfMemoryException"))) {
+        refuse_out_of_memory(compose::OutOfMemory({}, false, true, first_line_of(error)), chain,
+                             con, sql);
+    }
 }
 
 /// Apply a chain of steps to data, handed back in the form `out=` names: the
@@ -1574,7 +1855,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     const auto read = read_data(data, false);
     const auto con = session().connection();
     std::string text;
-    {
+    try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
         // DuckDB binds the apply query and prints it; the steps' own methods
@@ -1605,6 +1886,8 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
                                     to.file.has_value());
             throw;
         }
+    } catch (const compose::OutOfMemory &failed) {
+        refuse_out_of_memory(failed, chain, con, read.sql);
     }
     if (to.file) {
         return nb::object(py_str(to.file->path));
@@ -1623,6 +1906,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     try {
         return hand_over(relation, to);
     } catch (const nb::python_error &error) {
+        refuse_handed_over_out_of_memory(error, chain, con, read.sql);
         if (!diagnosable(error)) {
             throw;
         }

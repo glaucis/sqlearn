@@ -4,6 +4,7 @@
 /// touch passed through in their order, and no learn stage. Its text, printed
 /// once by DuckDB, reads back as the same query.
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
@@ -773,6 +774,34 @@ TEST_CASE("write refuses a folder that does not exist, naming the path", "[compo
         INFO(message);
         CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
         CHECK(message.contains("Fix: "));
+    }
+}
+
+TEST_CASE("write out of memory says the steps were applying", "[compose][apply][copy]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Kept kept({"a"}, false, std::nullopt);
+    const Input input = sq::compose::input(
+        con, "SELECT i AS a, repeat(chr(65 + (i % 26)::INT), 1000) AS s FROM range(300000) r(i)");
+    const std::vector<const sq::step::Step *> steps{&kept};
+    const std::vector<Values> none{{}};
+    const auto statement = sq::compose::apply_chain(con, input, steps, none);
+    // A Parquet row group of 1,000-character texts, past a 32 MB limit with
+    // nowhere to spill.
+    for (const char *setting :
+         {"SET threads = 1", "SET temp_directory = ''", "SET memory_limit = '32MB'"}) {
+        REQUIRE_FALSE(con.Query(setting)->HasError());
+    }
+    const Folder folder;
+    try {
+        sq::compose::write(con, *statement, folder.file("wide.parquet"),
+                           sq::compose::FileFormat::parquet);
+        FAIL("write did not run out of memory");
+    } catch (const sq::compose::OutOfMemory &failed) {
+        CHECK(failed.applying());
+        CHECK(failed.learning().empty());
+        CHECK(!failed.sorts());
+        CHECK(failed.duckdb().starts_with("Out of Memory Error: "));
     }
 }
 

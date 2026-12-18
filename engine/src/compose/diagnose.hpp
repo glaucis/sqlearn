@@ -17,12 +17,57 @@
 #include "duckdb/parser/statement/select_statement.hpp"
 
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sq::compose {
+
+/// DuckDB ran out of memory in a statement sqlearn ran itself: a learn run,
+/// or a file or frame the steps are applied into. It carries the facts the
+/// bindings' message needs (ADR 0078): the steps learning in the failed run,
+/// whether one of them sorts for an exact quantile, and DuckDB's first line;
+/// DuckDB's text names no stage, so the steps are those of the run, never one
+/// found by running anything again. Never a diagnosis's own failure: a rerun
+/// that runs out of memory abandons the diagnosis (`first_failing`).
+class OutOfMemory : public std::exception {
+public:
+    /// Hold the facts.
+    /// @param learning The indices (from 0) of the steps learning in the
+    ///     failed run, in chain order; empty while applying.
+    /// @param sorts Whether one of them holds a pass whose reason is
+    ///     `quantiles_sort`.
+    /// @param applying Whether a file or frame was written, not a learn run.
+    /// @param duckdb DuckDB's first line.
+    OutOfMemory(std::vector<std::size_t> learning, bool sorts, bool applying, std::string duckdb)
+        : learning_(std::move(learning)), sorts_(sorts), applying_(applying),
+          duckdb_(std::move(duckdb)) {}
+
+    /// @return The indices (from 0) of the steps learning in the failed run.
+    [[nodiscard]] const std::vector<std::size_t> &learning() const noexcept { return learning_; }
+    /// @return Whether one of them sorts for an exact quantile.
+    [[nodiscard]] bool sorts() const noexcept { return sorts_; }
+    /// @return Whether a file or frame was written.
+    [[nodiscard]] bool applying() const noexcept { return applying_; }
+    /// @return DuckDB's first line.
+    [[nodiscard]] const std::string &duckdb() const noexcept { return duckdb_; }
+    /// @return DuckDB's first line.
+    [[nodiscard]] const char *what() const noexcept override { return duckdb_.c_str(); }
+
+private:
+    std::vector<std::size_t> learning_;
+    bool sorts_;
+    bool applying_;
+    std::string duckdb_;
+};
+
+/// Return the first line of DuckDB's message.
+/// @param error DuckDB's error.
+/// @return Its first line.
+[[nodiscard]] std::string first_line(const duckdb::ErrorData &error);
 
 /// The versions a report of sqlearn's bug names: sqlearn's, DuckDB's and
 /// Python's. Never the data, nor anything learned from it.
@@ -44,7 +89,7 @@ void set_versions(Versions versions);
 
 /// Return whether DuckDB's error starts a diagnosis, by its type alone: not
 /// an interrupt, which is the user's; not running out of memory, which has a
-/// diagnosis of its own (Part 4's Task 3); and not an error no step's SQL
+/// diagnosis of its own (`OutOfMemory`); and not an error no step's SQL
 /// can cause (a file or folder, a permission, the network, the connection,
 /// a transaction, a resource in use, corrupt or unusable storage), which
 /// would cost a read of the data a step for nothing.

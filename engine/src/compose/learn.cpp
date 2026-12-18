@@ -1143,8 +1143,10 @@ Runs planned(const Input &input, std::span<const step::Step *const> steps, Inspe
 /// @throws duckdb::InterruptException When the connection was interrupted.
 /// @throws Refused When DuckDB refuses or fails it: the diagnosis looks for
 ///     the step (`learn_chain`).
-/// @throws core::UserError When DuckDB ran out of memory, left to its own
-///     diagnosis (Part 4's Task 3).
+/// @throws OutOfMemory When DuckDB ran out of memory, with no step yet:
+///     `take` names those learning in the run.
+/// @throws core::UserError When DuckDB failed for a reason no step's SQL
+///     causes (`diagnosable`).
 duckdb::unique_ptr<duckdb::DataChunk>
 run_statement(duckdb::Connection &con, duckdb::unique_ptr<duckdb::SelectStatement> statement) {
     const auto result = con.Query(std::move(statement));
@@ -1158,6 +1160,9 @@ run_statement(duckdb::Connection &con, duckdb::unique_ptr<duckdb::SelectStatemen
         // (ClientContext::Query), so it is cleared here, or the next lookup
         // would read it as the user's interrupt.
         con.context->ClearInterrupt();
+        if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
+            throw OutOfMemory({}, false, false, first_line(error));
+        }
         if (!diagnosable(error)) {
             throw core::UserError(
                 "DuckDB refused the query that learns the steps.", result->GetError(),
@@ -1187,6 +1192,26 @@ bool waiting(std::span<const step::Step *const> steps, const std::vector<Known> 
     return false;
 }
 
+/// Return running out of memory in a run, its steps named: every step
+/// reading the data in it, as DuckDB's error names no stage, and whether one
+/// of them sorts, by its pass's reason (`quantiles_sort`), never DuckDB's
+/// text.
+/// @param built The run.
+/// @param failed What `run_statement` threw.
+/// @return It, with the run's steps.
+OutOfMemory in_run(const Built &built, const OutOfMemory &failed) {
+    std::vector<std::size_t> learning;
+    bool sorts = false;
+    const auto sorting = [](const detail::Read &read) { return read.reason == quantiles_sort; };
+    for (const Learner &learner : built.learners) {
+        if (learner.stage) {
+            learning.push_back(learner.index);
+            sorts = sorts || std::ranges::any_of(learner.stage->passes, sorting);
+        }
+    }
+    return {std::move(learning), sorts, false, failed.duckdb()};
+}
+
 /// Run a run's statement and keep what each step learning in it learned.
 /// @param con The connection.
 /// @param built The run.
@@ -1197,7 +1222,11 @@ std::vector<Pass> take(duckdb::Connection &con, Built &built, int run, std::vect
     std::vector<Pass> passes;
     duckdb::unique_ptr<duckdb::DataChunk> row;
     if (built.statement) {
-        row = run_statement(con, std::move(built.statement));
+        try {
+            row = run_statement(con, std::move(built.statement));
+        } catch (const OutOfMemory &failed) {
+            throw in_run(built, failed);
+        }
     }
     std::size_t at = 0;
     for (Learner &learner : built.learners) {

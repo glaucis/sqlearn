@@ -60,7 +60,7 @@ confirms is its §5.3.
 | `_step.py` | 4 | G3: the step contract the C++ steps implement | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
 | `_compose.py` | 4 | G3: the compositor, the one place SQL is rendered (ADR 0015), with the quantiles' sort (`_quantile_ctes`) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
 | `_plan.py` | 4 | Deleted: built in G3 Part 3 (`compose::plan_runs` on a graph of columns, `engine/src/compose/plan.*`; the runs and passes asserted in `tests/library/test_chain.py` and validated whole by `validate_chain`) | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
-| `_diagnose.py` | 4 | G3: the diagnosis of a failed run | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
+| `_diagnose.py` | 4 | Deleted: built in G3 Part 4 (`engine/src/compose/diagnose.*`: the failing step named, a built-in step's failure as sqlearn's bug, running out of memory as `compose::OutOfMemory` explained by the bindings; `tests/library/test_memory_steps.py`). Its `exploring_out_of_memory`, for G8's exploration functions, is read from git history | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
 | `_output.py` | 4 | G3: the output kinds and writing to files | The relation or data frame handed back | `_compose.py`, `_config.py`, `_errors.py` | Not profiled |
 | `out.py` | 4 | G3: none, it re-exports | All of it: `sq.out`'s names | `_output.py` | Not profiled |
 | `_model.py` | 4 | G4: the interface an outside model is reached through | The wrapper calling the outside model's methods | `_errors.py` | Not profiled |
@@ -217,7 +217,7 @@ the groups into numbered phases; that is theirs to decide.
    chain against its pipeline (`validate_chain`); `_plan.py`,
    `preprocessing/onehot.py` and `preprocessing/impute.py` deleted from
    `old_python/`, with their runners. The other rows (`_step.py`,
-   `_compose.py`, `_diagnose.py`) wait for Part 4.
+   `_compose.py`) wait for Part 4; `_diagnose.py` is deleted in Part 4.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

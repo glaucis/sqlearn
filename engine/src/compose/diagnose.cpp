@@ -49,15 +49,12 @@
 
 namespace sq::compose {
 
-namespace {
-
-/// Return the first line of DuckDB's message.
-/// @param error DuckDB's error.
-/// @return Its first line.
 std::string first_line(const duckdb::ErrorData &error) {
     const std::string &message = error.Message();
     return message.substr(0, message.find('\n'));
 }
+
+namespace {
 
 /// Bind a statement, then run it: the error of the first that fails, and
 /// whether it failed while running.
@@ -218,7 +215,7 @@ bool diagnosable(const duckdb::ErrorData &error) {
         // The user's interrupt, never a step's.
         ExceptionType::INTERRUPT,
         // Left to its own diagnosis, which names the steps learning and the
-        // memory's fixes (Part 4's Task 3), never a step's code.
+        // memory's fixes (`OutOfMemory`), never a step's code.
         ExceptionType::OUT_OF_MEMORY,
         // The file or the place it is written to (a missing folder, a write
         // denied, a remote store), the connection, the database's own state:

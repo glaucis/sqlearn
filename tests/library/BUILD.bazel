@@ -38,6 +38,8 @@ sq_pytest_files(
         "test_helpers.py": {"imports_sqlearn": True},
         # The imputer crosses the engine's binding: sqlearn is imported.
         "test_impute.py": {"imports_sqlearn": True},
+        # Running out of memory crosses the engine's binding: sqlearn is imported.
+        "test_memory_steps.py": {"imports_sqlearn": True},
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,
