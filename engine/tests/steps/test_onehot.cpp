@@ -306,6 +306,23 @@ TEST_CASE("a boolean column is named True and False, a FLOAT by DuckDB's text", 
     CHECK(floats.names == Names{"f_0.1", "f_2.0"});
 }
 
+TEST_CASE("TIMESTAMPTZ and BLOB categories are named by DuckDB's text", "[steps][onehot]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // DuckDB's own text of each value (a TIMESTAMPTZ in UTC, a BLOB with its
+    // bytes escaped), sorted as the categories are.
+    const Applied stamps = applied(con,
+                                   "SELECT * FROM (VALUES (TIMESTAMPTZ '2021-06-15 12:30:00+00'), "
+                                   "(TIMESTAMPTZ '2020-01-01 00:00:00+00')) v(t)",
+                                   chosen({"t"}));
+    CHECK(stamps.names == Names{"t_2020-01-01 00:00:00+00", "t_2021-06-15 12:30:00+00"});
+    CHECK(ints(stamps) == std::vector<std::vector<int>>{{0, 1}, {1, 0}});
+    const Applied blobs = applied(
+        con, "SELECT * FROM (VALUES ('abc'::BLOB), ('\\x00\\xFF'::BLOB)) v(b)", chosen({"b"}));
+    CHECK(blobs.names == Names{"b_\\x00\\xFF", "b_abc"});
+    CHECK(ints(blobs) == std::vector<std::vector<int>>{{0, 1}, {1, 0}});
+}
+
 TEST_CASE("a learned value missing is a bug, categories and has_null alike", "[steps][onehot]") {
     const OneHot step(std::nullopt, false);
     const sq::step::Field x{.name = "x", .type = duckdb::LogicalType::VARCHAR};

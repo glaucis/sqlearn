@@ -243,6 +243,33 @@ public:
     [[nodiscard]] bool learns() const override { return true; }
 };
 
+/// A step reading `Age` that applies nested lambdas: the outer's parameter
+/// `p` is read from the inner's body, the inner's `q` beside the column
+/// `age`, and the input holds columns named `p` and `q` too.
+class NestedLambdas final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "nested"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"Age"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return sq::expr::parse(R"(list_sum(list_transform([1.0, 2.0], lambda p: )"
+                               R"(list_sum(list_transform([10.0], lambda q: p + q + "age")))))");
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+};
+
 /// A step whose `to_apply` reads a learned name `to_learn` never gave.
 class Misread final : public sq::step::Step {
 public:
@@ -602,6 +629,35 @@ TEST_CASE("a lambda's column references point at the stage", "[compose]") {
     // Age replaced by age's values, age passed through.
     std::ranges::sort(ages);
     CHECK(ages == std::vector<double>{10.0, 30.0});
+}
+
+TEST_CASE("nested lambdas keep their parameters and point their columns", "[compose]") {
+    // The input holds columns named like both parameters. Each parameter
+    // keeps its name in every lambda inside its own, so `p` read from
+    // the inner body is the parameter, not the column of 100; the column
+    // `age` is pointed at the stage, not at `Age`.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age", 100.0 AS "p", 1000.0 AS "q")"
+                                R"( UNION ALL SELECT 3.0, 30.0, 100.0, 1000.0)");
+    const NestedLambdas nested;
+    const std::vector<const sq::step::Step *> steps{&nested};
+    const auto values = learn_chain(con, input, steps);
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
+    REQUIRE(statement);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    INFO((result->HasError() ? result->GetError() : std::string()));
+    REQUIRE(!result->HasError());
+    std::vector<double> sums;
+    while (const auto chunk = result->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            sums.push_back(chunk->GetValue(0, row).GetValue<double>());
+        }
+    }
+    // The sum over p in {1, 2} of p + 10 + age: 23 + 2 * age.
+    std::ranges::sort(sums);
+    CHECK(sums == std::vector<double>{43.0, 83.0});
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

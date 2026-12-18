@@ -87,6 +87,10 @@ public:
     [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
         ++calls_;
         seen_ = x.name;
+        if (resets_ != nullptr) {
+            // The session is reset while the step's own code runs.
+            resets_->clear();
+        }
         switch (gives_) {
         case Gives::expression:
             break;
@@ -128,7 +132,11 @@ public:
     /// Return the column `to_apply` was last given.
     [[nodiscard]] const std::string &seen() const { return seen_; }
 
+    /// Have `to_apply` empty a memory, as a session reset in its midst does.
+    void resets(Inspections &memory) { resets_ = &memory; }
+
 private:
+    Inspections *resets_ = nullptr;
     Gives gives_;
     std::optional<Kind> declared_;
     std::optional<std::string> identity_;
@@ -269,6 +277,22 @@ TEST_CASE("an inspection is remembered by identity", "[compose][inspect]") {
     memory.clear();
     CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
     CHECK(probe.calls() == 2);
+}
+
+TEST_CASE("an inspection started before a reset stores nothing in the new session",
+          "[compose][inspect]") {
+    Inspections memory;
+    Probe probe(Gives::needs_the_value, std::nullopt, "probe(cols='age')");
+    probe.resets(memory);
+    // The answer is right for the step, and kept from the session it came
+    // from alone: the memory the reset emptied stays empty.
+    CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
+    CHECK(memory.size() == 0);
+    CHECK_FALSE(memory.recall("probe(cols='age')").has_value());
+    // The next inspection, in the new session, is remembered.
+    const Probe again(Gives::needs_the_value, std::nullopt, "probe(cols='age')");
+    CHECK(kind_of(again, reaching(), memory) == Kind::dynamic);
+    CHECK(memory.size() == 1);
 }
 
 TEST_CASE("a step with no identity is inspected each time", "[compose][inspect]") {

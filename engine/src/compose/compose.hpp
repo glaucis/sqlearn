@@ -108,10 +108,18 @@ public:
     /// @return Its kind, or nothing when none is remembered.
     [[nodiscard]] std::optional<step::Kind> recall(const std::string &identity) const;
 
-    /// Remember the answer of an inspection.
+    /// Return the session this memory is in: it changes each time `clear`
+    /// forgets the answers, so an inspection takes it before it starts.
+    /// @return The generation.
+    [[nodiscard]] std::size_t generation() const;
+
+    /// Remember the answer of an inspection, unless the memory was cleared
+    /// since the inspection began: an answer of a session that has ended is
+    /// no answer of the new one.
     /// @param identity The step's identity.
     /// @param kind Its kind.
-    void remember(const std::string &identity, step::Kind kind);
+    /// @param generation The memory's generation when the inspection began.
+    void remember(const std::string &identity, step::Kind kind, std::size_t generation);
 
     /// Forget every answer, as a new session starts.
     void clear();
@@ -123,6 +131,7 @@ public:
 private:
     mutable std::mutex mutex_;
     std::unordered_map<std::string, step::Kind> kinds_;
+    std::size_t generation_ = 0;
 };
 
 /// Return whether a step is static or dynamic (spec §4.2, ADR 0075, ADR
@@ -206,6 +215,10 @@ struct Pass {
 /// step that learns nothing).
 struct Learning {
     Runs runs;
+    /// Every read of the data a run made, in the order they ran. The passes of
+    /// learning a plan the data showed unsafe, and so discarded for another,
+    /// stay: they are reads that happened, and the count reports what was read,
+    /// not what the final plan would have read.
     std::vector<Pass> passes;
     std::vector<step::Values> values;
     /// The kind each step learned as: dynamic where the data showed it so

@@ -89,14 +89,22 @@ std::optional<step::Kind> Inspections::recall(const std::string &identity) const
     return std::nullopt;
 }
 
-void Inspections::remember(const std::string &identity, step::Kind kind) {
+std::size_t Inspections::generation() const {
     const std::lock_guard lock(mutex_);
-    kinds_.insert_or_assign(identity, kind);
+    return generation_;
+}
+
+void Inspections::remember(const std::string &identity, step::Kind kind, std::size_t generation) {
+    const std::lock_guard lock(mutex_);
+    if (generation == generation_) {
+        kinds_.insert_or_assign(identity, kind);
+    }
 }
 
 void Inspections::clear() {
     const std::lock_guard lock(mutex_);
     kinds_.clear();
+    ++generation_;
 }
 
 std::size_t Inspections::size() const {
@@ -114,9 +122,12 @@ step::Kind kind_of(const step::Step &step, const step::Schema &reaching, Inspect
             return *known;
         }
     }
+    // Taken before the inspection: a session reset while a step's own code
+    // runs makes its answer one of a session that has ended.
+    const std::size_t generation = memory.generation();
     const step::Kind kind = inspect(step, reaching);
     if (identity) {
-        memory.remember(*identity, kind);
+        memory.remember(*identity, kind, generation);
     }
     return kind;
 }

@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <deque>
 #include <exception>
+#include <iterator>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -571,22 +572,41 @@ TEST_CASE("an empty chain is one run", "[compose][plan]") {
 
 namespace {
 
-/// A generated step: its kind, what it reads, and what it creates.
+/// How a generated static step answers for a column.
+enum class Answer : unsigned char {
+    itself = 0, ///< The column itself, unchanged.
+    cast = 1,   ///< The column cast to text: the name stays, the type is lost.
+    split = 2,  ///< Two labelled outputs, `low` and `high`, replacing the column.
+};
+
+/// A generated step: its kind, what it reads, what it creates and how it
+/// writes.
 struct Drawn {
     bool is_dynamic = false;
     /// 0 every column; 1 to 4 one of the input's names, by place; 5 the
     /// numeric columns; 6 the text ones.
     int reads = 0;
-    /// What a dynamic step creates: 0 any type, 1 INTEGER, 2 VARCHAR.
+    /// What a dynamic step creates: 0 any type, 1 INTEGER, 2 VARCHAR. What
+    /// the labelled outputs of a static step are.
     int creates = 0;
+    /// Keeps the columns it reads, adding its outputs beside them.
+    bool keep = false;
+    /// A dynamic step writing each input back under its own name.
+    bool keeps_inputs = false;
+    /// A dynamic step, with `keep`, adding a copy of each input.
+    bool copies_inputs = false;
+    /// A static step's answer for a column (`Answer`).
+    int answer = 0;
 };
 
-/// A column as the oracle sees it: its name (empty when not known), its
-/// type (nothing for any) and the step that last wrote it (-1 the input).
+/// A column as the oracle sees it: its name (empty for a group not known),
+/// its type (nothing for any), the run it is ready in and the steps it comes
+/// from, ascending.
 struct Seen {
     std::string name;
     std::optional<duckdb::LogicalType> type;
-    int writer = -1;
+    int ready = 0;
+    std::vector<int> from;
 };
 
 /// Return whether a type is numeric, as `numeric()` chooses.
@@ -599,7 +619,7 @@ bool numeric(const duckdb::LogicalType &type) {
 /// The input's names, by place, as a drawn step names one.
 constexpr std::array<std::string_view, 4> drawn_names{"age", "income", "city", "town"};
 
-/// Return the type a drawn dynamic step creates.
+/// Return the type a drawn step creates.
 /// @param step The step.
 /// @return INTEGER, VARCHAR, or nothing for any type.
 std::optional<duckdb::LogicalType> created(const Drawn &step) {
@@ -636,81 +656,204 @@ bool reads(const Drawn &step, const Seen &column, const std::vector<Seen> &colum
     return step.reads == 5 ? numeric(*column.type) : *column.type == duckdb::LogicalType::VARCHAR;
 }
 
-/// Return the columns after a drawn step: a static step rewrites what it
-/// reads in place (an unknown group then of any type); a dynamic step takes away what it certainly
-/// reads (a selector may read only part of an unknown group, whose rest stays), then adds one
-/// unknown group of the type it creates when it read anything.
+/// Return the union of two ascending sets of steps.
+/// @param left One set.
+/// @param right The other.
+/// @return Their union, ascending.
+std::vector<int> united(const std::vector<int> &left, const std::vector<int> &right) {
+    std::vector<int> out;
+    std::ranges::set_union(left, right, std::back_inserter(out));
+    return out;
+}
+
+/// What the oracle says of a chain.
+struct Expected {
+    std::vector<int> learn;
+    std::vector<std::vector<int>> depends;
+    int feed = 0;
+};
+
+/// The chain as the oracle walks it: the columns reaching the next step and
+/// those a dynamic step took away.
+struct Walk {
+    std::vector<Seen> columns;
+    std::vector<Seen> removed;
+};
+
+/// Write what a dynamic step makes of one column it reads, beside the column
+/// itself (kept by the caller with `keep`).
 /// @param step The step.
-/// @param me Its index.
-/// @param columns The columns reaching it.
-/// @param read Which of them it reads.
-/// @return The columns after it.
-std::vector<Seen> after(const Drawn &step, int me, const std::vector<Seen> &columns,
-                        const std::vector<bool> &read) {
-    std::vector<Seen> next;
-    next.reserve(columns.size() + 1);
-    bool any = false;
-    for (std::size_t c = 0; c < columns.size(); ++c) {
-        any = any || read.at(c);
-        Seen column = columns.at(c);
-        if (read.at(c) && !step.is_dynamic) {
-            column.writer = me;
-            if (column.name.empty()) {
-                // A static step may change an unknown group's type.
-                column.type = std::nullopt;
-            }
+/// @param column The column.
+/// @param ready The run its outputs are ready in.
+/// @param from The steps they come from.
+/// @param walk The chain: the columns taken away are added to it.
+/// @param next The columns after the step, added to.
+void write_dynamic_column(const Drawn &step, const Seen &column, int ready,
+                          const std::vector<int> &from, Walk &walk, std::vector<Seen> &next) {
+    if (step.keeps_inputs) {
+        if (!step.keep) {
+            next.push_back(
+                {.name = column.name, .type = column.type, .ready = ready, .from = from});
         }
-        const bool taken =
-            read.at(c) && step.is_dynamic && (!column.name.empty() || step.reads == 0);
-        if (!taken) {
+    } else if (column.name.empty() && step.reads != 0) {
+        // A selector may read only part of an unknown group: the rest stays.
+        if (!step.keep) {
             next.push_back(column);
         }
+    } else if (!step.keep) {
+        walk.removed.push_back(
+            {.name = column.name, .type = column.type, .ready = ready, .from = from});
     }
-    if (step.is_dynamic && any) {
-        next.push_back({.name = "", .type = created(step), .writer = me});
+    if (step.keep && step.copies_inputs) {
+        next.push_back({.name = "", .type = column.type, .ready = ready, .from = from});
     }
-    return next;
+}
+
+/// Write a dynamic step: what it reads is taken away (kept with `keep`,
+/// written again with `keeps_inputs`, copied with `keep` and `copies_inputs`),
+/// except a part of an unknown group a selector may not read; then one unknown
+/// group of the type it creates when it read anything.
+/// @param step The step.
+/// @param read Which columns it reads.
+/// @param ready The run its outputs are ready in.
+/// @param from The steps they come from.
+/// @param walk The chain, rewritten.
+void write_dynamic(const Drawn &step, const std::vector<bool> &read, int ready,
+                   const std::vector<int> &from, Walk &walk) {
+    std::vector<Seen> next;
+    bool wrote = false;
+    for (std::size_t c = 0; c < walk.columns.size(); ++c) {
+        const Seen column = walk.columns.at(c);
+        if (!read.at(c) || step.keep) {
+            next.push_back(column);
+        }
+        if (read.at(c)) {
+            wrote = true;
+            write_dynamic_column(step, column, ready, from, walk, next);
+        }
+    }
+    if (wrote) {
+        next.push_back({.name = "", .type = created(step), .ready = ready, .from = from});
+    }
+    walk.columns = std::move(next);
+}
+
+/// Write what a static step makes of one column it reads.
+/// @param step The step.
+/// @param column The column.
+/// @param made The name of a column the step creates: empty when not known.
+/// @param ready The run its outputs are ready in.
+/// @param from The steps they come from.
+/// @param next The columns after the step, added to.
+void write_static_column(const Drawn &step, const Seen &column, const std::string &made, int ready,
+                         const std::vector<int> &from, std::vector<Seen> &next) {
+    const auto answer = static_cast<Answer>(step.answer);
+    if (column.name.empty()) {
+        next.push_back({.name = "", .type = std::nullopt, .ready = ready, .from = from});
+    } else if (answer == Answer::split) {
+        next.push_back({.name = made, .type = created(step), .ready = ready, .from = from});
+        next.push_back({.name = made, .type = created(step), .ready = ready, .from = from});
+    } else {
+        const auto type = answer == Answer::itself ? column.type : std::nullopt;
+        next.push_back(
+            {.name = step.keep ? made : column.name, .type = type, .ready = ready, .from = from});
+    }
+}
+
+/// Write a static step: each column it reads is replaced by its answer (an
+/// unknown group by one of a type now unknown), kept beside its outputs with
+/// `keep`. A column it creates is known by its name only when every column
+/// reaching the step is.
+/// @param step The step.
+/// @param read Which columns it reads.
+/// @param ready The run its outputs are ready in.
+/// @param from The steps they come from.
+/// @param walk The chain, rewritten.
+void write_static(const Drawn &step, const std::vector<bool> &read, int ready,
+                  const std::vector<int> &from, Walk &walk) {
+    const bool known =
+        std::ranges::none_of(walk.columns, [](const Seen &column) { return column.name.empty(); });
+    const std::string made = known ? "made" : "";
+    std::vector<Seen> next;
+    for (std::size_t c = 0; c < walk.columns.size(); ++c) {
+        if (!read.at(c) || step.keep) {
+            next.push_back(walk.columns.at(c));
+        }
+        if (read.at(c)) {
+            write_static_column(step, walk.columns.at(c), made, ready, from, next);
+        }
+    }
+    walk.columns = std::move(next);
+}
+
+/// Work out what a drawn step reads, the run it learns in and the steps it
+/// depends on: those its read columns come from, every step before it with no
+/// cols, and those that took away a column its selector may have read.
+/// @param step The step.
+/// @param at Its place in the chain.
+/// @param walk The chain so far.
+/// @param read Set to which columns it reads.
+/// @param learn Set to the run it learns in.
+/// @return The steps it depends on, ascending.
+std::vector<int> depending(const Drawn &step, std::size_t at, const Walk &walk,
+                           std::vector<bool> &read, int &learn) {
+    std::vector<int> depends;
+    for (std::size_t c = 0; c < walk.columns.size(); ++c) {
+        read.at(c) = reads(step, walk.columns.at(c), walk.columns);
+        if (read.at(c)) {
+            learn = std::max(learn, walk.columns.at(c).ready);
+            depends = united(depends, walk.columns.at(c).from);
+        }
+    }
+    if (step.reads == 0) {
+        depends.clear();
+        for (std::size_t before = 0; before < at; ++before) {
+            depends.push_back(static_cast<int>(before));
+        }
+        return depends;
+    }
+    for (const Seen &gone : walk.removed) {
+        if (reads(step, gone, walk.columns)) {
+            depends = united(depends, gone.from);
+        }
+    }
+    return depends;
 }
 
 /// The rule, written once (ADR 0074): a step learns in the run after the
 /// last dynamic step it reads from, through any chain of static ones, so the
-/// runs are the longest chain of dependent dynamic steps; the output needs
-/// every column, so the count is one more than the last such chain ending
-/// in a column that reaches it.
+/// runs are the longest chain of dependent dynamic steps; it depends on the
+/// steps its read columns come from (every step before it with no cols, and
+/// the steps that took away a column its selector may have read); the output
+/// needs every column, so the count is one more than the last run a column
+/// reaching it is ready in.
 /// @param drawn The chain.
-/// @return Each step's learn run, then the count, last.
-std::vector<int> oracle(const std::vector<Drawn> &drawn) {
-    std::vector<Seen> columns;
+/// @return Each step's learn run and dependencies, and the run feeding the output.
+Expected oracle(const std::vector<Drawn> &drawn) {
+    Walk walk;
     for (const Field &field : input()) {
-        columns.push_back({.name = field.name, .type = field.type, .writer = -1});
+        walk.columns.push_back({.name = field.name, .type = field.type, .ready = 0, .from = {}});
     }
-    // The run each step's outputs are ready in: its learn run, or the run
-    // after for a dynamic step, the end of the chain of dynamic steps
-    // behind it.
-    std::vector<int> ready;
-    std::vector<int> learn;
+    Expected expected;
     for (std::size_t at = 0; at < drawn.size(); ++at) {
-        std::vector<bool> read(columns.size());
-        int run = 0;
-        for (std::size_t c = 0; c < columns.size(); ++c) {
-            read.at(c) = reads(drawn.at(at), columns.at(c), columns);
-            const int writer = columns.at(c).writer;
-            if (read.at(c) && writer >= 0) {
-                run = std::max(run, ready.at(static_cast<std::size_t>(writer)));
-            }
-        }
-        learn.push_back(run);
-        ready.push_back(run + (drawn.at(at).is_dynamic ? 1 : 0));
-        columns = after(drawn.at(at), static_cast<int>(at), columns, read);
-    }
-    int feed = 0;
-    for (const Seen &column : columns) {
-        if (column.writer >= 0) {
-            feed = std::max(feed, ready.at(static_cast<std::size_t>(column.writer)));
+        const Drawn &step = drawn.at(at);
+        std::vector<bool> read(walk.columns.size());
+        int learn = 0;
+        const std::vector<int> depends = depending(step, at, walk, read, learn);
+        expected.learn.push_back(learn);
+        expected.depends.push_back(depends);
+        const int ready = learn + (step.is_dynamic ? 1 : 0);
+        const std::vector<int> from = united(depends, {static_cast<int>(at)});
+        if (step.is_dynamic) {
+            write_dynamic(step, read, ready, from, walk);
+        } else {
+            write_static(step, read, ready, from, walk);
         }
     }
-    learn.push_back(feed + 1);
-    return learn;
+    for (const Seen &column : walk.columns) {
+        expected.feed = std::max(expected.feed, column.ready);
+    }
+    return expected;
 }
 
 /// Return the test step a drawn step stands for.
@@ -725,7 +868,17 @@ Spec spec_of(const Drawn &step) {
     } else if (step.reads == 6) {
         cols = Selector::string();
     }
-    return step.is_dynamic ? dynamic(cols, created(step)) : stable(cols);
+    Spec spec = step.is_dynamic ? dynamic(cols, created(step)) : stable(cols);
+    spec.keep = step.keep;
+    spec.keeps_inputs = step.keeps_inputs;
+    spec.copies_inputs = step.copies_inputs;
+    if (!step.is_dynamic) {
+        spec.creates = created(step);
+        spec.gives = step.answer == static_cast<int>(Answer::cast)    ? Gives::casts
+                     : step.answer == static_cast<int>(Answer::split) ? Gives::outputs
+                                                                      : Gives::expression;
+    }
+    return spec;
 }
 
 } // namespace
@@ -737,12 +890,18 @@ TEST_CASE("the runs are the longest chain of dependent dynamic steps", "[compose
         const auto choice = [](int count) {
             return rc::gen::resize(rc::kNominalSize, rc::gen::inRange(0, count));
         };
+        const auto flag = [] {
+            return rc::gen::resize(rc::kNominalSize, rc::gen::arbitrary<bool>());
+        };
         const auto length = static_cast<std::size_t>(*choice(9));
         const auto drawn = *rc::gen::container<std::vector<Drawn>>(
-            length,
-            rc::gen::build<Drawn>(rc::gen::set(&Drawn::is_dynamic, rc::gen::arbitrary<bool>()),
-                                  rc::gen::set(&Drawn::reads, choice(7)),
-                                  rc::gen::set(&Drawn::creates, choice(3))));
+            length, rc::gen::build<Drawn>(rc::gen::set(&Drawn::is_dynamic, flag()),
+                                          rc::gen::set(&Drawn::reads, choice(7)),
+                                          rc::gen::set(&Drawn::creates, choice(3)),
+                                          rc::gen::set(&Drawn::keep, flag()),
+                                          rc::gen::set(&Drawn::keeps_inputs, flag()),
+                                          rc::gen::set(&Drawn::copies_inputs, flag()),
+                                          rc::gen::set(&Drawn::answer, choice(3))));
         std::vector<Spec> specs;
         specs.reserve(drawn.size());
         for (const Drawn &step : drawn) {
@@ -753,11 +912,15 @@ TEST_CASE("the runs are the longest chain of dependent dynamic steps", "[compose
         RC_ASSERT(runs.steps.size() == drawn.size());
         for (std::size_t at = 0; at < drawn.size(); ++at) {
             const auto &got = runs.steps.at(at);
-            RC_ASSERT(got.learn_run == want.at(at));
-            RC_ASSERT(got.apply_run == want.at(at) + (drawn.at(at).is_dynamic ? 1 : 0));
+            RC_ASSERT(got.learn_run == want.learn.at(at));
+            RC_ASSERT(got.apply_run == want.learn.at(at) + (drawn.at(at).is_dynamic ? 1 : 0));
+            RC_ASSERT(got.depends_on == want.depends.at(at));
         }
-        RC_ASSERT(runs.count == want.back());
-        RC_ASSERT(runs.feed_run == runs.count - 1);
+        // The output needs every column, so it is fed in the last run any is
+        // ready in, and that is the last run: the oracle's own, not a count
+        // read back from the planner.
+        RC_ASSERT(runs.feed_run == want.feed);
+        RC_ASSERT(runs.count == want.feed + 1);
     });
 }
 

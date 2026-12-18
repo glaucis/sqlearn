@@ -767,6 +767,29 @@ def test_a_step_declares_static_as_an_attribute():
     assert engine._step_declarations(Raising()) == (None, None, False, False)
 
 
+def test_an_instance_attribute_overrides_the_class_declaration():
+    """An attribute set on the instance wins over the class's: a class with
+    `static = True` whose instance says it is not static is dynamic, and one
+    whose instance sets `dynamic = True` over `static = None` is too.
+    Break: read the declarations from the class: both stay static.
+    """
+
+    class Declared(Raising):
+        static = True
+
+        def __init__(self, **own):
+            super().__init__()
+            vars(self).update(own)
+
+    assert engine._step_kind(Declared(), ages(1)) == "static"
+    not_static = Declared(static=False)
+    assert engine._step_kind(not_static, ages(1)) == "dynamic"
+    assert engine._step_declarations(not_static)[0] == "dynamic"
+    dynamic = Declared(static=None, dynamic=True)
+    assert engine._step_kind(dynamic, ages(1)) == "dynamic"
+    assert engine._step_declarations(dynamic)[0] == "dynamic"
+
+
 def test_a_setting_may_decide_the_declaration():
     """An instance attribute set in `__init__` declares, over the class's."""
     assert engine._step_kind(Settled(labels=True), ages(1)) == "dynamic"
