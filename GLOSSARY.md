@@ -187,13 +187,16 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   a learned value read, the two sets answered otherwise) the stronger test
   follows: the references again, a different answer refused as no deterministic
   code, then each extreme constant the learned types take (NULL, 0, NaN, the
-  infinities, the largest value, the empty text), any difference or raise making
-  it dynamic (#126). The answer is kept for the session by the step's class and
-  settings, a planning guess: once a step planned static learns, its answer with
-  its real values is compared with its answer with references on every column it
-  read, and a difference makes it dynamic, learned again (or, declared static,
-  refused). A step learned again as dynamic where the inspection said static is
-  applied as it learned.
+  infinities, the largest finite value, the empty text), any difference or raise
+  making it dynamic (#126). They expose a branch on the expression's text or
+  tree, and on `.value` only where the constant reaches Python as a literal (not
+  NaN, the infinities, or the zeros of HUGEINT, UHUGEINT, DECIMAL and FLOAT,
+  which cross as casts or written SQL). The answer is kept for the session by
+  the step's class and settings, a planning guess: once a step planned static
+  learns, its answer with its real values is compared with its answer with
+  references on every column it read, and a difference makes it dynamic, learned
+  again (or, declared static, refused). A step learned again as dynamic where
+  the inspection said static is applied as it learned.
 - **Run:** one statement that learns the steps whose learn run it is, in
   order, each from the output of the steps before it. A run splits only where
   a dynamic step's learned values decide columns a later step reads. A chain's

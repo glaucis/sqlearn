@@ -156,8 +156,13 @@ private:
 /// test (#126): the references asked again, a different answer or a failure
 /// once only refused; then, when the two sets agreed, one set an extreme
 /// constant the learned types take (NULL, 0, NaN, the infinities, the
-/// largest value, the empty text), a different answer or a failure making
-/// an undeclared step dynamic and a declared one's different answer a lie.
+/// largest finite value, the empty text), a different answer or a failure
+/// making an undeclared step dynamic and a declared one's different answer
+/// a lie. The extremes expose a branch on the answer's tree or a value's
+/// text; a Python step reading a constant's `.value` sees it only where the
+/// bridge hands the constant over as a literal (NaN crosses as a cast, the
+/// infinities as written SQL, the zeros of HUGEINT, UHUGEINT, DECIMAL and
+/// FLOAT as casts).
 /// A step declaring both kinds is refused by the planner and `learn_chain`,
 /// not here.
 /// @param step The step.

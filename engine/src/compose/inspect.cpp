@@ -550,9 +550,25 @@ std::optional<duckdb::Value> empty_text(const duckdb::LogicalType &type) {
     return std::nullopt;
 }
 
+/// Return a number's largest finite value: DuckDB's maximum of an integer
+/// or a DECIMAL, `std::numeric_limits`' of a FLOAT or a DOUBLE (DuckDB's is
+/// infinity there, which has a set of its own).
+/// @param type The type.
+/// @return It, or nothing for a type that is no number.
+std::optional<duckdb::Value> largest(const duckdb::LogicalType &type) {
+    if (type.id() == duckdb::LogicalTypeId::FLOAT) {
+        return duckdb::Value::FLOAT(std::numeric_limits<float>::max());
+    }
+    if (type.id() == duckdb::LogicalTypeId::DOUBLE) {
+        return duckdb::Value::DOUBLE(std::numeric_limits<double>::max());
+    }
+    return type.IsNumeric() ? std::optional(duckdb::Value::MaximumValue(type)) : std::nullopt;
+}
+
 /// Return an extreme constant of a type, where the type allows it: NULL for
-/// every type; 0 and the largest value for a number (an integer, a DECIMAL,
-/// a FLOAT or a DOUBLE); NaN and both infinities for a FLOAT or a DOUBLE;
+/// every type; 0 and the largest finite value for a number (an integer, a
+/// DECIMAL, a FLOAT or a DOUBLE); NaN and both infinities for a FLOAT or a
+/// DOUBLE;
 /// the empty text for a VARCHAR or a BLOB.
 /// @param extreme The extreme.
 /// @param type The type.
@@ -566,8 +582,7 @@ std::optional<duckdb::Value> extreme_of(Extreme extreme, const duckdb::LogicalTy
             return type.IsNumeric() ? std::optional(duckdb::Value::BIGINT(0).DefaultCastAs(type))
                                     : std::nullopt;
         case Extreme::largest:
-            return type.IsNumeric() ? std::optional(duckdb::Value::MaximumValue(type))
-                                    : std::nullopt;
+            return largest(type);
         case Extreme::empty:
             return empty_text(type);
         case Extreme::nan:

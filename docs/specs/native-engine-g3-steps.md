@@ -271,16 +271,19 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
   otherwise), the stronger test follows, declared or not: the references are
   asked again, and a different answer (or a raise once only) is refused as no
   deterministic code, naming the step; then, when the two sets agreed, each
-  extreme constant the learned types take (NULL; 0 and the largest value of a
-  number; NaN and both infinities of a FLOAT or DOUBLE; the empty text of a
-  VARCHAR or BLOB), a different answer or a raise making the step dynamic
-  (declared static, a different answer is refused naming the value; a raise is
-  left to learning). The extra calls happen once per class and settings, then
-  are remembered (#126, amended 2026-12-18). Once a step planned static learns,
-  the same comparison runs on every column it read with its real values: a
-  difference makes it dynamic, learned again with every step after it, or,
-  declared static, refused. How the placeholders are made in C++ and handed to
-  Python is the builder's.
+  extreme constant the learned types take (NULL; 0 and the largest finite value
+  of a number; NaN and both infinities of a FLOAT or DOUBLE; the empty text of a
+  VARCHAR or BLOB), which exposes a branch on the expression's text or tree, and
+  on a constant's `.value` only where it reaches Python as a literal (NaN
+  crosses as a cast, the infinities as written SQL, and the zeros of HUGEINT,
+  UHUGEINT, DECIMAL and FLOAT as casts, none with `.value`), a different answer
+  or a raise making the step dynamic (declared static, a different answer is
+  refused naming the value; a raise is left to learning). The extra calls happen
+  once per class and settings, then are remembered (#126, amended 2026-12-18).
+  Once a step planned static learns, the same comparison runs on every column it
+  read with its real values: a difference makes it dynamic, learned again with
+  every step after it, or, declared static, refused. How the placeholders are
+  made in C++ and handed to Python is the builder's.
 - **Built-in steps are C++**, implementing the same contract through a C++
   interface; a Python step reaches the compositor through the bindings, which
   call its methods and bridge its expressions as G1 does (the native engine

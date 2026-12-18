@@ -23,6 +23,7 @@
 #include <array>
 #include <cstddef>
 #include <exception>
+#include <limits>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -63,7 +64,8 @@ enum class Gives : unsigned char {
     zero_guard,      ///< The column itself when `low` is a known 0, else minus it.
     raises_at_zero,  ///< A failure when `low` is a known 0, else minus it.
     stops_at_zero,   ///< The user's interrupt when `low` is a known 0, else minus it.
-    raises_once      ///< A failure on the first call alone, else minus `low`.
+    raises_once,     ///< A failure on the first call alone, else minus `low`.
+    largest_guard    ///< The column itself when `low` is the largest finite DOUBLE.
 };
 
 /// A step whose `to_apply` gives what it is told to, and counts its calls.
@@ -145,6 +147,7 @@ public:
         case Gives::raises_at_zero:
         case Gives::stops_at_zero:
         case Gives::raises_once:
+        case Gives::largest_guard:
             if (auto given = stronger(x, learned, zero)) {
                 return std::move(*given);
             }
@@ -193,6 +196,13 @@ public:
                 throw std::runtime_error("only the first time");
             }
             return std::nullopt;
+        case Gives::largest_guard: {
+            const duckdb::Value *low = learned.value("low");
+            const bool largest = low != nullptr && !low->IsNull() &&
+                                 low->type() == duckdb::LogicalType::DOUBLE &&
+                                 low->GetValue<double>() == std::numeric_limits<double>::max();
+            return largest ? std::optional<Applied>(sq::expr::column(x.name)) : std::nullopt;
+        }
         case Gives::expression:
         case Gives::outputs:
         case Gives::throws:
@@ -689,4 +699,16 @@ TEST_CASE("a user's step declared static branching on an extreme is refused nami
     raising.users();
     CHECK(kind_of(raising, reaching(), memory, connected.context()) == Kind::stable);
     CHECK(memory.size() == 0);
+}
+
+TEST_CASE("the largest extreme of a DOUBLE is its largest finite value", "[compose][inspect]") {
+    // Infinity has its own set; the largest is the finite one, so a branch
+    // on it (`if low == DBL_MAX`) is seen.
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::largest_guard, std::nullopt, "largest_guard()");
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    // References twice, the constants, NULL, 0, NaN, both infinities, then
+    // the largest, where it differs.
+    CHECK(probe.calls() == 9);
 }

@@ -10,6 +10,7 @@ import copy
 import datetime
 import decimal
 import gc
+import math
 import threading
 import warnings
 from typing import cast
@@ -1574,6 +1575,9 @@ class ZeroSpread(sq.Step):
 
     def to_apply(self, x, learned):
         """x - mean when the spread is zero, else (x - mean) / std."""
+        # `.value` is duckdb's `Lit.value`: the 0 stand-in of a DOUBLE
+        # reaches Python as a literal (`Lit`), so its number is readable;
+        # a reference (`Col`) has none.
         spread = getattr(learned.std, "value", learned.std)
         if isinstance(spread, float) and spread == 0:
             return x - learned.mean
@@ -1732,3 +1736,33 @@ def test_a_step_in_no_doubt_is_asked_once_a_set_once_a_session():
     for _ in range(3):
         assert engine._step_kind(ReadsNothing(["age"]), ages(1)) == "static"
     assert ReadsNothing.calls == 2
+
+
+class InfiniteTop(sq.Step):
+    """Branch on whether the learned largest value is infinite, read from
+    the constant's `.value` where it has one."""
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """The column itself for an infinite top, else x - top."""
+        top = getattr(learned.top, "value", None)
+        if isinstance(top, float) and math.isinf(top):
+            return x
+        return x - learned.top
+
+
+def test_a_branch_on_an_infinity_read_through_value_is_not_seen():
+    """The extremes reach a branch on the expression's text or tree, and on
+    `.value` only where the constant reaches Python as a literal: NaN
+    crosses as a cast and the infinities as written SQL, with no `.value`,
+    so this step is inspected static (and learns and applies by the same
+    path, so its answer is not wrong for finite data). Break: hand the
+    infinities over as literals: dynamic.
+    ASSUMPTION: the handover is left as it is (the controller's ruling of
+    2026-12-18, for ADR 0103)."""
+    assert engine._step_kind(InfiniteTop(["age"]), ages(1, 5)) == "static"
+    step = InfiniteTop(["age"]).learn(ages(1, 5))
+    assert relation(step.apply(ages(1, 5))).fetchall() == [(-4,), (0,)]
