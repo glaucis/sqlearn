@@ -57,7 +57,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -146,6 +145,76 @@ private:
     std::vector<std::string> labels_;
 };
 
+/// A step learning `v` over `x` that declares the kind it is given and
+/// keeps whether `to_apply` was handed its values as values.
+class Kinded final : public sq::step::Step {
+public:
+    explicit Kinded(sq::step::Kind kind) : kind_(kind) {}
+
+    [[nodiscard]] std::string name() const override { return "kinded"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        Learns learns;
+        learns.push_back({.name = "v", .aggregate = sq::expr::call("max", std::move(args))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        as_values_ = learned.as_values();
+        (void)x;
+        return learned["v"].Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<sq::step::Kind> declared() const override { return kind_; }
+
+    /// Return whether the last `to_apply` took its values as values.
+    [[nodiscard]] bool as_values() const { return as_values_; }
+
+private:
+    sq::step::Kind kind_;
+    mutable bool as_values_ = false;
+};
+
+/// A step learning nothing whose output is the expression it is given, as
+/// a broken step of ADR 0075 writes one: a column the data lacks, or a
+/// function DuckDB lacks.
+class Broken final : public sq::step::Step {
+public:
+    explicit Broken(sq::expr::Tree output) : output_(std::move(output)) {}
+
+    [[nodiscard]] std::string name() const override { return "broken"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return output_->Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+private:
+    sq::expr::Tree output_;
+};
+
 /// A step learning nothing that adds one to each column it reads, with the
 /// `keep` and `suffix` it is given.
 class Kept final : public sq::step::Step {
@@ -225,8 +294,7 @@ std::string apply_text(duckdb::Connection &con, std::string_view sql, const sq::
                        std::span<const Values> values) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::apply_statement(input, chain, values);
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
     REQUIRE(statement);
     return sq::compose::apply_sql(*statement, con);
 }
@@ -356,7 +424,6 @@ TEST_CASE("a learned value nested 250 levels deep reads back, written in time sh
     // of 10 statements each.
     const Input input = sq::compose::input(con, "SELECT 1 AS x");
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const auto seconds = [&](const duckdb::Value &value) {
         const std::vector<Values> values{{{.column = "x", .values = {{"v", value}}}}};
         auto fastest = std::chrono::steady_clock::duration::max();
@@ -364,7 +431,7 @@ TEST_CASE("a learned value nested 250 levels deep reads back, written in time sh
         for (int run = 0; run < 20; ++run) {
             const auto start = std::chrono::steady_clock::now();
             for (int statement = 0; statement < 10; ++statement) {
-                printed += sq::compose::apply_statement(input, chain, values)->ToString().size();
+                printed += sq::compose::apply_chain(con, input, steps, values)->ToString().size();
             }
             fastest = std::min(fastest, std::chrono::steady_clock::now() - start);
         }
@@ -427,11 +494,10 @@ TEST_CASE("apply has no learn stage", "[compose][apply]") {
     const Written first({"x"}, true);
     const Written second({"y"}, true);
     const std::vector<const sq::step::Step *> steps{&first, &second};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> values{
         {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(10.0)}}}},
         {{.column = "y", .values = {{"v", duckdb::Value::DOUBLE(20.0)}}}}};
-    const auto statement = sq::compose::apply_statement(input, chain, values);
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
     REQUIRE(statement);
     CHECK(stages_of(*statement) ==
           std::vector<std::string>{"source", "s01_written", "s02_written"});
@@ -465,16 +531,16 @@ TEST_CASE("a created column clashing without regard to case is numbered, as ADR 
     REQUIRE_FALSE(second->HasError());
     CHECK(names_of(*second) == std::vector<std::string>{"x", "x_a_4", "x_A_3", "x_a", "x_a_2"});
 
-    // The next step sees the same names.
+    // The next step sees the same names: it reads city_oslo_2, which a
+    // column that does not reach it would refuse.
     const Input input = sq::compose::input(con, "SELECT 'Oslo' AS city");
     const Labelled after({"city_oslo_2"}, {""});
     const std::vector<const sq::step::Step *> steps{&cities, &after};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    std::vector<std::string> seen;
-    for (const Field &field : chain.at(1).schema) {
-        seen.push_back(field.name);
-    }
-    CHECK(seen == std::vector<std::string>{"city_Oslo", "city_oslo_2", "city_NULL"});
+    const std::vector<Values> nothing{{}, {}};
+    const auto statement = sq::compose::apply_chain(con, input, steps, nothing);
+    const auto chained = con.Query(sq::compose::apply_sql(*statement, con));
+    REQUIRE_FALSE(chained->HasError());
+    CHECK(names_of(*chained) == std::vector<std::string>{"city_Oslo", "city_oslo_2", "city_NULL"});
 }
 
 TEST_CASE("keep keeps the column under its own name and adds the output beside it",
@@ -512,9 +578,10 @@ TEST_CASE("a suffix without keep is refused, naming the step and its position",
     const Input input = sq::compose::input(con, "SELECT 1 AS age");
     const Kept step({"age"}, false, "z");
     const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Values> none{{}};
     try {
-        (void)sq::compose::place(con, input, steps);
-        FAIL("place did not refuse a suffix without keep");
+        (void)sq::compose::apply_chain(con, input, steps, none);
+        FAIL("apply did not refuse a suffix without keep");
     } catch (const sq::core::StepError &error) {
         CHECK(error.step() == "kept");
         CHECK(error.position() == 1);
@@ -547,9 +614,8 @@ TEST_CASE("a marker in a step's to_apply is a bug", "[compose][apply]") {
     const Marked marked;
     const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
     const std::vector<const sq::step::Step *> steps{&marked};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> none{{}};
-    CHECK_THROWS_AS(sq::compose::apply_statement(input, chain, none), sq::core::Error);
+    CHECK_THROWS_AS(sq::compose::apply_chain(con, input, steps, none), sq::core::Error);
 }
 
 TEST_CASE("an apply query whose text reads back as another type is refused", "[compose][apply]") {
@@ -585,9 +651,8 @@ duckdb::unique_ptr<duckdb::SelectStatement> plus_one(duckdb::Connection &con) {
     const Kept kept({"a"}, false, std::nullopt);
     const Input input = sq::compose::input(con, "SELECT 1 AS a, 'it''s' AS b");
     const std::vector<const sq::step::Step *> steps{&kept};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> none{{}};
-    return sq::compose::apply_statement(input, chain, none);
+    return sq::compose::apply_chain(con, input, steps, none);
 }
 
 /// Return the options a copy statement gives a format, by name.
@@ -705,6 +770,74 @@ TEST_CASE("write refuses a folder that does not exist, naming the path", "[compo
         INFO(message);
         CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
         CHECK(message.contains("Fix: "));
+    }
+}
+
+TEST_CASE("a step's output DuckDB refuses is named once the apply query is refused",
+          "[compose][apply]") {
+    // The apply query is prepared whole; only after DuckDB refuses it is each
+    // step's stage bound alone, the last included, to name the step.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 'a' AS city");
+    const Kept first({"x"}, false, std::nullopt);
+    std::vector<sq::expr::Tree> args;
+    args.push_back(sq::expr::column("x"));
+    const Broken function(sq::expr::call("no_such_function", std::move(args)));
+    const Broken column(sq::expr::column("no_such_column"));
+    const std::vector<Values> none{{}, {}};
+
+    const std::vector<const sq::step::Step *> calls{&first, &function};
+    const auto statement = sq::compose::apply_chain(con, input, calls, none);
+    REQUIRE(statement);
+    REQUIRE_THROWS_AS(sq::compose::apply_sql(*statement, con), sq::core::UserError);
+    try {
+        (void)sq::compose::apply_chain(con, input, calls, none, true);
+        FAIL("the refused step was not named");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 2);
+        CHECK(std::string(error.what()) == "broken (step 2) builds SQL that DuckDB refuses.");
+        CHECK(error.why().starts_with(
+            "Catalog Error: Scalar Function with name no_such_function does not exist!"));
+        CHECK(error.fix() ==
+              "check that the step's to_learn and to_apply suit the columns it is given.");
+    }
+
+    const std::vector<const sq::step::Step *> reads{&column, &first};
+    try {
+        (void)sq::compose::apply_chain(con, input, reads, none);
+        FAIL("the missing column was not named");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 1);
+        CHECK(std::string(error.what()) ==
+              "broken (step 1) reads column 'no_such_column', which is not in the data "
+              "reaching it.");
+        CHECK(error.why() == "DuckDB says: Binder Error: Referenced column \"no_such_column\" "
+                             "not found in FROM clause!");
+        CHECK(error.fix() == "read only columns that reach the step, or add an earlier step that "
+                             "makes the column.");
+    }
+
+    // A chain DuckDB takes is bound whole as before: nothing to name.
+    const std::vector<const sq::step::Step *> fine{&first};
+    const std::vector<Values> one{{}};
+    REQUIRE(sq::compose::apply_chain(con, input, fine, one, true));
+}
+
+TEST_CASE("a dynamic step's to_apply takes its values as values, a static step's as constants",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const std::vector<Values> values{
+        {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(2.0)}}}}};
+    for (const auto kind : {sq::step::Kind::stable, sq::step::Kind::dynamic}) {
+        const Kinded step(kind);
+        const std::vector<const sq::step::Step *> steps{&step};
+        REQUIRE(sq::compose::apply_chain(con, input, steps, values));
+        CHECK(step.as_values() == (kind == sq::step::Kind::dynamic));
     }
 }
 

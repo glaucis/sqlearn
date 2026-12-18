@@ -6,28 +6,36 @@
 /// is the same.
 #include "compose/compose.hpp"
 
+#include "agg/agg.hpp"
+
 #include "core/error.hpp"
 #include "expr/aggregates.hpp"
 #include "expr/helpers.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
+#include "duckdb/main/profiler/profiler_print_format.hpp"
+#include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/statement/explain_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <cstddef>
 #include <functional>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -41,7 +49,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -145,8 +152,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of a statement's stages, in order.
@@ -156,6 +163,73 @@ std::vector<std::string> stages_of(const duckdb::SelectStatement &statement) {
         stages.push_back(name.GetIdentifierName());
     }
     return stages;
+}
+
+/// Return `sq.agg.<name>` over the present values of a column, as G1 builds
+/// it.
+std::function<sq::expr::Tree(const Field &)> agg_of(std::string_view name) {
+    return [name](const Field &x) {
+        const sq::agg::Aggregate *found = sq::agg::lookup(name);
+        REQUIRE(found != nullptr);
+        return sq::expr::build(*found, sq::expr::column(x.name));
+    };
+}
+
+/// Return `outer(x - inner(x))`, each `sq.agg`'s, as G1 builds them.
+std::function<sq::expr::Tree(const Field &)> centred(std::string_view outer,
+                                                     std::string_view inner) {
+    return [outer, inner](const Field &x) {
+        const sq::agg::Aggregate *out = sq::agg::lookup(outer);
+        const sq::agg::Aggregate *in = sq::agg::lookup(inner);
+        REQUIRE(out != nullptr);
+        REQUIRE(in != nullptr);
+        return sq::expr::build(*out, binary("-", sq::expr::column(x.name),
+                                            sq::expr::build(*in, sq::expr::column(x.name))));
+    };
+}
+
+/// Return how many times DuckDB's physical plan of a statement reads the
+/// data: the scans of the input's stage, `source`, when DuckDB keeps it as a
+/// stage of its own (a stage read more than once), else the scans of the
+/// table `t` the tests read. Read from the plan as JSON, where a stage's
+/// name and index follow its children and a scan's index follows its name.
+std::size_t reads_of(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
+    auto explain = duckdb::make_uniq<duckdb::ExplainStatement>(
+        statement.Copy(), duckdb::ExplainType::EXPLAIN_STANDARD,
+        duckdb::ProfilerPrintFormat::JSON());
+    const auto result = con.Query(std::move(explain));
+    INFO((result->HasError() ? result->GetError() : std::string()));
+    REQUIRE(!result->HasError());
+    std::string plan;
+    for (auto chunk = result->Fetch(); chunk && chunk->size() > 0; chunk = result->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            plan += chunk->GetValue(1, row).ToString();
+        }
+    }
+    // The value after a key, from a place in the plan.
+    const auto value_after = [&plan](std::string_view key, std::size_t from) {
+        const auto at = plan.find(key, from);
+        REQUIRE(at != std::string::npos);
+        const auto begin = at + key.size();
+        return plan.substr(begin, plan.find('"', begin) - begin);
+    };
+    std::size_t reads = 0;
+    const auto source = plan.find(R"("CTE Name": "source")");
+    if (source == std::string::npos) {
+        const std::string_view table = R"("Table": "memory.main.t")";
+        for (auto at = plan.find(table); at != std::string::npos; at = plan.find(table, at + 1)) {
+            ++reads;
+        }
+        return reads;
+    }
+    const std::string index = value_after(R"("Table Index": ")", source);
+    const std::string_view scan = R"("name": "CTE_SCAN")";
+    for (auto at = plan.find(scan); at != std::string::npos; at = plan.find(scan, at + 1)) {
+        if (value_after(R"("CTE Index": ")", at) == index) {
+            ++reads;
+        }
+    }
+    return reads;
 }
 
 } // namespace
@@ -194,22 +268,25 @@ TEST_CASE("a variance and a standard deviation of one column share their passes"
         sq::compose::input(con, "SELECT * FROM (VALUES (1.0, 10.0), (3.0, 30.0)) t(a, b)");
     const Spread step({{"var", var_of}, {"std", std_of}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(stages_of(*statement) ==
           std::vector<std::string>{"source", "l01_spread_mean", "l01_spread_var", "l01_spread"});
     // One pair of passes for the step, one column a distinct argument: a's
-    // and b's, not four.
+    // and b's, not four; the first pass also counts the rows, folded from
+    // the learn stage.
     const auto &passes = statement->node->cte_map.map;
     for (const auto &[name, info] : passes) {
-        if (name.GetIdentifierName() == "l01_spread_var" ||
-            name.GetIdentifierName() == "l01_spread_mean") {
+        if (name.GetIdentifierName() == "l01_spread_var") {
             CHECK(info->query_node->Cast<duckdb::SelectNode>().select_list.size() == 2);
+        }
+        if (name.GetIdentifierName() == "l01_spread_mean") {
+            CHECK(info->query_node->Cast<duckdb::SelectNode>().select_list.size() == 3);
         }
     }
 
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "a", "var") == duckdb::Value::DOUBLE(1.0));
     CHECK(learned_value(values.front(), "a", "std") == duckdb::Value::DOUBLE(1.0));
     CHECK(learned_value(values.front(), "b", "var") == duckdb::Value::DOUBLE(100.0));
@@ -243,9 +320,9 @@ TEST_CASE("a marker sqlearn does not learn yet is refused, naming it", "[compose
                                 return binary("+", unary(marker, present(x)), mean_of(x));
                             }}});
         const std::vector<const sq::step::Step *> steps{&step};
-        const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+        sq::compose::Inspections memory;
         try {
-            (void)sq::compose::learn(con, input, chain);
+            (void)sq::compose::learn_chain(con, input, steps, memory).values;
             FAIL("learn did not refuse " << marker);
         } catch (const sq::core::UserError &error) {
             INFO(error.message());
@@ -270,6 +347,84 @@ TEST_CASE("an aggregate inside a standard deviation learns", "[compose][passes]"
             learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0)) t(x)", step);
         CHECK(learned_value(values.front(), "x", "nested") ==
               duckdb::Value::DOUBLE(std::sqrt(1.25)));
+    }
+}
+
+TEST_CASE("a scaler's plain aggregates read the data once with its first pass",
+          "[compose][passes]") {
+    // A scaler learns a mean and a standard deviation: the mean, the rows
+    // and the standard deviation's first pass read the data together, its
+    // second pass once more. Two reads, not three.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE(!con.Query("CREATE TABLE t AS SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0)) v(x)")
+                 ->HasError());
+    const Input input = sq::compose::input(con, "SELECT * FROM t");
+    const Spread step({{"mean", mean_of}, {"std", std_of}});
+    const std::vector<const sq::step::Step *> steps{&step};
+    sq::compose::Inspections memory;
+
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+    REQUIRE(statement);
+    CHECK(reads_of(con, *statement) == 2);
+
+    const auto learning = sq::compose::learn_chain(con, input, steps, memory);
+    std::vector<std::string> passes;
+    passes.reserve(learning.passes.size());
+    for (const auto &pass : learning.passes) {
+        passes.push_back(pass.stage + ": " + pass.reason);
+    }
+    CHECK(passes ==
+          std::vector<std::string>{"l01_spread_mean: the learn stage",
+                                   "l01_spread_var: the standard deviation's second pass"});
+    CHECK(learned_value(learning.values.front(), "x", "mean") == duckdb::Value::DOUBLE(2.5));
+    CHECK(learned_value(learning.values.front(), "x", "std") ==
+          duckdb::Value::DOUBLE(std::sqrt(1.25)));
+}
+
+TEST_CASE("the passes report every read of the data, and no other", "[compose][passes]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE(!con.Query("CREATE TABLE t AS SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0), "
+                       "(10.0)) v(x)")
+                 ->HasError());
+    const Input input = sq::compose::input(con, "SELECT * FROM t");
+    struct Case {
+        std::string_view name;
+        Builders builders;
+    };
+    const std::vector<Case> cases{
+        {.name = "a mean", .builders = {{"mean", mean_of}}},
+        {.name = "a scaler", .builders = {{"mean", mean_of}, {"std", std_of}}},
+        {.name = "a standard deviation alone", .builders = {{"std", std_of}}},
+        {.name = "a median", .builders = {{"median", agg_of("median")}}},
+        {.name = "a mode", .builders = {{"mode", agg_of("mode")}}},
+        {.name = "a scaler, a median and a mode",
+         .builders = {{"mean", mean_of},
+                      {"std", std_of},
+                      {"median", agg_of("median")},
+                      {"mode", agg_of("mode")}}},
+        {.name = "mean(x - median(x))", .builders = {{"centred", centred("mean", "median")}}},
+        {.name = "mean(x - mean(x))", .builders = {{"centred", centred("mean", "mean")}}},
+        {.name = "std(x - mean(x))", .builders = {{"centred", centred("std", "mean")}}},
+        {.name = "mean(x - std(x))", .builders = {{"centred", centred("mean", "std")}}},
+        {.name = "mean(x - mean(x)) beside std(x)",
+         .builders = {{"centred", centred("mean", "mean")}, {"std", std_of}}},
+    };
+    for (const Case &one : cases) {
+        INFO(one.name);
+        const Spread step(one.builders);
+        const std::vector<const sq::step::Step *> steps{&step};
+        sq::compose::Inspections memory;
+        const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+        REQUIRE(statement);
+        const auto learning = sq::compose::learn_chain(con, input, steps, memory);
+        std::string report;
+        for (const auto &pass : learning.passes) {
+            report += pass.stage + ": " + pass.reason + "; ";
+        }
+        INFO(report);
+        CHECK(reads_of(con, *statement) == learning.passes.size());
     }
 }
 

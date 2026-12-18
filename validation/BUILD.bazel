@@ -60,8 +60,9 @@ sq_validate_test(
     runner = "validation.sqlearn.agg.validate_agg",
 )
 
-# The preprocessing steps (sq.scale.standard and sq.impute so far) against
-# exact values, scikit-learn and numpy.
+# The preprocessing steps (sq.scale.standard, sq.impute and sq.encode.onehot
+# so far), alone and as one chain, against exact values, scikit-learn and
+# numpy.
 sq_validate_test(
     name = "validate_preprocessing_test",
     runner = "validation.sqlearn.preprocessing.validate_preprocessing",

@@ -8,20 +8,20 @@
 /// holds and convert it.
 #include "bindings/steps.hpp"
 
-#include "agg/agg.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
+#include "bindings/settings.hpp"
 #include "compose/compose.hpp"
 #include "core/expects.hpp"
-#include "expr/tree.hpp"
 #include "group/group.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
-#include "steps/impute.hpp"
-#include "steps/scale.hpp"
 
+#include "duckdb/common/error_data.hpp"
+#include "duckdb/common/exception.hpp"
+#include "duckdb/common/type_visitor.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
@@ -42,8 +42,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <format>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -148,9 +148,11 @@ public:
     /// @param step The step's name, for printing.
     /// @param values What it learned, by column.
     /// @return Them.
-    static BoundLearned of_step(std::string step, step::Values values) {
+    static BoundLearned of_step(std::string step, step::Values values,
+                                std::optional<step::Kind> learned_as = std::nullopt) {
         BoundLearned learned(Kind::step);
         learned.step_ = std::move(step);
+        learned.learned_as_ = learned_as;
         learned.values_ = std::make_shared<const step::Values>(std::move(values));
         return learned;
     }
@@ -158,24 +160,30 @@ public:
     /// Return one column's learned values as `to_apply` reads them.
     /// @param column The column's name, for printing.
     /// @param entries Each learned name and its Python object.
+    /// @param read Where to write the last name read, for a diagnosis; none
+    ///     when none is wanted.
     /// @return Them.
     static BoundLearned inside(std::string column,
-                               std::vector<std::pair<std::string, nb::object>> entries) {
+                               std::vector<std::pair<std::string, nb::object>> entries,
+                               std::shared_ptr<std::string> read) {
         BoundLearned learned(Kind::inside);
         learned.column_name_ = std::move(column);
         learned.entries_ = std::move(entries);
+        learned.read_ = std::move(read);
         return learned;
     }
 
     BoundLearned(const BoundLearned &other)
         : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
-          column_name_(other.column_name_), entries_(other.entries_) {
+          column_name_(other.column_name_), entries_(other.entries_), read_(other.read_),
+          learned_as_(other.learned_as_) {
         ++live_learned;
     }
     BoundLearned(BoundLearned &&other) noexcept
         : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
           column_(other.column_), column_name_(std::move(other.column_name_)),
-          entries_(std::move(other.entries_)) {
+          entries_(std::move(other.entries_)), read_(std::move(other.read_)),
+          learned_as_(other.learned_as_) {
         ++live_learned;
     }
     BoundLearned &operator=(const BoundLearned &) = delete;
@@ -185,6 +193,10 @@ public:
     /// Return the values, for `apply`.
     /// @return What the step learned, by column; null inside `to_apply`.
     [[nodiscard]] const std::shared_ptr<const step::Values> &values() const { return values_; }
+
+    /// Return the kind the step learned as, for `apply` (`Learning::kinds`).
+    /// @return It; none when not known.
+    [[nodiscard]] std::optional<step::Kind> learned_as() const { return learned_as_; }
 
     /// Return a learned name's value: a dict keyed by column for a step's,
     /// the Python value for a column's, the expression (or list) inside
@@ -207,6 +219,9 @@ public:
             break;
         case Kind::inside:
             if (const nb::object *object = find_entry(name)) {
+                if (read_) {
+                    *read_ = name;
+                }
                 return *object;
             }
             break;
@@ -343,43 +358,11 @@ private:
     std::size_t column_ = 0;
     std::string column_name_;
     std::vector<Entry> entries_;
+    /// Inside `to_apply`, where the last name read is written, when asked.
+    std::shared_ptr<std::string> read_;
+    /// A step's: the kind it learned as, for `apply`.
+    std::optional<step::Kind> learned_as_;
 };
-
-/// Say whether a value is an instance of `collections.abc.Mapping`.
-/// @param value The value.
-/// @return True for a mapping.
-bool is_mapping(nb::handle value) {
-    const nb::object mapping = nb::module_::import_("collections.abc").attr("Mapping");
-    const int answer = PyObject_IsInstance(value.ptr(), mapping.ptr());
-    if (answer < 0) {
-        throw nb::python_error();
-    }
-    return answer == 1;
-}
-
-/// Return the pairs a mapping's items or a sequence of pairs give; an
-/// element that is no pair gives (None, None), for the caller to refuse.
-/// The GIL must be held.
-/// @param given A mapping, or a list or tuple of pairs.
-/// @return The pairs, in order.
-std::vector<std::pair<nb::object, nb::object>> pairs_of(const nb::object &given) {
-    const nb::object items = is_mapping(given) ? given.attr("items")() : given;
-    std::vector<std::pair<nb::object, nb::object>> out;
-    for (const nb::handle item : items) {
-        std::vector<nb::object> parts;
-        if (nb::isinstance<nb::tuple>(item)) {
-            for (const nb::handle part : item) {
-                parts.push_back(nb::borrow(part));
-            }
-        }
-        if (parts.size() == 2) {
-            out.emplace_back(parts.front(), parts.back());
-        } else {
-            out.emplace_back(nb::none(), nb::none());
-        }
-    }
-    return out;
-}
 
 /// Return the name of a value's type, for a message.
 /// @param value The value.
@@ -455,30 +438,219 @@ bool takes_learned(nb::handle function) {
     return positional != 1;
 }
 
-/// The settings every step reads from its Python object: `cols`, `keep`
-/// and `suffix`.
-struct Settings {
-    std::optional<select::Selector> cols;
-    bool keep = false;
-    std::optional<std::string> suffix;
+/// What a Python step declares of its kind (ADR 0075): its attributes
+/// `static`, `dynamic`, `creates`, `keeps_inputs` and `copies_inputs`, read
+/// from the instance, or from its class when the instance has none, so a
+/// setting may decide them.
+struct Declarations {
+    std::optional<step::Kind> kind;
+    bool both = false;
+    std::optional<duckdb::LogicalType> creates;
+    bool keeps_inputs = false;
+    bool copies_inputs = false;
 };
 
-/// Read a step's `cols`, `keep` and `suffix`. The GIL must be held.
-/// @param object The step.
-/// @return Its settings: `cols` as a selector, `keep` by its truth, `suffix`
-///     as UTF-8.
-Settings settings_of(nb::handle object) {
-    Settings out;
-    const nb::object cols = nb::getattr(object, "cols", nb::none());
-    if (!cols.is_none()) {
-        out.cols = selector_of(cols);
+/// Return the type a step's `creates` names: a DuckDB type, or its name,
+/// parsed by DuckDB's own parser as DuckDB's built-in types. The GIL must be
+/// held.
+/// @param given The attribute's value.
+/// @param cls The step's class's name, for a refusal.
+/// @param name The step's name.
+/// @return The type.
+/// @throws core::StepError When it is neither, or names no type DuckDB has.
+duckdb::LogicalType created_type(nb::handle given, const std::string &cls,
+                                 const std::string &name) {
+    const nb::object type = nb::module_::import_("duckdb").attr("sqltypes").attr("DuckDBPyType");
+    if (!nb::isinstance<nb::str>(given) && !nb::isinstance(given, type)) {
+        throw core::StepError(
+            std::format("{}.creates is a{} {}, not a DuckDB type.", cls,
+                        std::string_view("aeiouAEIOU").contains(kind_of(given).front()) ? "n" : "",
+                        kind_of(given)),
+            "creates is the type of the columns a dynamic step creates.",
+            "give a DuckDB type, such as duckdb.sqltypes.INTEGER, or its name, such as "
+            "\"INTEGER\".",
+            name, 0);
     }
-    out.keep = nb::cast<bool>(nb::bool_(nb::getattr(object, "keep", nb::bool_(false))));
-    const nb::object suffix = nb::getattr(object, "suffix", nb::none());
-    if (!suffix.is_none()) {
-        out.suffix = utf8(suffix, "suffix");
+    const auto text = utf8(nb::str(given), "type's name");
+    duckdb::LogicalType parsed;
+    std::string why;
+    try {
+        parsed = duckdb::UnboundType::TryParseAndDefaultBind(text);
+    } catch (const duckdb::Exception &error) {
+        why = duckdb::ErrorData(error).RawMessage();
+    }
+    if (why.empty() && (parsed.id() == duckdb::LogicalTypeId::INVALID ||
+                        duckdb::TypeVisitor::Contains(parsed, duckdb::LogicalTypeId::UNBOUND))) {
+        why = std::format("DuckDB has no built-in type named \"{}\".", text);
+    }
+    if (!why.empty()) {
+        throw core::StepError(std::format("{}.creates is '{}', which DuckDB does not read as a "
+                                          "type.",
+                                          cls, printable(nb::str(given))),
+                              why,
+                              "give a DuckDB type, such as duckdb.sqltypes.INTEGER, or the name "
+                              "of one of DuckDB's built-in types, such as \"INTEGER\".",
+                              name, 0);
+    }
+    return parsed;
+}
+
+/// Return a step's declarations, read from the object. The GIL must be
+/// held. `dynamic` true declares the step dynamic; else `static` given
+/// declares it static when true, dynamic when false (the old `classify`).
+/// @param object The step.
+/// @param cls Its class's name.
+/// @param name Its name.
+/// @return Them.
+Declarations declarations_of(nb::handle object, const std::string &cls, const std::string &name) {
+    const auto truth = [&](const char *attribute) -> std::optional<bool> {
+        const nb::object given = nb::getattr(object, attribute, nb::none());
+        if (given.is_none()) {
+            return std::nullopt;
+        }
+        return nb::cast<bool>(nb::bool_(given));
+    };
+    Declarations out;
+    const auto is_static = truth("static");
+    const auto is_dynamic = truth("dynamic");
+    out.both = is_static.value_or(false) && is_dynamic.value_or(false);
+    if (is_dynamic.value_or(false)) {
+        out.kind = step::Kind::dynamic;
+    } else if (is_static) {
+        out.kind = *is_static ? step::Kind::stable : step::Kind::dynamic;
+    }
+    const nb::object creates = nb::getattr(object, "creates", nb::none());
+    if (!creates.is_none()) {
+        out.creates = created_type(creates, cls, name);
+    }
+    out.keeps_inputs = truth("keeps_inputs").value_or(false);
+    out.copies_inputs = truth("copies_inputs").value_or(false);
+    return out;
+}
+
+/// The attribute of a step's own class holding its number, given when the
+/// class is made (`step_class`): two classes of one name are two identities.
+constexpr const char *identity_attribute = "_sqlearn_identity";
+
+/// Return whether a setting can key an identity by its repr: a function's
+/// repr, and an object's default one, hold an address a later object may
+/// reuse once it is collected (the old `_by_identity`). The GIL must be held.
+/// @param value The setting's value.
+/// @return False for such a value.
+bool keyed_by_repr(nb::handle value) {
+    const nb::module_ types = nb::module_::import_("types");
+    for (const char *kind :
+         {"FunctionType", "MethodType", "BuiltinFunctionType", "BuiltinMethodType"}) {
+        if (nb::isinstance(value, types.attr(kind))) {
+            return false;
+        }
+    }
+    if (nb::isinstance(value, nb::module_::import_("functools").attr("partial"))) {
+        return false;
+    }
+    const nb::object object_repr = nb::module_::import_("builtins").attr("object").attr("__repr__");
+    return !value.type().attr("__repr__").is(object_repr);
+}
+
+/// Return a step's class as its identity names it: its module, qualified
+/// name and number. The GIL must be held.
+/// @param cls The class.
+/// @return `<module>.<qualname>#<number>`, no number for `sq.Step` itself.
+std::string class_key(nb::handle cls) {
+    const nb::object module_name = cls.attr("__module__");
+    const nb::object qualified_name = cls.attr("__qualname__");
+    std::string out = printable(nb::str(nb::handle(module_name))) + "." +
+                      printable(nb::str(nb::handle(qualified_name)));
+    const nb::object own = cls.attr("__dict__");
+    if (nb::cast<bool>(own.attr("__contains__")(identity_attribute))) {
+        // str() of the number, as a handle: nb::str of an object takes it as
+        // a str already.
+        const nb::object number = own.attr("__getitem__")(identity_attribute);
+        out += "#" + printable(nb::str(nb::handle(number)));
     }
     return out;
+}
+
+/// Return a setting as the instance holds it under its parameter's name.
+/// One held otherwise (kept as `self._mode`, a property, a slot) cannot be
+/// read, so the step has no identity and is inspected each time, never
+/// answered for another setting. sq.Step's own `__init__` holds `to_learn`
+/// and `to_apply` only when given: absent, the class's method is the
+/// setting, its default. The GIL must be held.
+/// @param held The instance's `__dict__`.
+/// @param one The `__init__` parameter.
+/// @param own_init Whether `__init__` is sq.Step's own.
+/// @return The value, or nothing when it cannot be read.
+std::optional<nb::object> held_setting(const nb::object &held, nb::handle one, bool own_init) {
+    const nb::object name = one.attr("name");
+    if (nb::cast<bool>(held.attr("__contains__")(name))) {
+        return held.attr("__getitem__")(name);
+    }
+    if (own_init && (name.equal(py_str("to_learn")) || name.equal(py_str("to_apply")))) {
+        return one.attr("default");
+    }
+    return std::nullopt;
+}
+
+/// Return a Python step's identity: its class (`class_key`), and the repr
+/// of each `__init__` setting as the instance holds it under the
+/// parameter's name; nothing when a setting is not held so
+/// (`held_setting`), cannot key it (`keyed_by_repr`), or Python cannot read
+/// it. The GIL must be held.
+/// @param object The step.
+/// @return The identity, or nothing.
+std::optional<std::string> identity_of(nb::handle object) {
+    try {
+        const nb::handle cls = object.type();
+        std::string out = class_key(cls) + "(";
+        const nb::module_ inspect = nb::module_::import_("inspect");
+        const nb::object parameter = inspect.attr("Parameter");
+        const nb::object held = nb::getattr(object, "__dict__", nb::dict());
+        const nb::object init = cls.attr("__init__");
+        const bool own_init =
+            nb::getattr(init, "__module__", nb::none()).equal(py_str("sqlearn._steps")) &&
+            nb::getattr(init, "__qualname__", nb::none()).equal(py_str("Step.__init__"));
+        std::string_view separator;
+        bool first = true;
+        for (const nb::handle one :
+             inspect.attr("signature")(init).attr("parameters").attr("values")()) {
+            const nb::object kind = one.attr("kind");
+            if (std::exchange(first, false) || kind.is(parameter.attr("VAR_POSITIONAL")) ||
+                kind.is(parameter.attr("VAR_KEYWORD"))) {
+                continue; // self, *args, **kwargs
+            }
+            const auto value = held_setting(held, one, own_init);
+            if (!value || !keyed_by_repr(*value)) {
+                return std::nullopt;
+            }
+            out += std::exchange(separator, ", ");
+            const nb::object parameter_name = one.attr("name");
+            out += printable(nb::str(nb::handle(parameter_name))) + "=" + repr_text(*value);
+        }
+        return out + ')';
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw; // KeyboardInterrupt and its kind stop it
+        }
+        return std::nullopt; // never remembered: inspected each time
+    }
+}
+
+/// Call a step's own Python method: a KeyboardInterrupt, a SystemExit or a
+/// MemoryError it raises becomes `core::Stop`, which no catch of a step's
+/// failures takes (an inspection would read it as a dynamic step), and
+/// `guarded` raises it again as Python raised it. The GIL must be held.
+/// @param call The call.
+/// @return What it returns.
+template <class Call> nb::object stoppable(const Call &call) {
+    try {
+        return call();
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw core::Stop(std::current_exception());
+        }
+        throw;
+    }
 }
 
 /// A Python step as the compositor sees it: each of its methods called on
@@ -493,7 +665,8 @@ public:
         : object_(nb::borrow(object)), class_(kind_of(object)), name_(default_name(object)),
           settings_(settings_of(object)), to_learn_(nb::getattr(object, "to_learn", nb::none())),
           to_apply_(nb::getattr(object, "to_apply", nb::none())),
-          two_(to_apply_.is_none() || takes_learned(to_apply_)) {}
+          two_(to_apply_.is_none() || takes_learned(to_apply_)),
+          declarations_(declarations_of(object, class_, name_)) {}
     PyStep(const PyStep &) = delete;
     PyStep(PyStep &&) = delete;
     PyStep &operator=(const PyStep &) = delete;
@@ -510,12 +683,12 @@ public:
             }
             return out;
         }
-        return settings_.cols->resolve(steps::selectable(schema));
+        return settings_.cols->resolve(step::selectable(schema));
     }
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
         const nb::gil_scoped_acquire acquire;
-        const nb::object given = to_learn_(column(x));
+        const nb::object given = stoppable([&] { return to_learn_(column(x)); });
         if (!is_mapping(given)) {
             throw core::StepError(
                 std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
@@ -554,7 +727,8 @@ public:
         if (to_apply_.is_none()) {
             return from_python(xs);
         }
-        const nb::object given = two_ ? to_apply_(xs, inside_of(x, learned)) : to_apply_(xs);
+        const nb::object given =
+            two_ ? applied_with(x, xs, learned) : stoppable([&] { return to_apply_(xs); });
         const nb::object type = expression_type();
         if (is_expression(given, type)) {
             return from_python(given);
@@ -597,23 +771,85 @@ public:
 
     [[nodiscard]] std::optional<std::string> suffix() const override { return settings_.suffix; }
 
+    [[nodiscard]] std::optional<step::Kind> declared() const override { return declarations_.kind; }
+
+    [[nodiscard]] bool declares_both_kinds() const override { return declarations_.both; }
+
+    [[nodiscard]] std::optional<duckdb::LogicalType> creates() const override {
+        return declarations_.creates;
+    }
+
+    [[nodiscard]] bool keeps_inputs() const override { return declarations_.keeps_inputs; }
+
+    [[nodiscard]] bool copies_inputs() const override { return declarations_.copies_inputs; }
+
+    [[nodiscard]] std::optional<select::Selector> cols() const override { return settings_.cols; }
+
+    /// Return the step's identity, read when first asked: its class and the
+    /// repr of its settings (`identity_of`).
+    [[nodiscard]] std::optional<std::string> identity() const override {
+        const nb::gil_scoped_acquire acquire;
+        if (!identity_) {
+            identity_ = identity_of(object_);
+        }
+        return *identity_;
+    }
+
 private:
+    /// Call `to_apply` once with a column's learned values: for a dynamic
+    /// step, once known, each a Python value (`step::Learned::as_values`),
+    /// so it may build its names and SQL from them; else each an expression
+    /// (spec §4.2), a LIST a Python list. On references (while a chain
+    /// learns), a step declared static that fails after reading a learned
+    /// name needs what only learning knows (ADR 0075): `step::NeedsLearned`
+    /// names it, for the caller to refuse with the step's position. The GIL
+    /// must be held.
+    /// @param x The column.
+    /// @param xs Its expression.
+    /// @param learned Its learned values.
+    /// @return What `to_apply` gave.
+    /// @throws step::NeedsLearned For a step declared static needing a
+    ///     learned value.
+    /// @throws nanobind::python_error What `to_apply` raised.
+    /// @throws core::Stop For the user's interrupt.
+    [[nodiscard]] nb::object applied_with(const step::Field &x, const nb::object &xs,
+                                          const step::Learned &learned) const {
+        if (learned.as_values()) {
+            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
+        }
+        auto read = std::make_shared<std::string>();
+        try {
+            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, false, read)); });
+        } catch (const nb::python_error &error) {
+            const auto names = learned.names();
+            const bool references = !names.empty() && learned.value(names.front()) == nullptr;
+            if (references && declarations_.kind == step::Kind::stable && !read->empty()) {
+                throw step::NeedsLearned(*read, error.matches(PyExc_TypeError));
+            }
+            throw;
+        }
+    }
+
     /// Return one column's learned values as `to_apply` reads them: each an
-    /// expression, a LIST a Python list. The GIL must be held.
+    /// expression, a LIST a Python list; or, as values, each known one a
+    /// Python value. The GIL must be held.
     /// @param x The column.
     /// @param learned Its learned values.
+    /// @param values Give each known value as a Python value.
+    /// @param read Where to write the last name read; none for none.
     /// @return A `Learned`.
-    [[nodiscard]] static nb::object inside_of(const step::Field &x, const step::Learned &learned) {
+    [[nodiscard]] static nb::object inside_of(const step::Field &x, const step::Learned &learned,
+                                              bool values, std::shared_ptr<std::string> read) {
         std::vector<std::pair<std::string, nb::object>> entries;
         for (const auto &name : learned.names()) {
             const duckdb::Value *value = learned.value(name);
-            if (value != nullptr && value->type().id() == duckdb::LogicalTypeId::LIST) {
+            if (value != nullptr && (values || value->type().id() == duckdb::LogicalTypeId::LIST)) {
                 entries.emplace_back(name, python_value(*value));
             } else {
                 entries.emplace_back(name, to_python(learned[name]));
             }
         }
-        return nb::cast(BoundLearned::inside(x.name, std::move(entries)));
+        return nb::cast(BoundLearned::inside(x.name, std::move(entries), std::move(read)));
     }
 
     /// Return `duckdb.ColumnExpression` of a column. The GIL must be held.
@@ -638,300 +874,10 @@ private:
     nb::object to_learn_;
     nb::object to_apply_;
     bool two_ = true;
+    Declarations declarations_;
+    /// The identity, once read; nothing inside when the step has none.
+    mutable std::optional<std::optional<std::string>> identity_;
 };
-
-/// The attribute of a step's class naming the engine's own step it is, such
-/// as `scale.standard`: `sq.<kind>` builds it.
-constexpr const char *native_attribute = "_sqlearn_native";
-
-/// Return the engine's own step a step's class names, or nothing.
-/// @param object The step.
-/// @return Its kind, such as `scale.standard`; nothing for a user's step.
-std::optional<std::string> native_kind(nb::handle object) {
-    const nb::object kind = nb::getattr(object.type(), native_attribute, nb::none());
-    if (kind.is_none()) {
-        return std::nullopt;
-    }
-    return utf8(kind, "built-in step's kind");
-}
-
-/// The setting that takes the method's own centre, spread or feature range
-/// (the old `DEFAULT`).
-constexpr std::string_view default_setting = "default";
-
-/// Say whether a setting is `"default"`.
-/// @param value The setting.
-/// @return True for a str equal to it.
-bool is_default(nb::handle value) {
-    return nb::isinstance<nb::str>(value) && value.equal(py_str(default_setting));
-}
-
-/// Return a centre or spread as the step stores it, checked by the engine
-/// (steps::check_part): None, `"default"`, or the aggregate, the one of
-/// `sq.agg` for a name. The GIL must be held.
-/// @param setting `center` or `spread`.
-/// @param value The value given.
-/// @return The setting.
-nb::object part_setting(std::string_view setting, nb::handle value) {
-    const steps::GivenPart given{
-        .none = value.is_none(), .item = classify(value), .aggregate = aggregate_of(value)};
-    const steps::CheckedPart checked = steps::check_part(setting, given);
-    switch (checked.is) {
-    case steps::CheckedPart::Is::none:
-        return nb::none();
-    case steps::CheckedPart::Is::method:
-        return py_str(default_setting);
-    case steps::CheckedPart::Is::aggregate:
-        break;
-    }
-    if (checked.named && checked.aggregate) {
-        return nb::module_::import_("sqlearn.agg").attr(py_str(checked.aggregate->name()));
-    }
-    return nb::borrow(value);
-}
-
-/// Return a feature range as the step stores it, checked by the engine
-/// (steps::check_range): `"default"`, or a tuple of the two numbers given.
-/// The GIL must be held.
-/// @param value The value given.
-/// @return The setting.
-nb::object range_setting(nb::handle value) {
-    steps::GivenRange given{.none = value.is_none(), .item = classify(value), .items = {}};
-    std::vector<nb::object> items;
-    if (given.item.is == agg::Given::Is::sequence) {
-        for (const nb::handle item : value) {
-            items.push_back(nb::borrow(item));
-            given.items.push_back(classify(item));
-        }
-    }
-    if (!steps::check_range(given)) {
-        return py_str(default_setting);
-    }
-    return nb::make_tuple(items.front(), items.back());
-}
-
-/// A scaler's centre, spread and feature range as the step stores them.
-struct ScaleSettings {
-    nb::object center;
-    nb::object spread;
-    nb::object feature_range;
-};
-
-/// Check a scaler's centre, spread and feature range, in that order, and
-/// return each as the step stores it (`part_setting`, `range_setting`). The
-/// GIL must be held.
-/// @param center The centre given.
-/// @param spread The spread given.
-/// @param feature_range The feature range given.
-/// @return The three.
-ScaleSettings checked_settings(nb::handle center, nb::handle spread, nb::handle feature_range) {
-    ScaleSettings out;
-    out.center = part_setting("center", center);
-    out.spread = part_setting("spread", spread);
-    out.feature_range = range_setting(feature_range);
-    return out;
-}
-
-/// Check a scaler's centre, spread and feature range (`checked_settings`).
-/// @param center The centre given.
-/// @param spread The spread given.
-/// @param feature_range The feature range given.
-/// @return The three, as the step stores them.
-nb::tuple scale_settings(nb::handle center, nb::handle spread, nb::handle feature_range) {
-    return guarded([&] {
-        const ScaleSettings checked = checked_settings(center, spread, feature_range);
-        return nb::make_tuple(checked.center, checked.spread, checked.feature_range);
-    });
-}
-
-/// Return a centre or spread as the engine's scaler takes it, from a
-/// setting `part_setting` stored. The GIL must be held.
-/// @param setting The setting: None, `"default"` or an aggregate.
-/// @param own The method's own.
-/// @return Nothing for None, `own` for `"default"`, the aggregate
-///     otherwise, built by the user's own build for one of the user's own.
-std::optional<steps::Part> part_of(nb::handle setting, std::optional<steps::Part> own) {
-    if (setting.is_none()) {
-        return std::nullopt;
-    }
-    if (is_default(setting)) {
-        return own;
-    }
-    auto aggregate = aggregate_of(setting);
-    SQ_EXPECTS(aggregate.has_value());
-    steps::Part part{.aggregate = *std::move(aggregate), .build = {}};
-    if (part.aggregate.kind() == agg::Kind::user) {
-        // The user's own build, called with the GIL taken back (the
-        // compositor runs with it released), its expression bridged as G1's.
-        part.build = [called = nb::borrow(setting)](expr::Tree x) {
-            const nb::gil_scoped_acquire acquire;
-            return from_python(called(to_python(*x)));
-        };
-    }
-    return part;
-}
-
-/// Return a scaler's centre, spread and feature range, read from its
-/// settings, checked again (a setting changed after it was made is refused
-/// as when given). The GIL must be held.
-/// @param object The step.
-/// @return Its parts.
-steps::Parts parts_of(nb::handle object) {
-    const nb::object fallback = py_str(default_setting);
-    const ScaleSettings checked = checked_settings(nb::getattr(object, "center", fallback),
-                                                   nb::getattr(object, "spread", fallback),
-                                                   nb::getattr(object, "feature_range", fallback));
-    steps::Parts standard = steps::Parts::standard();
-    steps::Parts parts{.center = part_of(checked.center, std::move(standard.center)),
-                       .spread = part_of(checked.spread, std::move(standard.spread)),
-                       .feature_range = std::nullopt};
-    if (!is_default(checked.feature_range)) {
-        std::vector<double> ends;
-        for (const nb::handle end : checked.feature_range) {
-            ends.push_back(nb::cast<double>(nb::float_(end)));
-        }
-        parts.feature_range = std::pair{ends.at(0), ends.at(1)};
-    }
-    return parts;
-}
-
-/// Return a fill value as the engine's checks read it (steps::GivenFill):
-/// None, an aggregate, an expression and the constant it holds, or any other
-/// value and the constant DuckDB makes of it. The GIL must be held.
-/// @param value The value given.
-/// @return Its classification.
-steps::GivenFill given_fill(nb::handle value) {
-    steps::GivenFill given{.is = steps::GivenFill::Is::value,
-                           .item = classify(value),
-                           .aggregate = aggregate_of(value),
-                           .constant = std::nullopt,
-                           .text = {}};
-    if (value.is_none()) {
-        given.is = steps::GivenFill::Is::none;
-    } else if (given.aggregate) {
-        given.is = steps::GivenFill::Is::aggregate;
-    } else if (is_expression(value, expression_type())) {
-        given.is = steps::GivenFill::Is::expression;
-        given.constant = constant_of(*from_python(value));
-        given.text = printable(nb::str(value));
-    } else {
-        try {
-            given.constant = constant_of(*constant_from_python(value));
-        } catch (nb::python_error &e) {
-            // A value DuckDB makes no constant of: the engine refuses it.
-            if (!e.matches(PyExc_TypeError)) {
-                throw;
-            }
-        }
-    }
-    return given;
-}
-
-/// Return a fill value as the step stores it, checked by the engine
-/// (steps::check_fill): None, the aggregate (the one of `sq.agg` for a
-/// name), `sq.fn.const(...)` for a text given as a constant that names an
-/// aggregate, or the value as given. The GIL must be held.
-/// @param value The value given.
-/// @param constant Whether it was given to `sq.impute.constant`.
-/// @return The setting.
-nb::object fill_setting(nb::handle value, bool constant) {
-    const steps::Fill fill = steps::check_fill(given_fill(value), constant);
-    if (fill.named && fill.aggregate) {
-        return nb::module_::import_("sqlearn.agg").attr(py_str(fill.aggregate->aggregate.name()));
-    }
-    if (fill.literal && !is_expression(value, expression_type())) {
-        return to_python(*constant_from_python(value));
-    }
-    return nb::borrow(value);
-}
-
-/// Check an imputer's columns and fill value, and return each as the step
-/// stores it: a dict's keys as its columns (refused beside other `cols=`)
-/// and each of its values checked, or `cols` as given and the value checked.
-/// @param cols The columns given.
-/// @param value The fill value, or a dict of column to fill value.
-/// @param constant Whether the value was given to `sq.impute.constant`.
-/// @return `(cols, value)`.
-nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant) {
-    return guarded([&] {
-        if (constant || !is_mapping(value)) {
-            return nb::make_tuple(cols, fill_setting(value, constant));
-        }
-        std::vector<std::string> keys;
-        nb::list names;
-        nb::dict stored;
-        for (const auto &[key, one] : pairs_of(nb::borrow(value))) {
-            const nb::str name = nb::str(key);
-            keys.push_back(utf8(name, "column name"));
-            names.append(name);
-            stored[name] = fill_setting(one, false);
-        }
-        steps::check_dict_cols(
-            keys, cols.is_none() ? std::nullopt : group::column_names(names_given(cols)),
-            !cols.is_none(), [value] { return repr_text(value); },
-            [cols] { return repr_text(cols); });
-        return nb::make_tuple(names, stored);
-    });
-}
-
-/// Return a fill value as the engine's imputer takes it, from a setting
-/// `fill_setting` stored, checked again (a setting changed after it was made
-/// is refused as when given). The GIL must be held.
-/// @param setting The setting.
-/// @return The fill value, built by the user's own build for one of the
-///     user's own aggregates.
-steps::Fill fill_of(nb::handle setting) {
-    steps::Fill fill = steps::check_fill(given_fill(setting), false);
-    if (fill.aggregate && fill.aggregate->aggregate.kind() == agg::Kind::user) {
-        // The user's own build, called with the GIL taken back (the
-        // compositor runs with it released), its expression bridged as G1's.
-        fill.aggregate->build = [called = nb::borrow(setting)](expr::Tree x) {
-            const nb::gil_scoped_acquire acquire;
-            return from_python(called(to_python(*x)));
-        };
-    }
-    return fill;
-}
-
-/// Return an imputer as the engine takes it, read from its settings. The
-/// GIL must be held.
-/// @param object The step.
-/// @param settings Its `cols`, `keep` and `suffix`.
-/// @return The C++ step.
-std::unique_ptr<step::Step> impute_of(nb::handle object, Settings settings) {
-    const nb::object value = nb::getattr(object, "value", py_str("median"));
-    if (!is_mapping(value)) {
-        return std::make_unique<steps::Impute>(std::move(settings.cols), fill_of(value),
-                                               settings.keep, std::move(settings.suffix));
-    }
-    std::vector<std::pair<std::string, steps::Fill>> by_column;
-    for (const auto &[key, one] : pairs_of(value)) {
-        by_column.emplace_back(utf8(nb::str(key), "column name"), fill_of(one));
-    }
-    return std::make_unique<steps::Impute>(std::move(by_column), settings.keep,
-                                           std::move(settings.suffix));
-}
-
-/// Return the engine's own step a step's class names, its settings read from
-/// the object. The GIL must be held.
-/// @param object The step.
-/// @param kind Its kind, as `native_kind` gives it.
-/// @return The C++ step.
-/// @throws core::Error For a kind the engine has no step of (a bug).
-std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind) {
-    if (kind == "impute") {
-        return impute_of(object, settings_of(object));
-    }
-    auto [cols, keep, suffix] = settings_of(object);
-    if (kind == "scale.standard") {
-        return std::make_unique<steps::Scale>(std::move(cols), keep, std::move(suffix),
-                                              parts_of(object));
-    }
-    throw core::Error(std::format("the engine has no built-in step '{}'", kind),
-                      "a class of sqlearn's names a step its engine does not build, a bug in "
-                      "sqlearn",
-                      "please report it at https://github.com/glaucis/sqlearn/issues");
-}
 
 /// A step applied to the columns it learned on: `inputs` gives those the data
 /// holds, in the data's order, and every other method is the step's own.
@@ -950,11 +896,18 @@ public:
 
     [[nodiscard]] std::string name() const override { return inner_->name(); }
 
+    /// The columns it learned on, in the data's order, then any the data
+    /// lacks, so the compositor refuses them, naming the step.
     [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
         std::vector<std::string> out;
         for (const auto &field : schema) {
             if (std::ranges::find(columns_, field.name) != columns_.end()) {
                 out.push_back(field.name);
+            }
+        }
+        for (const auto &column : columns_) {
+            if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
+                out.push_back(column);
             }
         }
         return out;
@@ -976,6 +929,29 @@ public:
     [[nodiscard]] bool keep() const override { return inner_->keep(); }
 
     [[nodiscard]] std::optional<std::string> suffix() const override { return inner_->suffix(); }
+
+    [[nodiscard]] std::optional<step::Kind> declared() const override { return inner_->declared(); }
+
+    [[nodiscard]] bool declares_both_kinds() const override {
+        return inner_->declares_both_kinds();
+    }
+
+    [[nodiscard]] std::optional<duckdb::LogicalType> creates() const override {
+        return inner_->creates();
+    }
+
+    [[nodiscard]] bool keeps_inputs() const override { return inner_->keeps_inputs(); }
+
+    [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
+
+    /// The columns it learned on, by name: those it reads.
+    [[nodiscard]] std::optional<select::Selector> cols() const override {
+        return select::Selector::cols(columns_);
+    }
+
+    [[nodiscard]] std::optional<std::string> identity() const override {
+        return inner_->identity();
+    }
 
     [[nodiscard]] std::optional<std::string>
     call(std::span<const std::pair<std::string, std::string>> settings) const override {
@@ -1074,28 +1050,47 @@ Read read_data(const nb::object &data, bool learning) {
     return {.source = std::move(source), .sql = std::move(sql)};
 }
 
+/// Say whether a class is `sq.Step` itself, which defines `learn` and
+/// `apply`. The GIL must be held.
+/// @param cls The class.
+/// @return True for `sqlearn._steps.Step`.
+bool is_step_itself(nb::handle cls) {
+    return nb::getattr(cls, "__module__", nb::none()).equal(py_str("sqlearn._steps")) &&
+           nb::getattr(cls, "__qualname__", nb::none()).equal(py_str("Step"));
+}
+
 /// Refuse the class guard's cases: a class extending one of sqlearn's own
 /// steps (a base of it, not the class itself, names a C++ step in
-/// `_sqlearn_native`), and a step's class defining `learn` or `apply`.
+/// `_sqlearn_native`), and a class of its MRO but `sq.Step` defining `learn`
+/// or `apply`, named as the class defining it: a mixin's is refused too.
+/// The MRO is walked in a loop, any length (ADR 0098).
 /// @param cls The class being made.
 void step_class(const nb::handle &cls) {
     guarded([&] {
         const auto name = utf8(cls.attr("__name__"), "class name");
         bool itself = true;
         for (const nb::handle base : cls.attr("__mro__")) {
-            if (std::exchange(itself, false)) {
-                continue;
-            }
             const nb::object own = base.attr("__dict__");
-            if (nb::cast<bool>(own.attr("__contains__")(native_attribute))) {
+            if (!std::exchange(itself, false) &&
+                nb::cast<bool>(own.attr("__contains__")(native_attribute))) {
                 step::refuse_builtin_subclass(name, utf8(base.attr("__name__"), "class name"));
             }
         }
-        std::vector<std::string> names;
-        for (const nb::handle one : cls.attr("__dict__")) {
-            names.push_back(printable(nb::str(one)));
+        for (const nb::handle base : cls.attr("__mro__")) {
+            if (is_step_itself(base)) {
+                continue;
+            }
+            std::vector<std::string> names;
+            for (const nb::handle one : base.attr("__dict__")) {
+                names.push_back(printable(nb::str(one)));
+            }
+            step::refuse_reserved(utf8(base.attr("__name__"), "class name"), names);
         }
-        step::refuse_reserved(name, names);
+        // Each class its own number, never reused: two classes of one name
+        // are two identities, and an inspection is never recalled for a
+        // class it was not made for.
+        static std::atomic<std::uint64_t> classes{0};
+        nb::setattr(cls, identity_attribute, nb::int_(++classes));
     });
 }
 
@@ -1112,29 +1107,84 @@ void step_method(const nb::object &step, const nb::handle &method) {
     });
 }
 
-/// Learn a step from data, in one query, and keep what it learned on it.
+/// Return the steps of a list as the compositor sees them, each made with
+/// the GIL held.
+/// @param steps The steps.
+/// @return Each, wrapped.
+std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
+    std::vector<std::unique_ptr<step::Step>> out;
+    out.reserve(steps.size());
+    for (const nb::handle one : steps) {
+        out.push_back(as_step(one, std::nullopt));
+    }
+    return out;
+}
+
+/// Learn a chain of steps from data, in as few runs as the planner allows,
+/// and keep what each learned on it.
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @return What the chain learned.
+compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
+    const RunLock run;
+    const auto wrapped = wrapped_steps(steps);
+    std::vector<const step::Step *> chain;
+    chain.reserve(wrapped.size());
+    for (const auto &one : wrapped) {
+        chain.push_back(one.get());
+    }
+    const auto read = read_data(data, true);
+    const auto con = session().connection();
+    compose::Learning learning;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // DuckDB binds, plans and runs each run's statement; the steps' own
+        // methods take the GIL back for their calls.
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        learning = compose::learn_chain(connection, input, chain, session().inspections());
+    }
+    for (std::size_t at = 0; const nb::handle step : steps) {
+        nb::setattr(step, learned_attribute,
+                    nb::cast(BoundLearned::of_step(wrapped.at(at)->name(),
+                                                   std::move(learning.values.at(at)),
+                                                   learning.kinds.at(at))));
+        ++at;
+    }
+    return learning;
+}
+
+/// Learn a step from data, a chain of one, and keep what it learned on it.
 /// @param step The step.
 /// @param data The data, any input `read` reads.
 void step_learn(const nb::object &step, const nb::object &data) {
     guarded([&] {
-        const RunLock run;
-        const auto wrapped = as_step(step, std::nullopt);
-        const auto read = read_data(data, true);
-        const auto con = session().connection();
-        std::vector<step::Values> learned;
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-            auto &connection = con->con.GetConnection();
-            // DuckDB binds, plans and runs the learn query; the step's own
-            // methods take the GIL back for their calls.
-            const nb::gil_scoped_release release;
-            const auto input = compose::input(connection, read.sql);
-            const std::array<const step::Step *, 1> steps{wrapped.get()};
-            const auto chain = compose::place(connection, input, steps);
-            learned = compose::learn(connection, input, chain);
+        nb::list steps;
+        steps.append(step);
+        (void)learn_steps(steps, data);
+    });
+}
+
+/// Learn a chain of steps from data and keep what each learned on it. A
+/// private seam for the tests and the validation (spec §4.4, the chain
+/// runner).
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @return `{"runs": count, "passes": [(run, position, step, stage, reason),
+///     ...]}`.
+nb::dict chain_learn(const nb::list &steps, const nb::object &data) {
+    return guarded([&] {
+        const compose::Learning learning = learn_steps(steps, data);
+        nb::list passes;
+        for (const compose::Pass &pass : learning.passes) {
+            passes.append(nb::make_tuple(pass.run, pass.position, py_str(pass.step),
+                                         py_str(pass.stage), py_str(pass.reason)));
         }
-        nb::setattr(step, learned_attribute,
-                    nb::cast(BoundLearned::of_step(wrapped->name(), std::move(learned.front()))));
+        nb::dict out;
+        out["runs"] = learning.runs.count;
+        out["passes"] = passes;
+        return out;
     });
 }
 
@@ -1144,6 +1194,8 @@ void step_learn(const nb::object &step, const nb::object &data) {
 struct Applying {
     std::optional<std::vector<std::string>> columns;
     step::Values values;
+    /// The kind the step learned as; none for one that learns nothing.
+    std::optional<step::Kind> learned_as;
 };
 
 /// Return what `apply` writes in for a step.
@@ -1159,7 +1211,9 @@ Applying applying(const nb::object &step) {
     if (learned == nullptr) {
         refuse_not_learned(probe->name());
     }
-    Applying out{.columns = std::vector<std::string>(), .values = *learned->values()};
+    Applying out{.columns = std::vector<std::string>(),
+                 .values = *learned->values(),
+                 .learned_as = learned->learned_as()};
     for (const auto &column : out.values) {
         out.columns->push_back(column.column);
     }
@@ -1351,9 +1405,83 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
     return relation;
 }
 
-/// Apply a step to data, handed back in the form `out=` names: the lazy
-/// relation of the apply query, its learned values written in, DuckDB's
-/// conversion of it, or the path of the file DuckDB wrote it to.
+/// Apply a chain of steps to data, handed back in the form `out=` names: the
+/// lazy relation of the apply query, every step's learned values written in,
+/// DuckDB's conversion of it, or the path of the file DuckDB wrote it to.
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over: None for the session's default, a
+///     kind's name, or a `FileOutput`.
+/// @return The relation, its conversion, or the path written.
+nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::object &out) {
+    const Destination to = destination(out);
+    const RunLock run;
+    std::vector<std::unique_ptr<step::Step>> wrapped;
+    std::vector<step::Values> values;
+    std::vector<std::optional<step::Kind>> kinds;
+    std::optional<std::vector<std::string>> first;
+    wrapped.reserve(steps.size());
+    values.reserve(steps.size());
+    kinds.reserve(steps.size());
+    for (const nb::handle one : steps) {
+        auto [columns, learned, learned_as] = applying(nb::borrow<nb::object>(one));
+        kinds.push_back(learned_as);
+        if (wrapped.empty()) {
+            first = columns;
+        }
+        wrapped.push_back(as_step(one, std::move(columns)));
+        values.push_back(std::move(learned));
+    }
+    std::vector<const step::Step *> chain;
+    chain.reserve(wrapped.size());
+    for (const auto &one : wrapped) {
+        chain.push_back(one.get());
+    }
+    const auto read = read_data(data, false);
+    const auto con = session().connection();
+    std::string text;
+    {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        // DuckDB binds the apply query and prints it; the steps' own methods
+        // take the GIL back for their calls.
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        if (first && !chain.empty()) {
+            refuse_missing(chain.front()->name(), *first, input.schema);
+        }
+        compose::Inspections &memory = session().inspections();
+        const auto statement =
+            compose::apply_chain(connection, input, chain, values, false, &memory, kinds);
+        // A relation's query checked and printed; a file's written from the
+        // tree, bound once, by its COPY. Either refused, each step's stage
+        // is bound alone, the last's too, to name the step refused (ADR
+        // 0075), so a step's error reads the same whatever the output; a
+        // file whose steps all bind failed as a file.
+        try {
+            if (to.file) {
+                compose::write(connection, *statement, to.file->path, to.file->format);
+            } else {
+                text = compose::apply_sql(*statement, connection);
+            }
+        } catch (const core::UserError &) {
+            (void)compose::apply_chain(connection, input, chain, values, true, &memory, kinds);
+            throw;
+        }
+    }
+    if (to.file) {
+        return nb::object(py_str(to.file->path));
+    }
+    nb::object relation = nb::cast(con).attr("sql")(py_str(text));
+    // The relation reads what the source registered: the source lives as
+    // long as the relation does (the old `_hold`).
+    (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
+                                                           read.source);
+    return hand_over(relation, to);
+}
+
+/// Apply a step to data, a chain of one, handed back in the form `out=`
+/// names.
 /// @param step The step.
 /// @param data The data, any input `read` reads.
 /// @param out The form to hand over: None for the session's default, a
@@ -1361,44 +1489,21 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
 /// @return The relation, its conversion, or the path written.
 nb::object step_apply(const nb::object &step, const nb::object &data, const nb::object &out) {
     return guarded([&] {
-        const Destination to = destination(out);
-        const RunLock run;
-        auto [columns, values] = applying(step);
-        const auto wrapped = as_step(step, columns);
-        const auto read = read_data(data, false);
-        const auto con = session().connection();
-        std::string text;
-        {
-            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-            auto &connection = con->con.GetConnection();
-            // DuckDB binds the apply query and prints it; the step's own
-            // methods take the GIL back for their calls.
-            const nb::gil_scoped_release release;
-            const auto input = compose::input(connection, read.sql);
-            if (columns) {
-                refuse_missing(wrapped->name(), *columns, input.schema);
-            }
-            const std::array<const step::Step *, 1> steps{wrapped.get()};
-            const auto chain = compose::place(connection, input, steps);
-            const std::array<step::Values, 1> all{std::move(values)};
-            const auto statement = compose::apply_statement(input, chain, all);
-            // Checked as the relation's is, so a step's error reads the same
-            // whatever the output; a file is then written from the tree.
-            text = compose::apply_sql(*statement, connection);
-            if (to.file) {
-                compose::write(connection, *statement, to.file->path, to.file->format);
-            }
-        }
-        if (to.file) {
-            return nb::object(py_str(to.file->path));
-        }
-        nb::object relation = nb::cast(con).attr("sql")(py_str(text));
-        // The relation reads what the source registered: the source lives
-        // as long as the relation does (the old `_hold`).
-        (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
-                                                               read.source);
-        return hand_over(relation, to);
+        nb::list steps;
+        steps.append(step);
+        return apply_steps(steps, data, out);
     });
+}
+
+/// Apply a chain of steps to data, each learned, handed back as `out=` names.
+/// A private seam for the tests and the validation (spec §4.4, the chain
+/// runner).
+/// @param steps The steps, in order.
+/// @param data The data, any input `read` reads.
+/// @param out The form to hand over, as `step_apply` takes it.
+/// @return The relation, its conversion, or the path written.
+nb::object chain_apply(const nb::list &steps, const nb::object &data, const nb::object &out) {
+    return guarded([&] { return apply_steps(steps, data, out); });
 }
 
 /// Return the text of a path: a str as it is, a path-like by `os.fspath`.
@@ -1435,6 +1540,53 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
                                          "csv and json",
                                          format);
         throw nb::value_error(message.c_str());
+    });
+}
+
+/// Return a step's kind over data: its declaration, else the session's
+/// remembered inspection, else an inspection (`compose::kind_of`); a step
+/// declaring both kinds refused first. A test hook.
+/// @param step The step.
+/// @param data The data reaching it, any input `read` reads.
+/// @return "static" or "dynamic".
+std::string step_kind(const nb::object &step, const nb::object &data) {
+    return guarded([&] {
+        const RunLock run;
+        const auto wrapped = as_step(step, std::nullopt);
+        const auto read = read_data(data, false);
+        const auto con = session().connection();
+        step::Kind kind = step::Kind::stable;
+        {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+            auto &connection = con->con.GetConnection();
+            const nb::gil_scoped_release release;
+            const auto input = compose::input(connection, read.sql);
+            if (wrapped->declares_both_kinds()) {
+                step::refuse_both_kinds(wrapped->name(), 1);
+            }
+            kind = compose::kind_of(*wrapped, input.schema, session().inspections());
+        }
+        return std::string(kind == step::Kind::stable ? "static" : "dynamic");
+    });
+}
+
+/// Return what a step declares, as the engine reads it. A test hook.
+/// @param step The step.
+/// @return `(kind, creates, keeps_inputs, copies_inputs)`: the kind
+///     "static", "dynamic" or None, the created type's name or None.
+nb::tuple step_declarations(const nb::object &step) {
+    return guarded([&] {
+        const auto wrapped = as_step(step, std::nullopt);
+        nb::object kind = nb::none();
+        if (const auto declared = wrapped->declared()) {
+            kind = py_str(*declared == step::Kind::stable ? "static" : "dynamic");
+        }
+        nb::object creates = nb::none();
+        if (const auto type = wrapped->creates()) {
+            creates = py_str(type->ToString());
+        }
+        return nb::make_tuple(kind, creates, nb::bool_(wrapped->keeps_inputs()),
+                              nb::bool_(wrapped->copies_inputs()));
     });
 }
 
@@ -1500,9 +1652,11 @@ std::optional<std::pair<std::string, std::string>> setting(const nb::object &hel
 
 /// Return the call that builds a step, for its `repr`: the engine's own
 /// step's choice, else its kind (`sq.scale.standard`) or a user's class
-/// called with its settings by keyword. A setting changed after the step was
-/// made to one refused prints by keyword too: a `repr` never raises, and
-/// `learn` refuses it. The GIL must be held.
+/// called with its settings by keyword. The engine's own step is built only
+/// when a setting differs from its default: with none, its kind called with
+/// nothing is the call. A setting changed after the step was made to one
+/// refused prints by keyword too: a `repr` never raises, and `learn`
+/// refuses it. The GIL must be held.
 /// @param step The step.
 /// @param settings The settings differing from their defaults.
 /// @return The call.
@@ -1511,6 +1665,9 @@ std::string call_of(const nb::object &step,
     const auto kind = native_kind(step);
     if (!kind) {
         return group::call_repr(kind_of(step), {}, settings);
+    }
+    if (settings.empty()) {
+        return group::call_repr("sq." + *kind, {}, settings);
     }
     std::unique_ptr<step::Step> native;
     try {
@@ -1653,31 +1810,36 @@ void add_steps(nb::module_ &m) {
           "applies in the engine.");
     m.def("step_learn", &step_learn, nb::arg("step"), nb::arg("data"),
           nb::sig("def step_learn(step: object, data: object) -> None"),
-          "Learn a step from data in one query, and keep what it learned on it.");
+          "Learn a step from data, a chain of one, and keep what it learned on it.");
     m.def("step_apply", &step_apply, nb::arg("step"), nb::arg("data"), nb::arg("out").none(),
           nb::sig("def step_apply(step: object, data: object, out: object) -> object"),
           "Apply a step to data, its learned values written in, handed back as out=\n"
           "names: the lazy relation, DuckDB's conversion of it, or the path of the\n"
           "file DuckDB wrote.");
+    m.def("chain_learn", &chain_learn, nb::arg("steps"), nb::arg("data"),
+          nb::sig("def chain_learn(steps: list[object], data: object) -> dict[str, object]"),
+          "Learn a chain of steps from data in runs, keep what each learned on it, and\n"
+          "return {\"runs\": count, \"passes\": [(run, position, step, stage, reason), ...]}.");
+    m.def("chain_apply", &chain_apply, nb::arg("steps"), nb::arg("data"),
+          nb::arg("out").none() = nb::none(),
+          nb::sig("def chain_apply(steps: list[object], data: object, out: object = None) -> "
+                  "object"),
+          "Apply a chain of learned steps to data, handed back as out= names, as\n"
+          "step_apply does.");
     m.def("step_learned", &step_learned, nb::arg("step"),
           nb::sig("def step_learned(step: object) -> Learned"),
           "Return what a step learned; empty for a step that learns nothing.");
     m.def("step_name", &step_name, nb::arg("step"), nb::sig("def step_name(step: object) -> str"),
           "Return a step's default name: the engine's own step's for a built-in step, else\n"
           "\"step\".");
-    m.def("scale_settings", &scale_settings, nb::arg("center").none(), nb::arg("spread").none(),
-          nb::arg("feature_range").none(),
-          nb::sig("def scale_settings(center: object, spread: object, feature_range: object) -> "
-                  "tuple[object, object, object]"),
-          "Check a scaler's center, spread and feature_range, each as the step stores it.");
-    m.def("impute_settings", &impute_settings, nb::arg("cols").none(), nb::arg("value").none(),
-          nb::arg("constant"),
-          nb::sig("def impute_settings(cols: object, value: object, constant: bool) -> "
-                  "tuple[object, object]"),
-          "Check an imputer's columns and fill value (a dict of them too), each as the step\n"
-          "stores it.");
+    add_settings(m);
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
+    m.def("_step_kind", &step_kind, nb::arg("step"), nb::arg("data"),
+          "Return a step's kind over data, \"static\" or \"dynamic\": declared, remembered\n"
+          "or inspected.");
+    m.def("_step_declarations", &step_declarations, nb::arg("step"),
+          "Return what a step declares: (kind, creates, keeps_inputs, copies_inputs).");
     m.def(
         "_live_learned", [] { return guarded([] { return live_learned.load(); }); },
         "Return how many bound learned values are alive, for the test that none leaks.");

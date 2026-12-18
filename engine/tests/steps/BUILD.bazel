@@ -55,6 +55,7 @@ cc_binary(
     testonly = True,
     srcs = [
         "test_impute.cpp",
+        "test_onehot.cpp",
         "test_scale.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -129,6 +130,7 @@ sq_launched_test(
 sq_tidy_tests(
     srcs = [
         "test_impute.cpp",
+        "test_onehot.cpp",
         "test_scale.cpp",
     ],
     in_release = True,

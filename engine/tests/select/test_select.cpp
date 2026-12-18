@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -163,6 +164,15 @@ TEST_CASE("a name absent from the schema is left out", "[select]") {
     CHECK(Selector::cols({"nope", "age"}).resolve(schema()) == std::vector<std::string>{"age"});
     CHECK(Selector::cols({"nope"}).resolve(schema()).empty());
     CHECK(Selector::cols({}).resolve(schema()).empty());
+}
+
+TEST_CASE("a selector of names alone lists its names", "[select]") {
+    CHECK(Selector::cols({"income", "id"}).names() == std::vector<std::string>{"income", "id"});
+    CHECK(Selector::cols({}).names() == std::vector<std::string>{});
+    // Any other rule lists none: what it chooses is not a list of names.
+    CHECK_FALSE(Selector::numeric().names().has_value());
+    CHECK_FALSE((Selector::cols({"a"}) | Selector::cols({"b"})).names().has_value());
+    CHECK_FALSE((~Selector::cols({"a"})).names().has_value());
 }
 
 TEST_CASE("a name chooses its exact column, hostile or equal without case", "[select]") {

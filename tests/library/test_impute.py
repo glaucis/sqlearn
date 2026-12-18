@@ -1,7 +1,7 @@
 """The imputer, ``sq.impute`` and its shortcuts (spec §4.6 of
 docs/specs/native-engine-g3-steps.md): a built-in step, in C++, learned and
-applied through the same `learn`, `apply` and `.learned` as a user's step.
-The indicator is Part 3's.
+applied through the same `learn`, `apply` and `.learned` as a user's step;
+with the indicator, a dynamic one.
 """
 
 import collections
@@ -450,3 +450,156 @@ def test_the_imputer_is_a_step():
     method, args = "to_apply", (duckdb.ColumnExpression("a"), None)
     with pytest.raises(StepError, match=r"^median\.to_apply cannot be called"):
         getattr(imputer, method)(*args)
+
+
+def test_indicator_adds_a_missing_column_where_values_were_missing():
+    """With the indicator, each filled column is followed by
+    `<column>_missing`, an INTEGER 1 where the value was missing (NaN too,
+    in a DOUBLE column), learned as `missing`.
+    Break: the flag tests NULL alone: age_missing 0 at the NaN."""
+    step = sq.impute(indicator=True).learn(people())
+    assert step.learned.missing == {"age": True, "n": True}
+    out = relation(step.apply(people()))
+    assert out.columns == ["age", "age_missing", "n", "n_missing", "city"]
+    assert str(out.types[1]) == "INTEGER"
+    got = out.fetchall()
+    assert [r[0] for r in got] == [1.0, 4.0, 4.0, 4.0, 10.0]
+    assert [r[1] for r in got] == [0, 1, 1, 0, 0]
+    assert [r[3] for r in got] == [0, 1, 0, 0, 0]
+
+
+def test_no_missing_column_for_a_column_complete_at_learn():
+    """A column with no missing value when learned gets no `missing` column,
+    even applied to data where one is missing, as scikit-learn's.
+    Break: a flag for every column: n_missing created."""
+    learn = rows("SELECT * FROM (VALUES (1.0::DOUBLE, 1), (NULL, 2)) v(age, n)")
+    step = sq.impute(indicator=True).learn(learn)
+    assert step.learned.missing == {"age": True, "n": False}
+    out = relation(step.apply(people().select("age", "n")))
+    assert out.columns == ["age", "age_missing", "n"]
+    assert [r[2] for r in out.fetchall()] == [1.0, 1.5, 3.0, 3.0, 4.0]
+
+
+def test_indicator_alone_keeps_the_column():
+    """`sq.impute.indicator` flags without filling: every column stays as
+    it was, text too, beside its flag. Break: filled with the median."""
+    out = relation(sq.impute.indicator().learn(people()).apply(people()))
+    assert out.columns == [
+        "age",
+        "age_missing",
+        "n",
+        "n_missing",
+        "city",
+        "city_missing",
+    ]
+    got = out.fetchall()
+    assert got[1] == (None, 1, None, 1, None, 1)
+    assert math.isnan(got[2][0])
+    assert got[2][1] == 1
+
+
+def test_indicator_with_keep_copies_the_input():
+    """With `keep` and a value, the column stays, its filled copy follows,
+    then its flag; with `keep` alone, the column and its flag.
+    Break: keep ignored: age replaced by its filled values."""
+    data = people().select("age")
+    out = relation(sq.impute.median(indicator=True, keep=True).learn(data).apply(data))
+    assert out.columns == ["age", "age_median", "age_missing"]
+    assert out.fetchall()[1] == (None, 4.0, 1)
+    out = relation(sq.impute.indicator(keep=True).learn(data).apply(data))
+    assert out.columns == ["age", "age_missing"]
+
+
+def test_a_suffix_on_the_indicator_alone_with_keep_is_refused():
+    """With `keep`, the indicator and no value, the column stays unfilled
+    under its own name beside its flag: no output takes the suffix, so it
+    is refused, not ignored. Break: drop the refusal: `age`, `age_missing`
+    and no `age_f`."""
+    data = people().select("age")
+    with pytest.raises(SqlearnError) as raised:
+        sq.impute(value=None, indicator=True, keep=True, suffix="f").learn(data)
+    text = str(raised.value)
+    assert text.startswith(
+        "sq.impute got suffix='f' with keep=True, indicator=True and no value."
+    )
+    assert "Why:" in text
+    assert "Fix:" in text
+
+
+def test_the_indicator_shortcut_prints_as_its_call():
+    """`sq.impute.indicator` prints as itself, named `indicator`; a fill
+    with the indicator prints `indicator=True`. Break: printed as the
+    general form: sq.impute(value=None, indicator=True)."""
+    cases = {
+        "sq.impute.indicator(cols='age')": sq.impute.indicator("age"),
+        "sq.impute.indicator()": sq.impute(value=None, indicator=True),
+        "sq.impute.indicator(keep=True)": sq.impute.indicator(keep=True),
+        "sq.impute.median(indicator=True)": sq.impute(indicator=True),
+        "sq.impute.constant(0, indicator=True)": sq.impute.constant(0, indicator=True),
+    }
+    for text, step in cases.items():
+        assert repr(step) == text
+    assert sq.impute.indicator().default_name() == "indicator"
+    assert sq.impute.indicator().value is None
+    assert sq.impute.indicator().indicator is True
+
+
+def test_a_dict_with_the_indicator_is_refused():
+    """A dict step is one static step: the indicator beside it is refused
+    when the step is made, with the old message. Break: accepted."""
+    with pytest.raises(SqlearnError) as error:
+        sq.impute({"a": "median"}, indicator=True)
+    assert str(error.value) == (
+        "sq.impute got the dict {'a': 'median'} and indicator=True. Why: a dict "
+        "step is one static step, choosing a value per column, and the indicator "
+        "would make it dynamic. Fix: leave indicator out of the dict step and add "
+        "sq.impute.indicator(...) as its own step before it."
+    )
+
+
+@pytest.mark.parametrize(
+    ("indicator", "shown"), [("no", "'no'"), (None, "None"), (1, "1")]
+)
+def test_an_indicator_that_is_not_a_bool_is_refused(indicator, shown):
+    """`indicator` is True or False: any other value, even a truthy one, is
+    refused naming it, for a dict too. Break: read it by its truth: 'no'
+    and 1 add the indicator, None leaves it out."""
+    expected = (
+        f"sq.impute got indicator={shown}, which is not True or False. Why: "
+        "indicator says whether to add a column marking where values were "
+        "missing. Fix: give indicator=True or indicator=False."
+    )
+    for make in (
+        lambda: sq.impute(indicator=indicator),
+        lambda: sq.impute.mean("a", indicator=indicator),
+        lambda: sq.impute({"a": "median"}, indicator=indicator),
+    ):
+        with pytest.raises(SqlearnError) as error:
+            make()
+        assert str(error.value) == expected
+
+
+def test_an_indicator_changed_to_no_bool_is_refused_at_learn():
+    """An indicator changed after the step was made is checked again by
+    learn. Break: read the attribute by its truth at learn."""
+    imputer = sq.impute.median("age")
+    imputer.indicator = "yes"  # ty: ignore[invalid-assignment]
+    with pytest.raises(SqlearnError) as error:
+        imputer.learn(people())
+    assert str(error.value).startswith(
+        "sq.impute got indicator='yes', which is not True or False."
+    )
+
+
+def test_a_scaler_after_the_indicator_waits_one_run():
+    """The imputer with the indicator is dynamic and writes each column it
+    reads back, so a scaler after it learns in the next run, from the filled
+    column. Break: the column passed on unfilled: the scaler learns from the
+    raw one, NULL and NaN left out, its centre 5.0."""
+    data = people().select("age")
+    imputer, scaler = sq.impute(indicator=True), sq.scale.standard()
+    report = engine.chain_learn([imputer, scaler], data)
+    assert report["runs"] == 2
+    assert imputer.learned.value == {"age": 4.0}
+    # The filled age: 1, 4, 4, 4, 10; its flag 0, 1, 1, 0, 0, scaled too.
+    assert scaler.learned.center == {"age": 4.6, "age_missing": 0.4}

@@ -52,16 +52,17 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
   `center`, `spread` and `feature_range`; `sq.impute` without the indicator,
   and its validation. Built and merged into `main` (2026-12-17), not pushed
   (Tomas: the push after all of G3).
-- [ ] **Part 3, dynamic steps and the planner** (spec §6 item 3): inspection
+- [x] **Part 3, dynamic steps and the planner** (spec §6 item 3): inspection
   of undeclared steps, the column graph, runs and passes with their reasons,
   `keeps_inputs`, `copies_inputs`, `creates`; `sq.encode.onehot`, impute's
   indicator; the private chain runner; the whole chain's validation:
   [2026-12-17-native-engine-g3-part-3.md](2026-12-17-native-engine-g3-part-3.md)
-  (9 tasks), written after Part 2's merge.
+  (9 tasks). Built 2026-12-17 to 2026-12-18 on `g3-part-3`, merged into `main`
+  and pushed (Tomas: "after that merge all to main and push all").
 - [ ] **Part 4, the diagnosis and the close** (spec §6 item 4): the failing
   step located and reported, out-of-memory messages; ADR 0103, the glossary,
-  the inventory, the old Python deleted, the spec archived. Its plan is written
-  when Part 3 is merged.
+  the inventory, the old Python deleted, the spec archived:
+  [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md).
 
 Each part on its own branch from `main` (`g3-part-1` and so on), merged into
 `main` when its tasks are done and reviewed, `main` green between parts
@@ -85,7 +86,10 @@ Calls of the plan's, against the spec's letter, for Tomas to overrule:
 ## Carried to later parts (from Part 1's reviews)
 
 - **Part 2:** all done (2026-12-17).
-- **Part 3:** one set of stages shared by `place` and `plan` (a step's
+- **Part 3:** all done (2026-12-18), but for #122 (filed), the deep
+  constant's timing test (it has not flaked) and the dict imputer's empty
+  `.learned` row (Tomas's call), carried to Part 4. What Part 3 had:
+  one set of stages shared by `place` and `plan` (a step's
   `to_learn` and `to_apply` run twice per learn today); a lambda body's
   column references pointed at the stage (case); the learn stage's plain
   aggregates folded into the first pass (three reads today for a scaler);
@@ -132,6 +136,60 @@ Calls of the plan's, against the spec's letter, for Tomas to overrule:
   `Why:` line; the messages saying `sq.scale got …` and a scaler with
   neither centre nor spread learning nothing (the old text and behaviour,
   Tomas's to change); an ENUM's mode tie going to its declared order.
+  From Part 3 (its ledger and reviews, 2026-12-18):
+  - **The diagnosis Part 3 began:** Task 6 built the smallest diagnosis its
+    three messages needed (a declared static step needing a learned value, a
+    `to_apply` DuckDB refuses, a missing column, found from DuckDB's error
+    details); Part 4 extends it, never builds it again. An undeclared step's
+    own bug in `to_apply` on references surfaces one run later (Task 3); the
+    "last name read" blame of the old Python; the old message's `to_apply()`
+    lost its `()`; built-in steps' failures, run-time failures and out of
+    memory are Part 4's.
+  - **Errors and refusals:** `unless_refused` in `plan.cpp` swallows
+    `core::Error` for an undeclared step's `to_apply`; `apply_chain` refuses
+    step by step where `learn_chain` refuses both kinds first; the imputer's
+    `suffix` refusal with `keep`, an indicator and no value is a `UserError`
+    without the step's position, unlike `refuse_suffix_without_keep`;
+    `keep` and `indicator` accepting `numpy.bool_` (scikit-learn does; the
+    indicator refuses it today); a `COPY` refused at bind with no step named
+    keeps a `Fix:` about the folder.
+  - **Tests to add:** the planner property checking `depends_on` and
+    generating `keep`, `keeps_inputs`, `copies_inputs` and static creators
+    (its `feed_run == count - 1` assert is a tautology); a cast static step
+    then a static step naming the same column in the property; an instance
+    attribute overriding a contrary class attribute; nested lambdas;
+    TIMESTAMPTZ and BLOB category labels pinned.
+  - **Small code:** `created_type` re-implements `article()`, and a local
+    `kind_of(given)` shares its name with `compose::kind_of`; an inspection
+    racing `_reset_session` may store into the new session (a stale answer,
+    no memory freed); passes of learning discarded after a mismatch stay in
+    the report (document: the reads happened); a no-cols step writing every
+    untyped column can plan phantom `keep` names (the re-check covers it).
+  - **For ADR 0103 (Tomas's to overrule):** `count = feed_run + 1` (a lone
+    dynamic step counts 2 runs); the inspections kept in the bindings'
+    session, unbounded, keyed by class and settings' reprs (bound them as
+    #115's 4096?); a static step writing a column leaves its type unknown
+    unless it returns it unchanged; the schema bound once per step a later
+    step reads; a dynamic Python step's `to_apply` given Python values, a
+    static one exact-typed constants, the kind learned recorded for apply
+    (spec §4.2 and ADR 0075 amended); boolean category labels `True` and
+    `False`, TIMESTAMPTZ, FLOAT and BLOB keeping DuckDB's text; `''` named
+    `x_`; categories `a`, `A`, `a_2` named `x_A`, `x_a_2`, `x_a_2_2` (ADR
+    0035); the chain's scaled outputs bounded at 16 units of 2⁻⁵² on values
+    of spread near 1; two more pass reasons ("the standard deviation's first
+    pass", "the exact quantiles' counts") and a folded read named by its
+    stage; the quantile and mode refusals worded "of N arguments" for
+    DISTINCT, FILTER and ORDER BY; `indicator` refused unless `True` or
+    `False`; a mixin defining `learn` refused after `sq.Step` in the MRO; a
+    file output not checking that its text reads back (it never uses it);
+    an imputer set back to `"median"` printing `sq.impute()`; the shortcuts
+    taking `indicator=`.
+  - **Known gaps, later groups:** a JSON `->` with a bare column read as a
+    lambda and never pointed; the planner typing a filled column as its
+    input's type (G6, when a selector tells integers from floats);
+    `sq.encode` not callable (G6); the learned kind surviving `sq.save` and
+    `sq.load` (G11); DuckDB materialising the `source` stage when two stages
+    read it, a copy of the input inside the run (#124).
 
 ## Global Constraints
 

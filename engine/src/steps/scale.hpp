@@ -28,12 +28,6 @@ namespace sq::steps {
 /// spread.
 inline constexpr double eps = 0x1p-52;
 
-/// Return a step's schema as the selectors read it: each type's printed
-/// name and its id, as Python's `DuckDBPyType` gives them.
-/// @param schema The columns reaching a step.
-/// @return The same columns, for `select::Selector::resolve`.
-[[nodiscard]] select::Schema selectable(const step::Schema &schema);
-
 /// A scaler's centre or spread: an aggregate learned from the column.
 struct Part {
     /// The aggregate, with its params.
@@ -186,6 +180,17 @@ public:
     /// Return whether the step learns: it does.
     /// @return True.
     [[nodiscard]] bool learns() const override;
+
+    /// Return the kind the step declares: static: its one output, the
+    /// scaled column, is known before it learns.
+    /// @return `step::Kind::stable`.
+    [[nodiscard]] std::optional<step::Kind> declared() const override;
+
+    /// Return the `cols` setting, for the planner: nothing when none was
+    /// given, so it counts the step as reading every column, though it
+    /// chooses the numeric ones among them.
+    /// @return The selector, or nothing.
+    [[nodiscard]] std::optional<select::Selector> cols() const override;
 
     /// Return the `keep` setting.
     /// @return Whether each column is kept beside its scaled one.

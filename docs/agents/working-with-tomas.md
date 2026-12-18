@@ -1,10 +1,10 @@
 ---
 type: guide
-tags: [workflow, collaboration, documentation, adr, handoff, conventions]
-summary: "Guide for AI agents on working with Tomas: explain design questions with concrete examples, keep status in HANDOFF.md and GitHub issues, and record everything in repository files rather than private memory."
-related: [HANDOFF.md, CLAUDE.md, docs/adr/index.md]
-mdindex: [type=83ca68, tags=694119, summary=319b29, related=99c0da, qmd=04df49]
-qmd: {metadata: {type: guide, tags: [workflow, collaboration, documentation, adr, handoff, conventions], archived: false}}
+tags: [collaboration, workflow, agents, communication, documentation, process]
+summary: "Guidelines for AI agents on working with the maintainer Tomas: explaining design questions with examples, tracking state in HANDOFF.md and issues, using one branch and one writer, and keeping everything in repository files."
+related: [HANDOFF.md, CLAUDE.md, docs/adr/index.md, tools/fetch.sh]
+mdindex: [type=83ca68, tags=7df8c1, summary=5ddd68, related=c1c98c, qmd=5d8784]
+qmd: {metadata: {type: guide, tags: [collaboration, workflow, agents, communication, documentation, process], archived: false}}
 ---
 # Working with Tomas
 

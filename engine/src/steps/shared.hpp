@@ -33,6 +33,12 @@ namespace sq::steps::detail {
 /// @return The CASE.
 [[nodiscard]] expr::Tree when(expr::Tree when, expr::Tree then, expr::Tree otherwise);
 
+/// Return a 0/1 INTEGER that is 1 where a test holds: an encoder's
+/// category column, the imputer's `missing` column.
+/// @param test The test.
+/// @return `CAST(CASE WHEN test THEN 1 ELSE 0 END AS INTEGER)`.
+[[nodiscard]] expr::Tree flag(expr::Tree test);
+
 /// Return the aggregate saying whether a column holds infinity (the old
 /// `infinite`).
 /// @param x The column.

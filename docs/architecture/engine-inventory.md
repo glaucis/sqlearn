@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings]
-summary: "Map of the sqlearn C++ rewrite: assigns every old Python module to a port phase and group (G1-G12), says what stays in the bindings, lists import dependencies, and orders the groups using profiling evidence."
+tags: [cpp-rewrite, port-plan, engine, phase-4, profiling, module-inventory, bindings]
+summary: "Inventory and ordering of the C++ port: maps every old Python module to its replacing phase and group (G1-G12), what stays in the bindings, import dependencies, and profiling evidence."
 related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/native-engine-g3-steps.md]
-mdindex: [type=4ca303, tags=e7a5a0, summary=83695b, related=c58e24, qmd=becb1a]
-qmd: {metadata: {type: architecture, tags: [cpp-rewrite, native-engine, port, inventory, phase-4, profiling, bindings], archived: false}}
+mdindex: [type=4ca303, tags=dbfe15, summary=9b1c2c, related=c58e24, qmd=68b75d]
+qmd: {metadata: {type: architecture, tags: [cpp-rewrite, port-plan, engine, phase-4, profiling, module-inventory, bindings], archived: false}}
 ---
 # The native engine's inventory
 
@@ -59,7 +59,7 @@ confirms is its §5.3.
 | `_inputs.py` | 4 | G2: reading an input into a relation and its data key (a sign first, the hash only in doubt: ADR 0101) | Data frames handed to DuckDB | `_config.py`, `_errors.py`, `_expr.py`, `_selectors.py` | Not profiled |
 | `_step.py` | 4 | G3: the step contract the C++ steps implement | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
 | `_compose.py` | 4 | G3: the compositor, the one place SQL is rendered (ADR 0015), with the quantiles' sort (`_quantile_ctes`) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
-| `_plan.py` | 4 | G3: the run planner | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
+| `_plan.py` | 4 | Deleted: built in G3 Part 3 (`compose::plan_runs` on a graph of columns, `engine/src/compose/plan.*`; the runs and passes asserted in `tests/library/test_chain.py` and validated whole by `validate_chain`) | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
 | `_diagnose.py` | 4 | G3: the diagnosis of a failed run | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
 | `_output.py` | 4 | G3: the output kinds and writing to files | The relation or data frame handed back | `_compose.py`, `_config.py`, `_errors.py` | Not profiled |
 | `out.py` | 4 | G3: none, it re-exports | All of it: `sq.out`'s names | `_output.py` | Not profiled |
@@ -70,11 +70,11 @@ confirms is its §5.3.
 | `preprocessing/_missing.py` | 4 | G6: the helpers of the steps that learn over present numbers; the standard scaler's refusals of an all-missing column and of infinity are C++ since G3 (`steps::Scale::after_learn`, `engine/src/steps`), with these words | Nothing | `_errors.py`, `_expr.py`, `_step.py` | Not profiled |
 | `preprocessing/_lookup.py` | 4 | G6: finding a value among learned categories | Nothing | `_errors.py`, `_expr.py` | Not profiled |
 | `preprocessing/scale.py` | 4 | G6: the scaling steps. `scale.standard` is built in G3 (`steps::Scale`, `engine/src/steps`; `sq.scale.standard`, validated by `validate_preprocessing`); its `center`, `spread` and `feature_range` too (G3 Part 2); the general form and the other methods stay here until G6 | The `sq.scale` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `scale`: about 3.7 s and 13.8 s at 200 and 500 columns, one statement, Python's share 25% and 19% |
-| `preprocessing/impute.py` | 4 | G6: the imputing steps. `sq.impute` and its shortcuts are built in G3 Part 2 (`steps::Impute`, `engine/src/steps`, validated by `validate_impute`); its indicator is G3 Part 3's, so this file stays until then | The `sq.impute` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `median`: about 21 s and 187 s at 200 and 500 columns, Python's share 1%; its sort is the compositor's |
+| `preprocessing/impute.py` | 4 | Deleted: built in G3 Parts 2 and 3 (`steps::Impute`, `engine/src/steps`; `sq.impute`, its shortcuts and its indicator, validated by `validate_impute` against `SimpleImputer` and `MissingIndicator`) | Its names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py` | [Widest steps](../benchmarks/engine-profile.md), `median`: about 21 s and 187 s at 200 and 500 columns, Python's share 1%; its sort is the compositor's |
 | `preprocessing/bin.py` | 4 | G6: the binning steps | The `sq.bin` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py`, `preprocessing/scale.py` | Not profiled |
 | `preprocessing/features.py` | 4 | G6: the feature steps | The `sq.features` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_missing.py`, `preprocessing/scale.py` | Not profiled |
 | `preprocessing/transform.py` | 4 | G6: the transforming steps | The `sq.transform` group's names and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `fn.py`, `preprocessing/scale.py` | Not profiled |
-| `preprocessing/onehot.py` | 4 | G6: the one-hot step | Its name and docstrings | `_expr.py`, `_group.py`, `_selectors.py`, `_step.py` | Not profiled |
+| `preprocessing/onehot.py` | 4 | Deleted: built in G3 Part 3 (`steps::OneHot`, `engine/src/steps`; `sq.encode.onehot`, validated by `validate_onehot` against `OneHotEncoder`) | Its name and docstrings | `_expr.py`, `_group.py`, `_selectors.py`, `_step.py` | Not profiled |
 | `preprocessing/ordinal.py` | 4 | G6: the ordinal step | Its name and docstrings | `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/_lookup.py` | Not profiled |
 | `preprocessing/target.py` | 4 | G6: the target encoder | Its name and docstrings | `_compose.py`, `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `preprocessing/_lookup.py` | Not profiled |
 | `preprocessing/_encode.py` | 4 | G6: none beyond the group's argument rules | The `sq.encode` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `preprocessing/onehot.py`, `preprocessing/ordinal.py`, `preprocessing/target.py` | Not profiled |
@@ -206,8 +206,18 @@ the groups into numbered phases; that is theirs to decide.
    quantiles by one sort, the mode, aggregates nested in levels
    (`engine/src/compose`), the scaler's `center`, `spread` and
    `feature_range`, and `sq.impute` without its indicator
-   (`engine/src/steps`), validated against scikit-learn. The other rows wait
-   for Parts 3 and 4.
+   (`engine/src/steps`), validated against scikit-learn. Part 3 built
+   (2026-12-18): the declarations and the inspection of an undeclared
+   step, the planner on a graph of columns (`compose::plan_runs`,
+   `engine/src/compose/plan.*`), learning in runs with each pass and its
+   reason reported, the private chain runner (`chain_learn`,
+   `chain_apply`), `sq.encode.onehot` and the imputer's indicator
+   (`engine/src/steps`), each validated against scikit-learn
+   (`validate_onehot`, `validate_impute`) and the three steps whole as one
+   chain against its pipeline (`validate_chain`); `_plan.py`,
+   `preprocessing/onehot.py` and `preprocessing/impute.py` deleted from
+   `old_python/`, with their runners. The other rows (`_step.py`,
+   `_compose.py`, `_diagnose.py`) wait for Part 4.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

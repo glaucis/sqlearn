@@ -7,23 +7,35 @@
 #include "compose/compose.hpp"
 
 #include "agg/agg.hpp"
+#include "core/error.hpp"
 #include "expr/aggregates.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/enums/tableref_type.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+// duckdb::vector, a set operation's children: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/profiler/profiler_print_format.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/query_node/set_operation_node.hpp"
 #include "duckdb/parser/statement/explain_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
+#include "duckdb/parser/tableref/basetableref.hpp"
+#include "duckdb/parser/tableref/joinref.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -32,6 +44,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <iterator>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -44,7 +57,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::step::Applied;
 using sq::step::Field;
 using sq::step::Learned;
@@ -148,8 +160,8 @@ std::vector<Values> learn_one(duckdb::Connection &con, std::string_view sql,
                               const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// Return the names of a statement's stages, in order.
@@ -184,6 +196,58 @@ std::size_t windows_in_plan(duckdb::Connection &con, const duckdb::SelectStateme
         }
     }
     return windows;
+}
+
+/// A table a walk meets, and whether it is a side of a join.
+using Met = std::pair<const duckdb::TableRef *, bool>;
+
+/// Return the tables a query node reads from, through its set operations,
+/// walked with an explicit stack.
+std::vector<Met> tables_of(const duckdb::QueryNode &root) {
+    std::vector<Met> refs;
+    std::vector<const duckdb::QueryNode *> nodes{&root};
+    while (!nodes.empty()) {
+        const duckdb::QueryNode &node = *nodes.back();
+        nodes.pop_back();
+        if (node.type == duckdb::QueryNodeType::SELECT_NODE) {
+            const auto &select = node.Cast<duckdb::SelectNode>();
+            if (select.from_table) {
+                refs.emplace_back(select.from_table.get(), false);
+            }
+            continue;
+        }
+        if (node.type == duckdb::QueryNodeType::SET_OPERATION_NODE) {
+            for (const auto &child : node.Cast<duckdb::SetOperationNode>().children) {
+                nodes.push_back(child.get());
+            }
+        }
+    }
+    return refs;
+}
+
+/// Return the stages a statement joins: each stage read as a side of a join,
+/// anywhere in its stages and their subqueries.
+std::vector<std::string> joined_stages(const duckdb::SelectStatement &statement) {
+    std::vector<Met> refs = tables_of(*statement.node);
+    for (const auto &[name, info] : statement.node->cte_map.map) {
+        std::ranges::copy(tables_of(*info->query_node), std::back_inserter(refs));
+    }
+    std::vector<std::string> joined;
+    while (!refs.empty()) {
+        const auto [ref, side] = refs.back();
+        refs.pop_back();
+        if (ref->type == duckdb::TableReferenceType::JOIN) {
+            const auto &join = ref->Cast<duckdb::JoinRef>();
+            refs.emplace_back(join.left.get(), true);
+            refs.emplace_back(join.right.get(), true);
+        } else if (ref->type == duckdb::TableReferenceType::SUBQUERY) {
+            std::ranges::copy(tables_of(*ref->Cast<duckdb::SubqueryRef>().subquery->node),
+                              std::back_inserter(refs));
+        } else if (ref->type == duckdb::TableReferenceType::BASE_TABLE && side) {
+            joined.push_back(ref->Cast<duckdb::BaseTableRef>().Table().GetIdentifierName());
+        }
+    }
+    return joined;
 }
 
 } // namespace
@@ -264,15 +328,15 @@ TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") 
     const Input input = sq::compose::input(con, select);
     const Spread step({{"median", median_of}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
+    sq::compose::Inspections memory;
 
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     const auto stages = stages_of(*statement);
     CHECK(std::ranges::count(stages, std::string("l01_spread_quantile")) == 1);
     CHECK(windows_in_plan(con, *statement) == 1);
 
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     for (int k = 0; k < columns; ++k) {
         INFO("column c" << k);
         CHECK(learned_value(values.front(), std::format("c{}", k), "median") ==
@@ -302,13 +366,13 @@ TEST_CASE("iqr learns as two quantiles of one sort", "[compose][sort]") {
         sq::compose::input(con, "SELECT CAST(i AS DOUBLE) AS x FROM range(8, 0, -1) r(i)");
     const Spread step({{"iqr", [](const Field &x) { return agg_of("iqr", x); }}});
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     CHECK(std::ranges::count(stages_of(*statement), std::string("l01_spread_quantile")) == 1);
     CHECK(windows_in_plan(con, *statement) == 1);
     // numpy.quantile([1, ..., 8], 0.75) - numpy.quantile([1, ..., 8], 0.25).
-    const auto values = sq::compose::learn(con, input, chain);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "x", "iqr") == duckdb::Value::DOUBLE(6.25 - 2.75));
 }
 
@@ -326,6 +390,52 @@ TEST_CASE("a quantile is found anywhere in a learned value", "[compose][sort]") 
         learn_one(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (10.0)) t(x)", step);
     CHECK(learned_value(values.front(), "x", "sum") == duckdb::Value::DOUBLE(2.5 + 4.0));
     CHECK(learned_value(values.front(), "x", "centred") == duckdb::Value::DOUBLE(1.5));
+}
+
+TEST_CASE("no join reads the quantiles' tally", "[compose][sort]") {
+    // Each tag's start is a running sum over the tally, one row a tag: a join
+    // of the tally to itself, or to its counts, would grow with the square
+    // of the tags.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT CAST(i AS DOUBLE) AS a, CAST(i * 2 AS DOUBLE) AS b, CAST(i * 3 AS DOUBLE) "
+             "AS c FROM range(5) r(i)");
+    const Spread step({{"median", median_of}, {"low", quantile_of(0.25, "linear")}});
+    const std::vector<const sq::step::Step *> steps{&step};
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+    REQUIRE(statement);
+    REQUIRE(std::ranges::count(stages_of(*statement), std::string("l01_spread_quantile_tally")) ==
+            1);
+    const auto joined = joined_stages(*statement);
+    INFO(joined.size() << " stages joined");
+    CHECK(std::ranges::count(joined, std::string("l01_spread_quantile_tally")) == 0);
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
+    // numpy.median([0, 1, 2, 3, 4] * k) and its 0.25 quantile.
+    CHECK(learned_value(values.front(), "c", "median") == duckdb::Value::DOUBLE(6.0));
+    CHECK(learned_value(values.front(), "b", "low") == duckdb::Value::DOUBLE(2.0));
+}
+
+TEST_CASE("a quantile by an unknown method is refused in its own words", "[compose][sort]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("__sqlearn_quantile(x, 0.5, 'nearest')");
+                        }}});
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const std::vector<const sq::step::Step *> steps{&step};
+    sq::compose::Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("learn did not refuse the method");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.message() ==
+              "spread (step 1) learns a quantile by the method 'nearest'. Why: sqlearn learns a "
+              "quantile by numpy's 'linear' or 'averaged_inverted_cdf', given as text. Fix: build "
+              "it with sq.agg.quantile, sq.agg.median or sq.agg.iqr.");
+    }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

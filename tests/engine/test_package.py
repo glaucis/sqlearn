@@ -30,6 +30,7 @@ def test_the_package_gives_only_the_bindings_names():
         "__version__",
         "agg",
         "cols",
+        "encode",
         "errors",
         "fn",
         "get_config",

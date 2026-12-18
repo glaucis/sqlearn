@@ -10,6 +10,7 @@
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
 
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -17,6 +18,8 @@
 
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
+#include <cstdint>
+#include <exception>
 #include <memory> // IWYU pragma: keep
 #include <optional>
 #include <span>
@@ -56,6 +59,10 @@ using Learns = std::vector<Learn>;
 struct Output {
     std::string label;
     expr::Tree expression;
+    /// Its label is a category's name (an encoder's, ADR 0035 rule 4): the
+    /// output is always created, `<column>_<label>`, an empty label giving
+    /// `<column>_`; never the column itself, and `keep` leaves its label.
+    bool category = false;
 };
 
 /// What `to_apply` gives: one expression, which replaces the column, or
@@ -73,7 +80,7 @@ struct ColumnValues {
 using Values = std::vector<ColumnValues>;
 
 /// A column's learned values as `to_apply` sees them: each an expression,
-/// by its name.
+/// by its name; for a dynamic step, once known, each a value too.
 class Learned {
 public:
     /// Return learned values that are references into a learn stage, as a
@@ -87,10 +94,17 @@ public:
     /// Return learned values that are known, as an apply query writes them
     /// in.
     /// @param values A column's learned values.
-    /// @return Each name reading as a constant of its value's exact type; a
-    ///     LIST value is also kept as a value, for the bindings to give as a
-    ///     list.
-    [[nodiscard]] static Learned constants(const ColumnValues &values);
+    /// @param as_values Whether `to_apply` takes them as values, not
+    ///     expressions: a dynamic step's (spec §4.2), which may build its
+    ///     names and SQL from them (`if learned.std == 0`).
+    /// @return Each name reading as a constant of its value's exact type,
+    ///     each kept as a value too.
+    [[nodiscard]] static Learned constants(const ColumnValues &values, bool as_values = false);
+
+    /// Return whether `to_apply` takes the values as values (a dynamic
+    /// step's, once known), not as expressions.
+    /// @return True for values.
+    [[nodiscard]] bool as_values() const { return as_values_; }
 
     /// Return a learned value's expression.
     /// @param name The learned name.
@@ -122,6 +136,17 @@ private:
     [[nodiscard]] const Entry *find(std::string_view name) const;
 
     std::vector<Entry> entries_;
+    bool as_values_ = false;
+};
+
+/// Whether a step's output columns are known before it learns (ADR 0028,
+/// spec §4.2): a static step's do not depend on its learned values, a
+/// dynamic step's do (a one-hot encoder's columns are its categories).
+/// `static` is a keyword, so the C++ name is `stable`; Python's attribute is
+/// `static`.
+enum class Kind : std::uint8_t {
+    stable,  ///< Its outputs are known before it learns.
+    dynamic, ///< Its outputs depend on what it learns.
 };
 
 /// The contract a C++ or Python step implements.
@@ -178,6 +203,53 @@ public:
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
 
+    /// Return the kind the step declares (ADR 0075): trusted, so the step is
+    /// not inspected. Nothing unless overridden.
+    /// @return Its kind, or nothing: the step is inspected.
+    [[nodiscard]] virtual std::optional<Kind> declared() const { return std::nullopt; }
+
+    /// Return whether the step declares both kinds, which contradict each
+    /// other: the planner refuses it (`refuse_both_kinds`). False unless
+    /// overridden; a Python step's `static` and `dynamic` both true say so.
+    /// @return Whether both are declared.
+    [[nodiscard]] virtual bool declares_both_kinds() const { return false; }
+
+    /// Return the type of the columns a dynamic step creates, the planner's
+    /// only knowledge of them before the step learns (ADR 0074). Nothing
+    /// unless overridden.
+    /// @return The type, or nothing.
+    [[nodiscard]] virtual std::optional<duckdb::LogicalType> creates() const {
+        return std::nullopt;
+    }
+
+    /// Return the selector the step was given as `cols`, the planner's
+    /// knowledge of which columns it reads before an earlier dynamic step
+    /// has learned the names of those it creates (ADR 0074). Nothing unless
+    /// overridden: the planner then counts the step as reading every column
+    /// reaching it, whatever `inputs` chooses among them, and as depending on
+    /// every step before it.
+    /// @return The selector, or nothing when none was given.
+    [[nodiscard]] virtual std::optional<select::Selector> cols() const { return std::nullopt; }
+
+    /// Return whether a dynamic step's outputs include each column it reads
+    /// under its own name, so a later reader of that column waits for the
+    /// run after it learns. False unless overridden.
+    /// @return The declaration.
+    [[nodiscard]] virtual bool keeps_inputs() const { return false; }
+
+    /// Return whether a dynamic step with `keep` also creates a copy of each
+    /// column it reads, of that column's own type (`creates` then types only
+    /// the other columns it creates). False unless overridden.
+    /// @return The declaration.
+    [[nodiscard]] virtual bool copies_inputs() const { return false; }
+
+    /// Return the step's identity: its class and its settings, the key under
+    /// which an inspection's answer is remembered for the session. Two steps
+    /// of one identity must inspect alike. Nothing unless overridden.
+    /// @return The identity, or nothing: the step is never remembered, and
+    ///     inspected each time it is asked.
+    [[nodiscard]] virtual std::optional<std::string> identity() const { return std::nullopt; }
+
     /// Return the shortest call that rebuilds the step, for its `repr`, when
     /// the step picks it (`sq.impute.median(cols='age')`). Nothing unless
     /// overridden: the step prints as its kind called with its settings by
@@ -191,6 +263,18 @@ public:
         return std::nullopt;
     }
 };
+
+/// Return a DuckDB type as the selectors read it: its printed name and its
+/// id, as Python's `DuckDBPyType` gives them.
+/// @param type The type.
+/// @return The same type, for `select::Selector::may_match`.
+[[nodiscard]] select::Type selectable(const duckdb::LogicalType &type);
+
+/// Return a step's schema as the selectors read it, each type as
+/// `selectable` gives it.
+/// @param schema The columns reaching a step.
+/// @return The same columns, for `select::Selector::resolve`.
+[[nodiscard]] select::Schema selectable(const Schema &schema);
 
 /// Return the error for reading a learned name nothing learned: the one
 /// message `Learned::operator[]` and the bindings' learned values raise.
@@ -206,7 +290,8 @@ public:
 /// column itself (label ""), or, with `keep`, the output labelled `suffix`,
 /// else the step's name; outputs keep their own labels, the column itself's
 /// ("") becoming `suffix` or the step's name with `keep`, since the kept
-/// column is then the column itself.
+/// column is then the column itself. A category's label, empty too, is kept
+/// as it is (`Output::category`).
 /// @param applied What `to_apply` gave for the column.
 /// @param step The step's name, the default label of a kept column's output.
 /// @param keep Whether the column is kept.
@@ -225,6 +310,50 @@ public:
 ///     position (0): whoever knows the step's position names it.
 void refuse_suffix_without_keep(std::string_view step, bool keep,
                                 const std::optional<std::string> &suffix);
+
+/// Refuse a step declaring both kinds, static and dynamic, which contradict
+/// each other (the old `plan`'s refusal, its text kept).
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_both_kinds(std::string_view step, int position);
+
+/// A step declared static whose `to_apply` needed a learned value on
+/// references (ADR 0075): thrown by the bindings, which know the name read
+/// but not the step's position; whoever calls the step turns it into a
+/// `core::StepError` naming both (`refuse_declared_static`).
+class NeedsLearned : public std::exception {
+public:
+    /// Say what it needed.
+    /// @param name The learned name read last.
+    /// @param loops Whether it looped over it (a TypeError), else used it.
+    NeedsLearned(std::string name, bool loops) : name_(std::move(name)), loops_(loops) {}
+
+    /// Return the learned name.
+    /// @return It.
+    [[nodiscard]] const std::string &name() const noexcept { return name_; }
+
+    /// Return whether it looped over the value.
+    /// @return True for a loop.
+    [[nodiscard]] bool loops() const noexcept { return loops_; }
+
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step declared static needs a learned value";
+    }
+
+private:
+    std::string name_;
+    bool loops_;
+};
+
+/// Refuse a step declared static whose `to_apply` needs a learned value
+/// (the old `_diagnose`'s message, its text kept).
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @param needs What it needed.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_declared_static(std::string_view step, int position,
+                                         const NeedsLearned &needs);
 
 /// Refuse a step's class that defines `learn` or `apply`, the actions on
 /// data, which are sqlearn's own.

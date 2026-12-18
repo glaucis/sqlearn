@@ -15,6 +15,7 @@ import _duckdb
 import duckdb
 import pandas as pd
 import pytest
+from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
@@ -157,6 +158,29 @@ def test_a_step_defining_learn_is_refused_when_its_class_is_made():
     )
     assert raised.value.step == "Bad"
     assert raised.value.position == 0
+
+
+def test_a_guard_checks_every_class_of_the_mro():
+    """A mixin defining `apply` is refused when a step's class takes it in,
+    named as the class defining it, whatever the mixin's place in the MRO.
+    Break: the guard reads the new class's own `__dict__` alone."""
+
+    class Mixin:
+        def apply(self, data):
+            return data
+
+    # ASSUMPTION: after sq.Step too, where sq.Step's own apply shadows it:
+    # every class but sq.Step is checked, wherever it stands.
+    for bases in [(Mixin, sq.Step), (sq.Step, Mixin)]:
+        with pytest.raises(StepError) as raised:
+            type("Clipped", bases, {})
+        assert str(raised.value) == (
+            "Mixin defines apply, which reads data and is sqlearn's own. Why: "
+            "inside a step, what to learn is to_learn, and how to apply it is "
+            "to_apply. Fix: rename apply to to_apply."
+        )
+        assert raised.value.step == "Mixin"
+        assert raised.value.position == 0
 
 
 def test_apply_before_learn_is_refused():
@@ -526,3 +550,313 @@ def test_a_default_name_that_raises_passes_its_error_through():
 
     with pytest.raises(ValueError, match="no name"):
         Broken(to_apply=lambda x: x).apply(ages(1))
+
+
+class Raising(sq.Step):
+    """A step whose `to_apply` raises: inspecting it would fail."""
+
+    def to_apply(self, x, learned):
+        """Refuse to build anything."""
+        raise RuntimeError("to_apply was called")
+
+
+class Counted(sq.Step):
+    """A step that needs its learned value's truth (`if learned.low == 0`),
+    so an inspection fails on a placeholder; it counts its `to_apply` calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the column's smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """Shift the column by its smallest value, unless that is zero."""
+        type(self).calls += 1
+        if learned.low == 0:
+            return x
+        return x - learned.low
+
+
+class Settled(sq.Step):
+    """A step whose kind a setting decides, on the instance."""
+
+    def __init__(self, cols=None, *, labels=False):
+        super().__init__(cols)
+        self.labels = labels
+        if labels:
+            self.dynamic = True
+            self.creates = sqltypes.INTEGER
+
+    def to_apply(self, x, learned):
+        """Raise: a declared step is never inspected."""
+        raise RuntimeError("to_apply was called")
+
+
+def test_a_step_declares_static_as_an_attribute():
+    """`static = True` on the class is trusted: the step is not inspected.
+    Break: inspect a declared step: its `to_apply` raises, so it is dynamic.
+    """
+    declared = type("Declared", (Raising,), {"static": True})
+    assert engine._step_kind(declared(), ages(1)) == "static"
+    assert engine._step_declarations(declared()) == ("static", None, False, False)
+    # Undeclared, the same step is inspected, and its failure makes it dynamic.
+    assert engine._step_kind(Raising(), ages(1)) == "dynamic"
+    assert engine._step_declarations(Raising()) == (None, None, False, False)
+
+
+def test_a_setting_may_decide_the_declaration():
+    """An instance attribute set in `__init__` declares, over the class's."""
+    assert engine._step_kind(Settled(labels=True), ages(1)) == "dynamic"
+    assert engine._step_declarations(Settled(labels=True)) == (
+        "dynamic",
+        "INTEGER",
+        False,
+        False,
+    )
+    # Undeclared, it is inspected, and its to_apply raises.
+    assert engine._step_kind(Settled(), ages(1)) == "dynamic"
+    assert engine._step_declarations(Settled()) == (None, None, False, False)
+
+
+def test_creates_takes_a_type_name():
+    """`creates` is a DuckDB type or its name, parsed by DuckDB."""
+    kind = type(
+        "Encoder",
+        (sq.Step,),
+        {"dynamic": True, "creates": "decimal(18, 3)", "keeps_inputs": True},
+    )
+    assert engine._step_declarations(kind()) == (
+        "dynamic",
+        "DECIMAL(18,3)",
+        True,
+        False,
+    )
+    nested = type("Nested", (sq.Step,), {"creates": "STRUCT(a INTEGER, b VARCHAR[])"})
+    assert engine._step_declarations(nested())[1] == "STRUCT(a INTEGER, b VARCHAR[])"
+    wrong = type("Wrong", (sq.Step,), {"creates": "no such type"})
+    with pytest.raises(StepError, match=r"Wrong\.creates is 'no such type'"):
+        engine._step_declarations(wrong())
+
+
+def test_declaring_static_and_dynamic_is_refused():
+    """Both declared contradict each other: refused when the step is placed,
+    in the old text."""
+    both = type("Both", (sq.Step,), {"static": True, "dynamic": True})
+    with pytest.raises(StepError) as raised:
+        both().apply(ages(1))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) declares both static=True and dynamic=True, which contradict "
+        "each other. Why: static says its outputs never depend on what it learns, "
+        "dynamic that they do. Fix: declare one, or neither (sqlearn will then "
+        "detect it)."
+    )
+
+
+def test_an_undeclared_step_is_inspected_once_a_session():
+    """The inspection's answer is remembered by class and settings until the
+    session is reset. Break: forget the answer: three inspections, not one.
+    """
+    Counted.calls = 0
+    for _ in range(3):
+        assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
+    assert Counted.calls == 1
+    # Other settings are another identity.
+    assert engine._step_kind(Counted(["age"], keep=True), ages(1)) == "dynamic"
+    assert Counted.calls == 2
+    engine._reset_session()
+    assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
+    assert Counted.calls == 3
+
+
+def test_a_step_with_a_function_setting_is_inspected_each_time():
+    """A function's repr holds an address a later function may reuse, so a
+    step with one is never remembered."""
+    calls = []
+
+    def shift(x, learned):
+        calls.append(1)
+        return x
+
+    for _ in range(2):
+        assert engine._step_kind(sq.Step(to_apply=shift), ages(1)) == "static"
+    assert len(calls) == 2
+
+
+def test_two_classes_of_one_name_are_two_identities():
+    """Classes made by `type` under one name keep their own answers."""
+    first = type("Twin", (sq.Step,), {"to_apply": lambda self, x, learned: x})
+    second = type(
+        "Twin", (sq.Step,), {"to_apply": lambda self, x, learned: {"a": x, "b": x}}
+    )
+    assert engine._step_kind(first(), ages(1)) == "static"
+    assert engine._step_kind(second(), ages(1)) == "dynamic"
+
+
+class Interrupted(sq.Step):
+    """A step whose `to_apply` is interrupted, as by Ctrl-C."""
+
+    calls = 0
+
+    def to_apply(self, x, learned):
+        """Raise KeyboardInterrupt."""
+        type(self).calls += 1
+        raise KeyboardInterrupt
+
+
+def test_an_interrupt_during_an_inspection_reaches_the_user():
+    """A KeyboardInterrupt in `to_apply` stops the inspection, and is not
+    remembered as dynamic. Break: catch it as any failure: dynamic is
+    returned, and the second call answers from memory.
+    """
+    Interrupted.calls = 0
+    for _ in range(2):
+        with pytest.raises(KeyboardInterrupt):
+            engine._step_kind(Interrupted(["age"]), ages(1))
+    assert Interrupted.calls == 2
+
+
+class Encoder(sq.Step):
+    """A step keeping its setting under another name, `_mode`, whose kind
+    the setting decides."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, mode="fixed"):
+        super().__init__(cols)
+        self._mode = mode
+
+    def to_apply(self, x, learned):
+        """One expression for "fixed", outputs for "onehot"."""
+        type(self).calls += 1
+        if self._mode == "fixed":
+            return x
+        return {"a": x, "b": x}
+
+
+def test_a_setting_kept_under_another_name_leaves_no_identity():
+    """`mode` is not in the instance's attributes, so it cannot key the
+    answer: each step is inspected, and each gets its own kind. Break: key
+    by the parameter's default: "onehot" recalls "fixed"'s static.
+    """
+    Encoder.calls = 0
+    assert engine._step_kind(Encoder(["age"], mode="fixed"), ages(1)) == "static"
+    assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
+    assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
+    assert Encoder.calls == 3
+
+
+# ADR 0075's deliberately broken steps, each with the exact message it gets
+# (the old Python's tests/src/sqlearn/broken_steps.py, renamed by ADR 0102).
+
+
+def people() -> duckdb.DuckDBPyRelation:
+    """Return a relation of two people: an age and a city each."""
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    relation = con.sql("SELECT * FROM (VALUES (10.0, 'b'), (20.0, 'a')) t(age, city)")
+    assert relation is not None
+    return relation
+
+
+class NeedsValues(sq.Step):
+    """A step whose `to_apply` loops over a learned list to build its pairs:
+    dynamic."""
+
+    def to_learn(self, x):
+        """Learn the distinct values."""
+        return {"cities": sq.agg.distinct(x)}
+
+    def to_apply(self, x, learned):
+        """One 0/1 column per learned city, as (label, expression) pairs."""
+        return [
+            (c, (x == sq.fn.const(c)).cast(sqltypes.INTEGER)) for c in learned.cities
+        ]
+
+
+class DeclaredStaticNeedsValues(NeedsValues):
+    """NeedsValues declared static, which it is not."""
+
+    static = True
+
+
+class BadSql(sq.Step):
+    """Applies a function DuckDB does not have."""
+
+    def to_apply(self, x, learned):
+        """Call a function that does not exist."""
+        return duckdb.FunctionExpression("no_such_function", x)
+
+
+class MissingColumn(sq.Step):
+    """Applies an expression over a column the data does not have."""
+
+    def to_apply(self, x, learned):
+        """Read a column that is not there."""
+        return duckdb.ColumnExpression("no_such_column")
+
+
+BAD_SQL_FIX = (
+    " Fix: check that the step's to_learn and to_apply suit the columns it is given."
+)
+
+
+def test_a_step_declared_static_needing_learned_values_names_them():
+    """A step declared static whose `to_apply` loops over `learned.cities`
+    to build its pairs is refused while learning, naming the value and the
+    fix. Break: trust the declaration: DuckDB's TypeError reaches the user
+    with no step named."""
+    steps = [sq.Step(), sq.Step(), DeclaredStaticNeedsValues(cols="city")]
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(steps, people())
+    assert (raised.value.step, raised.value.position) == ("step", 3)
+    assert str(raised.value) == (
+        "step (step 3) is declared static, but its to_apply loops over "
+        "learned.cities, which is only known after learning. Why: a step that "
+        "needs learned values to write its SQL is dynamic. Fix: remove static=True "
+        "(sqlearn will then detect it), or set dynamic=True."
+    )
+    # Undeclared, the same step is inspected dynamic and learns right.
+    step = NeedsValues(cols="city").learn(people())
+    out = relation(step.apply(people()))
+    assert out.columns == ["age", "city_a", "city_b"]
+    assert out.fetchall() == [(10.0, 0, 1), (20.0, 1, 0)]
+
+
+@pytest.mark.parametrize("learning", [False, True])
+def test_to_apply_returning_sql_duckdb_refuses_names_the_step(learning):
+    """A function DuckDB lacks is traced to the step that called it, last
+    in the chain when applied, or before a step that learns from it.
+    Break: leave the apply query's refusal unlocated: no step is named."""
+
+    def run() -> None:
+        """Learn the step before a scaler, or apply it after a step."""
+        if learning:
+            engine.chain_learn([BadSql(cols="age"), sq.scale.standard()], people())
+        else:
+            engine.chain_apply([sq.Step(), BadSql(cols="age")], people())
+
+    with pytest.raises(StepError) as raised:
+        run()
+    position = 1 if learning else 2
+    assert (raised.value.step, raised.value.position) == ("step", position)
+    message = str(raised.value)
+    assert message.startswith(
+        f"step (step {position}) builds SQL that DuckDB refuses. Why: Catalog "
+        "Error: Scalar Function with name no_such_function does not exist!"
+    )
+    assert message.endswith(BAD_SQL_FIX)
+
+
+def test_a_step_reading_a_missing_column_names_column_and_step():
+    """A column the data lacks is named, with the step that reads it.
+    Break: report it as any SQL DuckDB refuses: the column is not named."""
+    with pytest.raises(StepError) as raised:
+        MissingColumn(cols="age").apply(people())
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) reads column 'no_such_column', which is not in the data "
+        "reaching it. Why: DuckDB says: Binder Error: Referenced column "
+        '"no_such_column" not found in FROM clause! Fix: read only columns that '
+        "reach the step, or add an earlier step that makes the column."
+    )

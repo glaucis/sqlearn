@@ -39,8 +39,9 @@ Learned Learned::references(std::string_view stage,
     return learned;
 }
 
-Learned Learned::constants(const ColumnValues &values) {
+Learned Learned::constants(const ColumnValues &values, bool as_values) {
     Learned learned;
+    learned.as_values_ = as_values;
     learned.entries_.reserve(values.values.size());
     for (const auto &[name, value] : values.values) {
         learned.entries_.push_back(

@@ -11,6 +11,11 @@
 #include "session/signs.hpp"
 #include "session/writes.hpp"
 
+// After the session's own headers, which declare DuckDB's classes ahead:
+// the compositor's header, read first, defines them, and include-what-you-use
+// would then ask those headers to include DuckDB's.
+#include "compose/compose.hpp"
+
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
@@ -106,6 +111,8 @@ void warn_over_half_once(std::uint64_t limit, std::uint64_t budget) {
     }
     warn(core::WarningKind::general, memory::over_half_warning(limit, budget));
 }
+
+Session::Session() : inspections_(std::make_unique<compose::Inspections>()) {}
 
 Session::~Session() {
     // At the process's end, after the interpreter is gone, nothing can drop
@@ -234,6 +241,7 @@ void Session::reset() {
     warned_over_half = false;
     // What was recalled under the old session is not carried into the next.
     session::forget_all_signs();
+    inspections_->clear();
 }
 
 Session::Snapshot Session::snapshot() const {

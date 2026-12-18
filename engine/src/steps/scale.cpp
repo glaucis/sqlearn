@@ -16,8 +16,6 @@
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/string_util.hpp"
-#include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/parser/expression/comparison_expression.hpp"
@@ -192,18 +190,6 @@ std::optional<std::pair<double, double>> check_range(const GivenRange &given) {
     return std::pair{given.items.front().number, given.items.back().number};
 }
 
-select::Schema selectable(const step::Schema &schema) {
-    select::Schema typed;
-    typed.reserve(schema.size());
-    for (const auto &field : schema) {
-        typed.emplace_back(field.name,
-                           select::Type{.name = field.type.ToString(),
-                                        .id = duckdb::StringUtil::Lower(
-                                            duckdb::LogicalTypeIdToString(field.type.id()))});
-    }
-    return typed;
-}
-
 Parts Parts::standard() {
     const agg::Aggregate *mean = agg::lookup("mean");
     const agg::Aggregate *deviation = agg::lookup("std");
@@ -236,7 +222,7 @@ std::string Scale::name() const {
 }
 
 std::vector<std::string> Scale::inputs(const step::Schema &schema) const {
-    const auto typed = selectable(schema);
+    const auto typed = step::selectable(schema);
     auto chosen = (cols_ ? *cols_ : select::Selector::numeric()).resolve(typed);
     for (const auto &column : chosen) {
         const auto found =
@@ -298,6 +284,14 @@ void Scale::after_learn(const step::Values &values) const {
 
 bool Scale::learns() const {
     return true;
+}
+
+std::optional<step::Kind> Scale::declared() const {
+    return step::Kind::stable;
+}
+
+std::optional<select::Selector> Scale::cols() const {
+    return cols_;
 }
 
 bool Scale::keep() const {

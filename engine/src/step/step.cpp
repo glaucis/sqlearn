@@ -1,12 +1,17 @@
 /// @file
 /// The guard on a step's class: `learn` and `apply` are the actions on data,
 /// sqlearn's own, so a step defining either is refused when its class is
-/// made, not when it runs (spec §4.2); and the labels `keep` and `suffix`
+/// made, not when it runs (spec §4.2); a step declaring both kinds is refused
+/// when it is placed; and the labels `keep` and `suffix`
 /// give a column's outputs (ADR 0035).
 #include "step/step.hpp"
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
+
+#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/types.hpp"
 
 #include <algorithm>
 #include <array>
@@ -56,12 +61,31 @@ std::vector<Output> labelled(Applied applied, std::string_view step, bool keep,
     if (keep) {
         const std::string label = suffix ? *suffix : std::string(step);
         for (Output &output : outputs) {
-            if (output.label.empty()) {
+            if (output.label.empty() && !output.category) {
                 output.label = label;
             }
         }
     }
     return outputs;
+}
+
+void refuse_both_kinds(std::string_view step, int position) {
+    throw core::StepError(
+        std::format("{} (step {}) declares both static=True and dynamic=True, which contradict "
+                    "each other.",
+                    step, position),
+        "static says its outputs never depend on what it learns, dynamic that they do.",
+        "declare one, or neither (sqlearn will then detect it).", std::string(step), position);
+}
+
+void refuse_declared_static(std::string_view step, int position, const NeedsLearned &needs) {
+    throw core::StepError(
+        std::format("{} (step {}) is declared static, but its to_apply {} learned.{}, which is "
+                    "only known after learning.",
+                    step, position, needs.loops() ? "loops over" : "uses", needs.name()),
+        "a step that needs learned values to write its SQL is dynamic.",
+        "remove static=True (sqlearn will then detect it), or set dynamic=True.", std::string(step),
+        position);
 }
 
 void refuse_reserved(std::string_view class_name, std::span<const std::string> defined) {
@@ -94,6 +118,20 @@ void refuse_builtin_method(std::string_view step, std::string_view method) {
         "methods.",
         "use learn(data), apply(data) and .learned; for a step of your own, subclass sq.Step.",
         std::string(step), 0);
+}
+
+select::Type selectable(const duckdb::LogicalType &type) {
+    return {.name = type.ToString(),
+            .id = duckdb::StringUtil::Lower(duckdb::LogicalTypeIdToString(type.id()))};
+}
+
+select::Schema selectable(const Schema &schema) {
+    select::Schema typed;
+    typed.reserve(schema.size());
+    for (const auto &field : schema) {
+        typed.emplace_back(field.name, selectable(field.type));
+    }
+    return typed;
 }
 
 } // namespace sq::step

@@ -30,12 +30,15 @@ from sqlearn._native import (
 )
 
 __all__ = [
+    "EncodeGroup",
     "Impute",
     "ImputeGroup",
     "Learned",
+    "OneHot",
     "Scale",
     "ScaleGroup",
     "Step",
+    "encode",
     "impute",
     "scale",
 ]
@@ -70,6 +73,33 @@ class Step:
     suffix : str, optional
         The suffix of the output `keep` adds; refused without `keep`, which
         it names, and refused empty, which names nothing.
+
+    Notes
+    -----
+    A step is static when its output columns do not depend on what it
+    learns, dynamic when they do (a one-hot encoder's columns are its
+    categories). sqlearn finds out by itself: it calls ``to_apply`` once
+    with placeholders for the learned values, and one expression back means
+    static; outputs back, or any error (``if learned.low == 0`` cannot be
+    answered before learning), means dynamic. The answer is remembered for
+    the session by the step's class and settings; a step with a function
+    among its settings is asked again each time. Once learned, a dynamic
+    step's ``to_apply`` is given its learned values as Python values, so
+    ``if learned.low == 0`` works there; a static step's stay expressions,
+    each of its exact type.
+
+    A step may say instead, as an attribute of its class or, when a setting
+    decides it, of the instance: ``static = True`` or ``dynamic = True``
+    (declaring both is refused); ``creates``, the type of the columns a
+    dynamic step creates, a DuckDB type or its name (``"INTEGER"``);
+    ``keeps_inputs = True`` when a dynamic step's outputs include each column
+    it reads under its own name; ``copies_inputs = True`` when, with
+    ``keep``, it also creates a copy of each column it reads, of that
+    column's type. A declared step is trusted, and ``to_apply`` is not
+    called to find out. A step that builds SQL text or column names from
+    its learned values, or needs them as real values on some columns only,
+    should declare ``dynamic = True``: the one call that finds out is made
+    on the first column the step reads alone.
 
     Examples
     --------
@@ -142,7 +172,9 @@ class Step:
         x : duckdb.Expression
             The column.
         learned : Learned
-            The column's learned values, each an expression.
+            The column's learned values, each an expression (a list a
+            Python list); for a dynamic step, once learned, each a Python
+            value.
 
         Returns
         -------
@@ -468,7 +500,10 @@ class Impute(Step):
     missing only in FLOAT and DOUBLE columns; text is filled where it is
     NULL. A column filled by an aggregate every value of which is missing,
     or one holding infinity filled by an aggregate of numbers, is refused at
-    ``learn``.
+    ``learn``. With `indicator` it also creates ``<column>_missing`` (1 where
+    the value was missing, else 0) for each column that had a missing value
+    at ``learn``, as scikit-learn's ``add_indicator=True``; the step is then
+    dynamic, its columns known once it learns.
 
     Parameters
     ----------
@@ -483,8 +518,13 @@ class Impute(Step):
         a date, a timestamp, or ``sq.fn.const(...)``), or None to leave the
         values missing. A dict maps each column to its own value. Stored
         resolved: ``"median"`` is kept as ``sq.agg.median``.
+    indicator : bool, default False
+        Also create ``<column>_missing`` (INTEGER 0/1) for each column with a
+        missing value at ``learn``, learned as ``missing``. Not with a dict,
+        which is one static step.
     keep : bool, default False
-        Keep the input column and add the filled one beside it.
+        Keep the input column and add the filled one beside it; with
+        `indicator` and no value, the column alone stays beside its flag.
     suffix : str, optional
         Suffix of the filled column when `keep` is True; defaults to the
         step's name. Refused empty.
@@ -508,16 +548,18 @@ class Impute(Step):
         cols: Selector | str | Sequence[str] | None = None,
         *,
         value: object = "median",
+        indicator: bool = False,
         keep: bool = False,
         suffix: str | None = None,
     ) -> None:
-        chosen, value = impute_settings(cols, value, False)
+        chosen, value = impute_settings(cols, value, False, indicator)
         super().__init__(
             cast("Selector | str | Sequence[str] | None", chosen),
             keep=keep,
             suffix=suffix,
         )
         self.value = value
+        self.indicator = indicator
 
 
 _MEDIAN = Unset("median")
@@ -541,12 +583,15 @@ class ImputeGroup(Group):
     sq.impute.median(cols='age')
     >>> sq.impute({"age": "median", "city": "unknown"})
     sq.impute({'age': sq.agg.median, 'city': 'unknown'})
+    >>> sq.impute.indicator("age")
+    sq.impute.indicator(cols='age')
     """
 
     def __call__(
         self,
         *names: object,
         value: object = _MEDIAN,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -559,6 +604,9 @@ class ImputeGroup(Group):
             The columns: names, one list, or one dict of column to value.
         value : Aggregate, str, constant or None, default "median"
             The fill value (see `Impute`); not given with a dict.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing at
+            ``learn``; not with a dict.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -574,8 +622,10 @@ class ImputeGroup(Group):
         Raises
         ------
         SqlearnError
-            If names and `cols` are both given, a dict and `value`, or a
-            value that is no fill value.
+            If names and `cols` are both given, a dict and `value`, a dict
+            and `indicator`, an `indicator` that is not a bool, or a value
+            that is no fill value; at ``learn``, a `suffix` with `keep`,
+            `indicator` and no value, which names nothing.
 
         Examples
         --------
@@ -586,10 +636,11 @@ class ImputeGroup(Group):
         chosen = columns_arg(names, cols, allow_dict=True)
         if isinstance(chosen, dict):
             refuse_setting_beside_dict("sq.impute", "value", chosen, value, _MEDIAN)
-            return Impute(value=chosen, keep=keep, suffix=suffix)
+            return Impute(value=chosen, indicator=indicator, keep=keep, suffix=suffix)
         return Impute(
             cast("Selector | str | Sequence[str] | None", chosen),
             value=value,
+            indicator=indicator,
             keep=keep,
             suffix=suffix,
         )
@@ -597,6 +648,7 @@ class ImputeGroup(Group):
     def mean(
         self,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -609,6 +661,8 @@ class ImputeGroup(Group):
         ----------
         *names : str or list of str
             The columns; by default the numeric ones.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -627,12 +681,20 @@ class ImputeGroup(Group):
         >>> sq.impute.mean("age")
         sq.impute.mean(cols='age')
         """
-        return self(*names, value=agg.mean, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=agg.mean,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def median(
         self,
         *names: object,
         approx: bool = False,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -649,6 +711,8 @@ class ImputeGroup(Group):
         approx : bool, default False
             Use DuckDB's approximate median: constant memory, close but not
             equal to the exact one; never chosen for you.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -668,11 +732,19 @@ class ImputeGroup(Group):
         sq.impute.median(approx=True)
         """
         value = agg.median(approx=approx)
-        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=value,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def mode(
         self,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -687,6 +759,8 @@ class ImputeGroup(Group):
         ----------
         *names : str or list of str
             The columns; by default every column.
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -705,12 +779,20 @@ class ImputeGroup(Group):
         >>> sq.impute.mode("city")
         sq.impute.mode(cols='city')
         """
-        return self(*names, value=agg.mode, cols=cols, keep=keep, suffix=suffix)
+        return self(
+            *names,
+            value=agg.mode,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
 
     def constant(
         self,
         v: object,
         *names: object,
+        indicator: bool = False,
         cols: Selector | str | Sequence[str] | None = None,
         keep: bool = False,
         suffix: str | None = None,
@@ -726,6 +808,8 @@ class ImputeGroup(Group):
             The fill value.
         *names : str or list of str
             The columns; by default those of `v`'s kind (numbers or text).
+        indicator : bool, default False
+            Also create ``<column>_missing`` where a value was missing.
         cols : Selector or str or sequence of str, optional
             The columns, as a selector; not given with `names`.
         keep : bool, default False
@@ -741,7 +825,8 @@ class ImputeGroup(Group):
         Raises
         ------
         SqlearnError
-            If `v` is an aggregate, or no fill value.
+            If `v` is an aggregate, or no fill value, or `indicator` is not
+            a bool.
 
         Examples
         --------
@@ -749,9 +834,156 @@ class ImputeGroup(Group):
         >>> sq.impute.constant("unknown", "city")
         sq.impute.constant('unknown', cols='city')
         """
-        _, value = impute_settings(None, v, True)
-        return self(*names, value=value, cols=cols, keep=keep, suffix=suffix)
+        _, value = impute_settings(None, v, True, False)
+        return self(
+            *names,
+            value=value,
+            indicator=indicator,
+            cols=cols,
+            keep=keep,
+            suffix=suffix,
+        )
+
+    def indicator(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+    ) -> Impute:
+        """Flag missing values without filling (``value=None, indicator=True``).
+
+        As scikit-learn's ``MissingIndicator``: ``<column>_missing`` is
+        created only for the columns with a missing value at ``learn``; the
+        columns themselves stay as they are.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default every column.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep each column beside its flag: the same columns, since
+            nothing is filled.
+
+        Returns
+        -------
+        Impute
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.impute.indicator("age")
+        sq.impute.indicator(cols='age')
+        """
+        return self(*names, value=None, indicator=True, cols=cols, keep=keep)
 
 
 impute = ImputeGroup("impute")
 """The imputing steps: ``sq.impute(...)``, ``sq.impute.median(...)`` and so on."""
+
+
+class OneHot(Step):
+    """Replace a column by one 0/1 integer column per category.
+
+    Build it with ``sq.encode.onehot``. Learns the distinct values of each
+    column, sorted, and creates a column named ``<column>_<value>`` for each,
+    an INTEGER holding 1 where the row has that value and 0 elsewhere. A
+    value not seen when learning gives 0 in every column, as scikit-learn's
+    ``OneHotEncoder(handle_unknown="ignore")`` does. NULL is its own
+    category, named ``<column>_NULL``, only if NULL was seen when learning;
+    NaN in a float column is a category, ``<column>_nan``. Non-text values
+    are named by their text (``x_1``, ``x_2.5``, ``b_True``), and the empty
+    text by nothing: ``<column>_``. Names that clash, compared
+    without regard to case, are numbered in the sorted order of their labels
+    (their text, which for an ENUM may differ from its declared order), never
+    refused, and a column the data already holds is never renamed:
+    ``Oslo`` and ``oslo`` give ``city_Oslo`` and ``city_oslo_2``; the text
+    ``'NULL'`` beside a real NULL gives ``city_NULL`` and ``city_NULL_2``
+    (ADR 0035). The step is dynamic: its columns are known once it learns.
+    It takes no ``suffix``: each new column is named by its category.
+
+    Parameters
+    ----------
+    cols : Selector or str or sequence of str, optional
+        The columns to encode; by default the text columns (VARCHAR, ENUM).
+    keep : bool, default False
+        Keep the input column beside the new ones.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import sqlearn as sq
+    >>> data = {"city": np.array(["rome", "oslo", "rome"])}
+    >>> hot = sq.encode.onehot().learn(data)
+    >>> hot.learned.categories
+    {'city': ['oslo', 'rome']}
+    >>> hot.apply(data, out="pandas").to_dict("list")
+    {'city_oslo': [0, 1, 0], 'city_rome': [1, 0, 1]}
+    """
+
+    _sqlearn_native = "encode.onehot"
+
+    def __init__(
+        self,
+        cols: Selector | str | Sequence[str] | None = None,
+        *,
+        keep: bool = False,
+    ) -> None:
+        super().__init__(cols, keep=keep)
+
+
+class EncodeGroup(Group):
+    """Encode columns as numbers: ``sq.encode.onehot`` and, later, its kin.
+
+    Each shortcut is a method building one step.
+
+    Examples
+    --------
+    >>> import sqlearn as sq
+    >>> sq.encode.onehot("city")
+    sq.encode.onehot(cols='city')
+    """
+
+    def onehot(
+        self,
+        *names: object,
+        cols: Selector | str | Sequence[str] | None = None,
+        keep: bool = False,
+    ) -> OneHot:
+        """Replace each column by one 0/1 integer column per category.
+
+        As scikit-learn's ``OneHotEncoder(handle_unknown="ignore")``: an
+        unseen value gives 0 in every column; NULL is a category of its own
+        only when seen when learning.
+
+        Parameters
+        ----------
+        *names : str or list of str
+            The columns; by default the text ones.
+        cols : Selector or str or sequence of str, optional
+            The columns, as a selector; not given with `names`.
+        keep : bool, default False
+            Keep the input column beside the new ones.
+
+        Returns
+        -------
+        OneHot
+            The step.
+
+        Examples
+        --------
+        >>> import sqlearn as sq
+        >>> sq.encode.onehot(keep=True)
+        sq.encode.onehot(keep=True)
+        """
+        chosen = cast(
+            "Selector | str | Sequence[str] | None",
+            columns_arg(names, cols, allow_dict=False),
+        )
+        return OneHot(chosen, keep=keep)
+
+
+encode = EncodeGroup("encode")
+"""The encoding steps: ``sq.encode.onehot(...)``."""

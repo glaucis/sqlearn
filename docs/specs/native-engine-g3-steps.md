@@ -230,6 +230,12 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
   dynamic step's `to_apply` is called only with real values, and there a list
   (one-hot's categories) is a real list. Outside, `step.learned` always gives
   Python values (§4.1).
+  **Amended 2026-12-18 (G3 Part 3's ruling):** once learned, a dynamic
+  Python step's `to_apply` gets its learned values as Python values, in one
+  call; a static step's gets exact-typed constant expressions. The step's
+  learned kind is recorded at `learn` and used at `apply`, so an undeclared
+  step inspected static that learning finds dynamic on another column is
+  applied as it learned (ADR 0075's amendment).
 - **Refusals of learned values happen at `learn`** (ADR 0030; scikit-learn
   refuses at fit too): after the learn query, a built-in step checks its
   values in C++ (infinity, an all-missing column), so `learn` fails, not a

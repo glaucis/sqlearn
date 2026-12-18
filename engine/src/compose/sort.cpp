@@ -229,6 +229,14 @@ Ranks ranks(const auto &n, const auto &q, const auto &m) {
 Sort::Sort(const Placed &placed, std::string stage)
     : placed_(&placed), stage_(std::move(stage) + "_quantile") {}
 
+Read Sort::pass() const {
+    return {.stage = stage_, .reason = "the exact quantiles' sort"};
+}
+
+Read Sort::tally() const {
+    return {.stage = stage_ + "_tally", .reason = "the exact quantiles' counts"};
+}
+
 expr::Tree Sort::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
     const auto &function = node.Cast<duckdb::FunctionExpression>();
     const auto &args = function.GetArguments();

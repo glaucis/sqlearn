@@ -1,0 +1,430 @@
+"""The private chain runner, ``chain_learn`` and ``chain_apply`` (spec §4.4 of
+docs/specs/native-engine-g3-steps.md): a list of steps learned in runs, its
+runs and passes reported, and applied as one query; `learn` and `apply` of a
+step alone are a chain of one.
+"""
+
+from typing import ClassVar
+
+import _duckdb
+import duckdb
+import numpy as np
+import pytest
+from duckdb import sqltypes
+
+import sqlearn as sq
+from sqlearn import _native
+
+# load binds no private name into sqlearn._native: ask the module.
+engine = _native.load(_duckdb.__file__)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_session():
+    """Each test starts and leaves the session at its defaults."""
+    engine._reset_session()
+    yield
+    engine._reset_session()
+
+
+def relation(result: object) -> duckdb.DuckDBPyRelation:
+    """Return what `apply` handed back with no `out=`: DuckDB's lazy
+    relation, as the session's default is."""
+    assert isinstance(result, duckdb.DuckDBPyRelation)
+    return result
+
+
+def table() -> str:
+    """Write a table with missing values and return its name."""
+    engine._connection().execute(
+        "CREATE TABLE t AS SELECT * FROM (VALUES (1.0::DOUBLE, 5.0::DOUBLE), "
+        "(NULL, 1.0), (2.0, 2.0), (7.0, NULL), (4.0, 9.0)) v(x, y)"
+    )
+    return "t"
+
+
+def logged(run) -> list[str]:
+    """Return the messages of DuckDB's query log while `run` runs."""
+    con = engine._connection()
+    con.execute("CALL truncate_duckdb_logs()")
+    con.execute("CALL enable_logging('QueryLog')")
+    try:
+        run()
+        return [
+            message
+            for (message,) in con.sql(
+                "SELECT message FROM duckdb_logs WHERE type = 'QueryLog'"
+            ).fetchall()
+        ]
+    finally:
+        con.execute("CALL disable_logging()")
+
+
+def test_a_chain_learns_and_applies_as_its_steps_one_by_one():
+    """Imputing the median then scaling, as a chain, learns and applies what
+    each step learns alone on the previous one's applied output, written to
+    a table. Break: the scaler learns from the raw column: its centre moves."""
+    source = table()
+    imputer, scaler = sq.impute.median(), sq.scale.standard()
+    engine.chain_learn([imputer, scaler], source)
+
+    alone = sq.impute.median().learn(source)
+    relation(alone.apply(source)).create("imputed")
+    scaled = sq.scale.standard().learn("imputed")
+    assert imputer.learned.value == alone.learned.value == {"x": 3.0, "y": 3.5}
+    assert scaler.learned.center == scaled.learned.center
+    assert scaler.learned.scale == scaled.learned.scale
+
+    chained = relation(engine.chain_apply([imputer, scaler], source))
+    by_hand = relation(scaled.apply("imputed"))
+    assert chained.columns == by_hand.columns == ["x", "y"]
+    assert chained.fetchall() == by_hand.fetchall()
+
+
+def test_the_chain_reports_its_runs_and_passes():
+    """One run for two static steps, each read of the data named with its
+    reason: the median's learn stage, its tally and its sort; the scaler's
+    mean and rows read with its first pass, then its second pass.
+    Break: the sort left out of the passes: four, not five."""
+    report = engine.chain_learn([sq.impute.median(), sq.scale.standard()], table())
+    assert report == {
+        "runs": 1,
+        "passes": [
+            (0, 1, "median", "l01_median", "the learn stage"),
+            (
+                0,
+                1,
+                "median",
+                "l01_median_quantile_tally",
+                "the exact quantiles' counts",
+            ),
+            (0, 1, "median", "l01_median_quantile", "the exact quantiles' sort"),
+            (0, 2, "standard", "l02_standard_mean", "the learn stage"),
+            (
+                0,
+                2,
+                "standard",
+                "l02_standard_var",
+                "the standard deviation's second pass",
+            ),
+        ],
+    }
+
+
+def test_learning_a_step_alone_still_runs_one_query():
+    """A step alone, and a chain of two static steps, each learn in one
+    query: the learn statement runs as a tree, which has no text; besides it
+    only the busy check and the input's bind run, no copy, no second read.
+    Break: a chain bound by preparing its stages: each bind logs a query."""
+    data = engine._connection().sql(f"SELECT * FROM {table()}")
+    for run in (
+        lambda: sq.scale.standard().learn(data),
+        lambda: engine.chain_learn([sq.scale.standard()], data),
+        lambda: engine.chain_learn([sq.impute.median(), sq.scale.standard()], data),
+    ):
+        messages = logged(run)
+        assert messages.count("") == 1, messages
+        others = [m for m in messages if m and m != "SELECT 1"]
+        assert all(m.startswith('SELECT * FROM "__duckdb_source_') for m in others), (
+            messages
+        )
+        assert len(others) <= 1, messages
+
+
+def cities() -> str:
+    """Write a table of a number and a city with a missing value, and return
+    its name."""
+    engine._connection().execute(
+        "CREATE TABLE c AS SELECT * FROM (VALUES (1.0::DOUBLE, 'oslo'), "
+        "(4.0, 'rome'), (2.0, NULL), (9.0, 'oslo')) v(x, city)"
+    )
+    return "c"
+
+
+def test_a_scaler_with_no_cols_after_onehot_scales_its_columns():
+    """A scaler with no `cols` after a one-hot reads every column reaching
+    it, the 0/1 columns included: it waits for the encoder's run, two runs,
+    and scales each created column by its own mean and spread (numpy's).
+    Break: the scaler learns in run 0 on the columns known before: the
+    created columns pass through unscaled."""
+    source = cities()
+    onehot, scaler = sq.encode.onehot("city"), sq.scale.standard()
+    report = engine.chain_learn([onehot, scaler], source)
+    assert report["runs"] == 2
+    assert [p[:3] for p in report["passes"]] == [
+        (0, 1, "onehot"),
+        (1, 2, "standard"),
+        (1, 2, "standard"),
+    ]
+    out = engine.chain_apply([onehot, scaler], source, "numpy")
+    assert list(out) == ["x", "city_oslo", "city_rome", "city_NULL"]
+    raw = {
+        "x": np.array([1.0, 4.0, 2.0, 9.0]),
+        "city_oslo": np.array([1.0, 0.0, 0.0, 1.0]),
+        "city_rome": np.array([0.0, 1.0, 0.0, 0.0]),
+        "city_NULL": np.array([0.0, 0.0, 1.0, 0.0]),
+    }
+    for name, values in raw.items():
+        expected = (values - values.mean()) / values.std()
+        np.testing.assert_allclose(out[name], expected, rtol=1e-15, atol=1e-15)
+
+
+class Spread(sq.Step):
+    """Divide a column by its standard deviation, unless that is zero: the
+    step needs the learned value's truth, so it is dynamic. It keeps what
+    each call was given."""
+
+    given: ClassVar[list[object]] = []
+
+    def to_learn(self, x):
+        """Learn the column's standard deviation."""
+        return {"std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """Leave a constant column at zero; divide the others."""
+        type(self).given.append(learned.std)
+        if learned.std == 0:
+            return x - x
+        return x / learned.std
+
+
+def test_an_undeclared_step_needing_real_values_learns_right():
+    """An undeclared step testing `learned.std == 0` is inspected dynamic,
+    once per class and settings in a session, and its `to_apply` is then
+    given the real values, once a column: a constant column becomes zeros,
+    another is divided by its spread (numpy's).
+    Break: hand it the learned values as expressions: `if` raises."""
+    engine._connection().execute(
+        "CREATE TABLE s AS SELECT * FROM (VALUES (1.0::DOUBLE, 5.0::DOUBLE), "
+        "(3.0, 5.0), (8.0, 5.0)) v(x, y)"
+    )
+    Spread.given = []
+    spread = Spread()
+    report = engine.chain_learn([spread], "s")
+    assert report["runs"] == 2
+    out = engine.chain_apply([spread], "s", "numpy")
+    x = np.array([1.0, 3.0, 8.0])
+    np.testing.assert_allclose(out["x"], x / x.std(), rtol=1e-15)
+    assert out["y"].tolist() == [0.0, 0.0, 0.0]
+    # Learned and applied again, by another step of the class and settings.
+    again = Spread()
+    engine.chain_learn([again], "s")
+    engine.chain_apply([again], "s")
+    placeholders = [g for g in Spread.given if isinstance(g, duckdb.Expression)]
+    values = [g for g in Spread.given if not isinstance(g, duckdb.Expression)]
+    assert len(placeholders) == 1, Spread.given
+    assert len(values) == 4, Spread.given
+    assert all(isinstance(v, float) for v in values)
+
+
+class Top(sq.Step):
+    """Declared dynamic: one 0/1 column named by the learned most common
+    value, as a dynamic step may build its names from real values."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """Flag the rows holding it, under its name."""
+        name = f"is_{learned.top}"
+        return {name: (x == sq.fn.const(str(learned.top))).cast(sqltypes.INTEGER)}
+
+
+def test_a_dynamic_steps_to_apply_gets_real_values_on_its_one_call():
+    """A dynamic step builds its names and SQL from the real values on the
+    first call: `city_is_a`, flagging the rows holding 'a'.
+    Break: give the values as expressions first: the name is
+    `city_is_'a'`, and every flag 0."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES ('b'), ('a'), ('a')) v(city)"
+    )
+    top = Top().learn(data)
+    out = relation(top.apply(data))
+    assert out.columns == ["city_is_a"]
+    assert out.fetchall() == [(0,), (1,), (1,)]
+
+
+class Failing(sq.Step):
+    """Declared dynamic, with a genuine mistake in `to_apply`; it counts its
+    calls."""
+
+    dynamic = True
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Read a name that does not exist."""
+        type(self).calls += 1
+        return x + undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
+
+
+def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
+    """A NameError in a dynamic step's `to_apply` is raised as it is, from
+    its one call. Break: call it again with other values after a failure:
+    two calls."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
+    step = Failing().learn(data)
+    Failing.calls = 0
+    with pytest.raises(NameError):
+        step.apply(data)
+    assert Failing.calls == 1
+
+
+class Selective(sq.Step):
+    """Undeclared: it learns nothing on `a`, so the inspection, on the first
+    column, finds it static; on `b` it learns a spread and tests its truth,
+    so learning finds it dynamic there."""
+
+    def to_learn(self, x):
+        """Learn nothing on `a`, the spread elsewhere."""
+        return {} if str(x) == '"a"' else {"std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """Keep `a`; divide the others by their spread, unless it is zero."""
+        if str(x) == '"a"':
+            return x
+        if learned.std == 0:
+            return x - x
+        return x / learned.std
+
+
+def test_a_step_found_dynamic_while_learning_applies_as_it_learned():
+    """A step inspected static that learning finds dynamic on the real
+    columns is applied as it learned: its `to_apply` gets the real values.
+    Break: apply by the inspection's kind: `if learned.std == 0` raises on
+    a constant expression."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES (1.0::DOUBLE, 1.0::DOUBLE), (2.0, 3.0), (3.0, 8.0)) "
+        "v(a, b)"
+    )
+    assert engine._step_kind(Selective(), data) == "static"
+    step = Selective()
+    engine.chain_learn([step], data)
+    out = engine.chain_apply([step], data, "numpy")
+    b = np.array([1.0, 3.0, 8.0])
+    assert out["a"].tolist() == [1.0, 2.0, 3.0]
+    np.testing.assert_allclose(out["b"], b / b.std(), rtol=1e-15)
+
+
+class Mistaken(sq.Step):
+    """Undeclared, with a genuine mistake in `to_apply`; it counts its
+    calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Read a name that does not exist."""
+        type(self).calls += 1
+        return x + undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
+
+
+def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply():
+    """The inspection calls `to_apply` once and, as it raised, counts the
+    step dynamic; learning a dynamic step does not apply it; `apply` calls
+    it once, with the real values, and its NameError reaches the user.
+    Break: retry a failed call: three calls."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
+    Mistaken.calls = 0
+    step = Mistaken().learn(data)
+    assert Mistaken.calls == 1
+    with pytest.raises(NameError):
+        step.apply(data)
+    assert Mistaken.calls == 2
+
+
+def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
+    """The imputer with its indicator is dynamic and keeps each column it
+    reads (keeps_inputs): a one-hot of the text columns after it knows the
+    filled city is still text, so it waits for the fill and learns once,
+    in run 1, no NULL category among the cities.
+    Break: turn keeps_inputs off: the planner takes the city for gone, the
+    encoder first learns in run 0 on the name alone, then again in run 1."""
+    engine._connection().execute(
+        "CREATE TABLE p AS SELECT * FROM (VALUES (1.0::DOUBLE, 'oslo', 'ann'), "
+        "(4.0, 'rome', 'bob'), (2.0, NULL, 'ann'), (9.0, 'oslo', 'cy')) "
+        "v(x, city, name)"
+    )
+    imputer = sq.impute.mode("city", indicator=True)
+    onehot = sq.encode.onehot(cols=sq.cols.string())
+    report = engine.chain_learn([imputer, onehot], "p")
+    assert report == {
+        "runs": 3,
+        "passes": [
+            (0, 1, "mode", "l01_mode", "the learn stage"),
+            (0, 1, "mode", "l01_mode_mode", "the mode's counts"),
+            (1, 2, "onehot", "l02_onehot", "the learn stage"),
+        ],
+    }
+    assert onehot.learned.categories == {
+        "city": ["oslo", "rome"],
+        "name": ["ann", "bob", "cy"],
+    }
+    out = relation(engine.chain_apply([imputer, onehot], "p"))
+    assert out.columns == [
+        "x",
+        "city_oslo",
+        "city_rome",
+        "city_missing",
+        "name_ann",
+        "name_bob",
+        "name_cy",
+    ]
+    assert out.fetchall()[2] == (2.0, 1, 0, 1, 1, 0, 0)
+
+
+class Picky(sq.Step):
+    """Undeclared: it centres each column by its mean, but on `b` alone it
+    reads the mean as a real number, so it needs real values there only."""
+
+    def to_learn(self, x):
+        """Learn the column's mean."""
+        return {"mean": sq.agg.mean(x)}
+
+    def to_apply(self, x, learned):
+        """Centre `a` by the expression; `b` by the mean as a float."""
+        if str(x) == '"b"':
+            return x - sq.fn.const(float(learned.mean))
+        return x - learned.mean
+
+
+def test_a_step_learned_with_real_values_applies_with_them_in_a_later_run():
+    """A step learning in run 0 beside a one-hot, found to need real values
+    on `b` though nothing in its run read it, is applied in run 1 (where
+    the scaler learns after the encoder) with the real values, as in the
+    chain's own apply: the scaler's values are those learned step by step.
+    Break: give it the values as expressions in run 1: `float()` raises on
+    a constant expression."""
+    engine._connection().execute(
+        "CREATE TABLE k AS SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE, 'u'), "
+        "(4.0, 6.0, 'v'), (7.0, 1.0, 'u')) v(a, b, c)"
+    )
+    onehot, picky, scaler = (
+        sq.encode.onehot("c"),
+        Picky(cols=["a", "b"]),
+        sq.scale.standard(),
+    )
+    engine.chain_learn([onehot, picky, scaler], "k")
+
+    one = sq.encode.onehot("c").learn("k")
+    relation(one.apply("k")).create("k1")
+    two = Picky(cols=["a", "b"]).learn("k1")
+    relation(two.apply("k1")).create("k2")
+    three = sq.scale.standard().learn("k2")
+    assert picky.learned.mean == two.learned.mean == {"a": 4.0, "b": 3.0}
+    assert scaler.learned.center == three.learned.center
+    assert scaler.learned.scale == three.learned.scale
+    chained = engine.chain_apply([onehot, picky, scaler], "k", "numpy")
+    by_hand = engine.chain_apply([three], "k2", "numpy")
+    assert list(chained) == list(by_hand)
+    for name in chained:
+        np.testing.assert_allclose(chained[name], by_hand[name], rtol=1e-15)

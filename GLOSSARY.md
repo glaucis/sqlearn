@@ -161,3 +161,42 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
 - **Hostile name:** a column name built to break a query that quotes it
   carelessly: a quote, a space, a SQL keyword, a dot, a case difference, an
   empty or non-ASCII label. sqlearn must hand each to DuckDB as that name.
+- **Static step:** a step whose output columns are known before it learns: one
+  expression a column, whatever it learned (`sq.scale.standard`, `sq.impute`
+  without its indicator). Its `to_apply` gets its learned values as constant
+  expressions, each of its exact type, so a later step in the same run can
+  learn from its output (ADR 0074, 0075).
+- **Dynamic step:** a step whose output columns depend on what it learned (a
+  one-hot encoder's columns are its categories), or whose `to_apply` needs a
+  learned value itself (`if learned.std == 0`). It is applied only once it has
+  learned: its `to_apply` is called once, with its learned values as Python
+  values, and a step reading its output waits for the next run. Whatever
+  cannot be shown static is dynamic.
+- **Declaration:** what a step says of itself, as an attribute of its class or
+  instance: `static` or `dynamic` (both refused), `creates` (the type of the
+  columns a dynamic step creates), `keeps_inputs` and `copies_inputs`. A
+  declaration is trusted; sqlearn's own steps declare theirs.
+- **Inspection:** how sqlearn finds an undeclared step's kind: its `to_apply`
+  is called once, on the first column it reads, with placeholders for its
+  learned values; one expression back is static, outputs or anything raised
+  dynamic. The answer is kept for the session by the step's class and
+  settings. A step learned again as dynamic where the inspection said static
+  (a test on another column) is applied as it learned.
+- **Run:** one statement that learns the steps whose learn run it is, in
+  order, each from the output of the steps before it. A run splits only where
+  a dynamic step's learned values decide columns a later step reads. A chain's
+  count of runs includes the run its output is read in, so a dynamic step
+  alone counts 2, a static one 1 (spec §4.4).
+- **Pass:** one read of the data inside a run, by a stage that reads it, with
+  its reason: a step's learn stage, a level of nested aggregates, the standard
+  deviation's first or second pass, the exact quantiles' counts or sort, or
+  the mode's counts (ADR 0078). The private chain runner reports each as
+  `(run, position, step, stage, reason)`.
+- **Category output:** one of the 0/1 INTEGER columns a one-hot encoder makes
+  of a column, `<column>_<category>` by the category's text, one a category
+  seen at `learn`, and `<column>_NULL` when NULL was seen; a value never seen
+  gives 0 in each.
+- **Indicator:** the 0/1 INTEGER column `<column>_missing` an imputer with
+  `indicator=True` adds, 1 where the value was missing, for each column with a
+  missing value at `learn` (scikit-learn's `add_indicator`). It makes the
+  imputer a dynamic step that keeps each column it reads (`keeps_inputs`).

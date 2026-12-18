@@ -51,6 +51,7 @@ cc_library(
     deps = [
         "//engine/src/core:core_module",
         "//engine/src/expr",
+        "//engine/src/select:select_module",
         "@duckdb_python//:duckdb_headers",
     ],
 )

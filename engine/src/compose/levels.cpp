@@ -58,6 +58,7 @@
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map> // IWYU pragma: keep
@@ -190,6 +191,9 @@ bool Levels::aggregate(const duckdb::ParsedExpression &function) {
     // connection when it begins, as DuckDB's queries do; one pending is the
     // user's (a Ctrl-C while the statement is built), so it is taken here,
     // as a query takes it, and reaches the caller, never read as an answer.
+    // ClearInterrupt resets this connection's own flag alone
+    // (ClientContext::interrupt_state); another connection's interrupt, or a
+    // base connection's that IsInterrupted also reads, is left as it is.
     if (context_->IsInterrupted()) {
         context_->ClearInterrupt();
         throw duckdb::InterruptException();
@@ -362,14 +366,199 @@ void Levels::take(expr::Tree &value) {
         }
         visits.at(visit.parent).height = std::max(visits.at(visit.parent).height, height);
     }
+    top_ = std::max(top_, visits.front().height);
+}
+
+std::string Levels::first_read(const Level &level) {
+    return level.passes.empty() ? level.base + "_plain" : level.passes.mean_stage();
+}
+
+bool Levels::reads_row(const duckdb::ParsedExpression &node) const {
+    if (node.GetExpressionClass() != duckdb::ExpressionClass::COLUMN_REF) {
+        return false;
+    }
+    const auto &names = node.Cast<duckdb::ColumnRefExpression>().ColumnNames();
+    return names.size() == 2 && rows_.contains(names.front().GetIdentifierName());
+}
+
+std::optional<bool> Levels::reads_frame_alone(const duckdb::ParsedExpression &aggregate,
+                                              const Frame &frame) const {
+    bool rows = false;
+    bool data = false;
+    std::vector<const duckdb::ParsedExpression *> stack{&aggregate};
+    while (!stack.empty()) {
+        const duckdb::ParsedExpression &node = *stack.back();
+        stack.pop_back();
+        if (node.GetExpressionClass() == duckdb::ExpressionClass::COLUMN_REF) {
+            const auto &names = node.Cast<duckdb::ColumnRefExpression>().ColumnNames();
+            rows = rows || reads_row(node);
+            data = data || (names.size() == 2 && names.front().GetIdentifierName() == frame.stage);
+        }
+        duckdb::ParsedExpressionIterator::EnumerateChildren(
+            node, [&stack](const duckdb::ParsedExpression &child) { stack.push_back(&child); });
+    }
+    if (rows && data) {
+        return std::nullopt;
+    }
+    return !rows;
+}
+
+std::optional<std::vector<expr::Tree *>> Levels::foldable(std::span<expr::Tree> items,
+                                                          const Frame &frame) {
+    std::vector<expr::Tree *> plain;
+    std::vector<expr::Tree *> stack;
+    for (expr::Tree &item : items) {
+        stack.push_back(&item);
+    }
+    while (!stack.empty()) {
+        expr::Tree *slot = stack.back();
+        stack.pop_back();
+        duckdb::ParsedExpression &node = **slot;
+        const auto kind = node.GetExpressionClass();
+        if (kind == duckdb::ExpressionClass::WINDOW || kind == duckdb::ExpressionClass::SUBQUERY ||
+            (kind == duckdb::ExpressionClass::COLUMN_REF && !reads_row(node))) {
+            return std::nullopt;
+        }
+        if (!aggregate(node)) {
+            duckdb::ParsedExpressionIterator::EnumerateChildren(
+                node, [&stack](duckdb::unique_ptr<duckdb::ParsedExpression> &child) {
+                    stack.push_back(&child);
+                });
+            continue;
+        }
+        const auto alone = reads_frame_alone(node, frame);
+        if (!alone) {
+            return std::nullopt;
+        }
+        if (*alone) {
+            plain.push_back(slot);
+        }
+    }
+    return plain;
+}
+
+std::optional<std::string> Levels::fold(std::span<expr::Tree> items, const Frame &frame) {
+    const auto target = std::ranges::find_if(
+        levels_, [](const Level &one) { return !one.passes.empty() || !one.plain.empty(); });
+    if (target == levels_.end()) {
+        return std::nullopt;
+    }
+    // Found before anything is changed: a reference or a window outside an
+    // aggregate, or an aggregate reading both a one-row stage and the frame
+    // (a value nested in the learn stage itself), leaves it as it is.
+    const auto plain = foldable(items, frame);
+    if (!plain) {
+        return std::nullopt;
+    }
+    std::string stage = first_read(*target);
+    for (expr::Tree *slot : *plain) {
+        const std::string name = std::format("a{}", folded_.size());
+        expr::Tree read = fn("any_value", col(stage, name));
+        read->SetAlias((*slot)->GetAlias());
+        folded_.push_back(named(std::move(*slot), name));
+        *slot = std::move(read);
+    }
+    fold_level_ = static_cast<std::size_t>(target - levels_.begin());
+    return stage;
+}
+
+std::string Levels::first_reason(std::size_t k) const {
+    const Level &one = levels_.at(k);
+    if (fold_level_ == k) {
+        return learn_reason();
+    }
+    return one.plain.empty() ? "the standard deviation's first pass" : nested(k + 1);
+}
+
+std::string Levels::nested(std::size_t k) {
+    return std::format("level {} of nested aggregates", k);
+}
+
+std::string Levels::learn_reason() const {
+    return top_ > 1 ? nested(top_) : "the learn stage";
+}
+
+std::vector<Read> Levels::passes() const {
+    std::vector<Read> reads;
+    if (!fold_level_) {
+        reads.push_back({.stage = stage_, .reason = learn_reason()});
+    }
+    for (std::size_t k = 0; k < levels_.size(); ++k) {
+        const Level &one = levels_.at(k);
+        if (!one.passes.empty() || !one.plain.empty()) {
+            reads.push_back({.stage = first_read(one), .reason = first_reason(k)});
+        }
+        if (!one.passes.empty()) {
+            reads.push_back(one.passes.pass());
+        }
+        if (!one.sort.empty()) {
+            reads.push_back(one.sort.tally());
+            reads.push_back(one.sort.pass());
+        }
+        if (!one.mode.empty()) {
+            reads.push_back(one.mode.pass());
+        }
+    }
+    return reads;
+}
+
+std::vector<expr::Tree> Levels::first_items(std::size_t k, const Frame &frame) const {
+    const Level &one = levels_.at(k);
+    std::vector<expr::Tree> first;
+    for (std::size_t index = 0; index < one.plain.size(); ++index) {
+        expr::Tree item = render(*one.plain.at(index));
+        point(item, frame);
+        first.push_back(named(std::move(item), std::format("p{}", index)));
+    }
+    if (fold_level_ == k) {
+        for (const expr::Tree &item : folded_) {
+            first.push_back(item->Copy());
+        }
+    }
+    return first;
+}
+
+std::string Levels::add_first(duckdb::CommonTableExpressionMap &ctes, std::size_t k,
+                              const Frame &frame) const {
+    const Level &one = levels_.at(k);
+    std::string plain = one.base + "_plain";
+    std::vector<expr::Tree> first = first_items(k, frame);
+    if (one.passes.empty()) {
+        ctes.map.insert(duckdb::Identifier(plain),
+                        stage_of(select(std::move(first), frame_with(frame, one.reads)), true));
+        return plain;
+    }
+    one.passes.add(ctes, frame, one.reads, std::move(first));
+    if (one.plain.empty()) {
+        return {};
+    }
+    // Read back from the first pass's one row: no read of its own.
+    const std::string mean = one.passes.mean_stage();
+    std::vector<expr::Tree> items;
+    items.reserve(one.plain.size());
+    for (std::size_t index = 0; index < one.plain.size(); ++index) {
+        const std::string name = std::format("p{}", index);
+        items.push_back(named(col(mean, name), name));
+    }
+    ctes.map.insert(duckdb::Identifier(plain),
+                    stage_of(select(std::move(items), stage_ref(mean)), false));
+    return plain;
 }
 
 std::vector<std::string> Levels::add(duckdb::CommonTableExpressionMap &ctes,
                                      const Frame &frame) const {
     std::vector<std::string> rows;
-    for (const Level &one : levels_) {
+    for (std::size_t k = 0; k < levels_.size(); ++k) {
+        const Level &one = levels_.at(k);
+        // The level's one read of the data for its aggregates: its first
+        // pass with its plain aggregates beside it (and the learn stage's
+        // folded into it), or its plain aggregates alone.
+        if (!one.passes.empty() || !one.plain.empty()) {
+            if (std::string plain = add_first(ctes, k, frame); !plain.empty()) {
+                rows.push_back(std::move(plain));
+            }
+        }
         if (!one.passes.empty()) {
-            one.passes.add(ctes, frame, one.reads);
             rows.push_back(one.passes.var_stage());
         }
         if (!one.sort.empty()) {
@@ -380,20 +569,6 @@ std::vector<std::string> Levels::add(duckdb::CommonTableExpressionMap &ctes,
             one.mode.add(ctes, frame, one.reads);
             rows.push_back(one.mode.stage());
         }
-        if (one.plain.empty()) {
-            continue;
-        }
-        std::vector<expr::Tree> items;
-        items.reserve(one.plain.size());
-        for (std::size_t index = 0; index < one.plain.size(); ++index) {
-            expr::Tree item = render(*one.plain.at(index));
-            point(item, frame);
-            items.push_back(named(std::move(item), std::format("p{}", index)));
-        }
-        const std::string plain = one.base + "_plain";
-        ctes.map.insert(duckdb::Identifier(plain),
-                        stage_of(select(std::move(items), frame_with(frame, one.reads)), true));
-        rows.push_back(plain);
     }
     return rows;
 }

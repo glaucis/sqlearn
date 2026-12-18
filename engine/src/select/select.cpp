@@ -16,6 +16,7 @@
 // used, include-what-you-use takes it from <string> and <memory>.
 #include <functional> // IWYU pragma: keep
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -429,6 +430,13 @@ std::vector<std::string> Selector::resolve(const Schema &schema) const {
         }
     }
     return out;
+}
+
+std::optional<std::vector<std::string>> Selector::names() const {
+    if (node_->op != Op::cols) {
+        return std::nullopt;
+    }
+    return node_->names;
 }
 
 bool Selector::may_match(const Type &type) const {

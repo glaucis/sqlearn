@@ -14,8 +14,9 @@
 namespace sq::bindings {
 
 /// Add `Learned`, `Output`, `out_file`, `step_class`, `step_learn`,
-/// `step_apply`, `step_learned`, `step_repr`, and `_live_learned` and
-/// `_live_outputs`, the leak checks' hooks, to the module.
+/// `step_apply`, `chain_learn`, `chain_apply` (the private chain runner),
+/// `step_learned`, `step_repr`, and `_live_learned` and `_live_outputs`, the
+/// leak checks' hooks, to the module.
 /// @param m The _native module.
 void add_steps(nanobind::module_ &m);
 

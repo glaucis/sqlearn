@@ -13,7 +13,11 @@
 #include "core/error.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+// steps::Part, the type of Fill::aggregate set to nothing below:
+// include-what-you-use counts it used, misc-include-cleaner does not.
+#include "steps/scale.hpp" // IWYU pragma: keep
 
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -22,12 +26,15 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/expression/function_expression.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 // std::function, the type of Part::build and of a repr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <functional> // IWYU pragma: keep
@@ -45,7 +52,6 @@ namespace {
 
 using sq::agg::Given;
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::core::StepError;
 using sq::core::UserError;
 using sq::step::Values;
@@ -109,6 +115,11 @@ Impute imputer(const GivenFill &given) {
     return {std::nullopt, fill(given), false, std::nullopt};
 }
 
+/// Return the imputer of one fill value with the indicator.
+Impute indicated(const GivenFill &given, bool keep = false) {
+    return {std::nullopt, fill(given), keep, std::nullopt, true};
+}
+
 /// Return the imputer of one fill value over chosen columns.
 Impute chosen(std::vector<std::string> cols, const GivenFill &given) {
     return {sq::select::Selector::cols(std::move(cols)), fill(given), false, std::nullopt};
@@ -118,12 +129,13 @@ Impute chosen(std::vector<std::string> cols, const GivenFill &given) {
 Values learned_from(duckdb::Connection &con, std::string_view sql, const sq::step::Step &step) {
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain).front();
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values.front();
 }
 
-/// What applying a step gave: each column's type, and each row.
+/// What applying a step gave: each column's name and type, and each row.
 struct Applied {
+    std::vector<std::string> names;
     std::vector<duckdb::LogicalType> types;
     std::vector<std::vector<duckdb::Value>> rows;
 };
@@ -133,14 +145,17 @@ Applied applied(duckdb::Connection &con, std::string_view sql, const sq::step::S
     const Values values = step.learns() ? learned_from(con, sql, step) : Values{};
     const Input input = sq::compose::input(con, sql);
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
     const std::vector<Values> all{values};
-    const auto statement = sq::compose::apply_statement(input, chain, all);
+    const auto statement = sq::compose::apply_chain(con, input, steps, all);
     REQUIRE(statement);
     const auto result = con.Query(sq::compose::apply_sql(*statement, con));
     // REQUIRE_FALSE's flags read as out of range to the analyser.
     REQUIRE(!result->HasError());
-    Applied out{.types = {result->GetTypes().begin(), result->GetTypes().end()}, .rows = {}};
+    Applied out{
+        .names = {}, .types = {result->GetTypes().begin(), result->GetTypes().end()}, .rows = {}};
+    for (std::size_t at = 0; at < result->ColumnCount(); ++at) {
+        out.names.push_back(result->ColumnName(at).GetIdentifierName());
+    }
     while (const auto chunk = result->Fetch()) {
         for (std::size_t row = 0; row < chunk->size(); ++row) {
             std::vector<duckdb::Value> one;
@@ -489,6 +504,31 @@ TEST_CASE("the name is the shortcut the settings match", "[steps][impute]") {
     CHECK(dict.name() == "impute");
 }
 
+TEST_CASE("the approximate median is DuckDB's approx_quantile", "[steps][impute]") {
+    // What the imputer stores to learn: DuckDB's approximate quantile at a
+    // half, not the exact quantile's marker sorted by sqlearn.
+    const auto approx = sq::agg::lookup("median")->with(
+        std::vector<Given>{sq::agg::given("approx", sq::agg::Value{true})});
+    GivenFill given = aggregate("median");
+    given.aggregate = approx;
+    const auto learns = imputer(given).to_learn({.name = "x", .type = duckdb::LogicalType::DOUBLE});
+    REQUIRE(!learns.empty());
+    CHECK(learns.front().name == "value");
+    const auto &stored = learns.front().aggregate->Cast<duckdb::FunctionExpression>();
+    CHECK(stored.FunctionName().GetIdentifierName() == "approx_quantile");
+    REQUIRE(stored.GetArguments().size() == 2);
+    CHECK(stored.GetArguments().at(1).GetExpression().ToString() ==
+          "CAST(CAST(0.5 AS DOUBLE) AS FLOAT)");
+
+    const auto exact =
+        imputer(aggregate("median")).to_learn({.name = "x", .type = duckdb::LogicalType::DOUBLE});
+    REQUIRE(!exact.empty());
+    CHECK(exact.front()
+              .aggregate->Cast<duckdb::FunctionExpression>()
+              .FunctionName()
+              .GetIdentifierName() == "__sqlearn_quantile");
+}
+
 TEST_CASE("the imputer prints as the shortest call that rebuilds it", "[steps][impute]") {
     using Settings = std::vector<std::pair<std::string, std::string>>;
     CHECK(imputer(aggregate("median")).call(Settings{}) == "sq.impute.median()");
@@ -520,4 +560,165 @@ TEST_CASE("the imputer prints as the shortest call that rebuilds it", "[steps][i
           "sq.impute({'age': sq.agg.median, 'city': 'unknown'})");
 }
 
+TEST_CASE("the indicator is learned beside the value", "[steps][impute]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Values values = learned_from(con, people, indicated(aggregate("median")));
+    // infinite stays kept to the step.
+    CHECK(names(values, "d") == std::vector<std::string>{"value", "missing"});
+    const Values alone = learned_from(con, people, indicated(none()));
+    CHECK(names(alone, "s") == std::vector<std::string>{"missing"});
+    CHECK(indicated(none()).learns());
+    CHECK(indicated(text("x")).learns());
+    // The filled column, then its 0/1 INTEGER `missing` where one was
+    // missing; NaN counts in the DOUBLE column alone.
+    const Applied out = applied(con, people, indicated(aggregate("median")));
+    CHECK(out.names == std::vector<std::string>{"d", "d_missing", "i", "i_missing", "s"});
+    CHECK(out.types.at(1) == duckdb::LogicalType::INTEGER);
+    const auto flags = [](const std::vector<int> &bits) {
+        std::vector<duckdb::Value> values;
+        values.reserve(bits.size());
+        for (const int bit : bits) {
+            values.push_back(duckdb::Value::INTEGER(bit));
+        }
+        return values;
+    };
+    CHECK(column(out, 1) == flags({0, 1, 1, 0, 0}));
+    CHECK(column(out, 3) == flags({0, 1, 0, 0, 0}));
+    CHECK(column(out, 0).at(1) == duckdb::Value::DOUBLE(4.0));
+    // A column complete at learn gets no `missing` column.
+    const Applied complete =
+        applied(con, "SELECT * FROM (VALUES (1.0::DOUBLE), (2.0)) v(d)", indicated(none()));
+    CHECK(complete.names == std::vector<std::string>{"d"});
+    // With keep and a value: the column, its filled copy, its flag; with
+    // keep alone, the column and its flag.
+    const Applied kept = applied(con, people, indicated(aggregate("median"), true));
+    CHECK(std::ranges::equal(std::span(kept.names).first(3),
+                             std::vector<std::string>{"d", "d_median", "d_missing"}));
+    const Applied flagged = applied(con, people, indicated(none(), true));
+    CHECK(std::ranges::equal(std::span(flagged.names).first(2),
+                             std::vector<std::string>{"d", "d_missing"}));
+}
+
+TEST_CASE("the indicator makes the imputer dynamic", "[steps][impute]") {
+    const Impute plain = indicated(aggregate("median"));
+    CHECK(plain.declared() == sq::step::Kind::dynamic);
+    CHECK(plain.creates() == duckdb::LogicalType::INTEGER);
+    CHECK(plain.keeps_inputs());
+    CHECK_FALSE(plain.copies_inputs());
+    CHECK(indicated(aggregate("median"), true).copies_inputs());
+    CHECK_FALSE(indicated(none(), true).copies_inputs());
+    CHECK_FALSE(imputer(aggregate("median")).creates().has_value());
+    CHECK_FALSE(imputer(aggregate("median")).keeps_inputs());
+    CHECK(indicated(none()).name() == "indicator");
+    CHECK(indicated(aggregate("median")).name() == "median");
+    using Settings = std::vector<std::pair<std::string, std::string>>;
+    CHECK(indicated(none()).call(
+              Settings{{"cols", "'age'"}, {"value", "None"}, {"indicator", "True"}}) ==
+          "sq.impute.indicator(cols='age')");
+    CHECK(indicated(none(), true)
+              .call(Settings{{"value", "None"}, {"indicator", "True"}, {"keep", "True"}}) ==
+          "sq.impute.indicator(keep=True)");
+    CHECK(indicated(aggregate("median")).call(Settings{{"indicator", "True"}}) ==
+          "sq.impute.median(indicator=True)");
+    CHECK(indicated(aggregate("max"))
+              .call(Settings{{"value", "sq.agg.max"}, {"indicator", "True"}}) ==
+          "sq.impute(value=sq.agg.max, indicator=True)");
+}
+
+TEST_CASE("a dict with the indicator is refused", "[steps][impute]") {
+    const std::string refused =
+        "sq.impute got the dict {'a': sq.agg.median} and indicator=True. Why: a dict step is "
+        "one static step, choosing a value per column, and the indicator would make it "
+        "dynamic. Fix: leave indicator out of the dict step and add sq.impute.indicator(...) "
+        "as its own step before it.";
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("a", fill(aggregate("median")));
+    try {
+        const Impute dict(std::move(by_column), false, std::nullopt, true);
+        FAIL("the dict and the indicator were not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message() == refused);
+    }
+    const sq::agg::Repr given = [] { return std::string("{'a': 'median'}"); };
+    sq::steps::check_dict_indicator(false, given);
+    try {
+        sq::steps::check_dict_indicator(true, given);
+        FAIL("the dict and the indicator were not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message().starts_with("sq.impute got the dict {'a': 'median'} and "
+                                          "indicator=True."));
+    }
+}
+
+TEST_CASE("the imputer's settings refused when made", "[steps][impute]") {
+    // A constant of a type no fill value has, past the checks of check_fill
+    // (a caller building a Fill itself): each constructor refuses it.
+    const std::string refused =
+        "sq.impute got value=[1], which is not a fill value. Why: a fill value is an aggregate "
+        "(sq.agg.median), its name ('median'), a constant (0, 'unknown') or None. Fix: give one of "
+        "those; for a value per column, give a dict as the first argument.";
+    const Fill list{.is = Fill::Is::constant,
+                    .aggregate = std::nullopt,
+                    .constant = duckdb::Value::LIST({duckdb::Value::INTEGER(1)}),
+                    .repr = "[1]",
+                    .named = false,
+                    .literal = false};
+    try {
+        const Impute one(std::nullopt, list, false, std::nullopt);
+        FAIL("the constant was not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message() == refused);
+    }
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("a", fill(text("median")));
+    by_column.emplace_back("b", list);
+    try {
+        const Impute dict(std::move(by_column), false, std::nullopt);
+        FAIL("the dict's constant was not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message() == refused);
+    }
+    // A constant of a type a fill value has is made.
+    const Fill zero{.is = Fill::Is::constant,
+                    .aggregate = std::nullopt,
+                    .constant = duckdb::Value::INTEGER(0),
+                    .repr = "0",
+                    .named = false,
+                    .literal = false};
+    CHECK(Impute(std::nullopt, zero, false, std::nullopt).name() == "constant");
+}
+
+TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
+    Given::Item yes = item(Given::Is::boolean, "True");
+    yes.boolean = true;
+    CHECK(sq::steps::check_indicator(yes));
+    CHECK_FALSE(sq::steps::check_indicator(item(Given::Is::boolean, "False")));
+    // ASSUMPTION: by its kind, not its truth: a truthy text or number too.
+    for (const auto &[given, shown] : {std::pair{item(Given::Is::text, "'no'", "no"), "'no'"},
+                                       std::pair{item(Given::Is::number, "1"), "1"},
+                                       std::pair{item(Given::Is::other, "None"), "None"}}) {
+        try {
+            (void)sq::steps::check_indicator(given);
+            FAIL("the indicator was not refused");
+        } catch (const UserError &error) {
+            CHECK(error.message() ==
+                  std::format("sq.impute got indicator={}, which is not True or False. Why: "
+                              "indicator says whether to add a column marking where values were "
+                              "missing. Fix: give indicator=True or indicator=False.",
+                              shown));
+        }
+    }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the imputer declares itself static", "[steps][impute]") {
+    CHECK(imputer(text("median")).declared() == sq::step::Kind::stable);
+    CHECK(imputer(text("mean")).identity() == std::nullopt);
+}
+
+TEST_CASE("the imputer gives the planner its cols", "[steps][impute]") {
+    CHECK_FALSE(imputer(text("median")).cols().has_value());
+    CHECK(chosen({"age"}, text("median")).cols() == sq::select::Selector::cols({"age"}));
+}

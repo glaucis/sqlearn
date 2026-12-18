@@ -5,17 +5,21 @@
 /// learned once a level, in two one-row stages:
 ///
 ///     lNN_<name>_mean AS MATERIALIZED (
-///         SELECT favg(p.x0) AS u0, … FROM (SELECT CAST(<x> AS DOUBLE) AS x0, …
-///                                          FROM <frame>[, <below>…]) p),
+///         SELECT favg(CAST(<x> AS DOUBLE)) AS u0, …, <beside>
+///         FROM <frame>[, <below>…]),
 ///     lNN_<name>_var AS MATERIALIZED (
 ///         SELECT CASE WHEN min(p.x0) = max(p.x0) AND isfinite(min(p.x0))
 ///                THEN 0.0 ELSE favg(pow(p.x0 - lNN_<name>_mean.u0, 2)) END AS v0, …
-///         FROM (…) p, lNN_<name>_mean)
+///         FROM (SELECT CAST(<x> AS DOUBLE) AS x0, … FROM <frame>[, <below>…]) p,
+///              lNN_<name>_mean)
 ///
 /// `<below>` the one-row stages of the levels below that the arguments read,
 /// and the marker becomes `lNN_<name>_var.v0` (a variance) or its square
 /// root (a standard deviation), read per row inside an aggregate and once,
-/// by `any_value`, outside one.
+/// by `any_value`, outside one. `<beside>` are the other aggregates of the
+/// same read of the data (levels.cpp): the level's plain aggregates, and
+/// those of the learn stage folded into it, so the first pass costs no read
+/// of its own.
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
 
@@ -64,19 +68,23 @@ expr::Tree argument(std::size_t index) {
     return col(projected, std::format("x{}", index));
 }
 
-/// Return the projection both passes read: each argument as DOUBLE, `x<k>`,
-/// from the frame, aliased `p`.
+/// Return an argument as DOUBLE, its references pointed at the frame.
+expr::Tree as_double(const expr::Tree &argument, const Frame &frame) {
+    expr::Tree value = argument->Copy();
+    point(value, frame);
+    return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE, std::move(value));
+}
+
+/// Return the projection the second pass reads: each argument as DOUBLE,
+/// `x<k>`, from the frame, aliased `p`.
 duckdb::unique_ptr<duckdb::TableRef> projection(const std::vector<expr::Tree> &arguments,
                                                 const Frame &frame,
                                                 const std::vector<std::string> &below) {
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t index = 0; index < arguments.size(); ++index) {
-        expr::Tree value = arguments.at(index)->Copy();
-        point(value, frame);
-        expr::Tree as_double = duckdb::make_uniq<duckdb::CastExpression>(
-            duckdb::LogicalType::DOUBLE, std::move(value));
-        as_double->SetAlias(duckdb::Identifier(std::format("x{}", index)));
-        node->select_list.push_back(std::move(as_double));
+        expr::Tree value = as_double(arguments.at(index), frame);
+        value->SetAlias(duckdb::Identifier(std::format("x{}", index)));
+        node->select_list.push_back(std::move(value));
     }
     node->from_table = frame_with(frame, below);
     return subquery(std::move(node), projected);
@@ -86,8 +94,16 @@ duckdb::unique_ptr<duckdb::TableRef> projection(const std::vector<expr::Tree> &a
 
 Passes::Passes(std::string stage) : stage_(std::move(stage)) {}
 
+std::string Passes::mean_stage() const {
+    return stage_ + "_mean";
+}
+
 std::string Passes::var_stage() const {
     return stage_ + "_var";
+}
+
+Read Passes::pass() const {
+    return {.stage = var_stage(), .reason = "the standard deviation's second pass"};
 }
 
 expr::Tree Passes::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
@@ -114,13 +130,14 @@ expr::Tree Passes::read(const duckdb::ParsedExpression &node, bool in_aggregate)
 }
 
 void Passes::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
-                 const std::vector<std::string> &below) const {
-    const std::string mean_stage = stage_ + "_mean";
+                 const std::vector<std::string> &below, std::vector<expr::Tree> beside) const {
+    const std::string mean_stage = this->mean_stage();
     auto means = duckdb::make_uniq<duckdb::SelectNode>();
     auto spreads = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t index = 0; index < arguments_.size(); ++index) {
-        // The first pass: the compensated mean of the present values.
-        expr::Tree mean = render(*fn("favg", argument(index)));
+        // The first pass: the compensated mean of the present values, read
+        // from the frame itself, so the aggregates beside it share the read.
+        expr::Tree mean = render(*fn("favg", as_double(arguments_.at(index), frame)));
         mean->SetAlias(duckdb::Identifier(std::format("u{}", index)));
         means->select_list.push_back(std::move(mean));
 
@@ -149,7 +166,10 @@ void Passes::add(duckdb::CommonTableExpressionMap &ctes, const Frame &frame,
         choice->SetAlias(duckdb::Identifier(std::format("v{}", index)));
         spreads->select_list.push_back(std::move(choice));
     }
-    means->from_table = projection(arguments_, frame, below);
+    for (expr::Tree &item : beside) {
+        means->select_list.push_back(std::move(item));
+    }
+    means->from_table = frame_with(frame, below);
     std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
     from.push_back(projection(arguments_, frame, below));
     from.push_back(stage_ref(mean_stage));

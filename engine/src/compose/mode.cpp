@@ -100,6 +100,10 @@ duckdb::unique_ptr<duckdb::SelectNode> branch(expr::Tree argument, std::size_t i
 
 Mode::Mode(std::string stage) : stage_(std::move(stage) + "_mode") {}
 
+Read Mode::pass() const {
+    return {.stage = stage_, .reason = "the mode's counts"};
+}
+
 expr::Tree Mode::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
     const auto &function = node.Cast<duckdb::FunctionExpression>();
     const duckdb::ParsedExpression &argument = function.GetArguments().front().GetExpression();

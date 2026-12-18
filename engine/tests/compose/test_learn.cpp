@@ -14,6 +14,7 @@
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/config.hpp"
@@ -30,6 +31,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
@@ -44,7 +46,6 @@
 namespace {
 
 using sq::compose::Input;
-using sq::compose::Placed;
 using sq::core::StepError;
 using sq::step::Applied;
 using sq::step::Field;
@@ -209,6 +210,39 @@ public:
     [[nodiscard]] bool learns() const override { return true; }
 };
 
+/// A step reading `Age` that learns and applies through lambdas: `outer`
+/// reads the column `age` from a lambda's body, `own` a parameter named
+/// `age`, which is the lambda's, never the column.
+class Lambdas final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "lambdas"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"Age"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        Learns learns;
+        learns.push_back({.name = "outer",
+                          .aggregate = sq::expr::parse(
+                              R"(favg(list_sum(list_transform([0.0], lambda v: v + "age"))))")});
+        learns.push_back({.name = "own",
+                          .aggregate = sq::expr::parse(
+                              R"(favg(list_sum(list_transform([5.0], lambda age: age))))")});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return sq::expr::parse(R"(list_sum(list_transform([0.0], lambda v: v + "age")))");
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+};
+
 /// A step whose `to_apply` reads a learned name `to_learn` never gave.
 class Misread final : public sq::step::Step {
 public:
@@ -251,8 +285,8 @@ duckdb::Value learned_value(const Values &values, std::string_view column, std::
 /// Place steps over an input and learn them.
 std::vector<Values> learn_chain(duckdb::Connection &con, const Input &input,
                                 std::span<const sq::step::Step *const> steps) {
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    return sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    return sq::compose::learn_chain(con, input, steps, memory).values;
 }
 
 /// A counter of the calls of DuckDB's parser, as a parser extension that
@@ -284,14 +318,11 @@ TEST_CASE("a step alone learns in one statement", "[compose]") {
 
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&mean};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    REQUIRE(chain.size() == 1);
-    CHECK(chain.front().position == 1);
-    CHECK(chain.front().name == "mean");
-    CHECK(chain.front().columns == std::vector<std::string>{"x"});
-
-    const auto values = sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     REQUIRE(values.size() == 1);
+    REQUIRE(values.front().size() == 1);
+    CHECK(values.front().front().column == "x");
     CHECK(learned_value(values.front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
     REQUIRE(mean.told().size() == 1);
     CHECK(learned_value(mean.told().front(), "x", "mean") == duckdb::Value::DOUBLE(2.0));
@@ -450,8 +481,8 @@ TEST_CASE("every column a step reads has its values, one that learned nothing to
     const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 3.0 AS y, 'a' AS z");
     const MeanOfOne step("y");
     const std::vector<const sq::step::Step *> steps{&step};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto values = sq::compose::learn(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     REQUIRE(values.size() == 1);
     for (const Values &learned : {values.front(), step.told()}) {
         REQUIRE(learned.size() == 3);
@@ -471,8 +502,8 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     const AddOne add_one;
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&add_one, &mean};
-    const std::vector<Placed> chain = sq::compose::place(con, input, steps);
-    const auto statement = sq::compose::learn_statement(con, input, chain);
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
     std::vector<std::string> stages;
     for (const auto &[name, info] : statement->node->cte_map.map) {
@@ -485,9 +516,8 @@ TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     // A chain where nothing learns has no learn statement, and learns
     // nothing without running a query.
     const std::vector<const sq::step::Step *> idle{&add_one};
-    const std::vector<Placed> idle_chain = sq::compose::place(con, input, idle);
-    CHECK_FALSE(sq::compose::learn_statement(con, input, idle_chain));
-    const auto values = sq::compose::learn(con, input, idle_chain);
+    CHECK_FALSE(sq::compose::learn_statement(con, input, idle, memory));
+    const auto values = sq::compose::learn_chain(con, input, idle, memory).values;
     REQUIRE(values.size() == 1);
     CHECK(values.front().empty());
 }
@@ -501,8 +531,8 @@ TEST_CASE("a step's own error names its step and its position", "[compose]") {
     const Mean mean;
     const std::vector<const sq::step::Step *> steps{&add_one, &misread, &mean};
     try {
-        (void)sq::compose::place(con, input, steps);
-        FAIL("place did not throw");
+        (void)learn_chain(con, input, steps);
+        FAIL("learn did not throw");
     } catch (const StepError &error) {
         CHECK(error.message() ==
               "nothing named 'spread' was learned. Why: the names learned are: mean. Fix: read "
@@ -541,6 +571,37 @@ TEST_CASE("the learn statement is a tree, not text", "[compose]") {
     // The counter sees a text query on the same connection.
     REQUIRE_FALSE(con.Query("SELECT 1")->HasError());
     CHECK(counter->calls > 0);
+}
+
+TEST_CASE("a lambda's column references point at the stage", "[compose]") {
+    // Age beside age: a stage holds age under a name of its own (age_1), so
+    // "age" left unpointed in a lambda's body would bind, without regard to
+    // case, to Age. A parameter keeps its name, even one a column has.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age" UNION ALL SELECT 3.0, 30.0)");
+    const Lambdas lambdas;
+    const std::vector<const sq::step::Step *> steps{&lambdas};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.size() == 1);
+    CHECK(learned_value(values.front(), "Age", "outer") == duckdb::Value::DOUBLE(20.0));
+    CHECK(learned_value(values.front(), "Age", "own") == duckdb::Value::DOUBLE(5.0));
+
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
+    REQUIRE(statement);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    INFO((result->HasError() ? result->GetError() : std::string()));
+    REQUIRE(!result->HasError());
+    std::vector<double> ages;
+    while (const auto chunk = result->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            ages.push_back(chunk->GetValue(0, row).GetValue<double>());
+        }
+    }
+    // Age replaced by age's values, age passed through.
+    std::ranges::sort(ages);
+    CHECK(ages == std::vector<double>{10.0, 30.0});
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
