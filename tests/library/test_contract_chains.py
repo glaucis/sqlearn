@@ -7,12 +7,17 @@ naming the step and its position, or the user's own interrupt (#126's rule).
 """
 
 import subprocess
-from collections.abc import Sequence
+import sys
+import threading
+import warnings
+from collections.abc import Callable
+from pathlib import Path
+from typing import cast
 
 import pytest
 
 import sqlearn as sq
-from sqlearn.errors import StepError
+from sqlearn.errors import SqlearnWarning, StepError
 from tests.library._contract import (
     assert_refused,
     assert_same_rows,
@@ -202,27 +207,55 @@ def test_fifty_static_steps_learning_in_a_row_learn_step_by_step():
     ]
 
 
-def learn_or_refusal(chain: Sequence[object], source: str) -> StepError | None:
-    """Learn `chain`; return the refusal, or None when it learned."""
+LARGE_STACK = 16 << 20
+"""A thread's stack large enough for every chain here to bind, whatever
+the place's main thread has (1 MiB on Windows)."""
+
+
+def on_a_stack[T](size: int, work: Callable[[], T]) -> T:
+    """Run `work` on a thread of a stack of `size` bytes, joined with a
+    bound, and return what it returned, or raise what it raised."""
+    done: list[T] = []
+    failed: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            done.append(work())
+        except BaseException as error:  # noqa: BLE001 - raised after the join
+            failed.append(error)
+
+    before = threading.stack_size(size)
     try:
-        engine.chain_learn(chain, source)
-    except StepError as error:
-        return error
-    return None
+        thread = threading.Thread(target=run)
+        thread.start()
+    finally:
+        threading.stack_size(before)
+    thread.join(timeout=200)
+    assert not thread.is_alive(), "the work hangs"
+    if failed:
+        raise failed[0]
+    return done[0]
+
+
+def on_a_large_stack[T](work: Callable[[], T]) -> T:
+    """Run `work` on a thread of a `LARGE_STACK` stack (`on_a_stack`)."""
+    return on_a_stack(LARGE_STACK, work)
 
 
 def test_nine_hundred_static_steps_apply_their_sum():
-    """900 static steps learning nothing apply as one: `a + 900`; on a
-    thread whose stack cannot bind 900 levels (a program's main thread on
-    Windows has 1 MiB), refused at learn at the step past it, never a crash.
-    Break: a stage dropped: `a + 899`."""
+    """900 static steps learning nothing apply as one: `a + 900`, on a
+    thread of a 16 MiB stack, the relation warned as too deep for a 1 MiB
+    one. Break: a stage dropped: `a + 899`."""
     chain = [Plus(["a"]) for _ in range(900)]
-    refused = learn_or_refusal(chain, numbers())
-    if refused is not None:
-        assert "deeper than this thread's stack can bind" in str(refused), refused
-        assert refused.position < 900
-        return
-    assert relation(engine.chain_apply(chain, "d")).fetchall() == [
+    source = numbers()
+
+    def work() -> list[tuple[object, ...]]:
+        engine.chain_learn(chain, source)
+        with pytest.warns(SqlearnWarning, match="1 MiB stack"):
+            out = relation(engine.chain_apply(chain, source))
+        return cast("list[tuple[object, ...]]", out.fetchall())
+
+    assert on_a_large_stack(work) == [
         (901.0, 10.0, "oslo"),
         (903.0, 30.0, "rome"),
         (905.0, 20.0, "oslo"),
@@ -231,38 +264,153 @@ def test_nine_hundred_static_steps_apply_their_sum():
 
 def test_a_thousand_static_steps_are_refused_at_learn_naming_the_step():
     """#132: 1,000 static steps pass DuckDB's max_expression_depth of 1000
-    at step 997: refused at learn, naming that step, the setting and the
-    fixes; on a thread whose stack binds fewer levels, refused earlier for
-    the stack. ASSUMPTION (for ADR 0103): the floor, not the answer, which
-    #132 keeps open (a step's output in a stage of its own). Break: no check
-    at learn: learn succeeds and apply is refused naming no step."""
-    refused = learn_or_refusal([Plus(["a"]) for _ in range(1000)], numbers())
-    assert refused is not None
-    assert refused.step == "step"
-    if "stack" in str(refused):
-        assert refused.position < 997
-        return
-    assert refused.position == 997
-    assert str(refused).startswith(
+    at step 997, on a thread of a 16 MiB stack: refused at learn, naming
+    that step, the setting and the fixes. ASSUMPTION (for ADR 0103): the
+    floor, not the answer, which #132 keeps open. Break: no check at learn:
+    learn succeeds and apply is refused naming no step."""
+    source = numbers()
+    with pytest.raises(StepError) as raised:
+        on_a_large_stack(
+            lambda: engine.chain_learn([Plus(["a"]) for _ in range(1000)], source)
+        )
+    assert (raised.value.step, raised.value.position) == ("step", 997)
+    assert str(raised.value).startswith(
         "step (step 997) takes the chain past DuckDB's max_expression_depth, 1000 "
         "levels."
     )
-    assert "SET max_expression_depth = 2000" in str(refused)
+    assert "SET max_expression_depth = 2000" in str(raised.value)
 
 
 def test_a_thousand_static_steps_learning_in_a_row_are_refused_at_learn():
-    """1,000 static steps each learning on the one before: their learn
-    statement takes three levels a step, so it passes max_expression_depth
-    at step 333, refused at learn, naming it, before any data is read.
-    Break: no check while the learn statement is built: DuckDB refuses it
-    naming no step."""
-    refused = learn_or_refusal([Mean(["a"]) for _ in range(1000)], numbers())
+    """1,000 static steps each learning on the one before, on a thread of a
+    16 MiB stack: their learn statement takes three levels a step, so it
+    passes max_expression_depth at step 333, refused at learn, naming it,
+    before any data is read. Break: no check while the learn statement is
+    built: DuckDB refuses it naming no step."""
+    source = numbers()
+    with pytest.raises(StepError) as raised:
+        on_a_large_stack(
+            lambda: engine.chain_learn([Mean(["a"]) for _ in range(1000)], source)
+        )
+    assert raised.value.position == 333
+    assert "max_expression_depth, 1000 levels" in str(raised.value)
+
+
+SMALL_STACK = 1 << 20
+"""A thread's stack as a program's main thread has on Windows."""
+
+
+def on_a_small_stack[T](work: Callable[[], T]) -> T:
+    """Run `work` on a thread of a `SMALL_STACK` stack (`on_a_stack`)."""
+    return on_a_stack(SMALL_STACK, work)
+
+
+def deep_relation(steps: int, source: str) -> tuple[list[Plus], list[str]]:
+    """Learn and apply `steps` static steps on this thread; return the chain
+    and the warnings the apply gave."""
+    chain = [Plus(["a"]) for _ in range(steps)]
+    engine.chain_learn(chain, source)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        relation(engine.chain_apply(chain, source))
+    return chain, [str(one.message) for one in caught]
+
+
+@pytest.mark.parametrize(
+    ("steps", "warned"), [(296, False), (297, True)], ids=["299 levels", "300 levels"]
+)
+def test_a_relation_deeper_than_a_small_stack_reads_is_warned_past_it_only(
+    steps, warned
+):
+    """A lazy relation 300 levels deep or more (the input, a stage a step,
+    DuckDB's two levels beyond) warns once that a thread of a 1 MiB stack
+    reading it may end the process, with a Fix; 299 levels give none.
+    Break: warn at every depth, or never."""
+    _, said = on_a_large_stack(lambda: deep_relation(steps, numbers()))
+    deep = [one for one in said if "1 MiB stack" in one]
+    assert len(deep) == (1 if warned else 0), said
+    if warned:
+        assert deep[0].startswith("the relation apply hands back is 300 levels deep")
+        assert "Fix: read it on the thread that made it, or pass out= a file" in deep[0]
+
+
+def test_a_chain_under_the_warning_reads_on_a_small_stack():
+    """A chain of 250 static steps (253 levels) applied on a large stack
+    gives no warning, and its relation reads on a thread of a 1 MiB stack.
+    Break: a threshold above what a 1 MiB thread binds: the read crashes."""
+    chain, said = on_a_large_stack(lambda: deep_relation(250, numbers()))
+    assert not [one for one in said if "1 MiB stack" in one], said
+    out = on_a_large_stack(lambda: engine.chain_apply(chain, "d"))
+    assert on_a_small_stack(lambda: relation(out).fetchall())[0] == (
+        251.0,
+        10.0,
+        "oslo",
+    )
+
+
+@pytest.mark.parametrize("out", ["numpy", "file"])
+def test_a_deep_chain_handed_over_on_a_small_stack_is_its_answer_or_refused(
+    out, tmp_path: Path
+):
+    """The deep chain the warning names (310 steps), applied with `out=` a
+    frame or a file on a thread of a 1 MiB stack: sqlearn runs it itself and
+    checks the stack, so it ends in its answer or the stack's refusal
+    naming the step, never a crash. ASSUMPTION (for ADR 0103): with the
+    bound of 6 KiB a level, a 1 MiB thread refuses past about 129 levels,
+    below the warning's 300 measured: the answer needs a larger stack.
+    Break: no stack check at apply: the process ends."""
+    source = numbers()
+    chain = [Plus(["a"]) for _ in range(310)]
+    on_a_large_stack(lambda: engine.chain_learn(chain, source))
+    path = tmp_path / "deep.parquet"
+    target = "numpy" if out == "numpy" else sq.out.parquet(path)
+    refused: StepError | None = None
+    try:
+        on_a_small_stack(lambda: engine.chain_apply(chain, source, out=target))
+    except StepError as error:
+        refused = error
     assert refused is not None
-    if "stack" in str(refused):
-        assert refused.position < 333
-        return
-    assert refused.position == 333
-    assert "max_expression_depth, 1000 levels" in str(refused)
+    assert "deeper than this thread's stack can bind" in str(refused)
+    assert 1 < refused.position < 310
+    handed = on_a_large_stack(lambda: engine.chain_apply(chain, source, out=target))
+    if out == "numpy":
+        assert list(handed["a"]) == [311.0, 313.0, 315.0]
+    else:
+        assert path.exists()
+
+
+def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
+    """Prints the facts the stack bounds rest on, for the place it runs on:
+    the main thread's stack left, and, where the place says what a thread
+    has committed (Windows), the stack a level of a lazy relation's read
+    costs, measured on threads of a 16 MiB stack at 100 and 250 static
+    steps (under the warning). Asserts only what holds anywhere: the stack
+    left is known and a level costs something."""
+    left = engine._stack_left()
+    assert left is not None
+    assert left > 0
+    source = numbers()
+
+    def used(steps: int) -> int | None:
+        chain = [Plus(["a"]) for _ in range(steps)]
+        engine.chain_learn(chain, source)
+        relation(engine.chain_apply(chain, source)).fetchall()
+        return cast("int | None", engine._stack_used())
+
+    low, high = on_a_large_stack(lambda: used(100)), on_a_large_stack(lambda: used(250))
+    with capsys.disabled():
+        sys.stdout.write(
+            f"\n[stack] main thread: {left} bytes left ({left >> 10} KiB)\n"
+        )
+        if low is None or high is None:
+            sys.stdout.write("[stack] a level's cost: this place does not say\n")
+        else:
+            sys.stdout.write(
+                f"[stack] read path: {low} bytes at 100 steps, {high} at 250: "
+                f"{(high - low) / 150:.0f} bytes a level\n"
+            )
+    if low is not None and high is not None:
+        assert high > low
 
 
 THREE_HUNDRED_LEARNING = """

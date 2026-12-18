@@ -310,6 +310,7 @@ def test_an_interrupt_raised_by_hand_inside_a_python_function_is_duckdbs_error()
 # machine, so only a stopped statement ends in time. The Ctrl-C is a real
 # SIGINT, sent a second in from another thread.
 CTRL_C = """
+import os
 import signal
 import threading
 
@@ -318,8 +319,13 @@ con.execute("SET temp_directory = ''")
 con.execute("CREATE VIEW big AS SELECT i::DOUBLE AS a FROM range(100000000000) r(i)")
 con.execute("CREATE TABLE small AS SELECT 1.0::DOUBLE AS a")
 imputer = sq.impute.mean(["a"])
+before = None
 if WRITE:
     imputer.learn("small")
+    if EXISTING:
+        imputer.apply("small", out=sq.out.parquet(PATH))
+        with open(PATH, "rb") as file:
+            before = file.read()
 work = (
     (lambda: imputer.apply("big", out=sq.out.parquet(PATH)))
     if WRITE
@@ -333,24 +339,35 @@ except KeyboardInterrupt:
 else:
     raise AssertionError("not interrupted")
 if WRITE:
-    import os
-
-    assert not os.path.exists(PATH), "a partial file was left"
+    if before is None:
+        assert not os.path.exists(PATH), "a partial file was left"
+    else:
+        with open(PATH, "rb") as file:
+            assert file.read() == before, "the file there before was changed"
     imputer.apply("small", out=sq.out.parquet(PATH))
     assert os.path.exists(PATH)
 """
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("write", [False, True], ids=["learn", "file written"])
-def test_a_ctrl_c_during_a_learn_stops_it_within_seconds(write, tmp_path: Path):
+@pytest.mark.parametrize(
+    ("write", "existing"),
+    [(False, False), (True, False), (True, True)],
+    ids=["learn", "file written", "file written over one"],
+)
+def test_a_ctrl_c_during_a_learn_stops_it_within_seconds(
+    write, existing, tmp_path: Path
+):
     """A Ctrl-C (a real SIGINT) one second into a learn or a file written
     whose statement would run for minutes raises KeyboardInterrupt within
-    10 s, in a child process; an interrupted write leaves no file, and the
-    session writes it after. Break: no SIGINT watcher (#130): the statement
-    runs to its end."""
+    10 s, in a child process; an interrupted write leaves no file, and one
+    over a file already there leaves that file byte for byte (DuckDB writes
+    beside it and renames at the end); the session writes the file after.
+    Break: no SIGINT watcher (#130): the statement runs to its end."""
     path = tmp_path / "big.parquet"
-    finishes_within(f"WRITE = {write}\nPATH = {str(path)!r}\n" + CTRL_C, 10)
+    finishes_within(
+        f"WRITE = {write}\nEXISTING = {existing}\nPATH = {str(path)!r}\n" + CTRL_C, 10
+    )
 
 
 # What `test_memory_steps.py` sets: sqlearn's own connection at a 64 MB
