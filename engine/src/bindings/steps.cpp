@@ -2158,6 +2158,42 @@ private:
     std::vector<compose::Answers> answers_;
 };
 
+/// Return what each step holds as learned, read past its own attribute
+/// hooks (`PyObject_GenericGetAttr`, so none of its code runs): the value,
+/// or null for none. The GIL must be held.
+/// @param steps The steps.
+/// @return One state a step, in order.
+std::vector<nb::object> learned_states(const nb::list &steps) {
+    const nb::str name(learned_attribute);
+    std::vector<nb::object> out;
+    out.reserve(steps.size());
+    for (const nb::handle step : steps) {
+        nb::object held = nb::steal(PyObject_GenericGetAttr(step.ptr(), name.ptr()));
+        if (!held.is_valid()) {
+            PyErr_Clear(); // none held
+        }
+        out.push_back(std::move(held));
+    }
+    return out;
+}
+
+/// Put back what each step held as learned (`learned_states`), past its own
+/// attribute hooks, while an error is handled: a failure putting one back is
+/// cleared, so the error raised stays the one that failed the learn. The GIL
+/// must be held.
+/// @param steps The steps.
+/// @param previous What each held.
+void put_back(const nb::list &steps, const std::vector<nb::object> &previous) {
+    const nb::str name(learned_attribute);
+    for (std::size_t at = 0; const nb::handle step : steps) {
+        const nb::object &held = previous.at(at++);
+        if (PyObject_GenericSetAttr(step.ptr(), name.ptr(),
+                                    held.is_valid() ? held.ptr() : nullptr) != 0) {
+            PyErr_Clear(); // none to delete, or a step refusing it: the learn's error wins
+        }
+    }
+}
+
 /// Learn a chain of steps from data, in as few runs as the planner allows,
 /// and keep what each learned on it.
 /// @param steps The steps, in order.
@@ -2200,16 +2236,23 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     }
     refuse_if_reentered();
     auto frozen = freezing->take(learning);
-    for (std::size_t at = 0; const nb::handle step : steps) {
-        nb::setattr(step, learned_attribute,
-                    nb::cast(BoundLearned::of_step(
-                        wrapped.at(at)->name(), std::move(learning.values.at(at)),
-                        learning.kinds.at(at), std::move(frozen.at(at)))));
-        ++at;
+    // A failed learn changes no step: what each held is put back on any
+    // failure while the values are kept, a step's own `__setattr__` raising
+    // or running sqlearn among them.
+    const auto previous = learned_states(steps);
+    try {
+        for (std::size_t at = 0; const nb::handle step : steps) {
+            nb::setattr(step, learned_attribute,
+                        nb::cast(BoundLearned::of_step(
+                            wrapped.at(at)->name(), std::move(learning.values.at(at)),
+                            learning.kinds.at(at), std::move(frozen.at(at)))));
+            ++at;
+        }
+        refuse_if_reentered();
+    } catch (...) {
+        put_back(steps, previous);
+        throw; // the original error, unchanged
     }
-    // A step's own `__setattr__` may have run sqlearn while its values were
-    // kept on it.
-    refuse_if_reentered();
     return learning;
 }
 

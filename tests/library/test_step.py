@@ -2500,3 +2500,81 @@ def test_a_setattr_running_sqlearn_while_learn_keeps_values_is_refused():
         + REENTERED
         + REENTERED_WHY_FIX
     )
+
+
+class Keeping(Clip):
+    """A Clip whose `__setattr__`, once `armed`, runs `on_keep` when learn
+    keeps what it learned on it."""
+
+    armed = False
+
+    def __init__(self, cols=None, *, on_keep=None):
+        super().__init__(cols)
+        self.on_keep = on_keep
+
+    def __setattr__(self, name, value):
+        """Run `on_keep` when armed and learn keeps its values, then set."""
+        if name == "_sqlearn_learned" and self.armed and self.on_keep is not None:
+            self.on_keep()
+        object.__setattr__(self, name, value)
+
+
+def swallowed_read() -> None:
+    """Read data through sqlearn, swallowing its refusal."""
+    with contextlib.suppress(SqlearnError):
+        engine.read(ages(1, 2))
+
+
+def interrupt() -> None:
+    """Raise the user's interrupt."""
+    raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize(
+    ("on_keep", "expected"),
+    [(swallowed_read, SqlearnError), (interrupt, KeyboardInterrupt)],
+)
+def test_a_failed_learn_changes_no_step(on_keep, expected):
+    """A learn of three steps whose third, while learn keeps its values,
+    runs sqlearn (refused) or raises the user's interrupt leaves every step
+    as it was: one learned before keeps its old values, one never learned
+    has none, and the error reaches the caller as raised. Break: keep each
+    step's values as learned, with no putting back: steps 1 and 2 hold the
+    new values."""
+    learned_before = Clip(["age"]).learn(ages(0, 9))
+    never = Clip(["age"])
+    third = Keeping(["age"], on_keep=on_keep)
+    third.armed = True
+    raised = bounded(
+        lambda: engine.chain_learn([learned_before, never, third], ages(1, 5))
+    )
+    assert isinstance(raised, expected), repr(raised)
+    assert learned_before.learned.high == {"age": 9}
+    assert learned_before.learned.low == {"age": 0}
+    with pytest.raises(StepError, match="has not learned yet"):
+        never.apply(ages(1, 2))
+    with pytest.raises(StepError, match="has not learned yet"):
+        third.apply(ages(1, 2))
+
+
+def test_a_refusal_before_any_value_is_kept_changes_no_step():
+    """A learn refused before it keeps any value (a step's method running
+    sqlearn) leaves a step learned before with its old values. A guard: it
+    held before. Break: keep values before the run's refusal."""
+    learned_before = Clip(["age"]).learn(ages(0, 9))
+    nesting = Nesting(["age"], nested=nested_calls()["read"])
+    raised = bounded(lambda: engine.chain_learn([learned_before, nesting], ages(1, 5)))
+    refused_nesting(raised, "to_learn", position=2)
+    assert learned_before.learned.high == {"age": 9}
+
+
+def test_after_learn_failing_changes_no_step():
+    """`after_learn` runs before learn keeps any value: its failure leaves a
+    step learned before with its old values. A guard: it held before.
+    Break: keep values before calling after_learn."""
+    learned_before = Clip(["age"]).learn(ages(0, 9))
+    flaky = Flaky(["age"])
+    flaky.failing = "after_learn"
+    raised = bounded(lambda: engine.chain_learn([learned_before, flaky], ages(1, 5)))
+    assert isinstance(raised, StepError), repr(raised)
+    assert learned_before.learned.high == {"age": 9}
