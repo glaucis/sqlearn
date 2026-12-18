@@ -140,6 +140,8 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   `<column>_<label>`, names compared without case as Python's `str.lower()`
   lowercases them, the first in label order keeping its name and the others
   numbered `_2`, `_3`, a name already taken never renamed (ADR 0035, 0099).
+  The names are given when the step learns and kept when it applies; data to
+  apply holding a column of one of them is refused (#128).
 - **Aggregate:** a value of `sq.agg` (`sq.agg.median`), which a step takes as
   what to learn from a column; called on a column, the expression it learns;
   called without one, a new aggregate with its **params** (`q`, `method`,

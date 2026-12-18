@@ -452,11 +452,10 @@ def test_data_to_apply_holding_a_column_named_as_a_steps_output_is_refused():
     )
     assert str(error) == (
         "the data to apply holds 'city_oslo', a column onehot (step 1) creates. "
-        "Why: onehot named its output 'city_oslo' when it learned; the data's own "
-        "column would take that name and its output would become 'city_oslo_2', "
-        "so a later step, or your code, would read the data's column in its "
-        "place. Fix: rename or drop the column 'city_oslo' of the data before "
-        "apply."
+        "Why: onehot named its output 'city_oslo' when it learned and keeps that "
+        "name, so the data's own column of that name would stand where the output "
+        "should, and a later step, or your code, would read one for the other. "
+        "Fix: rename or drop the column 'city_oslo' of the data before apply."
     )
     # The encoder alone, and a user's step, are refused alike.
     alone = sq.encode.onehot("city").learn(source)
@@ -504,3 +503,108 @@ def test_data_to_apply_with_a_column_widened_applies_its_tree():
     alone, _ = by_hand([Top(cols=["a"])], source)
     expected = relation(alone[0].apply(target)).fetchall()
     assert relation(engine.chain_apply(chain, target)).fetchall() == expected
+
+
+class Doubled(sq.Step):
+    """Learns nothing; adds `<column>_c`, the column doubled, beside each
+    column it reads."""
+
+    def to_apply(self, x, learned):
+        """`<column>_c`."""
+        return {"": x, "c": x * 2.0}
+
+
+def test_a_step_applied_to_its_columns_reordered_keeps_its_names():
+    """A user's step learned on `(a, b)`, applied on `(b, a)`: each output
+    keeps the name it learned, matched by what it stands for, not by
+    place; no refusal. Break: compare learn's and apply's names by
+    position: "holds 'a_c'"."""
+    source = make("ab", "SELECT 1.0::DOUBLE AS a, 2.0::DOUBLE AS b")
+    target = make("reordered", "SELECT 20.0::DOUBLE AS b, 10.0::DOUBLE AS a")
+    step = Doubled().learn(source)
+    out = relation(step.apply(target))
+    assert out.columns == ["b", "b_c", "a", "a_c"]
+    assert out.fetchall() == [(20.0, 40.0, 10.0, 20.0)]
+
+
+def test_an_encoder_applied_to_its_columns_reordered_keeps_its_names():
+    """`onehot(["c1", "c2"])` learned on `(c1, c2)`, applied on `(c2, c1)`:
+    each category column keeps its learned name. Break: compare by
+    position: "holds 'c1_x'"."""
+    source = make("cc", "SELECT 'x' AS c1, 'y' AS c2")
+    target = make("cr", "SELECT 'y' AS c2, 'x' AS c1")
+    encoder = sq.encode.onehot(["c1", "c2"]).learn(source)
+    out = relation(encoder.apply(target))
+    assert sorted(out.columns) == ["c1_x", "c2_y"]
+    row = dict(zip(out.columns, out.fetchall()[0], strict=True))
+    assert row == {"c1_x": 1, "c2_y": 1}
+
+
+def test_an_output_numbered_at_learn_keeps_its_learned_name_at_apply():
+    """Learned on data holding `city_oslo`, the encoder's output took
+    `city_oslo_2`; applied to data without `city_oslo`, it keeps
+    `city_oslo_2` (the name the steps after it learned on). Break: number
+    again against the data to apply: `city_oslo`, or a false refusal."""
+    source = make(
+        "held",
+        "SELECT * FROM (VALUES ('oslo', 5.0::DOUBLE), ('rome', 6.0)) "
+        "v(city, city_oslo)",
+    )
+    target = make("plain", "SELECT 'oslo' AS city")
+    encoder = sq.encode.onehot("city").learn(source)
+    out = relation(encoder.apply(target))
+    assert out.columns == ["city_oslo_2", "city_rome"]
+    assert out.fetchall() == [(1, 0)]
+
+
+def test_a_step_named_inside_a_chain_keeps_its_name_applied_alone():
+    """A step whose output was numbered by an earlier step's output in the
+    chain (`a_c_2`) keeps that name applied alone. Break: number again
+    against the data to apply: `a_c`."""
+    source = make("one", "SELECT 1.0::DOUBLE AS a")
+    first = Doubled(cols=["a"])
+    second = Doubled(cols=["a"])
+    engine.chain_learn([first, second], source)
+    out = relation(second.apply(source))
+    assert out.columns == ["a", "a_c_2"]
+    assert out.fetchall() == [(1.0, 2.0)]
+
+
+def test_a_step_applied_to_its_own_created_output_is_refused():
+    """`scale.standard(keep=True)` applied to its own output, `(a,
+    a_standard)`: the data holds `a_standard`, a column the step creates;
+    refused, naming it (#128). Break: number the output `a_standard_2`."""
+    source = make("sa", "SELECT * FROM (VALUES (1.0::DOUBLE), (3.0)) v(a)")
+    scaler = sq.scale.standard(keep=True).learn(source)
+    once = relation(scaler.apply(source))
+    once.create("once")
+    error = assert_refused(
+        lambda: scaler.apply("once"), step="standard", position=1, says="'a_standard'"
+    )
+    assert str(error).startswith(
+        "the data to apply holds 'a_standard', a column standard (step 1) creates."
+    )
+
+
+@pytest.mark.parametrize(
+    ("make_step", "rows"),
+    [
+        # Learned centre 2 and spread 1, applied to its own -1 and 1.
+        (lambda: sq.scale.standard("x"), [(-3.0,), (-1.0,)]),
+        (lambda: sq.impute.median("x"), [(1.0,), (3.0,), (2.0,)]),
+    ],
+    ids=["scaler", "imputer"],
+)
+def test_a_step_replacing_its_column_applies_again_to_its_own_output(make_step, rows):
+    """A step whose output is the column itself, under its own name (a
+    scaler or an imputer without `keep`), applied to its own output: it
+    applies again, as the user asked (the controller's ruling: #128 covers
+    created columns only). Break: refuse data holding a column the step
+    writes back."""
+    if rows[0] == (-3.0,):
+        source = make("x2", "SELECT * FROM (VALUES (1.0::DOUBLE), (3.0)) v(x)")
+    else:
+        source = make("x3", "SELECT * FROM (VALUES (1.0::DOUBLE), (3.0), (NULL)) v(x)")
+    step = make_step().learn(source)
+    relation(step.apply(source)).create("applied")
+    assert relation(step.apply("applied")).fetchall() == rows

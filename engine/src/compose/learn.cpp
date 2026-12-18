@@ -408,9 +408,8 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
 /// @param named The stage's outputs.
 /// @param names Their names, in the same order.
 /// @return The created ones, in order.
-std::vector<std::pair<std::string, std::string>> created_of(const std::vector<Named> &named,
-                                                            const std::vector<std::string> &names) {
-    std::vector<std::pair<std::string, std::string>> out;
+CreatedNames created_of(const std::vector<Named> &named, const std::vector<std::string> &names) {
+    CreatedNames out;
     for (std::size_t at = 0; at < named.size(); ++at) {
         if (!named.at(at).label.empty() || named.at(at).category) {
             out.emplace_back(std::format("{}_{}", named.at(at).column, named.at(at).label),
@@ -418,6 +417,121 @@ std::vector<std::pair<std::string, std::string>> created_of(const std::vector<Na
         }
     }
     return out;
+}
+
+namespace {
+
+/// Return whether a stage's output is a column the step creates: one with
+/// a label of its own, or a category.
+/// @param output The output.
+/// @return Whether it is created.
+bool is_created(const Named &output) {
+    return !output.label.empty() || output.category;
+}
+
+/// Return an output's name before numbering, `<column>_<label>`.
+/// @param output The output.
+/// @return The name.
+std::string base_of(const Named &output) {
+    return std::format("{}_{}", output.column, output.label);
+}
+
+/// Give each created output the name it took at learn, matched by its
+/// name before numbering, in order among equal ones.
+/// @param outputs The stage's outputs.
+/// @param names Their names, those matched replaced.
+/// @param learned The step's created names at learn.
+/// @return Whether each output took its learned name.
+std::vector<bool> learned_kept(const std::vector<Named> &outputs, std::vector<std::string> &names,
+                               const CreatedNames &learned) {
+    std::vector<bool> used(learned.size(), false);
+    std::vector<bool> kept(outputs.size(), false);
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        if (!is_created(outputs.at(at))) {
+            continue;
+        }
+        const duckdb::Identifier base(base_of(outputs.at(at)));
+        for (std::size_t one = 0; one < learned.size(); ++one) {
+            if (!used.at(one) && duckdb::Identifier(learned.at(one).first) == base) {
+                used.at(one) = true;
+                kept.at(at) = true;
+                names.at(at) = learned.at(one).second;
+                break;
+            }
+        }
+    }
+    return kept;
+}
+
+/// Refuse a column reaching the step named as an output it keeps.
+/// @param names The stage's names.
+/// @param kept Whether each output took its learned name.
+/// @param taken The names of the outputs it does not create.
+/// @param placed The step.
+/// @throws core::StepError Naming the column.
+void refuse_held(const std::vector<std::string> &names, const std::vector<bool> &kept,
+                 const duckdb::identifier_set_t &taken, const Placed &placed) {
+    for (std::size_t at = 0; at < names.size(); ++at) {
+        if (!kept.at(at) || !taken.contains(duckdb::Identifier(names.at(at)))) {
+            continue;
+        }
+        const std::string &name = names.at(at);
+        throw core::StepError(
+            std::format("the data to apply holds '{}', a column {} (step {}) creates.", name,
+                        placed.name, placed.position),
+            std::format("{} named its output '{}' when it learned and keeps that name, so the "
+                        "data's own column of that name would stand where the output should, "
+                        "and a later step, or your code, would read one for the other.",
+                        placed.name, name),
+            std::format("rename or drop the column '{}' of the data before apply.", name),
+            placed.name, placed.position);
+    }
+}
+
+} // namespace
+
+std::vector<std::string> kept_names(const std::vector<Named> &outputs,
+                                    std::vector<std::string> names, const CreatedNames &learned,
+                                    const Placed &placed) {
+    const std::vector<bool> kept = learned_kept(outputs, names, learned);
+    // A column reaching the step (not one it creates) named as an output it
+    // keeps would stand where the output should.
+    duckdb::identifier_set_t taken;
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        if (!is_created(outputs.at(at))) {
+            taken.insert(duckdb::Identifier(names.at(at)));
+        }
+    }
+    refuse_held(names, kept, taken, placed);
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        if (kept.at(at)) {
+            taken.insert(duckdb::Identifier(names.at(at)));
+        }
+    }
+    // An output learn did not make is numbered past every other name.
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        if (!is_created(outputs.at(at)) || kept.at(at)) {
+            continue;
+        }
+        const std::string base = base_of(outputs.at(at));
+        std::string candidate = base;
+        for (std::size_t number = 2; taken.contains(duckdb::Identifier(candidate)); ++number) {
+            candidate = std::format("{}_{}", base, number);
+        }
+        taken.insert(duckdb::Identifier(candidate));
+        names.at(at) = std::move(candidate);
+    }
+    return names;
+}
+
+std::vector<std::string> Stages::stage_names(const std::vector<Named> &named,
+                                             const Placed &placed) {
+    std::vector<std::string> names = output_names(named, placed);
+    if (learned_names_ != nullptr) {
+        names = kept_names(named, std::move(names), *learned_names_, placed);
+    }
+    created_ = created_of(named, names);
+    return names;
 }
 
 void Stages::refuse_in_output(const duckdb::ParsedExpression &output, const Placed &placed) {
@@ -478,8 +592,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
             items.push_back(std::move(output.expression));
         }
     }
-    std::vector<std::string> names = output_names(named, placed);
-    created_ = created_of(named, names);
+    std::vector<std::string> names = stage_names(named, placed);
     Frame next = frame_of(stage_name(placed.position, placed.name, false), std::move(names));
     next.from = std::move(sources);
     auto node = duckdb::make_uniq<duckdb::SelectNode>();

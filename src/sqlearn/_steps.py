@@ -69,7 +69,9 @@ class Step:
         Keep each column the step reads under its own name and add the
         output beside it, named ``<column>_<suffix>``; the suffix defaults to
         the step's name, ``default_name()`` (ADR 0035): ``age_step`` for a
-        plain step. A name the data already has is numbered: ``_2``, ``_3``.
+        plain step. A name the data learned on already has is numbered:
+        ``_2``, ``_3``; applied, the output keeps the name it learned, and
+        data to apply holding a column of that name is refused.
     suffix : str, optional
         The suffix of the output `keep` adds; refused without `keep`, which
         it names, and refused empty, which names nothing.

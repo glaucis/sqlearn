@@ -212,13 +212,13 @@ public:
     static BoundLearned of_step(std::string step, step::Values values,
                                 std::optional<step::Kind> learned_as = std::nullopt,
                                 std::shared_ptr<const Frozen> frozen = nullptr,
-                                std::vector<std::string> created = {}) {
+                                compose::CreatedNames created = {}) {
         BoundLearned learned(Kind::step);
         learned.step_ = std::move(step);
         learned.learned_as_ = learned_as;
         learned.values_ = std::make_shared<const step::Values>(std::move(values));
         learned.frozen_ = std::move(frozen);
-        learned.created_ = std::make_shared<const std::vector<std::string>>(std::move(created));
+        learned.created_ = std::make_shared<const compose::CreatedNames>(std::move(created));
         return learned;
     }
 
@@ -274,8 +274,8 @@ public:
 
     /// Return the names of the columns the step created at learn.
     /// @return Them; empty when none, or not known.
-    [[nodiscard]] std::vector<std::string> created() const {
-        return created_ ? *created_ : std::vector<std::string>();
+    [[nodiscard]] compose::CreatedNames created() const {
+        return created_ ? *created_ : compose::CreatedNames();
     }
 
     /// Return a learned name's value: a dict keyed by column for a step's,
@@ -445,7 +445,7 @@ private:
     /// A user's step's: its answers frozen at learn, for `apply`.
     std::shared_ptr<const Frozen> frozen_;
     /// The names of the columns the step created at learn; shared by copies.
-    std::shared_ptr<const std::vector<std::string>> created_;
+    std::shared_ptr<const compose::CreatedNames> created_;
 };
 
 /// Return the name of a value's type, for a message.
@@ -1067,18 +1067,23 @@ std::string call_text(const nb::object &step);
 /// @param attribute The attribute.
 /// @param cls The step's class's name.
 /// @param name The step's name.
+/// @param declaration Whether it is a declaration, read then by its truth.
 /// @throws core::StepError At position 0, for the caller to place.
 [[noreturn]] void refuse_read(const nb::python_error &error, const char *attribute,
-                              const std::string &cls, const std::string &name) {
+                              const std::string &cls, const std::string &name, bool declaration) {
     if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
         throw core::Stop(std::current_exception());
     }
     std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
     std::throw_with_nested(core::StepError(
         std::format("{}.{} raised {} when read: {}.", cls, attribute, type, first_line_of(error)),
-        std::format("the step's own code raised it: sqlearn reads step.{} as "
-                    "getattr(step, name, None) reads it, a declaration then by its truth.",
-                    attribute),
+        declaration ? std::format("the step's own code raised it: sqlearn reads its declaration "
+                                  "{} as getattr(step, '{}', None) reads it, then by its truth "
+                                  "(bool()).",
+                                  attribute, attribute)
+                    : std::format("the step's own code raised it: sqlearn reads step.{} as "
+                                  "getattr(step, '{}', None) reads it.",
+                                  attribute, attribute),
         std::format("correct the step's {} so that reading it does not raise.", attribute), name,
         0));
 }
@@ -1112,7 +1117,8 @@ auto declared_as(nb::handle object, const char *attribute, const std::string &cl
     try {
         return read(attribute_or_none(object, attribute));
     } catch (const nb::python_error &error) {
-        refuse_read(error, attribute, cls, name);
+        const std::string_view asked(attribute);
+        refuse_read(error, attribute, cls, name, asked != "to_learn" && asked != "to_apply");
     }
 }
 
@@ -1854,7 +1860,7 @@ const BoundLearned *learned_of(nb::handle step) {
     try {
         held = attribute_or_none(step, learned_attribute);
     } catch (const nb::python_error &error) {
-        refuse_read(error, learned_attribute, type_kind(step), default_name(step));
+        refuse_read(error, learned_attribute, type_kind(step), default_name(step), false);
     }
     if (held.is_none() || !nb::isinstance<BoundLearned>(held)) {
         return nullptr;
@@ -2251,15 +2257,12 @@ public:
         : users_(steps.size(), false), kinds_(learning.kinds),
           answers_(std::move(learning.answers)) {
         answers_.resize(steps.size());
-        bool any = false;
         for (std::size_t at = 0; const nb::handle one : steps) {
             users_.at(at) = !native_kind(one);
-            any = any || users_.at(at);
             ++at;
         }
         // A chain of built-in steps alone is built too, for the names of
         // the columns each creates (#128); its steps are not frozen.
-        (void)any;
         for (std::size_t at = 0; const nb::handle one : steps) {
             auto made =
                 placed(static_cast<int>(at) + 1, [&] { return as_step(one, std::nullopt); });
@@ -2307,8 +2310,8 @@ public:
 
     /// Return the names of the columns each step created, once `run`.
     /// @return One list a step; empty when it was not run.
-    [[nodiscard]] std::vector<std::vector<std::string>> created() {
-        std::vector<std::vector<std::string>> out = std::move(created_);
+    [[nodiscard]] std::vector<compose::CreatedNames> created() {
+        std::vector<compose::CreatedNames> out = std::move(created_);
         out.resize(users_.size());
         return out;
     }
@@ -2353,7 +2356,7 @@ private:
     std::vector<const step::Step *> chain_;
     std::vector<std::optional<step::Kind>> kinds_;
     std::vector<compose::Answers> answers_;
-    std::vector<std::vector<std::string>> created_;
+    std::vector<compose::CreatedNames> created_;
 };
 
 /// Return what each step holds as learned, read past its own attribute
@@ -2502,7 +2505,7 @@ struct Applying {
     /// Its name, when frozen.
     std::string name;
     /// The names of the columns it created at learn (#128).
-    std::vector<std::string> created;
+    compose::CreatedNames created;
 };
 
 /// Return what `apply` writes in for a step.
@@ -2823,7 +2826,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     std::vector<std::unique_ptr<step::Step>> wrapped;
     std::vector<step::Values> values;
     std::vector<std::optional<step::Kind>> kinds;
-    std::vector<std::vector<std::string>> created;
+    std::vector<compose::CreatedNames> created;
     std::optional<std::vector<std::string>> first;
     wrapped.reserve(steps.size());
     values.reserve(steps.size());
@@ -2859,8 +2862,8 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
             refuse_missing(chain.front()->name(), *first, input.schema);
         }
         compose::Inspections &memory = session().inspections();
-        // A column of the data taking a name a step created at learn is
-        // refused (#128).
+        // Each step's created outputs keep the names they took at learn, and
+        // data holding a column of one of them is refused (#128).
         compose::Created clashes{.learned = created, .given = nullptr};
         const auto statement = compose::apply_chain(connection, input, chain, values, false,
                                                     &memory, kinds, nullptr, &clashes);

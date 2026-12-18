@@ -961,27 +961,32 @@ TEST_CASE("write out of memory says the steps were applying", "[compose][apply][
     }
 }
 
-TEST_CASE("a column of the data taking a name a step created at learn is refused",
+TEST_CASE("a step's created outputs keep their learned names, and data holding one is refused",
           "[compose][apply]") {
-    // #128: the naming rule would number the step's output away from the
-    // name it had at learn, and a later step would read the data's column.
+    // #128: an output keeps the name it took at learn, matched by what it
+    // stands for; a column reaching the step with that name is refused.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Labelled step({"x"}, {"c", "d"});
     const std::vector<const sq::step::Step *> steps{&step};
     const std::vector<Values> none{{}};
-    std::vector<std::vector<std::string>> given;
+    std::vector<sq::compose::CreatedNames> given;
     sq::compose::Created learned_on{.learned = {}, .given = &given};
-    const Input learn = sq::compose::input(con, "SELECT 1.0 AS x");
+    const Input learn = sq::compose::input(con, "SELECT 1.0 AS x, 5 AS x_c");
     (void)sq::compose::apply_chain(con, learn, steps, none, false, nullptr, {}, nullptr,
                                    &learned_on);
     REQUIRE(given.size() == 1);
-    CHECK(given.front() == std::vector<std::string>{"x_c", "x_d"});
+    CHECK(given.front() == sq::compose::CreatedNames{{"x_c", "x_c_2"}, {"x_d", "x_d"}});
 
+    // Without x_c now, the output keeps x_c_2, the name it learned.
     sq::compose::Created check{.learned = given, .given = nullptr};
-    const Input same = sq::compose::input(con, "SELECT 2.0 AS x");
-    CHECK_NOTHROW(
-        sq::compose::apply_chain(con, same, steps, none, false, nullptr, {}, nullptr, &check));
+    const Input plain = sq::compose::input(con, "SELECT 2.0 AS x");
+    const auto statement =
+        sq::compose::apply_chain(con, plain, steps, none, false, nullptr, {}, nullptr, &check);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    REQUIRE_FALSE(result->HasError());
+    CHECK(names_of(*result) == std::vector<std::string>{"x_c_2", "x_d"});
+
     const Input clash = sq::compose::input(con, "SELECT 2.0 AS x, 5 AS X_D");
     try {
         (void)sq::compose::apply_chain(con, clash, steps, none, false, nullptr, {}, nullptr,

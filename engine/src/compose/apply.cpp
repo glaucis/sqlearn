@@ -62,52 +62,30 @@ Answers *kept_of(std::vector<Answers> *answers, const step::Step &step, std::siz
     return answers != nullptr && !step.built_in() ? &answers->at(index) : nullptr;
 }
 
-} // namespace
-
-namespace detail {
-
-void check_created(const Placed &placed,
-                   const std::vector<std::pair<std::string, std::string>> &made, Created *created,
-                   std::size_t index) {
-    if (created == nullptr) {
+/// Keep the names a step created here, when asked (`Created::given`).
+/// @param made Its created columns.
+/// @param created Where to keep them; none for nowhere.
+/// @param index The step's index in the chain.
+void keep_created(const CreatedNames &made, Created *created, std::size_t index) {
+    if (created == nullptr || created->given == nullptr) {
         return;
     }
-    if (created->given != nullptr) {
-        created->given->resize(std::max(created->given->size(), index + 1));
-        auto &given = created->given->at(index);
-        given.clear();
-        for (const auto &[base, name] : made) {
-            given.push_back(name);
-        }
-    }
-    if (index >= created->learned.size()) {
-        return;
-    }
-    const auto &learned = created->learned.subspan(index, 1).front();
-    if (learned.size() != made.size()) {
-        return; // other outputs than at learn: nothing to compare them with
-    }
-    for (std::size_t at = 0; at < made.size(); ++at) {
-        // Named otherwise here than at learn, the same output: a column of
-        // the data took the name it had.
-        const std::string &was = learned.at(at);
-        const std::string &name = made.at(at).second;
-        if (duckdb::Identifier(was) == duckdb::Identifier(name)) {
-            continue;
-        }
-        throw core::StepError(
-            std::format("the data to apply holds '{}', a column {} (step {}) creates.", was,
-                        placed.name, placed.position),
-            std::format("{} named its output '{}' when it learned; the data's own column would "
-                        "take that name and its output would become '{}', so a later step, or "
-                        "your code, would read the data's column in its place.",
-                        placed.name, was, name),
-            std::format("rename or drop the column '{}' of the data before apply.", was),
-            placed.name, placed.position);
-    }
+    created->given->resize(std::max(created->given->size(), index + 1));
+    created->given->at(index) = made;
 }
 
-} // namespace detail
+/// Return a step's created names at learn, when known.
+/// @param created What was learned; none for nothing.
+/// @param index The step's index in the chain.
+/// @return Them, or null.
+const CreatedNames *learned_names(const Created *created, std::size_t index) {
+    if (created == nullptr || index >= created->learned.size()) {
+        return nullptr;
+    }
+    return &created->learned.subspan(index, 1).front();
+}
+
+} // namespace
 
 duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
@@ -161,13 +139,14 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                            detail::as_step(placed, [&] {
                                return kind_of(step, placed.schema, *memory, *con.context);
                            }) == step::Kind::dynamic;
+        stages.name_as(learned_names(created, index));
         stages.apply(
             placed,
             [&](std::size_t column) {
                 return detail::constants_of(learned, placed.columns.at(column), dynamic);
             },
             std::nullopt, kept_of(answers, step, index));
-        detail::check_created(placed, stages.created(), created, index);
+        keep_created(stages.created(), created, index);
         if (++index < steps.size() || bind_every) {
             schema = stages.bind(con, before, placed.schema, mark, placed);
         }

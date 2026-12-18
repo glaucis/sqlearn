@@ -250,18 +250,24 @@ struct Pass {
 /// applies the step, and the copy `apply` builds from.
 using Answers = std::vector<std::pair<std::string, step::Applied>>;
 
-/// The names of the columns each step creates (#128), as the naming rule
-/// gave them: kept from the chain built over the data learned on, so
-/// `apply` refuses data holding a column that would take one of them, which
-/// the naming rule would otherwise number the step's output away from,
-/// silently (a later step, or the user, then reads the data's column).
+/// The columns a step created (those with a label of their own, never a
+/// column written back under its own name), each as `<column>_<label>`
+/// before numbering and the name it took, in the stage's order.
+using CreatedNames = std::vector<std::pair<std::string, std::string>>;
+
+/// The names of the columns each step creates (#126, #128): given by the
+/// naming rule over the data learned on, then kept. Applied, a step's
+/// created output keeps the name it learned, matched by what it stands for
+/// (`<column>_<label>`, in order among equal ones), never numbered again,
+/// and data reaching the step that holds a column of that name is refused:
+/// it would stand where the output should.
 struct Created {
     /// Each step's names given at learn, in chain order; empty, or empty
-    /// for a step, to check nothing.
-    std::span<const std::vector<std::string>> learned;
+    /// for a step, to name as the naming rule does.
+    std::span<const CreatedNames> learned;
     /// Where to write each step's names given here, in chain order; none
     /// to keep nothing.
-    std::vector<std::vector<std::string>> *given = nullptr;
+    std::vector<CreatedNames> *given = nullptr;
 };
 
 struct Learning {
