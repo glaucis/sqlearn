@@ -1100,4 +1100,38 @@ TEST_CASE("a dynamic step's to_apply takes its values as values, a static step's
     }
 }
 
+TEST_CASE("a chain past max_expression_depth is refused at the step that passes it, before "
+          "DuckDB binds it",
+          "[compose][apply][depth]") {
+    // At 50 levels: the input, one stage a step and DuckDB's two levels
+    // beyond reach 50 at step 47 (#132).
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 50")->HasError());
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    std::vector<std::unique_ptr<Written>> made;
+    std::vector<const sq::step::Step *> steps;
+    std::vector<Values> values;
+    for (int at = 0; at < 60; ++at) {
+        made.push_back(std::make_unique<Written>(std::vector<std::string>{"x"}, true));
+        steps.push_back(made.back().get());
+        values.push_back({{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(1.0)}}}});
+    }
+    const auto statement = sq::compose::apply_chain(
+        con, input, std::span<const sq::step::Step *const>(steps).first(46),
+        std::span<const Values>(values).first(46), true);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    REQUIRE_FALSE(result->HasError());
+    CHECK(row_of(*result).at(0).GetValue<double>() == 47.0);
+    try {
+        (void)sq::compose::apply_chain(con, input, steps, values);
+        FAIL("apply did not refuse a chain past max_expression_depth");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "written");
+        CHECK(error.position() == 47);
+        CHECK(std::string_view(error.what()).contains("max_expression_depth, 50 levels"));
+        CHECK(std::string_view(error.fix()).contains("SET max_expression_depth = 100"));
+    }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

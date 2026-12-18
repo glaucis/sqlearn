@@ -12,6 +12,7 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -706,8 +707,23 @@ private:
     /// @return The names, in order.
     std::vector<std::string> stage_names(const std::vector<Named> &named, const Placed &placed);
 
+    /// Refuse the stage just added when the statement would be deeper than
+    /// DuckDB binds: past its `max_expression_depth`, or past what this
+    /// thread's stack takes (#132; ADR 0103). The depth is sqlearn's own
+    /// count, never DuckDB's text: a stage is one level deeper than the
+    /// deepest stage it reads, two when it joins (a projection over a
+    /// join), as DuckDB plans it.
+    /// @param placed The step whose stage was added.
+    /// @param stage The stage.
+    /// @throws core::StepError Naming the step, the limit and the fixes.
+    void refuse_deep(const Placed &placed, const std::string &stage);
+
     duckdb::ClientContext *context_;
     duckdb::CommonTableExpressionMap ctes_;
+    /// Each stage's depth (`refuse_deep`), and how many stages of `ctes_`
+    /// are counted.
+    duckdb::identifier_map_t<std::size_t> depths_;
+    std::size_t counted_ = 0;
     Frame frame_;
     /// Each call `to_apply` gave, by qualified name: whether it is an
     /// aggregate (`refuse_aggregates`).

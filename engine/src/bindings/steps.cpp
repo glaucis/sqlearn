@@ -2324,8 +2324,13 @@ public:
             return;
         }
         compose::Created created{.learned = {}, .given = &created_};
-        (void)compose::apply_chain(con, input, chain_, learning.values, false, nullptr, kinds_,
-                                   &answers_, &created);
+        // Every stage bound alone, the last's too, so a step's SQL DuckDB
+        // refuses is refused here, named, never first at apply; and the
+        // whole statement bound once more, no data read, so a chain apply
+        // could not run never learns (#126, #132).
+        const auto statement = compose::apply_chain(con, input, chain_, learning.values, true,
+                                                    nullptr, kinds_, &answers_, &created);
+        compose::bind_whole(con, *statement);
     }
 
     /// Return the names of the columns each step created, once `run`.

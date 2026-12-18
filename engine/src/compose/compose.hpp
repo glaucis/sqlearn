@@ -384,6 +384,15 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
             Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
             std::vector<Answers> *answers = nullptr, Created *created = nullptr);
 
+/// Bind an apply statement whole, reading no data: a chain each of whose
+/// stages binds alone may still fail together, and learn refuses it then,
+/// so a chain that learns applies (#126).
+/// @param con The connection.
+/// @param statement The statement `apply_chain` built.
+/// @throws duckdb::InterruptException When the connection was interrupted.
+/// @throws Refused When DuckDB refuses it.
+void bind_whole(duckdb::Connection &con, const duckdb::SelectStatement &statement);
+
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection
 /// gives the names and types the tree gives.

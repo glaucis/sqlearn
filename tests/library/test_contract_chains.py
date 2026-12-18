@@ -7,11 +7,12 @@ naming the step and its position, or the user's own interrupt (#126's rule).
 """
 
 import subprocess
+from collections.abc import Sequence
 
 import pytest
 
 import sqlearn as sq
-from sqlearn.errors import SqlearnError
+from sqlearn.errors import StepError
 from tests.library._contract import (
     assert_refused,
     assert_same_rows,
@@ -201,11 +202,26 @@ def test_fifty_static_steps_learning_in_a_row_learn_step_by_step():
     ]
 
 
+def learn_or_refusal(chain: Sequence[object], source: str) -> StepError | None:
+    """Learn `chain`; return the refusal, or None when it learned."""
+    try:
+        engine.chain_learn(chain, source)
+    except StepError as error:
+        return error
+    return None
+
+
 def test_nine_hundred_static_steps_apply_their_sum():
-    """900 static steps learning nothing apply as one: `a + 900`.
+    """900 static steps learning nothing apply as one: `a + 900`; on a
+    thread whose stack cannot bind 900 levels (a program's main thread on
+    Windows has 1 MiB), refused at learn at the step past it, never a crash.
     Break: a stage dropped: `a + 899`."""
     chain = [Plus(["a"]) for _ in range(900)]
-    assert engine.chain_learn(chain, numbers()) == {"runs": 1, "passes": []}
+    refused = learn_or_refusal(chain, numbers())
+    if refused is not None:
+        assert "deeper than this thread's stack can bind" in str(refused), refused
+        assert refused.position < 900
+        return
     assert relation(engine.chain_apply(chain, "d")).fetchall() == [
         (901.0, 10.0, "oslo"),
         (903.0, 30.0, "rome"),
@@ -213,37 +229,43 @@ def test_nine_hundred_static_steps_apply_their_sum():
     ]
 
 
-def learns_and_applies_or_refuses_the_depth(chain: list[object], source: str) -> None:
-    """Learn and apply `chain`: either its answer, `a + len(chain)`, or a
-    refusal at learn whose Fix names DuckDB's `max_expression_depth`."""
-    refused = None
-    try:
-        engine.chain_learn(chain, source)
-    except SqlearnError as error:
-        refused = str(error)
-    if refused is not None:
-        assert "Fix:" in refused, refused
-        assert "max_expression_depth" in refused.split("Fix:", 1)[1], refused
+def test_a_thousand_static_steps_are_refused_at_learn_naming_the_step():
+    """#132: 1,000 static steps pass DuckDB's max_expression_depth of 1000
+    at step 997: refused at learn, naming that step, the setting and the
+    fixes; on a thread whose stack binds fewer levels, refused earlier for
+    the stack. ASSUMPTION (for ADR 0103): the floor, not the answer, which
+    #132 keeps open (a step's output in a stage of its own). Break: no check
+    at learn: learn succeeds and apply is refused naming no step."""
+    refused = learn_or_refusal([Plus(["a"]) for _ in range(1000)], numbers())
+    assert refused is not None
+    assert refused.step == "step"
+    if "stack" in str(refused):
+        assert refused.position < 997
         return
-    out = relation(engine.chain_apply(chain, source))
-    assert out.fetchall()[0] == (1.0 + len(chain), 10.0, "oslo")
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=SqlearnError,
-    reason="#132: a chain of about 1,000 steps passes max_expression_depth",
-)
-def test_a_thousand_static_steps_learn_and_apply_or_are_refused_by_the_depth():
-    """1,000 static steps: the step-by-step answer, or a refusal at learn
-    naming `max_expression_depth` in its Fix. Today learn passes and apply
-    is refused with a Fix naming no step (#132)."""
-    learns_and_applies_or_refuses_the_depth(
-        [Plus(["a"]) for _ in range(1000)], numbers()
+    assert refused.position == 997
+    assert str(refused).startswith(
+        "step (step 997) takes the chain past DuckDB's max_expression_depth, 1000 "
+        "levels."
     )
+    assert "SET max_expression_depth = 2000" in str(refused)
 
 
-THOUSAND_LEARNING = """
+def test_a_thousand_static_steps_learning_in_a_row_are_refused_at_learn():
+    """1,000 static steps each learning on the one before: their learn
+    statement takes three levels a step, so it passes max_expression_depth
+    at step 333, refused at learn, naming it, before any data is read.
+    Break: no check while the learn statement is built: DuckDB refuses it
+    naming no step."""
+    refused = learn_or_refusal([Mean(["a"]) for _ in range(1000)], numbers())
+    assert refused is not None
+    if "stack" in str(refused):
+        assert refused.position < 333
+        return
+    assert refused.position == 333
+    assert "max_expression_depth, 1000 levels" in str(refused)
+
+
+THREE_HUNDRED_LEARNING = """
 con.execute("CREATE TABLE d AS SELECT * FROM (VALUES (1.0::DOUBLE), (3.0)) v(a)")
 
 
@@ -255,13 +277,9 @@ class Mean(sq.Step):
         return x - learned.m + 1
 
 
-chain = [Mean(["a"]) for _ in range(1000)]
-try:
-    engine.chain_learn(chain, "d")
-except sq.errors.SqlearnError as error:
-    assert "max_expression_depth" in str(error).split("Fix:", 1)[1]
-else:
-    assert chain[-1].learned.m == {"a": 1.0}
+chain = [Mean(["a"]) for _ in range(300)]
+engine.chain_learn(chain, "d")
+assert chain[-1].learned.m == {"a": 1.0}
 """
 
 
@@ -271,11 +289,11 @@ else:
     raises=subprocess.TimeoutExpired,
     reason="#131: learning dependent static steps is super-linear in DuckDB",
 )
-def test_a_thousand_static_steps_learning_in_a_row_learn_within_two_minutes():
-    """1,000 static steps each learning on the one before learn within
-    120 s in a child process, or are refused naming `max_expression_depth`
-    (#132). Waits on #131 (250 steps take 35 s on the Mac today)."""
-    finishes_within(THOUSAND_LEARNING, 120)
+def test_three_hundred_static_steps_learning_in_a_row_learn_within_thirty_seconds():
+    """300 static steps each learning on the one before, under
+    max_expression_depth's 1000 levels, learn within 30 s in a child
+    process. Waits on #131 (250 steps take 35 s on the Mac today)."""
+    finishes_within(THREE_HUNDRED_LEARNING, 30)
 
 
 def test_fifty_dependent_dynamic_steps_learn_in_fifty_one_runs():

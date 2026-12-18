@@ -27,7 +27,7 @@ sq_pytest_files(
         # The session crosses the engine's binding: sqlearn is imported.
         "test_config.py": {"imports_sqlearn": True},
         # The step contract's chains (#126); the helper beside it; its
-        # 1,000-step learn, a strict xfail on #131 bounded at 120 s, in the
+        # 300-step learn, a strict xfail on #131 bounded at 30 s, in the
         # full tier.
         "test_contract_chains.py": {
             "imports_sqlearn": True,

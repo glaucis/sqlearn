@@ -37,7 +37,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <exception>
 #include <format>
+#include <new>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -163,6 +165,23 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
     }
     select->from_table = detail::stage_ref(frame.stage);
     return stages.statement(std::move(select));
+}
+
+void bind_whole(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
+    try {
+        (void)con.context->BindStatement(statement.Copy());
+    } catch (const duckdb::InterruptException &) {
+        throw;
+    } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const std::exception &refused) {
+        const duckdb::ErrorData error(refused);
+        if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
+            throw duckdb::InterruptException();
+        }
+        throw Refused("DuckDB refused the query that applies the steps.", error,
+                      "check the steps' to_apply and the columns each is given.");
+    }
 }
 
 std::string apply_sql(const duckdb::SelectStatement &statement, duckdb::Connection &con) {

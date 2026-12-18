@@ -18,6 +18,7 @@ sq_group(
     srcs = [
         "memory.cpp",
         "physical.cpp",
+        "stack.cpp",
     ],
     hdrs = ["memory.hpp"],
     tests = ["//engine/tests/memory:test_memory.cpp"],

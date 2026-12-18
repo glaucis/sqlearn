@@ -17,12 +17,14 @@
 
 #include "core/expects.hpp"
 #include "expr/tree.hpp"
+#include "memory/memory.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enums/cte_materialize.hpp"
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/enums/joinref_type.hpp"
+#include "duckdb/common/enums/tableref_type.hpp"
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
@@ -37,6 +39,7 @@
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/main/setting_info.hpp"
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
@@ -399,6 +402,7 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
     }
     node->from_table = cross(std::move(from));
     ctes_.map.insert(duckdb::Identifier(stage), stage_of(std::move(node), true));
+    refuse_deep(placed, stage);
     made.passes = levels.passes();
     return made;
 }
@@ -625,10 +629,177 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
     }
     node->from_table = cross(std::move(from));
     ctes_.map.insert(duckdb::Identifier(next.stage), stage_of(std::move(node), false));
+    refuse_deep(placed, next.stage);
     frame_ = std::move(next);
     if (answers != nullptr) {
         *answers = std::move(used);
     }
+}
+
+namespace {
+
+/// The levels DuckDB plans beyond the deepest stage: the statement's own
+/// select and the projection over it. With them a chain of N static steps
+/// learning nothing passes the default `max_expression_depth` of 1000 at
+/// N = 997, as DuckDB's planner counts (measured 2026-12-18).
+constexpr std::size_t levels_beyond = 2;
+
+/// Bytes in a KiB.
+constexpr std::size_t kib = 1024;
+
+/// The stack DuckDB takes to bind one level of a statement, with room: 3.1
+/// KiB measured on Apple clang's build (a chain of N static steps bound on
+/// a thread of a 1 MiB stack crashed from N = 325, of 512 KiB from N =
+/// 163), doubled for other compilers and builds (#132; ADR 0103).
+constexpr std::size_t stack_per_level = 6 * kib;
+
+/// The stack kept for what binds besides the levels: the caller's frames,
+/// DuckDB's planning and a learn statement's own (about 200 KiB measured
+/// for a chain learning in a row).
+constexpr std::size_t stack_reserve = 256 * kib;
+
+/// DuckDB's default `max_expression_depth`, for stages with no connection.
+constexpr std::size_t default_depth = 1000;
+
+/// Return the stages a query node reads, by name, walked with an explicit
+/// stack (ADR 0098): its FROM's tables, joins and subqueries.
+/// @param node The node.
+/// @return The names, each as often as read.
+std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
+    std::vector<duckdb::Identifier> names;
+    std::vector<const duckdb::TableRef *> refs;
+    std::vector<const duckdb::QueryNode *> nodes{&node};
+    while (!nodes.empty() || !refs.empty()) {
+        if (!nodes.empty()) {
+            const duckdb::QueryNode *one = nodes.back();
+            nodes.pop_back();
+            if (one->type == duckdb::QueryNodeType::SELECT_NODE) {
+                const auto &select = one->Cast<duckdb::SelectNode>();
+                if (select.from_table) {
+                    refs.push_back(select.from_table.get());
+                }
+            }
+            continue;
+        }
+        const duckdb::TableRef *ref = refs.back();
+        refs.pop_back();
+        // Other references (a table function, values) read no stage.
+        if (ref->type == duckdb::TableReferenceType::BASE_TABLE) {
+            names.push_back(ref->Cast<duckdb::BaseTableRef>().Table());
+        } else if (ref->type == duckdb::TableReferenceType::JOIN) {
+            const auto &join = ref->Cast<duckdb::JoinRef>();
+            refs.push_back(join.left.get());
+            refs.push_back(join.right.get());
+        } else if (ref->type == duckdb::TableReferenceType::SUBQUERY) {
+            nodes.push_back(ref->Cast<duckdb::SubqueryRef>().subquery->node.get());
+        }
+    }
+    return names;
+}
+
+/// Return whether a query node's FROM is a join.
+/// @param node The node.
+/// @return True for a select whose FROM joins.
+bool joins(const duckdb::QueryNode &node) {
+    return node.type == duckdb::QueryNodeType::SELECT_NODE &&
+           node.Cast<duckdb::SelectNode>().from_table &&
+           node.Cast<duckdb::SelectNode>().from_table->type == duckdb::TableReferenceType::JOIN;
+}
+
+/// Return the depth of the deepest stage a query node reads.
+/// @param node The node.
+/// @param depths Each stage's depth, counted so far.
+/// @return It; 0 when it reads none counted.
+std::size_t deepest_read(const duckdb::QueryNode &node,
+                         const duckdb::identifier_map_t<std::size_t> &depths) {
+    std::size_t deepest = 0;
+    for (const duckdb::Identifier &read : read_by(node)) {
+        if (const auto found = depths.find(read); found != depths.end()) {
+            deepest = std::max(deepest, found->second);
+        }
+    }
+    return deepest;
+}
+
+/// Return the connection's `max_expression_depth`.
+/// @param context The connection's context; null for DuckDB's default.
+/// @return It.
+std::size_t depth_limit(duckdb::ClientContext *context) {
+    if (context != nullptr) {
+        duckdb::Value set;
+        if (context->TryGetCurrentSetting(duckdb::Identifier("max_expression_depth"), set)) {
+            return static_cast<std::size_t>(set.GetValue<std::uint64_t>());
+        }
+    }
+    return default_depth;
+}
+
+/// Refuse a statement as deep as DuckDB's `max_expression_depth`, or deeper.
+/// @param placed The step whose stage made it so.
+/// @param depth The statement's depth.
+/// @param limit The limit.
+/// @throws core::StepError Naming the step, the limit and the fixes.
+void refuse_past_limit(const Placed &placed, std::size_t depth, std::size_t limit) {
+    if (depth < limit) {
+        return;
+    }
+    throw core::StepError(
+        std::format("{} (step {}) takes the chain past DuckDB's max_expression_depth, {} levels.",
+                    placed.name, placed.position, limit),
+        std::format("DuckDB binds the steps of a chain one within the other, and counts the "
+                    "levels against max_expression_depth: with this step the statement is {} "
+                    "levels deep.",
+                    depth),
+        std::format("run the chain on a connection with a larger limit, passed to "
+                    "sq.set_config(connection=...) after SET max_expression_depth = {}, or "
+                    "split the chain before step {} and apply its parts in turn.",
+                    depth * 2, placed.position),
+        placed.name, placed.position);
+}
+
+/// Refuse a statement deeper than the calling thread's stack binds (ADR
+/// 0065: no crash reaching the user).
+/// @param placed The step whose stage made it so.
+/// @param depth The statement's depth.
+/// @throws core::StepError Naming the step, the stack and the fixes.
+void refuse_past_stack(const Placed &placed, std::size_t depth) {
+    const auto left = memory::stack_left();
+    if (!left) {
+        return;
+    }
+    const std::size_t fits = *left <= stack_reserve ? 0 : (*left - stack_reserve) / stack_per_level;
+    if (depth <= fits) {
+        return;
+    }
+    throw core::StepError(
+        std::format("{} (step {}) takes the chain deeper than this thread's stack can bind: {} "
+                    "levels, where about {} fit in the {} KiB left.",
+                    placed.name, placed.position, depth, fits, *left / kib),
+        std::format("DuckDB binds the steps of a chain one within the other, by recursion on the "
+                    "calling thread, about {} KiB of stack a level, and a thread's stack "
+                    "overflowing would end the process.",
+                    stack_per_level / kib),
+        std::format("run it on a thread with a larger stack (threading.stack_size(...) before the "
+                    "thread starts; a program's main thread on Windows has 1 MiB), or split the "
+                    "chain before step {} and apply its parts in turn.",
+                    placed.position),
+        placed.name, placed.position);
+}
+
+} // namespace
+
+void Stages::refuse_deep(const Placed &placed, const std::string &stage) {
+    // Each stage reads only stages added before it: counted in their order.
+    for (auto at = ctes_.map.begin() + static_cast<std::ptrdiff_t>(counted_); at != ctes_.map.end();
+         ++at, ++counted_) {
+        // The input's own query is one level.
+        const std::size_t deepest =
+            counted_ == 0 ? 0 : deepest_read(*at->second->query_node, depths_);
+        depths_[at->first] = deepest + (joins(*at->second->query_node) ? 2U : 1U);
+    }
+    const std::size_t depth = depths_.at(duckdb::Identifier(stage)) + levels_beyond;
+    refuse_past_limit(placed, depth, depth_limit(context_));
+    refuse_past_stack(placed, depth);
 }
 
 duckdb::unique_ptr<duckdb::SelectStatement>
@@ -654,6 +825,7 @@ void Stages::pass_on(const Placed &placed, const std::vector<std::string> &gone)
     }
     ctes_.map.insert(duckdb::Identifier(next.stage),
                      stage_of(select(std::move(items), stage_ref(frame_.stage)), false));
+    refuse_deep(placed, next.stage);
     frame_ = std::move(next);
 }
 
@@ -874,6 +1046,8 @@ void try_apply(const Placed &placed, const ToLearn &learning,
                const std::optional<LearnStage> &stage, Answers *referenced) {
     const std::string learn_stage = stage_name(placed.position, placed.name, true);
     const step::Learns none;
+    // Gathered here, then handed over once the loop is done.
+    Answers made;
     std::size_t slot = 0;
     for (std::size_t column = 0; column < placed.columns.size(); ++column) {
         const step::Learns &learns = stage ? learning.at(column) : none;
@@ -882,10 +1056,12 @@ void try_apply(const Placed &placed, const ToLearn &learning,
         SQ_EXPECTS(field != placed.schema.end());
         step::Applied applied =
             placed.step->to_apply(*field, learned_of(learn_stage, learns, slot));
-        if (referenced != nullptr) {
-            referenced->emplace_back(field->name, std::move(applied));
-        }
+        made.emplace_back(field->name, std::move(applied));
         slot += learns.size();
+    }
+    if (referenced != nullptr) {
+        referenced->insert(referenced->end(), std::make_move_iterator(made.begin()),
+                           std::make_move_iterator(made.end()));
     }
 }
 

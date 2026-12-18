@@ -26,6 +26,15 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 ///         `memory.max`.
 [[nodiscard]] std::uint64_t physical();
 
+/// Return the stack left to the calling thread: from here down to its
+/// stack's lowest address (`pthread_get_stackaddr_np` on macOS,
+/// `pthread_getattr_np` on Linux, `GetCurrentThreadStackLimits` on Windows).
+/// What sqlearn hands DuckDB to bind is bound by recursion on this thread,
+/// so a statement deeper than this stack can take is refused before it is
+/// bound (`compose`'s depth check), never a crash.
+/// @return Bytes left, or nothing when the place does not say.
+[[nodiscard]] std::optional<std::size_t> stack_left();
+
 /// Return a Linux machine's memory, less a container's limit.
 /// @param machine Physical memory as `sysconf` gives it, in bytes.
 /// @param cgroup_max The text of cgroup v2's `memory.max`, if it was read.

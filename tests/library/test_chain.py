@@ -5,6 +5,8 @@ step alone are a chain of one.
 """
 
 import copy
+import subprocess
+import sys
 from typing import Any, ClassVar
 
 import _duckdb
@@ -499,6 +501,109 @@ def test_a_step_not_learned_in_a_chain_is_refused_at_its_position():
         "standard (step 2) has not learned yet. Why: apply writes in the values "
         "learn computes. Fix: standard.learn(data) first."
     )
+
+
+class Plus(sq.Step):
+    """Declared static, learning nothing: the column plus 1."""
+
+    static = True
+
+    def to_apply(self, x, learned):
+        """The column plus 1."""
+        return x + 1
+
+
+def test_a_chain_past_max_expression_depth_is_refused_at_learn_naming_the_step():
+    """#132: on a connection of max_expression_depth 100, 96 static steps
+    learn and apply, and a 97th is refused at learn, naming it, the
+    setting and the fixes, never learned and then refused at apply.
+    Break: no depth check at learn: learn succeeds and apply is refused
+    naming no step."""
+    con = duckdb.connect()
+    try:
+        con.execute("SET max_expression_depth = 100")
+        con.execute("CREATE TABLE d AS SELECT 1.0::DOUBLE AS a")
+        sq.set_config(connection=con)
+        fits = [Plus(["a"]) for _ in range(96)]
+        engine.chain_learn(fits, "d")
+        assert relation(engine.chain_apply(fits, "d")).fetchall() == [(97.0,)]
+        with pytest.raises(StepError) as raised:
+            engine.chain_learn([*[Plus(["a"]) for _ in range(96)], Plus(["a"])], "d")
+        assert (raised.value.step, raised.value.position) == ("step", 97)
+        assert str(raised.value) == (
+            "step (step 97) takes the chain past DuckDB's max_expression_depth, 100 "
+            "levels. Why: DuckDB binds the steps of a chain one within the other, and "
+            "counts the levels against max_expression_depth: with this step the "
+            "statement is 100 levels deep. Fix: run the chain on a connection with a "
+            "larger limit, passed to sq.set_config(connection=...) after SET "
+            "max_expression_depth = 200, or split the chain before step 97 and apply "
+            "its parts in turn."
+        )
+    finally:
+        sq.set_config(connection=None)
+        con.close()
+
+
+# A chain of 600 static steps learned on a thread of a 1 MiB stack, as a
+# program's main thread on Windows has: DuckDB binds it by recursion.
+SMALL_STACK = """
+import threading
+
+import _duckdb
+import sqlearn as sq
+from sqlearn import _native
+from sqlearn.errors import StepError
+
+engine = _native.load(_duckdb.__file__)
+engine._connection().execute("CREATE TABLE d AS SELECT 1.0::DOUBLE AS a")
+
+
+class Plus(sq.Step):
+    static = True
+
+    def to_apply(self, x, learned):
+        return x + 1
+
+
+said = []
+
+
+def work():
+    try:
+        engine.chain_learn([Plus(["a"]) for _ in range(600)], "d")
+    except StepError as error:
+        said.append((error.position, str(error)))
+
+
+threading.stack_size(1 << 20)
+thread = threading.Thread(target=work)
+thread.start()
+thread.join()
+print(said[0][0])
+print(said[0][1])
+"""
+
+
+def test_a_chain_deeper_than_its_threads_stack_is_refused_not_a_crash():
+    """#132 and ADR 0065: 600 static steps learned on a thread of a 1 MiB
+    stack are refused at the step past what the stack binds, naming it and
+    the fixes, and the process lives. Break: no stack check: DuckDB's
+    binder overflows the stack and the process dies."""
+    done = subprocess.run(
+        [sys.executable, "-c", SMALL_STACK],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    position, message = done.stdout.split("\n", 1)
+    assert 1 < int(position) < 600
+    assert message.startswith(
+        f"step (step {position}) takes the chain deeper than this thread's stack "
+        "can bind:"
+    )
+    assert "threading.stack_size(...)" in message
 
 
 def test_the_same_learned_step_twice_at_apply_says_to_copy_before_learning():

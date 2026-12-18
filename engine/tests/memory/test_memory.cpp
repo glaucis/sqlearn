@@ -7,6 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -25,6 +27,7 @@ using sq::memory::over_half;
 using sq::memory::over_half_warning;
 using sq::memory::physical;
 using sq::memory::physical_linux;
+using sq::memory::stack_left;
 using sq::memory::unlimited;
 
 constexpr std::uint64_t mega = 1'000'000;
@@ -128,4 +131,28 @@ TEST_CASE("a fetch over the allowance is refused", "[memory]") {
 
 TEST_CASE("physical memory is above zero on this place", "[memory]") {
     CHECK(physical() > 0);
+}
+
+namespace {
+
+/// The bytes a large frame holds.
+constexpr std::size_t large_frame = 65'536;
+
+/// Return the stack left below a frame holding `large_frame` of its own.
+[[gnu::noinline]] std::optional<std::size_t> left_below_a_large_frame() {
+    std::array<volatile char, large_frame> held{};
+    held.at(0) = 1;
+    held.at(held.size() - 1) = held.at(0);
+    return stack_left();
+}
+
+} // namespace
+
+TEST_CASE("the stack left is known, and less in a deeper frame by what it holds", "[memory]") {
+    const std::size_t here = stack_left().value_or(0);
+    // Any thread of any place has more than 16 KiB and less than 1 TiB.
+    CHECK(here > std::size_t{16} * 1024U);
+    CHECK(here < (std::size_t{1} << 40U));
+    const std::size_t deeper = left_below_a_large_frame().value_or(here);
+    CHECK(deeper + large_frame <= here);
 }
