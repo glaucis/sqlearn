@@ -945,6 +945,36 @@ def test_a_setting_kept_under_another_name_leaves_no_identity():
     assert Encoder.calls == 3
 
 
+class Gathered(sq.Step):
+    """A step taking its setting through `**settings` or `*args`, whose kind
+    the setting decides: no parameter names it, so the signature cannot
+    say where it is held."""
+
+    def __init__(self, *args, **settings):
+        super().__init__(["age"])
+        self.mode = settings.get("mode", args[0] if args else "fixed")
+
+    def to_apply(self, x, learned):
+        """One expression for "fixed", outputs for any other mode."""
+        if self.mode == "fixed":
+            return x
+        return {"a": x, "b": x}
+
+
+@pytest.mark.parametrize(
+    "onehot",
+    [lambda: Gathered(mode="onehot"), lambda: Gathered("onehot")],
+    ids=["**settings", "*args"],
+)
+def test_a_setting_gathered_by_star_arguments_leaves_no_identity(onehot):
+    """A setting reaching the step through `*args` or `**kwargs` cannot key
+    the answer: each step is inspected, and each gets its own kind. Break:
+    skip the starred parameters and key by the rest: the "onehot" step
+    recalls "fixed"'s static."""
+    assert engine._step_kind(Gathered(), ages(1)) == "static"
+    assert engine._step_kind(onehot(), ages(1)) == "dynamic"
+
+
 # ADR 0075's deliberately broken steps, each with the exact message it gets
 # (the old Python's tests/src/sqlearn/broken_steps.py, renamed by ADR 0102).
 

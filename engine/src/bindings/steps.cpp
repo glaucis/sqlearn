@@ -873,8 +873,9 @@ std::optional<nb::object> held_setting(const nb::object &held, nb::handle one, b
 /// Return a Python step's identity: its class (`class_key`), and the
 /// identity (`plain_identity`) of each `__init__` setting as the instance holds it under the
 /// parameter's name; nothing when a setting is not held so
-/// (`held_setting`), is not plain (`plain_identity`), or Python cannot read
-/// it. The GIL must be held.
+/// (`held_setting`), is not plain (`plain_identity`), may arrive through
+/// `*args` or `**kwargs` (no parameter names where it is held), or Python
+/// cannot read it. The GIL must be held.
 /// @param object The step.
 /// @return The identity, or nothing.
 std::optional<std::string> identity_of(nb::handle object) {
@@ -893,9 +894,14 @@ std::optional<std::string> identity_of(nb::handle object) {
         for (const nb::handle one :
              inspect.attr("signature")(init).attr("parameters").attr("values")()) {
             const nb::object kind = one.attr("kind");
-            if (std::exchange(first, false) || kind.is(parameter.attr("VAR_POSITIONAL")) ||
+            if (std::exchange(first, false)) {
+                continue; // self
+            }
+            if (kind.is(parameter.attr("VAR_POSITIONAL")) ||
                 kind.is(parameter.attr("VAR_KEYWORD"))) {
-                continue; // self, *args, **kwargs
+                // A setting given through *args or **kwargs has no parameter
+                // naming where the instance holds it (#126).
+                return std::nullopt;
             }
             const auto value = held_setting(held, one, own_init);
             const auto setting = value ? plain_identity(*value) : std::nullopt;

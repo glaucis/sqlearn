@@ -85,7 +85,8 @@ class Step:
     static; outputs back, or any error (``if learned.low == 0`` cannot be
     answered before learning), means dynamic. The answer is remembered for
     the session by the step's class and settings; a step with a function
-    among its settings is asked again each time. Once learned, a dynamic
+    among its settings, or whose ``__init__`` takes ``*args`` or
+    ``**kwargs``, is asked again each time. Once learned, a dynamic
     step's ``to_apply`` is given its learned values as Python values, so
     ``if learned.low == 0`` works there; a static step's stay expressions,
     each of its exact type.
