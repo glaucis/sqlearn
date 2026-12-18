@@ -923,7 +923,7 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
     stages_.apply(
         placed,
         [&](std::size_t column) {
-            return detail::constants_of(shown, placed.columns.at(column), known.dynamic);
+            return detail::constants_of(shown, placed.columns.at(column), known.as_values);
         },
         std::nullopt);
     return true;

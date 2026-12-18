@@ -158,14 +158,23 @@ private:
     std::optional<sq::select::Selector> cols_;
 };
 
-/// An undeclared step that centres every column on its mean, and needs the
-/// mean of `b` itself, not a reference to it: inspected on the first column
-/// it reads, `a`, it is static; on `b` it is not.
+/// An undeclared step that centres every column it reads (the ones named,
+/// every column when none is) on its mean, and needs the mean of `b`
+/// itself, given as a value, not a reference to it: inspected on the first
+/// column it reads, `a`, it is static; on `b` it is not.
 class Odd final : public sq::step::Step {
 public:
+    Odd() = default;
+
+    explicit Odd(std::vector<std::string> names)
+        : cols_(sq::select::Selector::cols(std::move(names))) {}
+
     [[nodiscard]] std::string name() const override { return "odd"; }
 
     [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        if (cols_) {
+            return cols_->resolve(sq::step::selectable(schema));
+        }
         std::vector<std::string> all;
         all.reserve(schema.size());
         for (const Field &field : schema) {
@@ -182,8 +191,9 @@ public:
 
     [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
         if (x.name == "b") {
+            // Its value, given as a value, as Python's float(learned.mean).
             const duckdb::Value *mean = learned.value("mean");
-            if (mean == nullptr) {
+            if (mean == nullptr || !learned.as_values()) {
                 throw sq::core::StepError("odd needs b's mean.", "it writes it in.",
                                           "learn it first.", "odd", 0);
             }
@@ -193,6 +203,11 @@ public:
     }
 
     [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override { return cols_; }
+
+private:
+    std::optional<sq::select::Selector> cols_;
 };
 
 /// A dynamic step: it learns a text column's sorted distinct values and
@@ -514,6 +529,28 @@ TEST_CASE("a step whose kind differs on the real columns waits for a run", "[com
     CHECK(learned_value(learning.values.at(0), "b", "mean") == duckdb::Value::DOUBLE(20.0));
     // a - 2 is [-1, 1].
     CHECK(learned_value(learning.values.at(1), "a", "mean") == duckdb::Value::DOUBLE(0.0));
+}
+
+TEST_CASE("a step that learned needing its values gets them when a later run applies it",
+          "[compose][runs]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // odd learns in run 0 beside the encoder, nothing there reading it, and
+    // needs b's mean itself; the centre, reading every column, waits for the
+    // encoder, so run 1 applies odd from what it learned, with its values.
+    const Categories encode("city");
+    const Odd odd(std::vector<std::string>{"a", "b"});
+    const Learner centre("centre", {{"mean", mean_of}});
+    const std::vector<const sq::step::Step *> steps{&encode, &odd, &centre};
+    const auto [learning, statements] = learn_logged(
+        con, "SELECT * FROM (VALUES ('oslo', 1.0, 10.0), ('rome', 3.0, 50.0)) t(city, a, b)",
+        steps);
+    CHECK(statements == 2);
+    CHECK(learning.runs.steps.at(1).learn_run == 0);
+    CHECK(learning.runs.steps.at(2).learn_run == 1);
+    CHECK(learned_value(learning.values.at(1), "b", "mean") == duckdb::Value::DOUBLE(30.0));
+    // b - 30 is [-20, 20].
+    CHECK(learned_value(learning.values.at(2), "b", "mean") == duckdb::Value::DOUBLE(0.0));
 }
 
 TEST_CASE("a step that would read other columns once the chain applies learns again",

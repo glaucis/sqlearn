@@ -380,3 +380,51 @@ def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
         "name_cy",
     ]
     assert out.fetchall()[2] == (2.0, 1, 0, 1, 1, 0, 0)
+
+
+class Picky(sq.Step):
+    """Undeclared: it centres each column by its mean, but on `b` alone it
+    reads the mean as a real number, so it needs real values there only."""
+
+    def to_learn(self, x):
+        """Learn the column's mean."""
+        return {"mean": sq.agg.mean(x)}
+
+    def to_apply(self, x, learned):
+        """Centre `a` by the expression; `b` by the mean as a float."""
+        if str(x) == '"b"':
+            return x - sq.fn.const(float(learned.mean))
+        return x - learned.mean
+
+
+def test_a_step_learned_with_real_values_applies_with_them_in_a_later_run():
+    """A step learning in run 0 beside a one-hot, found to need real values
+    on `b` though nothing in its run read it, is applied in run 1 (where
+    the scaler learns after the encoder) with the real values, as in the
+    chain's own apply: the scaler's values are those learned step by step.
+    Break: give it the values as expressions in run 1: `float()` raises on
+    a constant expression."""
+    engine._connection().execute(
+        "CREATE TABLE k AS SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE, 'u'), "
+        "(4.0, 6.0, 'v'), (7.0, 1.0, 'u')) v(a, b, c)"
+    )
+    onehot, picky, scaler = (
+        sq.encode.onehot("c"),
+        Picky(cols=["a", "b"]),
+        sq.scale.standard(),
+    )
+    engine.chain_learn([onehot, picky, scaler], "k")
+
+    one = sq.encode.onehot("c").learn("k")
+    relation(one.apply("k")).create("k1")
+    two = Picky(cols=["a", "b"]).learn("k1")
+    relation(two.apply("k1")).create("k2")
+    three = sq.scale.standard().learn("k2")
+    assert picky.learned.mean == two.learned.mean == {"a": 4.0, "b": 3.0}
+    assert scaler.learned.center == three.learned.center
+    assert scaler.learned.scale == three.learned.scale
+    chained = engine.chain_apply([onehot, picky, scaler], "k", "numpy")
+    by_hand = engine.chain_apply([three], "k2", "numpy")
+    assert list(chained) == list(by_hand)
+    for name in chained:
+        np.testing.assert_allclose(chained[name], by_hand[name], rtol=1e-15)
