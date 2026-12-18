@@ -643,7 +643,14 @@ def test_a_step_declared_dynamic_raising_on_every_stand_in_learns_step_by_step()
 
 class FailsTheRepeatOnce(sq.Step):
     """Declared dynamic and ticking; its `to_learn` raises on its second
-    call alone, the repeat's first, so that repeat checks nothing."""
+    call alone, so the repeat checks nothing.
+
+    Keyed on the call's order, not on the stand-ins: `to_learn` is given
+    the column alone, the same for learning and for the repeat, so nothing
+    tells them apart. The order holds: a step declared dynamic is not
+    inspected, so learning's own call on its one column is the first, and
+    the repeat, made just before its first `to_apply` with real values, the
+    second; the test pins both counts."""
 
     dynamic = True
     learns = 0
@@ -670,6 +677,8 @@ def test_a_repeat_that_checked_nothing_is_not_remembered():
     source = numbers()
     FailsTheRepeatOnce.learns = FailsTheRepeatOnce.calls = 0
     engine.chain_learn([FailsTheRepeatOnce(["a"])], source)
+    # Learning's call and the repeat's, which raised; then one real answer.
+    assert (FailsTheRepeatOnce.learns, FailsTheRepeatOnce.calls) == (2, 1)
     assert_refused(
         lambda: engine.chain_learn([FailsTheRepeatOnce(["a"])], source),
         step="step",

@@ -424,12 +424,20 @@ def clean_data() -> st.SearchStrategy[list[Row]]:
     return rows(tuple(value for value in ORDINARY if value is not None), min_size=2)
 
 
+def clean_cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
+    """The clean mode: a clean chain over clean data."""
+    return st.tuples(clean_chains(), clean_data())
+
+
+def adversarial_cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
+    """The adversarial mode: any chain over group D's data."""
+    return st.tuples(chains(), data())
+
+
 def cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
-    """Half clean (a clean chain over clean data), half adversarial (any
-    chain over group D's data)."""
-    return st.one_of(
-        st.tuples(clean_chains(), clean_data()), st.tuples(chains(), data())
-    )
+    """Either mode, for a run counting both (each test runs one mode, so
+    each is half its examples)."""
+    return st.one_of(clean_cases(), adversarial_cases())
 
 
 def data() -> st.SearchStrategy[list[Row]]:
@@ -570,37 +578,95 @@ def said(error: BaseException | None) -> tuple[type, str]:
     return type(error), re.sub(r" \(step \d+\)", "", str(error))
 
 
-# What a step says refusing the data that reaches it, built in or not: no
-# rows, a column all missing or holding infinity, a column gone.
-DATA_REFUSALS = (
-    "learned from no rows",
-    "every value is missing",
-    "it contains infinity",
-    "which does not reach it",
+# The kinds (`kind_of_refusal`) of a refusal of the data reaching a step,
+# built in or not: no rows, a column all missing or holding infinity. A
+# column gone (`GONE`) is judged apart (`gone_by`).
+DATA_KINDS = (
+    "learned from no rows.",
+    "cannot learn from column _: every value is missing.",
+    "cannot learn from column _: it contains infinity.",
 )
+GONE = "reads the column _, which does not reach it."
+
+
+def fault_kinds(spec: Spec) -> list[str]:
+    """Return the kinds of refusal (regular expressions over
+    `kind_of_refusal`, from its start) a user's step's own faults cause:
+
+    - raising on a column: its `to_learn` failed with ValueError;
+    - garbage from `to_learn` or `to_apply`: the method returned no mapping
+      or expression;
+    - ticking: two different answers;
+    - declared static with SQL depending on its values: the static
+      refusal (and the type error a Python conversion of an expression
+      raises first);
+    - a lie: what it declares;
+    - "per column" read on every column: nothing named `top`;
+    - `python` (`float(top)`), `branch` (`top > 0`), `named`
+      (`round(top)`): a learned NULL is a TypeError; `named` also a
+      ValueError for NaN and an OverflowError for an infinity.
+    """
+    if spec.builtin:
+        return []
+    kinds = []
+    if spec.raise_on is not None:
+        kinds.append(r"failed in its to_learn\(\) with ValueError")
+    if spec.learns in LEARNS_GARBAGE:
+        kinds.append(r"\w+\.to_learn returned")
+    if spec.applies in APPLIES_GARBAGE:
+        kinds.append(r"\w+\.to_apply returned")
+    if spec.applies == "ticking":
+        kinds.append(r"gave two different answers")
+    if spec.declared == "static" and spec.applies in VALUE_DEPENDENT:
+        kinds += [r"is declared static", r"failed in its to_apply\(\) with TypeError"]
+    if spec.lies:
+        kinds.append(r".*declares")
+    if spec.learns == "per column" and spec.applies in APPLIES_READING:
+        kinds.append(r"failed in its to_apply\(\) with AttributeError: nothing named _")
+    if spec.applies in ("python", "branch"):
+        kinds.append(r"failed in its to_apply\(\) with TypeError")
+    if spec.applies == "named":
+        kinds.append(
+            r"failed in its to_apply\(\) with (TypeError|ValueError|OverflowError)"
+        )
+    return kinds
+
+
+def drops(spec: Spec, column: str) -> bool:
+    """Return whether a step may take `column` away: an output under other
+    names (`named`, `pair`, `clash`, garbage `{}`, the encoder) over it,
+    without `keep`."""
+    over = spec.cols is None or spec.cols == column
+    if spec.builtin:
+        return spec.builtin == "onehot" and spec.cols == column
+    renames = spec.applies in ("named", "pair", "clash", "{}")
+    return over and renames and not spec.keep
+
+
+def gone_by(
+    specs: Sequence[Spec], hand: Outcome, at: int, error: BaseException
+) -> bool:
+    """Return whether the column a later step (at `at`, from 1) found gone
+    is truly gone: absent from the oracle's last table already (the steps
+    before the oracle's refusal took it away, as the oracle saw), or taken
+    away by a step from the oracle's refused one to the later one."""
+    found = re.search(
+        r"reads the column '((?:[^']|'')*)', which does not reach it", str(error)
+    )
+    assert found is not None, error
+    column = found.group(1)
+    reaching = engine._connection().sql(f'SELECT * FROM "{hand.reaching[-1]}"').columns
+    if column not in reaching:
+        return True
+    assert hand.position is not None
+    return any(drops(spec, column) for spec in specs[hand.position - 1 : at - 1])
 
 
 def faults(spec: Spec) -> int:
-    """Return how many faults of its own a user's step may have: raising on
-    a column, garbage from either method, ticking, declared static with
-    SQL depending on its values, a lie, a name learned on one column alone
-    read on all, and a value its Python cannot take (None, NaN or an
-    infinity met by `float`, `round` or a comparison)."""
-    if spec.builtin:
-        return 0
-    reads = spec.applies in APPLIES_READING
-    return sum(
-        (
-            spec.raise_on is not None,
-            spec.learns in LEARNS_GARBAGE,
-            spec.applies in APPLIES_GARBAGE,
-            spec.applies == "ticking",
-            spec.declared == "static" and spec.applies in VALUE_DEPENDENT,
-            spec.lies,
-            spec.learns == "per column" and reads,
-            spec.applies in ("python", "branch", "named"),
-        )
-    )
+    """Return how many kinds of fault of its own a user's step may have
+    (`fault_kinds`; the static one counts once)."""
+    kinds = fault_kinds(spec)
+    return len(kinds) - (r"is declared static" in kinds)
 
 
 def assert_alike(
@@ -643,12 +709,14 @@ def refused_by_the_rule(
     if hand.position is not None and chain.position > hand.position:
         assert isinstance(chain.refusal, StepError), chain.refusal
         assert chain.refusal.step == engine.step_name(make_step(later)), chain.refusal
-        # The later step is at fault: a user's step with a fault of its own
-        # or a lie; any step refusing the data that reaches it.
+        # The later step is at fault, by the refusal's kind: one of its own
+        # faults; the data reaching it refused; or a column gone that is
+        # truly gone (`gone_by`).
+        kind = kind_of_refusal(chain.refusal)
         assert (
-            later.lies
-            or (not later.builtin and faults(later) >= 1)
-            or any(said in str(chain.refusal) for said in DATA_REFUSALS)
+            any(re.match(pattern, kind) for pattern in fault_kinds(later))
+            or kind in DATA_KINDS
+            or (kind == GONE and gone_by(specs, hand, chain.position, chain.refusal))
         ), (chain.refusal, later)
         cut = specs[: hand.position]
         shorter = chained(cut, source)
@@ -759,5 +827,7 @@ def run_seed() -> int:
 def seeded(test: Callable[[], None]) -> None:
     """Run a Hypothesis test (its `@given` applied, no arguments left) from
     this run's seed (`run_seed`), so a run ended by the hang bound, which
-    prints no failing example, replays as it ran."""
+    prints no failing example, replays as it ran: `SQ_HYPOTHESIS_SEED=<n>`,
+    which reaches a Bazel test only through
+    `--test_env=SQ_HYPOTHESIS_SEED=<n>`."""
     seed(run_seed())(test)()
