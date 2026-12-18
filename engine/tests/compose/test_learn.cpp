@@ -522,6 +522,24 @@ TEST_CASE("every column a step reads has its values, one that learned nothing to
     }
 }
 
+TEST_CASE("a step learning nothing on any column it reads keeps each column's entry", "[compose]") {
+    // #126: with no learn stage, the columns it learned on were none, so
+    // `apply` passed every column through unchanged.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 3.0 AS y");
+    const MeanOfOne step("none of them");
+    const std::vector<const sq::step::Step *> steps{&step};
+    sq::compose::Inspections memory;
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
+    REQUIRE(values.size() == 1);
+    REQUIRE(values.front().size() == 2);
+    CHECK(values.front().at(0).column == "x");
+    CHECK(values.front().at(0).values.empty());
+    CHECK(values.front().at(1).column == "y");
+    CHECK(values.front().at(1).values.empty());
+}
+
 TEST_CASE("a step that learns nothing has no learn stage", "[compose]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);

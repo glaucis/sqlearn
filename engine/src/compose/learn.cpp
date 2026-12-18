@@ -1358,6 +1358,12 @@ std::vector<Pass> take(duckdb::Connection &con, Built &built, int run, std::vect
                .values = {},
                .slots = std::nullopt};
         if (!learner.stage) {
+            // Nothing learned on any column (`to_learn` gave none): each
+            // column it reads still keeps its entry, empty, as `unpack`
+            // gives one, so `apply` reads the columns it learned on (#126).
+            for (const std::string &column : learner.placed.columns) {
+                one.values.push_back({.column = column, .values = {}});
+            }
             continue;
         }
         one.values = unpack(*row, at, learner.placed, learner.stage->slots);
