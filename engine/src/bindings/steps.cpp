@@ -1045,15 +1045,15 @@ template <class Read>
 auto declared_as(nb::handle object, const char *attribute, const std::string &cls,
                  const std::string &name, const Read &read) -> decltype(read(nb::object())) {
     try {
-        PyObject *got = PyObject_GetAttrString(object.ptr(), attribute);
-        if (got == nullptr) {
+        nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
+        if (!got.is_valid()) {
             if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
                 throw nb::python_error();
             }
             PyErr_Clear();
             return read(nb::none());
         }
-        return read(nb::steal(got));
+        return read(got);
     } catch (const nb::python_error &error) {
         if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
             throw core::Stop(std::current_exception());
