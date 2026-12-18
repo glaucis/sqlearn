@@ -337,7 +337,7 @@ ToLearn learning_of(const Placed &placed) {
             throw core::Error(std::format("the column '{}' a step reads does not reach it", column),
                               "a chain's steps are placed before they learn, which refuses "
                               "such a column",
-                              "please report it at https://github.com/glaucis/sqlearn/issues");
+                              core::report_line());
         }
         learning.push_back(as_step(placed, [&] { return placed.step->to_learn(*field); }));
     }
@@ -374,7 +374,7 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
     if (context_ == nullptr) {
         throw core::Error("a chain that only applies was asked to learn",
                           "its stages were begun with no connection, a bug in sqlearn",
-                          "please report it at https://github.com/glaucis/sqlearn/issues");
+                          core::report_line());
     }
     const std::string stage = stage_name(placed.position, placed.name, true);
     Levels levels(*context_, placed, stage);
@@ -786,9 +786,9 @@ public:
     /// statements that read whole what that step adds to it, its learn stage
     /// and its data stage, each as the run builds it.
     /// @param last The step's index.
-    /// @return The statements; none when the step adds nothing to the run,
-    ///     or is past its end.
-    std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> probes(std::size_t last) &&;
+    /// @return The statements, none when the step adds nothing to the run
+    ///     or is past its end, and the columns reaching the step.
+    Probe probes(std::size_t last) &&;
 
 private:
     /// Return the step at an index.
@@ -1087,19 +1087,24 @@ Built Walk::build() && {
     return std::move(built_);
 }
 
-std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> Walk::probes(std::size_t last) && {
-    std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> out;
+Probe Walk::probes(std::size_t last) && {
+    Probe probe;
+    auto &out = probe.statements;
     const std::size_t stop = end();
     if (last >= stop) {
-        return out;
+        return probe;
     }
     // Each step visited as the run visits it, so the stages are those of
     // the statement that failed, up to this step.
     for (std::size_t index = 0; index <= last && !built_.mismatch; ++index) {
+        if (index == last) {
+            probe.schema = schema_;
+        }
         visit(index, index + 1 < stop);
     }
     if (built_.mismatch) {
-        return out;
+        out.clear();
+        return probe;
     }
     const step::Step &step = step_at(last);
     const int position = static_cast<int>(last + 1);
@@ -1120,7 +1125,7 @@ std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> Walk::probes(std::size_
         out.push_back(every_value(
             stages_.statement(detail::select(std::move(items), detail::stage_ref(frame.stage)))));
     }
-    return out;
+    return probe;
 }
 
 /// Refuse every step's settings, then plan the chain.
@@ -1304,7 +1309,7 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
                 return Walk(con, input, steps, plan, known, run, safe).probes(last);
             });
             if (failure) {
-                refuse_failed(placed_at(steps, failure->index, {}), failure->error,
+                refuse_failed(placed_at(steps, failure->index, failure->schema), failure->error,
                               failure->running);
             }
             throw; // not reproduced: DuckDB's error as it was

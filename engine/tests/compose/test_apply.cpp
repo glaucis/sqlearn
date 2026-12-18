@@ -211,6 +211,9 @@ public:
 
     [[nodiscard]] bool learns() const override { return false; }
 
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
+
 private:
     sq::expr::Tree output_;
 };

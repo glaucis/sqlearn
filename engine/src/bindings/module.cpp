@@ -8,10 +8,13 @@
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
+#include "compose/diagnose.hpp"
 #include "core/error.hpp"
 #include "core/version.hpp"
 #include "crash/handler.hpp"
 #include "step/step.hpp"
+
+#include "duckdb/main/database.hpp"
 
 #include <Python.h>
 #include <nanobind/nanobind.h>
@@ -173,6 +176,13 @@ NB_MODULE(_native, m) {
     // directory cannot be made the handler is not installed, and the
     // import goes on.
     (void)sq::crash::install_default();
+    // The versions a report of sqlearn's bug names, given once: the build's
+    // sqlearn (as sqlearn.__version__ and sq.version() give it), the DuckDB
+    // it runs, and the Python running it (platform.python_version()).
+    sq::compose::set_versions({.sqlearn = sq::core::build_identity().sqlearn_version,
+                               .duckdb = duckdb::DuckDB::LibraryVersion(),
+                               .python = nb::cast<std::string>(
+                                   nb::module_::import_("platform").attr("python_version")())});
     m.def("build_identity", &build_identity, nb::sig("def build_identity() -> dict[str, str]"),
           "Return what this engine was built as: sqlearn's and DuckDB's versions,\n"
           "DuckDB's commit, the compiler and the build type.");

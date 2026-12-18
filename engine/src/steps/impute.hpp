@@ -280,6 +280,9 @@ public:
     [[nodiscard]] std::optional<std::string>
     call(std::span<const std::pair<std::string, std::string>> settings) const override;
 
+    // The call its `repr` prints, as every step's.
+    using step::Step::call;
+
 private:
     /// Return the columns chosen, before their refusals.
     /// @param schema The columns reaching the step.

@@ -130,6 +130,9 @@ public:
 
     [[nodiscard]] bool learns() const override { return true; }
 
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
+
 private:
     Builders builders_;
 };

@@ -14,11 +14,14 @@
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/types.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parsed_expression.hpp" // IWYU pragma: keep
 #include "duckdb/parser/query_node.hpp"
@@ -33,6 +36,7 @@
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <mutex>
 #include <new>
 #include <optional>
 #include <span>
@@ -83,7 +87,108 @@ std::optional<Failure> attempt(duckdb::Connection &con,
     return std::nullopt;
 }
 
+/// Return the columns a statement gives, bound: nothing when DuckDB refuses
+/// it, so a report of sqlearn's bug lists the columns by name alone.
+/// @param con The connection.
+/// @param statement The statement.
+/// @return Its columns.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+step::Schema bound_schema(duckdb::Connection &con,
+                          duckdb::unique_ptr<duckdb::SelectStatement> statement) {
+    duckdb::StatementSignature bound;
+    try {
+        bound = con.context->BindStatement(std::move(statement));
+    } catch (const duckdb::InterruptException &) {
+        throw;
+    } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const std::exception &) {
+        return {};
+    }
+    step::Schema schema;
+    schema.reserve(bound.names.size());
+    for (std::size_t column = 0; column < bound.names.size(); ++column) {
+        schema.push_back(
+            {.name = bound.names.at(column).GetIdentifierName(), .type = bound.types.at(column)});
+    }
+    return schema;
+}
+
+/// Return the columns a step reads, each with its type, as a report of
+/// sqlearn's bug lists them: `age DOUBLE, city VARCHAR`; a column the
+/// columns reaching it lack by its name alone; "none" for none.
+/// @param placed The step; the columns it reads are asked of it when none
+///     are given.
+/// @return The list.
+std::string typed_columns(const Placed &placed) {
+    std::vector<std::string> names = placed.columns;
+    if (names.empty()) {
+        try {
+            names = placed.step->inputs(placed.schema);
+        } catch (const core::UserError &) {
+            names.clear(); // its own refusal: the report lists none
+        }
+    }
+    std::string out;
+    for (const std::string &name : names) {
+        if (!out.empty()) {
+            out += ", ";
+        }
+        out += name;
+        const auto field = std::ranges::find(placed.schema, name, &step::Field::name);
+        if (field != placed.schema.end()) {
+            out += " " + field->type.ToString();
+        }
+    }
+    return out.empty() ? "none" : out;
+}
+
+/// Raise a built-in step's failure as sqlearn's bug: the step, its call and
+/// DuckDB's first line; the fix a report with the call, the columns it
+/// reads and the versions, never the data nor anything learned from it.
+/// @param placed The step.
+/// @param error DuckDB's error.
+/// @throws core::Error Always.
+[[noreturn]] void refuse_built_in(const Placed &placed, const duckdb::ErrorData &error) {
+    const std::string call = placed.step->call();
+    const Versions known = versions();
+    throw core::Error(
+        std::format("{} (step {}) is a built-in step ({}) and it failed: {}", placed.name,
+                    placed.position, call, first_line(error)),
+        "this is sqlearn's bug, not a mistake in your pipeline.",
+        std::format("{} with the call, the columns and the versions: {}; columns {}; sqlearn {}, "
+                    "duckdb {}, Python {}.",
+                    core::report_line(), call, typed_columns(placed), known.sqlearn, known.duckdb,
+                    known.python));
+}
+
+/// The versions `set_versions` keeps, and their lock.
+struct Kept {
+    std::mutex lock;
+    Versions versions{
+        .sqlearn = "unknown", .duckdb = duckdb::DuckDB::LibraryVersion(), .python = "unknown"};
+};
+
+/// Return the versions kept for the process.
+/// @return Them.
+Kept &kept() {
+    static Kept one;
+    return one;
+}
+
 } // namespace
+
+void set_versions(Versions versions) {
+    Kept &held = kept();
+    const std::lock_guard guard(held.lock);
+    held.versions = std::move(versions);
+}
+
+Versions versions() {
+    Kept &held = kept();
+    const std::lock_guard guard(held.lock);
+    return held.versions;
+}
 
 bool diagnosable(const duckdb::ErrorData &error) {
     using duckdb::ExceptionType;
@@ -114,7 +219,8 @@ bool diagnosable(const duckdb::ErrorData &error) {
 std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
                                      const Probes &probes) {
     for (std::size_t index = 0; index < count; ++index) {
-        for (auto &statement : probes(index)) {
+        Probe probe = probes(index);
+        for (auto &statement : probe.statements) {
             auto failed = attempt(con, std::move(statement));
             if (!failed) {
                 continue;
@@ -126,6 +232,7 @@ std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
                 return std::nullopt;
             }
             failed->index = index;
+            failed->schema = std::move(probe.schema);
             return failed;
         }
     }
@@ -153,6 +260,9 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement) {
 }
 
 void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running) {
+    if (placed.step != nullptr && placed.step->built_in()) {
+        refuse_built_in(placed, error);
+    }
     const std::string says = std::format("DuckDB says: {}", first_line(error));
     if (running) {
         throw core::StepError(
@@ -189,21 +299,29 @@ void diagnose_apply(duckdb::Connection &con, const Input &input,
     if (!run) {
         return;
     }
+    // The chain's first `length` steps, as the apply builds them.
+    const auto prefix = [&](std::size_t length) {
+        return apply_chain(con, input, steps.first(length), values.first(length), false, memory,
+                           kinds.size() >= length ? kinds.first(length) : kinds);
+    };
     const auto failure = first_failing(con, steps.size(), [&](std::size_t index) {
-        const std::size_t length = index + 1;
-        std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> out;
-        out.push_back(
-            every_value(apply_chain(con, input, steps.first(length), values.first(length), false,
-                                    memory, kinds.size() > index ? kinds.first(length) : kinds)));
-        return out;
+        Probe probe;
+        probe.statements.push_back(every_value(prefix(index + 1)));
+        return probe;
     });
     if (failure) {
         const step::Step &step = *steps.subspan(failure->index, 1).front();
+        // A built-in step's report lists the columns it reads with their
+        // types: those reaching it, the chain before it bound once more.
+        step::Schema schema;
+        if (step.built_in()) {
+            schema = failure->index == 0 ? input.schema : bound_schema(con, prefix(failure->index));
+        }
         refuse_failed({.step = &step,
                        .position = static_cast<int>(failure->index + 1),
                        .name = step.name(),
                        .columns = {},
-                       .schema = {}},
+                       .schema = std::move(schema)},
                       failure->error, failure->running);
     }
 }

@@ -102,7 +102,7 @@ core::Error not_carried(const duckdb::ParsedExpression &node, std::string_view r
                         duckdb::ExpressionClassToString(node.GetExpressionClass()), reason),
             "a node no Python builder makes crosses to Python as duckdb.SQLExpression of its "
             "SQL, which must print and parse back to the same node",
-            "please report it at https://github.com/glaucis/sqlearn/issues with this message"};
+            core::report_line() + " with this message"};
 }
 
 /// Return whether a call carries what no Python constructor gives it:
@@ -1256,7 +1256,7 @@ expr::Tree from_python(nb::handle expression) {
                 nb::cast<std::string>(nb::module_::import_("builtins").attr("ascii")(expression))),
             "the bridge reads only DuckDB's expressions; a string or a value read as SQL "
             "would change what the user asked for",
-            "please report it at https://github.com/glaucis/sqlearn/issues with this message");
+            core::report_line() + " with this message");
     }
     const auto text = text_of(expression);
     const auto options = bridge_options();

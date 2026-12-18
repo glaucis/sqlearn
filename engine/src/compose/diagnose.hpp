@@ -9,6 +9,7 @@
 #pragma once
 
 #include "compose/compose.hpp"
+#include "step/step.hpp"
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/unique_ptr.hpp"
@@ -18,9 +19,28 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace sq::compose {
+
+/// The versions a report of sqlearn's bug names: sqlearn's, DuckDB's and
+/// Python's. Never the data, nor anything learned from it.
+struct Versions {
+    std::string sqlearn;
+    std::string duckdb;
+    std::string python;
+};
+
+/// Keep the versions a report of sqlearn's bug names, for the process: the
+/// bindings give them once, when the module loads.
+/// @param versions The versions.
+void set_versions(Versions versions);
+
+/// Return the versions a report of sqlearn's bug names.
+/// @return Those `set_versions` kept; until then "unknown" for sqlearn and
+///     Python, and the DuckDB this library runs.
+[[nodiscard]] Versions versions();
 
 /// Return whether DuckDB's error starts a diagnosis, by its type alone: not
 /// an interrupt, which is the user's; not running out of memory, which has a
@@ -33,17 +53,25 @@ namespace sq::compose {
 [[nodiscard]] bool diagnosable(const duckdb::ErrorData &error);
 
 /// The step a diagnosis found failing: its index in the chain, from 0,
-/// DuckDB's error, and whether it failed while running (else DuckDB refused
-/// to bind it).
+/// DuckDB's error, whether it failed while running (else DuckDB refused to
+/// bind it), and the columns reaching it, when its probe knew them.
 struct Failure {
     std::size_t index = 0;
     duckdb::ErrorData error;
     bool running = false;
+    step::Schema schema;
 };
 
-/// The statements that read what step `k` (from 0) adds to the chain cut
-/// short after it, each whole: none for a step that adds nothing to read.
-using Probes = std::function<std::vector<duckdb::unique_ptr<duckdb::SelectStatement>>(std::size_t)>;
+/// What step `k` (from 0) adds to the chain cut short after it: the
+/// statements that read it, each whole (none for a step that adds nothing to
+/// read), and the columns reaching the step, empty when not known.
+struct Probe {
+    std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> statements;
+    step::Schema schema;
+};
+
+/// Each step's probe, by its index.
+using Probes = std::function<Probe(std::size_t)>;
 
 /// Find the first step whose statements fail: for each step in order, each
 /// of its statements bound, then run; the first refused or failing names it.
@@ -71,11 +99,16 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement);
 /// Refuse the step DuckDB refused or failed (the old `_user`'s messages, in
 /// the what/Why/Fix form): a column it reads that is not in the data reaching
 /// it, SQL DuckDB refuses, or a failure while running, each with DuckDB's
-/// first line. The one place a failing step is blamed.
-/// @param placed The step.
+/// first line. The one place a failing step is blamed. A built-in step's
+/// failure is sqlearn's bug, never the user's mistake: its error asks for a
+/// report naming the step's call, the columns it reads with their types and
+/// the versions, never the data nor anything learned from it.
+/// @param placed The step; the columns it reads are asked of it, from the
+///     columns reaching it, when none are given.
 /// @param error DuckDB's error.
 /// @param running Whether it failed while running, else while binding.
-/// @throws core::StepError Always, naming the step and its position.
+/// @throws core::StepError For a user's step, naming it and its position.
+/// @throws core::Error For a built-in step (`step::Step::built_in`).
 [[noreturn]] void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running);
 
 } // namespace sq::compose

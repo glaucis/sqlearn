@@ -385,7 +385,7 @@ std::unique_ptr<step::Step> native_step(nb::handle object, std::string_view kind
     throw core::Error(std::format("the engine has no built-in step '{}'", kind),
                       "a class of sqlearn's names a step its engine does not build, a bug in "
                       "sqlearn",
-                      "please report it at https://github.com/glaucis/sqlearn/issues");
+                      core::report_line());
 }
 
 void add_settings(nb::module_ &m) {

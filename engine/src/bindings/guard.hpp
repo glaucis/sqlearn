@@ -105,8 +105,8 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
                        raw::demangle(typeid(e).name()) + "): " + e.what() +
                        "\nWhy: sqlearn's C++ let an exception through that it should have "
                        "handled, which is a bug in sqlearn, not a mistake in your code"
-                       "\nFix: please report it at https://github.com/glaucis/sqlearn/issues "
-                       "with this message");
+                       "\nFix: " +
+                       core::report_line() + " with this message");
     }
 }
 

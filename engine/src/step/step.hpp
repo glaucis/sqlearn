@@ -262,6 +262,19 @@ public:
         (void)settings;
         return std::nullopt;
     }
+
+    /// Return the call that builds the step as its `repr` prints it
+    /// (`sq.impute.median(cols='age')`), which a report of sqlearn's bug
+    /// names. The step's name unless overridden: the bindings give each step
+    /// its `repr`'s call.
+    /// @return The call.
+    [[nodiscard]] virtual std::string call() const { return name(); }
+
+    /// Return whether the step is sqlearn's own, so a failure of its SQL is
+    /// sqlearn's bug, never the user's mistake. True unless overridden; a
+    /// Python step's is false.
+    /// @return Whether it is built in.
+    [[nodiscard]] virtual bool built_in() const { return true; }
 };
 
 /// Return a DuckDB type as the selectors read it: its printed name and its

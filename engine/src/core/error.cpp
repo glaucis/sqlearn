@@ -4,6 +4,7 @@
 
 #include <format>
 #include <source_location>
+#include <string>
 #include <string_view>
 
 namespace sq::core {
@@ -24,12 +25,16 @@ std::string_view base_name(std::string_view path) noexcept {
 
 } // namespace
 
+std::string report_line() {
+    return "please report it at https://github.com/glaucis/sqlearn/issues";
+}
+
 PreconditionError::PreconditionError(std::string_view condition, std::source_location where)
     : Error(std::format("sqlearn's engine was called with `{}` false ({}:{}, in {})", condition,
                         base_name(where.file_name()), where.line(), where.function_name()),
             "a precondition of sqlearn's C++ failed: sqlearn called its own engine wrongly, "
             "which is a bug in sqlearn, not a mistake in your code",
-            "please report it at https://github.com/glaucis/sqlearn/issues with this message"),
+            report_line() + " with this message"),
       condition_(condition), where_(where) {}
 
 } // namespace sq::core

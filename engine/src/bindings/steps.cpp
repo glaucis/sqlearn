@@ -694,6 +694,13 @@ template <class Call> nb::object raising(std::string_view method, const Call &ca
     }
 }
 
+/// Return the call that builds a step as its `repr` prints it
+/// (`step_repr`), for a report of sqlearn's bug: its class's name when a
+/// setting's `repr` raises. The GIL must be held.
+/// @param step The step.
+/// @return The call.
+std::string call_text(const nb::object &step);
+
 /// A Python step as the compositor sees it: each of its methods called on
 /// the Python object, the GIL taken back for the call (the compositor runs
 /// with it released), its expressions bridged as G1's. Made and dropped with
@@ -838,6 +845,18 @@ public:
         return *identity_;
     }
 
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
+
+    /// The call its `repr` prints (`call_text`), read with the GIL taken.
+    [[nodiscard]] std::string call() const override {
+        const nb::gil_scoped_acquire acquire;
+        return call_text(object_);
+    }
+
+    // The settings' call, the step's choice: none for a Python step.
+    using step::Step::call;
+
 private:
     /// Call `to_apply` once with a column's learned values: for a dynamic
     /// step, once known, each a Python value (`step::Learned::as_values`),
@@ -923,38 +942,20 @@ private:
     mutable std::optional<std::optional<std::string>> identity_;
 };
 
-/// A step applied to the columns it learned on: `inputs` gives those the data
-/// holds, in the data's order, and every other method is the step's own.
-class LearnedOn final : public step::Step {
+/// A step whose every method is another step's own, for a wrapper to
+/// change some of them.
+class Forwarding : public step::Step {
 public:
-    /// Restrict a step to columns.
-    /// @param inner The step.
-    /// @param columns The columns it learned on.
-    LearnedOn(std::unique_ptr<step::Step> inner, std::vector<std::string> columns)
-        : inner_(std::move(inner)), columns_(std::move(columns)) {}
-    LearnedOn(const LearnedOn &) = delete;
-    LearnedOn(LearnedOn &&) = delete;
-    LearnedOn &operator=(const LearnedOn &) = delete;
-    LearnedOn &operator=(LearnedOn &&) = delete;
-    ~LearnedOn() override = default;
+    Forwarding(const Forwarding &) = delete;
+    Forwarding(Forwarding &&) = delete;
+    Forwarding &operator=(const Forwarding &) = delete;
+    Forwarding &operator=(Forwarding &&) = delete;
+    ~Forwarding() override = default;
 
     [[nodiscard]] std::string name() const override { return inner_->name(); }
 
-    /// The columns it learned on, in the data's order, then any the data
-    /// lacks, so the compositor refuses them, naming the step.
     [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
-        std::vector<std::string> out;
-        for (const auto &field : schema) {
-            if (std::ranges::find(columns_, field.name) != columns_.end()) {
-                out.push_back(field.name);
-            }
-        }
-        for (const auto &column : columns_) {
-            if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
-                out.push_back(column);
-            }
-        }
-        return out;
+        return inner_->inputs(schema);
     }
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
@@ -988,10 +989,7 @@ public:
 
     [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
 
-    /// The columns it learned on, by name: those it reads.
-    [[nodiscard]] std::optional<select::Selector> cols() const override {
-        return select::Selector::cols(columns_);
-    }
+    [[nodiscard]] std::optional<select::Selector> cols() const override { return inner_->cols(); }
 
     [[nodiscard]] std::optional<std::string> identity() const override {
         return inner_->identity();
@@ -1002,9 +1000,88 @@ public:
         return inner_->call(settings);
     }
 
+    [[nodiscard]] std::string call() const override { return inner_->call(); }
+
+    [[nodiscard]] bool built_in() const override { return inner_->built_in(); }
+
+protected:
+    /// Forward to a step.
+    /// @param inner The step.
+    explicit Forwarding(std::unique_ptr<step::Step> inner) : inner_(std::move(inner)) {}
+
 private:
     std::unique_ptr<step::Step> inner_;
+};
+
+/// A step applied to the columns it learned on: `inputs` gives those the data
+/// holds, in the data's order, and every other method is the step's own.
+class LearnedOn final : public Forwarding {
+public:
+    /// Restrict a step to columns.
+    /// @param inner The step.
+    /// @param columns The columns it learned on.
+    LearnedOn(std::unique_ptr<step::Step> inner, std::vector<std::string> columns)
+        : Forwarding(std::move(inner)), columns_(std::move(columns)) {}
+    LearnedOn(const LearnedOn &) = delete;
+    LearnedOn(LearnedOn &&) = delete;
+    LearnedOn &operator=(const LearnedOn &) = delete;
+    LearnedOn &operator=(LearnedOn &&) = delete;
+    ~LearnedOn() override = default;
+
+    /// The columns it learned on, in the data's order, then any the data
+    /// lacks, so the compositor refuses them, naming the step.
+    [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
+        std::vector<std::string> out;
+        for (const auto &field : schema) {
+            if (std::ranges::find(columns_, field.name) != columns_.end()) {
+                out.push_back(field.name);
+            }
+        }
+        for (const auto &column : columns_) {
+            if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
+                out.push_back(column);
+            }
+        }
+        return out;
+    }
+
+    /// The columns it learned on, by name: those it reads.
+    [[nodiscard]] std::optional<select::Selector> cols() const override {
+        return select::Selector::cols(columns_);
+    }
+
+private:
     std::vector<std::string> columns_;
+};
+
+/// The engine's own step, built from a Python step's settings: every method
+/// is the C++ step's, but `call`, read from the Python step as its `repr`
+/// prints it, only when asked (a report of sqlearn's bug). Made and dropped
+/// with the GIL held.
+class Native final : public Forwarding {
+public:
+    /// Hold the engine's own step beside the Python step it was built from.
+    /// @param object The Python step.
+    /// @param inner The engine's own step.
+    Native(nb::handle object, std::unique_ptr<step::Step> inner)
+        : Forwarding(std::move(inner)), object_(nb::borrow(object)) {}
+    Native(const Native &) = delete;
+    Native(Native &&) = delete;
+    Native &operator=(const Native &) = delete;
+    Native &operator=(Native &&) = delete;
+    ~Native() override = default;
+
+    /// The call its `repr` prints (`call_text`), read with the GIL taken.
+    [[nodiscard]] std::string call() const override {
+        const nb::gil_scoped_acquire acquire;
+        return call_text(object_);
+    }
+
+    // The settings' call, the C++ step's own.
+    using Forwarding::call;
+
+private:
+    nb::object object_;
 };
 
 /// Return a Python step as the compositor sees it: the engine's own step its
@@ -1018,7 +1095,7 @@ std::unique_ptr<step::Step> as_step(nb::handle object,
                                     std::optional<std::vector<std::string>> columns) {
     std::unique_ptr<step::Step> out;
     if (const auto kind = native_kind(object)) {
-        out = native_step(object, *kind);
+        out = std::make_unique<Native>(object, native_step(object, *kind));
     } else {
         out = std::make_unique<PyStep>(object);
     }
@@ -1760,6 +1837,38 @@ std::string call_of(const nb::object &step,
     return group::call_repr("sq." + *kind, {}, settings);
 }
 
+/// Return the settings a step prints: those that differ from their
+/// defaults, read from its `__init__`'s parameters. The GIL must be held.
+/// @param step The step.
+/// @return Each setting's name and `repr`, in the parameters' order.
+std::vector<std::pair<std::string, std::string>> shown_settings(const nb::object &step) {
+    const nb::module_ inspect = nb::module_::import_("inspect");
+    const nb::object held = nb::getattr(step, "__dict__", nb::dict());
+    const nb::object parameters =
+        inspect.attr("signature")(step.type().attr("__init__")).attr("parameters");
+    std::vector<std::pair<std::string, std::string>> settings;
+    bool first = true;
+    for (const nb::handle one : parameters.attr("values")()) {
+        if (!first) {
+            if (auto shown = setting(held, one, inspect.attr("Parameter"))) {
+                settings.push_back(*std::move(shown));
+            }
+        }
+        first = false; // self
+    }
+    return settings;
+}
+
+std::string call_text(const nb::object &step) {
+    try {
+        return call_of(step, shown_settings(step));
+    } catch (const nb::python_error &) {
+        // A setting whose `repr` raises: the report names the class alone,
+        // and the error it is part of is raised as it is.
+        return kind_of(step);
+    }
+}
+
 /// Print a step: its class and the settings that differ from their
 /// defaults, read from its `__init__`'s parameters, then, once it has
 /// learned something, the table of what it learned.
@@ -1767,23 +1876,9 @@ std::string call_of(const nb::object &step,
 /// @return The text.
 std::string step_repr(const nb::object &step) {
     return guarded([&] {
-        const nb::module_ inspect = nb::module_::import_("inspect");
-        const nb::object held = nb::getattr(step, "__dict__", nb::dict());
-        const nb::object parameters =
-            inspect.attr("signature")(step.type().attr("__init__")).attr("parameters");
-        std::vector<std::pair<std::string, std::string>> settings;
-        bool first = true;
-        for (const nb::handle one : parameters.attr("values")()) {
-            if (!first) {
-                if (auto shown = setting(held, one, inspect.attr("Parameter"))) {
-                    settings.push_back(*std::move(shown));
-                }
-            }
-            first = false; // self
-        }
         // The engine's own step prints as the call that builds it,
         // `sq.scale.standard(...)`; a user's as its class.
-        auto text = call_of(step, settings);
+        auto text = call_of(step, shown_settings(step));
         const BoundLearned *learned = learned_of(step);
         if (learned != nullptr && !learned->names().empty()) {
             text += "\n" + learned->repr();

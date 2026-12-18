@@ -49,8 +49,7 @@ std::int64_t count_rows(duckdb::DuckDBPyConnection &con, const std::string &tabl
             throw sq::core::Error(std::format("SELECT count(*) FROM {} returned no row", table),
                                   "a count returns one row, so DuckDB answered what sqlearn "
                                   "did not expect, which is a bug in sqlearn",
-                                  "please report it at https://github.com/glaucis/sqlearn/issues "
-                                  "with this message");
+                                  sq::core::report_line() + " with this message");
         }
         return chunk->GetValue(0, 0).GetValue<std::int64_t>();
     });

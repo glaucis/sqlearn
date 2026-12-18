@@ -17,15 +17,18 @@
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
 #include <exception>
+#include <format>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -105,6 +108,9 @@ public:
         return sq::select::Selector::cols({column_});
     }
 
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
+
     /// Interrupt a connection on each `to_learn` call past this many, the
     /// count started again.
     void interrupt(duckdb::Connection &con, std::size_t after) {
@@ -127,6 +133,69 @@ private:
     bool raise_ = false;
     mutable std::size_t calls_ = 0;
 };
+
+/// A built-in step reading one column, learning `max(error('boom'))`, which
+/// fails while running: sqlearn's own step, so its failure is sqlearn's bug.
+class Boom final : public sq::step::Step {
+public:
+    explicit Boom(std::string column) : column_(std::move(column)) {}
+
+    [[nodiscard]] std::string name() const override { return "boom"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {column_};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        std::vector<sq::expr::Tree> message;
+        message.push_back(sq::expr::constant(duckdb::Value("boom")));
+        std::vector<sq::expr::Tree> raised;
+        raised.push_back(sq::expr::call("error", std::move(message)));
+        Learns learns;
+        learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(raised))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({column_});
+    }
+
+    [[nodiscard]] std::string call() const override {
+        return std::format("sq.test.boom(cols='{}')", column_);
+    }
+
+private:
+    std::string column_;
+};
+
+/// Learn a chain of one built-in step and return the internal error it
+/// raises.
+/// @return The error; fails the test when learning succeeds or raises
+///     anything else.
+sq::core::Error internal_error(duckdb::Connection &con, std::string_view sql,
+                               const sq::step::Step &step) {
+    const Input input = sq::compose::input(con, sql);
+    Inspections memory;
+    const std::vector<const sq::step::Step *> steps{&step};
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+    } catch (const sq::core::Error &error) {
+        return error;
+    }
+    FAIL("learn did not raise an internal error");
+    return {"", "", ""};
+}
 
 /// Learn a chain and return its refusal.
 /// @return The error; fails the test when learning succeeds.
@@ -235,4 +304,32 @@ TEST_CASE("an error no step can cause starts no diagnosis", "[compose][diagnose]
                                      ExceptionType::CATALOG, ExceptionType::INVALID_INPUT}) {
         CHECK(sq::compose::diagnosable(duckdb::ErrorData(type, "no")));
     }
+}
+
+TEST_CASE("a built-in step that fails is sqlearn's bug", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    sq::compose::set_versions({.sqlearn = "9.8.7", .duckdb = "v1.2.3", .python = "3.12.4"});
+    const Boom step("word");
+    const sq::core::Error error = internal_error(con, words, step);
+    CHECK(std::string(error.what()) == "boom (step 1) is a built-in step "
+                                       "(sq.test.boom(cols='word')) and it failed: Invalid Input "
+                                       "Error: boom");
+    CHECK(error.why() == "this is sqlearn's bug, not a mistake in your pipeline.");
+    CHECK(error.fix() == "please report it at https://github.com/glaucis/sqlearn/issues with the "
+                         "call, the columns and the versions: sq.test.boom(cols='word'); columns "
+                         "word VARCHAR; sqlearn 9.8.7, duckdb v1.2.3, Python 3.12.4.");
+}
+
+TEST_CASE("a built-in step's report holds no data", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Boom step("note");
+    const sq::core::Error error =
+        internal_error(con, "SELECT * FROM (VALUES ('secret')) t(note)", step);
+    const std::string report =
+        std::string(error.what()) + " Why: " + error.why() + " Fix: " + error.fix();
+    INFO(report);
+    CHECK(report.contains("columns note VARCHAR;"));
+    CHECK(!report.contains("secret"));
 }

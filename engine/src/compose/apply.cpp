@@ -49,13 +49,6 @@
 
 namespace sq::compose {
 
-namespace {
-
-/// The fix for a bug of sqlearn's.
-constexpr std::string_view report = "please report it at https://github.com/glaucis/sqlearn/issues";
-
-} // namespace
-
 duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every, Inspections *memory,
@@ -65,7 +58,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                                       "of {}",
                                       values.size(), steps.size()),
                           "learn gives one entry a step, empty for a step that learns nothing",
-                          std::string(report));
+                          core::report_line());
     }
     detail::Stages stages(input, nullptr);
     step::Schema schema = input.schema;
@@ -137,7 +130,7 @@ std::string apply_sql(const duckdb::SelectStatement &statement, duckdb::Connecti
     const auto back = con.Prepare(text);
     if (back->HasError()) {
         throw core::Error("the apply query's text does not read back", back->GetError(),
-                          std::string(report));
+                          core::report_line());
     }
     const auto &names = tree->GetNames();
     const auto &types = tree->GetTypes();
@@ -146,7 +139,7 @@ std::string apply_sql(const duckdb::SelectStatement &statement, duckdb::Connecti
     if (read_names.size() != names.size()) {
         throw core::Error(std::format("the apply query's text reads back {} columns, not {}",
                                       read_names.size(), names.size()),
-                          "its text must read back as its tree", std::string(report));
+                          "its text must read back as its tree", core::report_line());
     }
     for (std::size_t at = 0; at < names.size(); ++at) {
         const std::string name = names.at(at).GetIdentifierName();
@@ -156,7 +149,7 @@ std::string apply_sql(const duckdb::SelectStatement &statement, duckdb::Connecti
                             "type {}",
                             name, types.at(at).ToString(), read_names.at(at).GetIdentifierName(),
                             read_types.at(at).ToString()),
-                "its text must read back as its tree", std::string(report));
+                "its text must read back as its tree", core::report_line());
         }
     }
     return text;
@@ -172,7 +165,7 @@ std::string_view format_name(FileFormat format) {
         return "json";
     }
     throw core::Error("a file format sqlearn does not name", "FileFormat holds three",
-                      std::string(report));
+                      core::report_line());
 }
 
 duckdb::unique_ptr<duckdb::CopyStatement> copy_statement(const duckdb::SelectStatement &statement,

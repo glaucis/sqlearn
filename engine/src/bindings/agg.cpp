@@ -213,8 +213,7 @@ nb::object python_value(const agg::Value &value) {
                 if (own == nullptr) {
                     throw core::Error("an aggregate holds a value the Python binding did not make",
                                       "only the binding makes a user's values, a bug in sqlearn",
-                                      "please report it at "
-                                      "https://github.com/glaucis/sqlearn/issues");
+                                      core::report_line());
                 }
                 return own->object();
             }
@@ -458,7 +457,7 @@ BoundAggregate builtin(nb::handle name) {
         if (found == nullptr) {
             throw core::Error(std::format("sqlearn has no built-in aggregate {}", repr_text(name)),
                               "only sqlearn.agg.aggregates asks for one, by a name it knows",
-                              "please report it at https://github.com/glaucis/sqlearn/issues");
+                              core::report_line());
         }
         return BoundAggregate(*found);
     });

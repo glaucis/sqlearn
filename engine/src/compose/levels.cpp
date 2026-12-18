@@ -584,7 +584,7 @@ void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed) 
                             placed.name, placed.position, *marker),
                 "a marker stands for a value learned from the whole column; to_apply reads "
                 "it through learned, never builds it",
-                "please report it at https://github.com/glaucis/sqlearn/issues");
+                core::report_line());
         }
         duckdb::ParsedExpressionIterator::EnumerateChildren(
             node, [&stack](const duckdb::ParsedExpression &child) { stack.push_back(&child); });
