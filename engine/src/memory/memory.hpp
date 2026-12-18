@@ -37,10 +37,11 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 [[nodiscard]] std::optional<std::size_t> stack_left();
 
 /// Return the stack the calling thread has committed so far: on Windows its
-/// stack's top less the base of the committed pages below here
-/// (`VirtualQuery`), which grow by a guard page as the thread first reaches
-/// them, so the deepest the thread has reached; a measurement of a level's
-/// cost (`tests/library/test_contract_interrupts.py`).
+/// stack's top less the base of its lowest committed pages, found by walking
+/// its regions up from the stack's lowest address (`VirtualQuery`); the
+/// pages are committed a guard page at a time as the thread first reaches
+/// them, so this is the deepest the thread has reached; a measurement of a
+/// level's cost (`tests/library/test_contract_chains.py`).
 /// @return Bytes, or nothing on any other place.
 [[nodiscard]] std::optional<std::size_t> stack_used();
 

@@ -3512,6 +3512,10 @@ void add_steps(nb::module_ &m) {
         "Run work on a thread of a stack of size bytes; return its result and the deepest "
         "the stack went.");
     m.def(
+        "_small_stack_levels", [] { return compose::small_stack_levels; },
+        nb::sig("def _small_stack_levels() -> int"),
+        "Return the depth past which a lazy relation warns of a 1 MiB reader.");
+    m.def(
         "_stack_used", [] { return memory::stack_used(); },
         nb::sig("def _stack_used() -> int | None"),
         "Return the stack the calling thread has committed so far (Windows), in bytes.");

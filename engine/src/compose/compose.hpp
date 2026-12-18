@@ -415,11 +415,14 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 //   Windows, release               see #132
 //
 // The constants: the largest cost a level measured (3,458 B) times about
-// 1.55 (5.25 KiB), and a reserve about 1.25 times the largest fixed cost measured (407
-// KB); AddressSanitizer's own, its
-// frames about 4.1 times larger, found by the compiler's own feature test,
-// not a flag (only the C++ tests run sanitized: a constant covering both
-// would refuse a 1 MiB thread's chain past 35 levels in release).
+// 1.55 (5.25 KiB), and a reserve about 1.25 times the largest fixed cost
+// measured (407 KB); AddressSanitizer's own, its frames about 4.1 times
+// larger, found by the compiler's own feature test, not a flag (only the C++
+// tests run sanitized: a constant covering both would refuse a 1 MiB
+// thread's chain past 35 levels in release). MSVC's dev build is
+// AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any chain
+// learned on a C++ test's main thread there (1 MiB on Windows); no compose
+// test runs on Windows today, and one that does runs on a larger thread.
 #if defined(__SANITIZE_ADDRESS__)
 #define SQ_STACK_ADDRESS_SANITIZER 1
 #elif defined(__has_feature)
@@ -438,15 +441,27 @@ inline constexpr std::size_t stack_per_level = std::size_t{5376};
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif
+#undef SQ_STACK_ADDRESS_SANITIZER
+
+/// A thread of a 1 MiB stack (a program's main thread on Windows).
+inline constexpr std::size_t small_stack = std::size_t{1} << 20U;
+
+/// What such a thread spends before a learn reads the stack left: its guard
+/// page, inside the size asked (16 KiB on macOS arm64, the largest of
+/// sqlearn's places; 4 KiB elsewhere), and the frames from its start to the
+/// check (under 1 KiB measured on macOS), with room.
+inline constexpr std::size_t small_stack_spent = std::size_t{24} * 1024U;
 
 /// The depth of a statement a thread of a 1 MiB stack binds, its read
-/// included, under the bound above (a program's main thread on Windows):
-/// the warning of a lazy relation deeper (ADR 0046) and the bound at learn
-/// and apply follow one pair of constants.
+/// included, under the bound above: the bound's own answer on such a thread
+/// (`(left - stack_reserve) / stack_per_level`, its stack left at most
+/// `small_stack - small_stack_spent`), so the warning of a lazy relation
+/// deeper (ADR 0046) is never more generous than the bound at learn and
+/// apply.
 inline constexpr std::size_t small_stack_levels =
-    stack_reserve >= (std::size_t{1} << 20U)
+    stack_reserve + small_stack_spent >= small_stack
         ? 0
-        : ((std::size_t{1} << 20U) - stack_reserve) / stack_per_level;
+        : (small_stack - small_stack_spent - stack_reserve) / stack_per_level;
 
 /// Return a statement's depth as the compositor counts it (`count_depths`):
 /// its deepest stage, the select over it, and DuckDB's levels beyond.

@@ -288,9 +288,9 @@ def on_a_small_stack[T](work: Callable[[], T]) -> T:
     return on_a_stack(SMALL_STACK, work)
 
 
-# The warning's depth, from the stack's constants (`compose::stack_reserve`
-# and `stack_per_level`): one level past (1 MiB - 512 KiB) / 5,376 B.
-WARNED_FROM = (512 * 1024) // 5376 + 1
+# The warning's depth: one level past the depth a thread of a 1 MiB stack
+# binds under the bound (`compose::small_stack_levels`).
+WARNED_FROM = engine._small_stack_levels() + 1
 
 
 def deep_relation(steps: int, source: str) -> tuple[list[Plus], list[str]]:
@@ -349,9 +349,25 @@ def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
 
     def work() -> object:
         engine.chain_learn(chain, "d")
-        return relation(engine.chain_apply(chain, "d")).fetchall()[0]
+        # The warning starts at or under the bound's depth, so it may warn.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SqlearnWarning)
+            out = relation(engine.chain_apply(chain, "d"))
+        return out.fetchall()[0]
 
     assert on_a_small_stack(work) == (1.0 + steps, 10.0, "oslo")
+
+
+def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
+    """A chain one step deeper than a thread of a 1 MiB stack learns, made
+    on a larger thread and handed back as a lazy relation, warns of a 1 MiB
+    reader: the warning is never more generous than the bound, and starts
+    within a few levels of it. Break: the warning's depth from the whole
+    1 MiB: no warning."""
+    steps = deepest_allowed() + 1
+    _, said = on_a_large_stack(lambda: deep_relation(steps, "d"))
+    assert any("1 MiB stack" in one for one in said), said
+    assert steps - 8 <= WARNED_FROM - 3
 
 
 @pytest.mark.parametrize("out", ["numpy", "file"])
@@ -431,6 +447,7 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
         return cast("int", reached)
 
     lines = [f"[stack] main thread: {left} bytes left ({left >> 10} KiB)"]
+    measured: list[tuple[str, int, int]] = []
     # The read under the warning's depth; the learns longer, where the
     # levels outgrow DuckDB's fixed cost.
     for name, measure, short, long in [
@@ -441,10 +458,10 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
             40,
             120,
         ),
-        ("read of a lazy relation", read, 30, 90),
+        ("read of a lazy relation", read, 30, 80),
     ]:
         low, high = measure(short), measure(long)
-        assert high > low > 0
+        measured.append((name, low, high))
         step = (high - low) / (long - short)
         lines.append(
             f"[stack] {name}: {low} bytes at {short} steps, {high} at {long}; "
@@ -452,6 +469,10 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
         )
     with capsys.disabled():
         sys.stdout.write("\n" + "\n".join(lines) + "\n")
+    # Asserted after the facts are printed, so a place that measures no
+    # growth still shows its numbers.
+    for name, low, high in measured:
+        assert high > low > 0, name
 
 
 THREE_HUNDRED_LEARNING = """
