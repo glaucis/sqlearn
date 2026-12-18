@@ -584,8 +584,8 @@ def test_to_learn_raising_is_refused_naming_the_step(name):
     """An ordinary exception from `to_learn`, whatever its message (one
     whose `str` raises, 1 MB, a lone surrogate): refused, naming the step,
     its position and the method, the exception its cause, never a crash.
-    ASSUMPTION: the message is kept whole. Break: let the exception through
-    unnamed."""
+    ASSUMPTION: the message's first line is kept whole, 1 MB of it too.
+    Break: let the exception through unnamed."""
     raised = RAISED[name]
 
     def raising(x):
@@ -598,6 +598,8 @@ def test_to_learn_raising_is_refused_naming_the_step(name):
         says="to_learn()",
     )
     assert error.__cause__ is raised
+    if name == "a 1 MB message":
+        assert "m" * 1_000_000 in str(error)
 
 
 class CustomStop(BaseException):

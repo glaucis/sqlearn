@@ -1,15 +1,16 @@
-"""The helpers of the step contract's tests (#126): the session reset, the
-step-by-step oracle, and a bound on a call that might hang.
+"""The helpers of the step contract's tests (#126): the session reset, every
+test bounded against a hang, the step-by-step oracle, and a slow case run
+in a bounded child process.
 
 Every case of #126's catalogue ends in exactly one of: the step-by-step
 answer (`assert_step_by_step`), a refusal naming the step and its position
 (`assert_refused`), or the user's own interrupt.
 """
 
+import faulthandler
 import itertools
 import subprocess
 import sys
-import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -30,12 +31,25 @@ Row = tuple[object, ...]
 _tables = itertools.count()
 
 
+# Every contract test's bound: past it the process dumps every thread's
+# traceback and exits, so a hang fails the test target, never stalls it,
+# and no run left holding sqlearn's run lock can stall the next test or the
+# fixture's reset (the process is gone). Above the 120 s a slow case gives
+# its child process (`finishes_within`).
+HANG_BOUND = 240
+
+
 @pytest.fixture(autouse=True)
 def fresh_session():
-    """Each test starts and leaves the session at its defaults."""
-    engine._reset_session()
-    yield
-    engine._reset_session()
+    """Each test starts and leaves the session at its defaults, its whole
+    run, the reset after it included, bounded at `HANG_BOUND` seconds."""
+    faulthandler.dump_traceback_later(HANG_BOUND, exit=True)
+    try:
+        engine._reset_session()
+        yield
+        engine._reset_session()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def relation(result: object) -> duckdb.DuckDBPyRelation:
@@ -103,7 +117,7 @@ def assert_refused(
     `step` is given, naming it and its position) in the what/Why/Fix form,
     never an internal error. Return the error."""
     with pytest.raises(kind) as caught:
-        bounded(work)
+        work()
     error = caught.value
     message = str(error)
     assert "Why:" in message, message
@@ -118,28 +132,6 @@ def assert_refused(
     if says is not None:
         assert says in message, message
     return error
-
-
-def bounded(work: Callable[[], object], seconds: float = 60) -> object:
-    """Run `work` in another thread, bounded at `seconds`: a hang is a
-    failure here, never a stuck test. Return what it returned, or raise what
-    it raised."""
-    done: list[object] = []
-    errors: list[BaseException] = []
-
-    def run() -> None:
-        try:
-            done.append(work())
-        except BaseException as error:  # noqa: BLE001 - raised in the test
-            errors.append(error)
-
-    thread = threading.Thread(target=run, daemon=True)
-    thread.start()
-    thread.join(timeout=seconds)
-    assert not thread.is_alive(), "the call hangs"
-    if errors:
-        raise errors[0]
-    return done[0] if done else None
 
 
 # Run in a child Python by `finishes_within`: the engine, as the tests load

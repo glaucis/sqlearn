@@ -128,25 +128,42 @@ def test_a_declaration_whose_truth_raises_is_refused_naming_the_step(attribute):
     assert attribute in str(error)
 
 
-class Flipping(Top):
-    """`static` read as true and false in turn, one read after another."""
+class Flipping(sq.Step):
+    """`static` read as false and true in turn, one read after another; its
+    answer depends on its kind: a dynamic step gets the top as a float and
+    adds 100, a static one gets an expression and adds nothing."""
 
     reads: ClassVar[int] = 0
 
     @property
     def static(self):
-        """True on even reads, false on odd ones."""
+        """False on the first read, true on the next, and so on."""
         type(self).reads += 1
         return type(self).reads % 2 == 0
 
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """The column less its top, plus 100 when the top is a float."""
+        extra = 100.0 if isinstance(learned.top, float) else 0.0
+        return x - learned.top + sq.fn.const(extra)
+
 
 def test_a_declaration_changing_on_each_read_applies_the_kind_it_learned_as():
-    """A property giving another kind each time it is read: `apply` uses the
-    kind the step learned as (frozen at learn), so the chain gives the
-    step-by-step answer. Break: read the kind again at apply and write the
-    values in as the other kind."""
+    """A property giving another kind each time it is read: the step learns
+    as the kind its first read gives (`static = False`, dynamic: +100), and
+    `apply`, though its declaration now reads otherwise, uses the kind it
+    learned as (frozen at learn), every time. Break: read the kind again at
+    apply and write the values in as the other kind: +0."""
     source = numbers()
-    assert_step_by_step(lambda: [sq.scale.standard(), Flipping()], source)
+    Flipping.reads = 0
+    step = Flipping()
+    engine.chain_learn([step], source)
+    expected = [(98.0, 80.0), (100.0, 100.0)]
+    assert relation(step.apply(source)).fetchall() == expected
+    assert relation(step.apply(source)).fetchall() == expected
 
 
 class Raising(Top):
@@ -348,6 +365,7 @@ def test_both_kinds_from_two_bases_are_refused():
         lambda: engine.chain_learn([sq.scale.standard(), BothFromTwoBases()], source),
         step="step",
         position=2,
+        says="declares both static=True and dynamic=True",
     )
 
 
@@ -413,6 +431,10 @@ def test_creates_naming_another_type_is_refused():
         lambda: engine.chain_learn([sq.scale.standard(), cls(), Seen()], source),
         step="step",
         position=2,
+        says=(
+            "made the column 'a_t1' of type INTEGER, but declares that it creates "
+            "VARCHAR"
+        ),
     )
 
 
@@ -489,6 +511,7 @@ def test_keeps_inputs_given_any_false_value_on_a_step_writing_back_is_refused(va
         lambda: engine.chain_learn([sq.scale.standard(), cls(), Seen()], source),
         step="step",
         position=2,
+        says="writes the column 'a' back under its own name, but declares keeps_inputs",
     )
 
 

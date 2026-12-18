@@ -6,6 +6,7 @@ naming the step and its position, or the user's own interrupt (#126's
 rule).
 """
 
+import math
 import subprocess
 
 import duckdb
@@ -13,7 +14,9 @@ import pytest
 
 import sqlearn as sq
 from tests.library._contract import (
+    Row,
     assert_refused,
+    assert_same_rows,
     assert_step_by_step,
     by_hand,
     engine,
@@ -81,6 +84,10 @@ def test_cols_naming_one_column_twice_reads_it_once():
     source = table()
     chain = assert_step_by_step(lambda: [Top(cols=["a", "a"]), Seen()], source)
     assert chain[0].learned.top == {"a": 3.0}
+    assert relation(engine.chain_apply(chain, source)).fetchall() == [
+        (-2.0, 10.0, "oslo"),
+        (0.0, 30.0, "rome"),
+    ]
 
 
 def test_cols_naming_a_column_in_another_case_reads_it():
@@ -146,7 +153,11 @@ TYPES = {
     "BIGINT": "1::BIGINT",
     "HUGEINT": "1::HUGEINT",
     "UTINYINT": "1::UTINYINT",
+    "USMALLINT": "1::USMALLINT",
+    "UINTEGER": "1::UINTEGER",
+    "UBIGINT": "1::UBIGINT",
     "UHUGEINT": "1::UHUGEINT",
+    "BIGNUM (VARINT)": "123::BIGNUM",
     "FLOAT": "1.5::FLOAT",
     "DOUBLE": "1.5::DOUBLE",
     "DECIMAL(38,10)": "1.5::DECIMAL(38,10)",
@@ -154,7 +165,11 @@ TYPES = {
     "BLOB": "'\\x00'::BLOB",
     "DATE": "DATE '2020-01-02'",
     "TIME": "TIME '12:00:00'",
+    "TIMETZ": "TIMETZ '12:00:00+01'",
     "TIMESTAMP": "TIMESTAMP '2020-01-02 03:04:05'",
+    "TIMESTAMP_S": "'2020-01-02 03:04:05'::TIMESTAMP_S",
+    "TIMESTAMP_MS": "'2020-01-02 03:04:05.123'::TIMESTAMP_MS",
+    "TIMESTAMP_NS": "'2020-01-02 03:04:05.123456789'::TIMESTAMP_NS",
     "TIMESTAMPTZ": "TIMESTAMPTZ '2020-01-02 03:04:05+00'",
     "INTERVAL": "INTERVAL 3 DAY",
     "UUID": "'12345678-1234-5678-1234-567812345678'::UUID",
@@ -199,23 +214,42 @@ def test_a_column_of_any_name_learns_step_by_step(name):
     assert relation(engine.chain_apply(chain, source)).columns == [name, "other"]
 
 
-EDGES = {
-    "one row": "SELECT 1.0::DOUBLE AS a",
-    "all NULL": "SELECT NULL::DOUBLE AS a FROM range(3)",
-    "all NaN": "SELECT 'nan'::DOUBLE AS a FROM range(3)",
-    "the infinities": "SELECT * FROM (VALUES ('inf'::DOUBLE), ('-inf'), (1.0)) v(a)",
-    "-0.0": "SELECT * FROM (VALUES ('-0.0'::DOUBLE), (-1.0)) v(a)",
+# Each edge, its data, and what `Top` (x less its largest present value,
+# NaN read as missing by `sq.agg`) learns and gives.
+EDGES: dict[str, tuple[str, float | None, list[Row]]] = {
+    "one row": ("SELECT 1.0::DOUBLE AS a", 1.0, [(0.0,)]),
+    "all NULL": ("SELECT NULL::DOUBLE AS a FROM range(3)", None, [(None,)] * 3),
+    "all NaN": ("SELECT 'nan'::DOUBLE AS a FROM range(3)", None, [(None,)] * 3),
+    "the infinities": (
+        "SELECT * FROM (VALUES ('inf'::DOUBLE), ('-inf'), (1.0)) v(a)",
+        math.inf,
+        [(math.nan,), (-math.inf,), (-math.inf,)],
+    ),
+    "-0.0": (
+        "SELECT * FROM (VALUES ('-0.0'::DOUBLE), (-1.0)) v(a)",
+        -0.0,
+        [(0.0,), (-1.0,)],
+    ),
 }
 
 
 @pytest.mark.parametrize("name", list(EDGES))
 def test_edge_values_learn_step_by_step(name):
     """One row, every value NULL or NaN, the infinities, -0.0: a user's
-    step and a built-in imputer learn and apply the step-by-step answer
-    (NaN read as missing by `sq.agg`). Break: let NaN through `max`: the
-    top is NaN, not NULL."""
-    source = make("edge", EDGES[name])
-    assert_step_by_step(lambda: [Top(), Seen()], source)
+    step learns its top and applies the step-by-step answer, each learned
+    value and row as written here (NaN read as missing by `sq.agg`: an all
+    NaN column learns no top). Break: let NaN through `max`: the all-NaN
+    top is NaN and its rows NaN, not None."""
+    sql, top, rows = EDGES[name]
+    source = make("edge", sql)
+    chain = assert_step_by_step(lambda: [Top(), Seen()], source)
+    learned = chain[0].learned.top["a"]
+    if top is None:
+        assert learned is None
+    else:
+        assert learned == top
+        assert math.copysign(1.0, learned) == math.copysign(1.0, top)
+    assert_same_rows(relation(engine.chain_apply(chain, source)).fetchall(), rows)
 
 
 def test_zero_rows_are_refused_naming_the_step():
