@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, steps, diagnosis, errors, out-of-memory, adr, glossary, cpp, implementation-plan]
 summary: "Part 4 implementation plan for native engine G3: the failing step located and reported, a built-in step's failure as an internal error, the out-of-memory messages, the refusals made consistent, the tests and small code Part 3's reviews left, ADR 0103 with the amended ADRs and the glossary, and G3's close."
 related: [docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-17-native-engine-g3-part-3.md, docs/specs/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, diagnosis, errors, out-of-memory, adr, glossary, cpp, implementation-plan], archived: false}}
+mdindex: [qmd=dc5d23]
 ---
 # Native engine, G3, Part 4: the diagnosis and the close — plan
 
