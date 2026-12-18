@@ -9,7 +9,6 @@ answer (`assert_step_by_step`), a refusal naming the step and its position
 
 import faulthandler
 import itertools
-import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -40,23 +39,19 @@ _tables = itertools.count()
 HANG_BOUND = 240
 
 
-# Where a hang's tracebacks go when pytest's own faulthandler plugin is off:
-# a copy of stderr as this module found it.
-_STDERR_COPY = os.dup(sys.__stderr__.fileno()) if sys.__stderr__ is not None else 2
-
-
-def _real_stderr(config: pytest.Config) -> int:
+def _real_stderr(config: pytest.Config) -> int | None:
     """Return a file descriptor of the real stderr, past pytest's capture:
     the copy pytest's faulthandler plugin takes when pytest starts (its
-    stash), else this module's own copy. Under fd capture, fd 2 is a file
-    pytest reads only when the test ends, which a hang's exit never
-    reaches."""
+    stash). Under fd capture, fd 2 is a file pytest reads only when the test
+    ends, which a hang's exit never reaches. None when the plugin is off
+    (`-p no:faulthandler`): the dump then goes to sys.stderr, and under
+    capture it is lost, though the bound still ends the hang."""
     try:
         from _pytest import faulthandler as plugin
 
         return config.stash[plugin.fault_handler_stderr_fd_key]
     except (ImportError, AttributeError, KeyError):
-        return _STDERR_COPY
+        return None
 
 
 @pytest.fixture(autouse=True)
@@ -65,9 +60,11 @@ def fresh_session(request: pytest.FixtureRequest):
     run, the reset after it included, bounded at `HANG_BOUND` seconds: past
     it every thread's traceback, the test's own frame among them, goes to
     the real stderr and the process exits."""
-    faulthandler.dump_traceback_later(
-        HANG_BOUND, exit=True, file=_real_stderr(request.config)
-    )
+    stderr = _real_stderr(request.config)
+    if stderr is None:
+        faulthandler.dump_traceback_later(HANG_BOUND, exit=True)
+    else:
+        faulthandler.dump_traceback_later(HANG_BOUND, exit=True, file=stderr)
     try:
         engine._reset_session()
         yield

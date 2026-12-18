@@ -608,3 +608,40 @@ def test_a_step_replacing_its_column_applies_again_to_its_own_output(make_step, 
     step = make_step().learn(source)
     relation(step.apply(source)).create("applied")
     assert relation(step.apply("applied")).fetchall() == rows
+
+
+class CaseLabels(sq.Step):
+    """Learns nothing; two outputs whose names clash but for case."""
+
+    def to_apply(self, x, learned):
+        """`<column>_z` and `<column>_Z`."""
+        return {"z": x + 1.0, "Z": x + 2.0}
+
+
+def test_a_step_never_learned_names_its_outputs_as_a_learned_one():
+    """Outputs clashing but for case are numbered by the naming rule's
+    order (place, then label: `Z` keeps its name, `z` takes `_2`), in the
+    order `to_apply` gave them, whether the step applies
+    never learned, learned, or in a chain. Break: number them in the order
+    `to_apply` gave them when the step was never learned: `a_z`, `a_Z_2`."""
+    source = make("one", "SELECT 1.0::DOUBLE AS a")
+    never = relation(CaseLabels().apply(source))
+    learned = relation(CaseLabels().learn(source).apply(source))
+    assert never.columns == learned.columns == ["a_z_2", "a_Z"]
+    assert never.fetchall() == learned.fetchall() == [(2.0, 3.0)]
+
+
+def test_a_held_column_in_another_case_is_named_as_the_data_spells_it():
+    """Data to apply holding `CITY_OSLO`, the encoder's learned `city_oslo`
+    but for case: refused naming the data's own column, and the learned
+    name beside it. Break: name the learned spelling alone, a column the
+    data does not hold."""
+    source = table()
+    target = drifted("SELECT 'oslo' AS city, 5.0::DOUBLE AS \"CITY_OSLO\"")
+    encoder = sq.encode.onehot("city").learn(source)
+    error = assert_refused(lambda: encoder.apply(target), step="onehot", position=1)
+    assert str(error).startswith(
+        "the data to apply holds 'CITY_OSLO', named as 'city_oslo', a column onehot "
+        "(step 1) creates."
+    )
+    assert "rename or drop the column 'CITY_OSLO'" in str(error)

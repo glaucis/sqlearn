@@ -996,7 +996,8 @@ TEST_CASE("a step's created outputs keep their learned names, and data holding o
         CHECK(error.step() == "labelled");
         CHECK(error.position() == 1);
         CHECK(std::string(error.what()) ==
-              "the data to apply holds 'x_d', a column labelled (step 1) creates.");
+              "the data to apply holds 'X_D', named as 'x_d', a column labelled (step 1) "
+              "creates.");
     }
 }
 

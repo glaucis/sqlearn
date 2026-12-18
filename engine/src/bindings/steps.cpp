@@ -1059,6 +1059,26 @@ auto reading_answer(const Caller &caller, const Read &read) -> decltype(read()) 
 /// @return The call.
 std::string call_text(const nb::object &step);
 
+/// Return why reading a step's attribute raised, as sqlearn reads it: a
+/// kind or input declaration by its truth, `creates` as a DuckDB type, any
+/// other (`to_learn`, `to_apply`, the learned values) by getattr alone.
+/// @param attribute The attribute.
+/// @return The Why.
+std::string why_read(std::string_view attribute) {
+    const std::string read =
+        std::format("the step's own code raised it: sqlearn reads step.{} as getattr(step, '{}', "
+                    "None) reads it",
+                    attribute, attribute);
+    if (attribute == "static" || attribute == "dynamic" || attribute == "keeps_inputs" ||
+        attribute == "copies_inputs") {
+        return read + ", then by its truth (bool()).";
+    }
+    if (attribute == "creates") {
+        return read + ", then as a DuckDB type or its name.";
+    }
+    return read + ".";
+}
+
 /// Refuse a step whose attribute raised while sqlearn read it (#126): the
 /// user's interrupt, a SystemExit or a MemoryError stops as raised
 /// (`core::Stop`); any other error is the step's, its cause kept. Call it
@@ -1067,23 +1087,16 @@ std::string call_text(const nb::object &step);
 /// @param attribute The attribute.
 /// @param cls The step's class's name.
 /// @param name The step's name.
-/// @param declaration Whether it is a declaration, read then by its truth.
 /// @throws core::StepError At position 0, for the caller to place.
 [[noreturn]] void refuse_read(const nb::python_error &error, const char *attribute,
-                              const std::string &cls, const std::string &name, bool declaration) {
+                              const std::string &cls, const std::string &name) {
     if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
         throw core::Stop(std::current_exception());
     }
     std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
     std::throw_with_nested(core::StepError(
         std::format("{}.{} raised {} when read: {}.", cls, attribute, type, first_line_of(error)),
-        declaration ? std::format("the step's own code raised it: sqlearn reads its declaration "
-                                  "{} as getattr(step, '{}', None) reads it, then by its truth "
-                                  "(bool()).",
-                                  attribute, attribute)
-                    : std::format("the step's own code raised it: sqlearn reads step.{} as "
-                                  "getattr(step, '{}', None) reads it.",
-                                  attribute, attribute),
+        why_read(attribute),
         std::format("correct the step's {} so that reading it does not raise.", attribute), name,
         0));
 }
@@ -1117,8 +1130,7 @@ auto declared_as(nb::handle object, const char *attribute, const std::string &cl
     try {
         return read(attribute_or_none(object, attribute));
     } catch (const nb::python_error &error) {
-        const std::string_view asked(attribute);
-        refuse_read(error, attribute, cls, name, asked != "to_learn" && asked != "to_apply");
+        refuse_read(error, attribute, cls, name);
     }
 }
 
@@ -1860,7 +1872,7 @@ const BoundLearned *learned_of(nb::handle step) {
     try {
         held = attribute_or_none(step, learned_attribute);
     } catch (const nb::python_error &error) {
-        refuse_read(error, learned_attribute, type_kind(step), default_name(step), false);
+        refuse_read(error, learned_attribute, type_kind(step), default_name(step));
     }
     if (held.is_none() || !nb::isinstance<BoundLearned>(held)) {
         return nullptr;

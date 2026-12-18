@@ -463,28 +463,38 @@ std::vector<bool> learned_kept(const std::vector<Named> &outputs, std::vector<st
     return kept;
 }
 
-/// Refuse a column reaching the step named as an output it keeps.
+/// Refuse a column reaching the step named as an output it keeps, naming
+/// the column as the data spells it.
+/// @param outputs The stage's outputs.
 /// @param names The stage's names.
 /// @param kept Whether each output took its learned name.
-/// @param taken The names of the outputs it does not create.
 /// @param placed The step.
 /// @throws core::StepError Naming the column.
-void refuse_held(const std::vector<std::string> &names, const std::vector<bool> &kept,
-                 const duckdb::identifier_set_t &taken, const Placed &placed) {
+void refuse_held(const std::vector<Named> &outputs, const std::vector<std::string> &names,
+                 const std::vector<bool> &kept, const Placed &placed) {
     for (std::size_t at = 0; at < names.size(); ++at) {
-        if (!kept.at(at) || !taken.contains(duckdb::Identifier(names.at(at)))) {
+        if (!kept.at(at)) {
             continue;
         }
-        const std::string &name = names.at(at);
-        throw core::StepError(
-            std::format("the data to apply holds '{}', a column {} (step {}) creates.", name,
-                        placed.name, placed.position),
-            std::format("{} named its output '{}' when it learned and keeps that name, so the "
-                        "data's own column of that name would stand where the output should, "
-                        "and a later step, or your code, would read one for the other.",
-                        placed.name, name),
-            std::format("rename or drop the column '{}' of the data before apply.", name),
-            placed.name, placed.position);
+        const duckdb::Identifier learned(names.at(at));
+        for (std::size_t other = 0; other < names.size(); ++other) {
+            if (is_created(outputs.at(other)) || duckdb::Identifier(names.at(other)) != learned) {
+                continue;
+            }
+            const std::string &held = names.at(other);
+            const std::string &name = names.at(at);
+            const std::string as = held == name ? "" : std::format(", named as '{}'", name);
+            throw core::StepError(
+                std::format("the data to apply holds '{}'{}, a column {} (step {}) creates.", held,
+                            as, placed.name, placed.position),
+                std::format("{} named its output '{}' when it learned and keeps that name, so "
+                            "the data's own column of that name would stand where the output "
+                            "should, and a later step, or your code, would read one for the "
+                            "other.",
+                            placed.name, name),
+                std::format("rename or drop the column '{}' of the data before apply.", held),
+                placed.name, placed.position);
+        }
     }
 }
 
@@ -493,26 +503,33 @@ void refuse_held(const std::vector<std::string> &names, const std::vector<bool> 
 std::vector<std::string> kept_names(const std::vector<Named> &outputs,
                                     std::vector<std::string> names, const CreatedNames &learned,
                                     const Placed &placed) {
+    if (learned.empty()) {
+        return names; // nothing learned to keep: the naming rule's names
+    }
     const std::vector<bool> kept = learned_kept(outputs, names, learned);
     // A column reaching the step (not one it creates) named as an output it
     // keeps would stand where the output should.
+    refuse_held(outputs, names, kept, placed);
     duckdb::identifier_set_t taken;
     for (std::size_t at = 0; at < outputs.size(); ++at) {
-        if (!is_created(outputs.at(at))) {
-            taken.insert(duckdb::Identifier(names.at(at)));
-        }
-    }
-    refuse_held(names, kept, taken, placed);
-    for (std::size_t at = 0; at < outputs.size(); ++at) {
-        if (kept.at(at)) {
-            taken.insert(duckdb::Identifier(names.at(at)));
-        }
-    }
-    // An output learn did not make is numbered past every other name.
-    for (std::size_t at = 0; at < outputs.size(); ++at) {
         if (!is_created(outputs.at(at)) || kept.at(at)) {
-            continue;
+            taken.insert(duckdb::Identifier(names.at(at)));
         }
+    }
+    // An output learn did not make is numbered past every other name, in
+    // the naming rule's order: by place, then label (`output_names`).
+    std::vector<std::size_t> rest;
+    for (std::size_t at = 0; at < outputs.size(); ++at) {
+        if (is_created(outputs.at(at)) && !kept.at(at)) {
+            rest.push_back(at);
+        }
+    }
+    std::ranges::stable_sort(rest, [&outputs](std::size_t left, std::size_t right) {
+        const Named &a = outputs.at(left);
+        const Named &b = outputs.at(right);
+        return a.place != b.place ? a.place < b.place : a.label < b.label;
+    });
+    for (const std::size_t at : rest) {
         const std::string base = base_of(outputs.at(at));
         std::string candidate = base;
         for (std::size_t number = 2; taken.contains(duckdb::Identifier(candidate)); ++number) {
