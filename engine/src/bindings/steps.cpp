@@ -68,6 +68,8 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -569,24 +571,198 @@ Declarations declarations_of(nb::handle object, const std::string &cls, const st
 /// class is made (`step_class`): two classes of one name are two identities.
 constexpr const char *identity_attribute = "_sqlearn_identity";
 
-/// Return whether a setting can key an identity by its repr: a function's
-/// repr, and an object's default one, hold an address a later object may
-/// reuse once it is collected (the old `_by_identity`). The GIL must be held.
-/// @param value The setting's value.
-/// @return False for such a value.
-bool keyed_by_repr(nb::handle value) {
-    const nb::module_ types = nb::module_::import_("types");
-    for (const char *kind :
-         {"FunctionType", "MethodType", "BuiltinFunctionType", "BuiltinMethodType"}) {
-        if (nb::isinstance(value, types.attr(kind))) {
-            return false;
+/// Return whether a value is exactly of a class, not a subclass of it.
+/// @param value The value.
+/// @param type The class.
+/// @return Whether `type(value) is type`.
+bool exactly(nb::handle value, nb::handle type) {
+    return value.type().is(type);
+}
+
+/// Return whether a datetime or time value may be keyed by its repr: naive,
+/// or with a `datetime.timezone` (whose repr holds no address); any other
+/// tzinfo prints as its class does.
+/// @param value The datetime or time.
+/// @param timezone `datetime.timezone`.
+/// @return Whether its repr is a fixed text.
+bool plain_zone(nb::handle value, nb::handle timezone) {
+    const nb::object zone = value.attr("tzinfo");
+    return zone.is_none() || exactly(zone, timezone);
+}
+
+/// Return a plain value's text for an identity, or nothing when the value is
+/// not plain. Plain values are None, bool, int, float, str, bytes, Decimal,
+/// datetime, date, time and timedelta, each of exactly its class (a subclass
+/// may print what it likes), by the type's name and its `repr`. The GIL must
+/// be held.
+/// @param value The value.
+/// @return `<type>:<repr>`, or nothing.
+std::optional<std::string> plain_leaf(nb::handle value) {
+    const nb::module_ builtins = nb::module_::import_("builtins");
+    const nb::module_ datetime = nb::module_::import_("datetime");
+    const nb::object timezone = datetime.attr("timezone");
+    if (value.is_none()) {
+        return std::string("None");
+    }
+    for (const char *name : {"bool", "int", "float", "str", "bytes"}) {
+        if (exactly(value, builtins.attr(name))) {
+            return std::string(name) + ":" + repr_text(value);
         }
     }
-    if (nb::isinstance(value, nb::module_::import_("functools").attr("partial"))) {
-        return false;
+    if (exactly(value, nb::module_::import_("decimal").attr("Decimal")) ||
+        exactly(value, datetime.attr("date")) || exactly(value, datetime.attr("timedelta"))) {
+        return printable(nb::str(value.type().attr("__name__"))) + ":" + repr_text(value);
     }
-    const nb::object object_repr = nb::module_::import_("builtins").attr("object").attr("__repr__");
-    return !value.type().attr("__repr__").is(object_repr);
+    for (const char *name : {"datetime", "time"}) {
+        if (exactly(value, datetime.attr(name))) {
+            if (!plain_zone(value, timezone)) {
+                return std::nullopt;
+            }
+            return std::string(name) + ":" + repr_text(value);
+        }
+    }
+    return std::nullopt;
+}
+
+/// The walk of `plain_identity`: a stack of what is left to write.
+struct IdentityWalk {
+    /// What to write next: a value, or (no value) a literal.
+    struct Work {
+        nb::object value;
+        std::string text;
+    };
+    std::vector<Work> stack;
+    std::unordered_map<const void *, std::size_t> seen;
+    std::vector<nb::object> kept; // the containers walked stay alive
+    std::string out;
+
+    /// Write a value next.
+    void push(nb::object value) { stack.push_back({std::move(value), {}}); }
+
+    /// Write a literal next.
+    void literal(std::string text) { stack.push_back({nb::object(), std::move(text)}); }
+
+    /// Return a container's name: only exactly a tuple, list, dict or
+    /// frozenset is one.
+    static const char *container(nb::handle value) {
+        if (PyTuple_CheckExact(value.ptr()) != 0) {
+            return "tuple";
+        }
+        if (PyList_CheckExact(value.ptr()) != 0) {
+            return "list";
+        }
+        if (PyDict_CheckExact(value.ptr()) != 0) {
+            return "dict";
+        }
+        return PyFrozenSet_CheckExact(value.ptr()) != 0 ? "frozenset" : nullptr;
+    }
+
+    /// Return a container's items in the order they are written: a dict's
+    /// keys and values alternately.
+    static std::vector<nb::object> items_of(const nb::object &value, bool is_dict) {
+        std::vector<nb::object> items;
+        if (is_dict) {
+            for (const auto &[key, held] : nb::borrow<nb::dict>(value)) {
+                items.push_back(nb::borrow<nb::object>(key));
+                items.push_back(nb::borrow<nb::object>(held));
+            }
+            return items;
+        }
+        for (const nb::handle item : nb::borrow<nb::object>(value)) {
+            items.push_back(nb::borrow<nb::object>(item));
+        }
+        return items;
+    }
+
+    /// Write a frozenset's items when all are plain leaves, sorted.
+    /// @return Whether it did.
+    bool write_sorted_leaves(const std::vector<nb::object> &items) {
+        std::vector<std::string> leaves;
+        for (const nb::handle item : items) {
+            auto leaf = plain_leaf(item);
+            if (!leaf) {
+                return false;
+            }
+            leaves.push_back(std::move(*leaf));
+        }
+        std::ranges::sort(leaves);
+        for (const std::string &leaf : leaves) {
+            out += leaf + ',';
+        }
+        out += ']';
+        return true;
+    }
+
+    /// Open a container: write its name, and queue its items and its close.
+    void open(const nb::object &value, const char *name) {
+        seen.emplace(value.ptr(), seen.size());
+        kept.push_back(value);
+        out += std::string(name) + "[";
+        const std::vector<nb::object> items = items_of(value, std::string_view(name) == "dict");
+        if (std::string_view(name) == "frozenset" && write_sorted_leaves(items)) {
+            return;
+        }
+        literal("]");
+        for (std::size_t at = items.size(); at-- > 0;) {
+            literal(",");
+            push(items.at(at));
+        }
+    }
+
+    /// Write the next thing.
+    /// @return False when the value is not plain.
+    bool step() {
+        Work work = std::move(stack.back());
+        stack.pop_back();
+        if (!work.value.is_valid()) {
+            out += work.text;
+            return true;
+        }
+        if (const auto leaf = plain_leaf(work.value)) {
+            out += *leaf;
+            return true;
+        }
+        const char *name = container(work.value);
+        if (name == nullptr) {
+            return false;
+        }
+        if (const auto first = seen.find(work.value.ptr()); first != seen.end()) {
+            out += "@" + std::to_string(first->second);
+            return true;
+        }
+        open(work.value, name);
+        return true;
+    }
+
+    /// Walk everything.
+    /// @return False when a value is not plain.
+    bool run() {
+        while (!stack.empty()) {
+            if (!step()) {
+                return false;
+            }
+        }
+        return true;
+    }
+};
+
+/// Return a setting's identity: its value written out when it is made only
+/// of plain values (`plain_leaf`) in exactly a tuple, list, dict or
+/// frozenset, each container's class part of the text, so a list and a tuple
+/// of the same items differ. Any other value, a class's own `repr` being no
+/// promise of what it holds, has none. NaN settings are equal as an identity
+/// (`repr` prints them alike), and `-0.0` differs from `0.0`. A container
+/// met a second time, a cycle included, is written as a back-reference to
+/// its first place. The walk keeps its own stack, so no depth of nesting
+/// overflows the call stack (ADR 0098). A frozenset of plain leaves is
+/// written in sorted order, one with containers in its iteration order (a
+/// miss at worst, never a wrong answer). The GIL must be held.
+/// @param root The setting's value.
+/// @return The identity, or nothing when the value is not plain.
+std::optional<std::string> plain_identity(nb::handle root) {
+    IdentityWalk walk;
+    walk.push(nb::borrow<nb::object>(root));
+    return walk.run() ? std::optional<std::string>(std::move(walk.out)) : std::nullopt;
 }
 
 /// Return a step's class as its identity names it: its module, qualified
@@ -629,10 +805,10 @@ std::optional<nb::object> held_setting(const nb::object &held, nb::handle one, b
     return std::nullopt;
 }
 
-/// Return a Python step's identity: its class (`class_key`), and the repr
-/// of each `__init__` setting as the instance holds it under the
+/// Return a Python step's identity: its class (`class_key`), and the
+/// identity (`plain_identity`) of each `__init__` setting as the instance holds it under the
 /// parameter's name; nothing when a setting is not held so
-/// (`held_setting`), cannot key it (`keyed_by_repr`), or Python cannot read
+/// (`held_setting`), is not plain (`plain_identity`), or Python cannot read
 /// it. The GIL must be held.
 /// @param object The step.
 /// @return The identity, or nothing.
@@ -657,12 +833,13 @@ std::optional<std::string> identity_of(nb::handle object) {
                 continue; // self, *args, **kwargs
             }
             const auto value = held_setting(held, one, own_init);
-            if (!value || !keyed_by_repr(*value)) {
+            const auto setting = value ? plain_identity(*value) : std::nullopt;
+            if (!setting) {
                 return std::nullopt;
             }
             out += std::exchange(separator, ", ");
             const nb::object parameter_name = one.attr("name");
-            out += printable(nb::str(nb::handle(parameter_name))) + "=" + repr_text(*value);
+            out += printable(nb::str(nb::handle(parameter_name))) + "=" + *setting;
         }
         return out + ')';
     } catch (nb::python_error &error) {
@@ -873,7 +1050,7 @@ public:
     [[nodiscard]] std::optional<select::Selector> cols() const override { return settings_.cols; }
 
     /// Return the step's identity, read when first asked: its class and the
-    /// repr of its settings (`identity_of`).
+    /// plain settings (`identity_of`).
     [[nodiscard]] std::optional<std::string> identity() const override {
         const nb::gil_scoped_acquire acquire;
         if (!identity_) {
@@ -1507,6 +1684,30 @@ void step_method(const nb::object &step, const nb::handle &method) {
     });
 }
 
+/// Refuse a chain holding one step object twice (#126 G1): a step keeps what
+/// it learned on itself, so the second place would overwrite the first and
+/// `apply` would use one value for both. Decided by object identity, here in
+/// the bindings, where the chain is Python objects; before anything runs.
+/// A list inside the list is no step and `as_step` refuses it. The GIL must
+/// be held.
+/// @param steps The steps.
+/// @throws core::UserError Naming both positions.
+void refuse_repeated(const nb::list &steps) {
+    std::unordered_map<const void *, std::size_t> first;
+    for (std::size_t at = 1; const nb::handle one : steps) {
+        const auto [place, fresh] = first.emplace(one.ptr(), at);
+        if (!fresh) {
+            throw core::UserError(
+                std::format("The same step object is at positions {} and {} of the chain.",
+                            place->second, at),
+                "A step keeps what it learned on itself, so the later place would overwrite "
+                "the earlier one's and apply would use one set of values for both.",
+                "use two objects, such as copy.copy(step) for the second.");
+        }
+        ++at;
+    }
+}
+
 /// Return the steps of a list as the compositor sees them, each made with
 /// the GIL held.
 /// @param steps The steps.
@@ -1526,6 +1727,7 @@ std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
 /// @param data The data, any input `read` reads.
 /// @return What the chain learned.
 compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
+    refuse_repeated(steps);
     const RunLock run;
     const auto wrapped = wrapped_steps(steps);
     std::vector<const step::Step *> chain;
@@ -1852,6 +2054,7 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
 /// @return The relation, its conversion, or the path written.
 nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::object &out) {
     const Destination to = destination(out);
+    refuse_repeated(steps);
     const RunLock run;
     std::vector<std::unique_ptr<step::Step>> wrapped;
     std::vector<step::Values> values;

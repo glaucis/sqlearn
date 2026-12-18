@@ -4,6 +4,7 @@ runs and passes reported, and applied as one query; `learn` and `apply` of a
 step alone are a chain of one.
 """
 
+import copy
 from typing import ClassVar
 
 import _duckdb
@@ -14,7 +15,7 @@ from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import StepError
+from sqlearn.errors import SqlearnError, StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -462,3 +463,28 @@ def test_the_second_failing_step_of_a_run_is_named():
         "word Fix: check that the step's "
         "to_learn and to_apply suit the values in the data."
     )
+
+
+def test_the_same_step_object_twice_in_a_chain_is_refused():
+    """A step keeps what it learned on itself, so one object at two
+    positions would give both the second's values (#126 G1). Refused before
+    anything runs, naming both positions. Break: no check: the chain learns
+    and the second overwrites the first."""
+    source = table()
+    shared = sq.scale.standard()
+    for call in (engine.chain_learn, engine.chain_apply):
+        with pytest.raises(SqlearnError) as raised:
+            call([shared, sq.scale.standard(), shared], source)
+        message = str(raised.value)
+        assert "positions 1 and 3" in message
+        assert "Why:" in message
+        assert "Fix: use two objects" in message
+        assert "copy.copy(" in message
+    # Two objects are fine, as the Fix says.
+    engine.chain_learn([shared, copy.copy(shared)], source)
+
+
+def test_two_objects_of_one_setting_are_no_repeat():
+    """Equal steps are fine: only the same object is refused."""
+    source = table()
+    engine.chain_learn([sq.scale.standard(), sq.scale.standard()], source)

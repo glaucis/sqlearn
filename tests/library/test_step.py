@@ -6,7 +6,9 @@ Each step here is a user's own, in Python; its `to_learn` and `to_apply`
 are called by the engine through the bindings, which build the SQL in C++.
 """
 
+import copy
 import datetime
+import decimal
 import gc
 import threading
 import warnings
@@ -1242,3 +1244,135 @@ def test_a_name_missing_after_a_dynamic_step_is_refused_not_dropped():
         engine.chain_apply([imputer, doubling], holes, None)
     assert raised.value.position == 2
     assert "'gone', which does not reach it" in str(raised.value)
+
+
+class Printed:
+    """A setting whose class prints a constant, whatever it holds."""
+
+    def __init__(self, dynamic: bool) -> None:
+        """Hold whether a step using this setting is dynamic."""
+        self.dynamic = dynamic
+
+    def __repr__(self) -> str:
+        """Print the same text for every object."""
+        return "Printed"
+
+
+class Holder(sq.Step):
+    """A step whose kind a non-plain setting decides; counts its inspections."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, thing=None):
+        super().__init__(cols)
+        self.thing = thing
+
+    def to_apply(self, x, learned):
+        """One expression, or two outputs when the setting says so."""
+        type(self).calls += 1
+        if self.thing is not None and self.thing.dynamic:
+            return {"a": x, "b": x}
+        return x
+
+
+def test_a_setting_printing_a_constant_gives_no_shared_inspection():
+    """Two steps whose one setting prints the same text but differ in kind
+    are each inspected on their own (#126 G2). Break: key by any repr: the
+    second recalls the first's static."""
+    Holder.calls = 0
+    assert engine._step_kind(Holder(["age"], thing=Printed(False)), ages(1)) == "static"
+    assert engine._step_kind(Holder(["age"], thing=Printed(True)), ages(1)) == "dynamic"
+    assert Holder.calls == 2
+
+
+class Tagged(sq.Step):
+    """A step counting its inspections, with one setting."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, tag=None):
+        super().__init__(cols)
+        self.tag = tag
+
+    def to_apply(self, x, learned):
+        """Pass the column through."""
+        type(self).calls += 1
+        return x
+
+
+PLAIN = [
+    None,
+    True,
+    7,
+    1.5,
+    float("nan"),
+    "text",
+    b"bytes",
+    decimal.Decimal("1.10"),
+    datetime.datetime(2026, 1, 2, 3, 4, 5),
+    datetime.datetime(2026, 1, 2, tzinfo=datetime.UTC),
+    datetime.date(2026, 1, 2),
+    datetime.time(3, 4),
+    datetime.timedelta(days=2),
+    (1, "a", None),
+    [1, [2, (3,)]],
+    {"k": [1, 2], "j": {"x": 1.5}},
+    frozenset({1, 2, 3}),
+    frozenset({"b", "a"}),
+]
+
+
+@pytest.mark.parametrize("value", PLAIN, ids=repr)
+def test_plain_settings_are_remembered(value):
+    """A plain setting (and what holds only plain values) keys one inspection
+    a class and settings, however many equal steps. Break: no identity for
+    it: three inspections, not one."""
+    Tagged.calls = 0
+    for _ in range(3):
+        assert engine._step_kind(
+            Tagged(["age"], tag=copy.deepcopy(value)), ages(1)
+        ) == ("static")
+    assert Tagged.calls == 1
+
+
+def test_settings_that_differ_in_type_or_container_are_other_identities():
+    """1, True and 1.0 differ, so do a list and a tuple of the same items,
+    -0.0 and 0.0, and a str and a bytes. Break: key by equality: they share."""
+    Tagged.calls = 0
+    distinct = [1, True, 1.0, [1], (1,), -0.0, 0.0, "a", b"a", {1}.__class__([1])]
+    for value in distinct:
+        engine._step_kind(Tagged(["age"], tag=value), ages(1))
+    assert Tagged.calls == len(distinct)
+
+
+def test_a_self_containing_setting_is_walked_without_recursion():
+    """A list holding itself, and a list nested 100,000 deep, give an
+    identity by an explicit stack (ADR 0098) and do not crash."""
+    loop: list[object] = []
+    loop.append(loop)
+    deep: list[object] = []
+    for _ in range(100_000):
+        deep = [deep]
+    Tagged.calls = 0
+    for value in (loop, deep):
+        for _ in range(2):
+            engine._step_kind(Tagged(["age"], tag=value), ages(1))
+    assert Tagged.calls == 2
+
+
+def test_a_setting_of_another_class_is_inspected_each_time():
+    """A numpy scalar, a set, a subclass of int and a naive-looking object
+    are not plain: no identity. Break: key by repr: one inspection."""
+    import enum
+
+    import numpy as np
+
+    class Colour(enum.IntEnum):
+        RED = 1
+
+    Tagged.calls = 0
+    values = [np.float64(1.5), {1, 2}, Colour.RED, Printed(False)]
+    for value in values:
+        for _ in range(2):
+            engine._step_kind(Tagged(["age"], tag=value), ages(1))
+    assert Tagged.calls == 2 * len(values)
