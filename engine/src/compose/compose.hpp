@@ -412,17 +412,32 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 //                                             learning in a row (2.3 KB a
 //                                             step, 0.8 a level); 248 KB a
 //                                             lazy relation's read
-//   Windows, release               see #132
+//   Windows arm64, dev (Python,    4,506 B    20 KB static steps' learn;
+//   MSVC)                                     375 KB a learn of steps
+//                                             learning in a row (3.9 KB a
+//                                             step, 1.3 a level); 122 KB a
+//                                             lazy relation's read, 5,079 B
+//                                             a step at 30 and 80 steps;
+//                                             the main thread 1,975 KiB
+//                                             left
 //
-// The constants: the largest cost a level measured (3,458 B) times about
-// 1.55 (5.25 KiB), and a reserve about 1.25 times the largest fixed cost
-// measured (407 KB); AddressSanitizer's own, its frames about 4.1 times
-// larger, found by the compiler's own feature test, not a flag (only the C++
-// tests run sanitized: a constant covering both would refuse a 1 MiB
-// thread's chain past 35 levels in release). MSVC's dev build is
-// AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any chain
-// learned on a C++ test's main thread there (1 MiB on Windows); no compose
-// test runs on Windows today, and one that does runs on a larger thread.
+// A lazy relation's read is not linear in its depth: on macOS it grows 6,496
+// B a step from 20 to 55 steps and then stays at 423 KB from 70 to 90, a
+// fixed cost of DuckDB's that saturates (the reserve's), past which the
+// binder's level takes over; a slope of two lengths depends on the lengths.
+// Every total measured, at every length and place, is under half of
+// `stack_per_level` times its depth plus `stack_reserve`.
+//
+// The constants: the largest cost a level measured (5,079 B, Windows' read)
+// times about 1.5 (7.5 KiB), and a reserve about 1.25 times the largest fixed
+// cost measured (407 KB, Linux; Windows 375 KB); AddressSanitizer's own, its
+// frames about 4.1 times larger, found by the compiler's own feature test, not
+// a flag (only the C++ tests run sanitized: a constant covering both would
+// refuse a 1 MiB thread's chain past 35 levels in release). MSVC's dev build
+// is AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any
+// chain learned on a C++ test's main thread there (1 MiB on Windows); no
+// compose test runs on Windows today, and one that does runs on a larger
+// thread.
 #if defined(__SANITIZE_ADDRESS__)
 #define SQ_STACK_ADDRESS_SANITIZER 1
 #elif defined(__has_feature)
@@ -437,7 +452,7 @@ inline constexpr std::size_t stack_per_level = std::size_t{20} * 1024U;
 inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
 #else
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{5376};
+inline constexpr std::size_t stack_per_level = std::size_t{7680};
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif
@@ -447,10 +462,12 @@ inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 inline constexpr std::size_t small_stack = std::size_t{1} << 20U;
 
 /// What such a thread spends before a learn reads the stack left: its guard
-/// page, inside the size asked (16 KiB on macOS arm64, the largest of
-/// sqlearn's places; 4 KiB elsewhere), and the frames from its start to the
-/// check (under 1 KiB measured on macOS), with room.
-inline constexpr std::size_t small_stack_spent = std::size_t{24} * 1024U;
+/// page where the system takes it from the size asked (pages are 16 KiB on
+/// macOS arm64, 4 KiB elsewhere) and the frames from its start to the check
+/// (under 1 KiB on the seam's thread on macOS). An empirical margin, not a
+/// bound: a 1 MiB reader that spends more than this before the check sees
+/// the warning start a level or so later than the bound's refusal.
+inline constexpr std::size_t small_stack_spent = std::size_t{32} * 1024U;
 
 /// The depth of a statement a thread of a 1 MiB stack binds, its read
 /// included, under the bound above: the bound's own answer on such a thread

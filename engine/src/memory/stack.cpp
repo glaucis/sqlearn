@@ -109,8 +109,7 @@ std::optional<std::size_t> stack_used() {
         }
         const auto base = std::bit_cast<std::uintptr_t>(pages.BaseAddress);
         if (pages.State == MEM_COMMIT && (pages.Protect & PAGE_GUARD) == 0) {
-            return base >= high ? std::nullopt
-                                : std::optional<std::size_t>(static_cast<std::size_t>(high - base));
+            return static_cast<std::size_t>(high - base);
         }
         at = base + pages.RegionSize;
     }

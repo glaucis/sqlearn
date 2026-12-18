@@ -367,6 +367,11 @@ def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
     steps = deepest_allowed() + 1
     _, said = on_a_large_stack(lambda: deep_relation(steps, "d"))
     assert any("1 MiB stack" in one for one in said), said
+    # A relation is three levels deeper than its steps (the input and
+    # DuckDB's two levels beyond), so `WARNED_FROM - 3` steps first warn;
+    # the warning may start a few levels under the bound (its margin for a
+    # thread's guard page and start-up frames, `small_stack_spent`, 32 KiB,
+    # about 4 levels at 7.5 KiB a level): 8 steps is that with room.
     assert steps - 8 <= WARNED_FROM - 3
 
 
@@ -458,7 +463,7 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
             40,
             120,
         ),
-        ("read of a lazy relation", read, 30, 80),
+        ("read of a lazy relation", read, 20, 55),
     ]:
         low, high = measure(short), measure(long)
         measured.append((name, low, high))
