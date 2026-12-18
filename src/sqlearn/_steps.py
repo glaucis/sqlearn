@@ -92,7 +92,10 @@ class Step:
     once a column with the real learned values, besides the inspection's
     and learning's calls with placeholders, and keeps the expressions it
     returns, the same ones the steps after it learned on; ``apply`` builds
-    from those alone, calling none of the step's methods. A step changed
+    from those alone, calling none of the step's methods. ``to_learn`` is
+    called once a column for each learn, besides the inspection's calls the
+    first time a class and its settings are met in a session: once on the
+    first column, then once a column for the learned values' types. A step changed
     after ``learn`` (its settings, a global it reads) applies what it
     learned until it learns again.
 

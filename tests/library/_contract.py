@@ -7,6 +7,8 @@ answer (`assert_step_by_step`), a refusal naming the step and its position
 """
 
 import itertools
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -138,3 +140,28 @@ def bounded(work: Callable[[], object], seconds: float = 60) -> object:
     if errors:
         raise errors[0]
     return done[0] if done else None
+
+
+# Run in a child Python by `finishes_within`: the engine, as the tests load
+# it, before the case's own code.
+_CHILD_PREAMBLE = """
+import _duckdb
+import duckdb
+import sqlearn as sq
+from sqlearn import _native
+engine = _native.load(_duckdb.__file__)
+con = engine._connection()
+"""
+
+
+def finishes_within(code: str, seconds: float) -> None:
+    """Run `code` in a child Python (the engine loaded as `engine`, its
+    connection as `con`), bounded at `seconds`: a case too slow to finish
+    raises `subprocess.TimeoutExpired`, the child killed, never a thread
+    left running in the test's own process."""
+    subprocess.run(
+        [sys.executable, "-c", _CHILD_PREAMBLE + code],
+        check=True,
+        timeout=seconds,
+        capture_output=True,
+    )

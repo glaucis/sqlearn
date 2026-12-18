@@ -26,10 +26,26 @@ sq_pytest_files(
         "test_chain.py": {"imports_sqlearn": True},
         # The session crosses the engine's binding: sqlearn is imported.
         "test_config.py": {"imports_sqlearn": True},
+        # The step contract's columns and schema under every input (#126);
+        # the helper beside it; its 10,000-column cases, strict xfails on
+        # #127 bounded at 120 s each, in the full tier.
+        "test_contract_columns.py": {
+            "imports_sqlearn": True,
+            "slow": True,
+            "data": ["_contract.py"],
+        },
         # The step contract's declarations under every input (#126); the
         # helper, beside the tests that use it.
         "test_contract_declarations.py": {
             "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
+        # The step contract's `to_apply` under every input (#126); the
+        # helper beside it; its 10,000-output case, a strict xfail on #127
+        # bounded at 120 s, in the full tier.
+        "test_contract_to_apply.py": {
+            "imports_sqlearn": True,
+            "slow": True,
             "data": ["_contract.py"],
         },
         # The step contract's `to_learn` under every input (#126); the
