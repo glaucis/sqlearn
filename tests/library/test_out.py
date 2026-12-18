@@ -21,7 +21,7 @@ import pytest
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import SqlearnError
+from sqlearn.errors import SqlearnError, StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -193,6 +193,65 @@ def test_the_sessions_default_out_is_used(tmp_path):
     assert read_back(path, "read_parquet") == [(2,), (3,)]
     sq.set_config(out=None)
     assert isinstance(plus_one().apply(numbers()), duckdb.DuckDBPyRelation)
+
+
+def logged(run) -> list[str]:
+    """Return the messages of DuckDB's query log while `run` runs."""
+    con = engine._connection()
+    con.execute("CALL truncate_duckdb_logs()")
+    con.execute("CALL enable_logging('QueryLog')")
+    try:
+        run()
+        return [
+            message
+            for (message,) in con.sql(
+                "SELECT message FROM duckdb_logs WHERE type = 'QueryLog'"
+            ).fetchall()
+        ]
+    finally:
+        con.execute("CALL disable_logging()")
+
+
+def test_a_file_output_binds_its_query_once(tmp_path):
+    """Writing a file runs the apply query once, as the tree of its
+    ``COPY ... TO`` (logged with no text), never printed or prepared first.
+    Break: check the query as a relation's is before writing: a tree and
+    its text are logged beside the write."""
+    path = str(tmp_path / "once.parquet")
+    messages = logged(lambda: plus_one().apply(numbers(), out=sq.out.parquet(path)))
+    applies = [m for m in messages if m == "" or m.startswith("WITH ")]
+    assert applies == [""], messages
+    assert read_back(path, "read_parquet") == [(2,), (3,)]
+
+
+def test_a_step_duckdb_refuses_is_named_when_writing_a_file(tmp_path):
+    """A step whose SQL DuckDB refuses is named as when no file is written,
+    and no file is left. Break: report the write's error as the file's."""
+    bad = sq.Step(to_apply=lambda x: duckdb.FunctionExpression("no_such_function", x))
+    path = tmp_path / "bad.parquet"
+    with pytest.raises(StepError) as raised:
+        bad.apply(numbers(), out=sq.out.parquet(path))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value).startswith(
+        "step (step 1) builds SQL that DuckDB refuses. Why: Catalog Error: "
+        "Scalar Function with name no_such_function does not exist!"
+    )
+    assert not path.exists()
+
+
+def test_a_file_in_a_missing_folder_is_refused_naming_the_path(tmp_path):
+    """A folder that does not exist fails the write, naming the path.
+    Break: run the steps' diagnosis and report nothing when it finds none."""
+    path = str(tmp_path / "missing" / "out.parquet")
+    with pytest.raises(SqlearnError) as raised:
+        plus_one().apply(numbers(), out=sq.out.parquet(path))
+    assert not isinstance(raised.value, StepError)
+    assert str(raised.value).startswith(
+        f"DuckDB could not write the file '{path}'. Why: "
+    )
+    assert str(raised.value).endswith(
+        "Fix: check that its folder exists and can be written, or choose another path."
+    )
 
 
 @pytest.mark.parametrize("out", ["excel", "Pandas", "", 3])

@@ -13,6 +13,9 @@
 #include "core/error.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+// steps::Part, the type of Fill::aggregate set to nothing below:
+// include-what-you-use counts it used, misc-include-cleaner does not.
+#include "steps/scale.hpp" // IWYU pragma: keep
 
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
@@ -31,6 +34,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 // std::function, the type of Part::build and of a repr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <functional> // IWYU pragma: keep
@@ -644,6 +648,66 @@ TEST_CASE("a dict with the indicator is refused", "[steps][impute]") {
     } catch (const UserError &error) {
         CHECK(error.message().starts_with("sq.impute got the dict {'a': 'median'} and "
                                           "indicator=True."));
+    }
+}
+
+TEST_CASE("the imputer's settings refused when made", "[steps][impute]") {
+    // A constant of a type no fill value has, past the checks of check_fill
+    // (a caller building a Fill itself): each constructor refuses it.
+    const std::string refused =
+        "sq.impute got value=[1], which is not a fill value. Why: a fill value is an aggregate "
+        "(sq.agg.median), its name ('median'), a constant (0, 'unknown') or None. Fix: give one of "
+        "those; for a value per column, give a dict as the first argument.";
+    const Fill list{.is = Fill::Is::constant,
+                    .aggregate = std::nullopt,
+                    .constant = duckdb::Value::LIST({duckdb::Value::INTEGER(1)}),
+                    .repr = "[1]",
+                    .named = false,
+                    .literal = false};
+    try {
+        const Impute one(std::nullopt, list, false, std::nullopt);
+        FAIL("the constant was not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message() == refused);
+    }
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("a", fill(text("median")));
+    by_column.emplace_back("b", list);
+    try {
+        const Impute dict(std::move(by_column), false, std::nullopt);
+        FAIL("the dict's constant was not refused");
+    } catch (const UserError &error) {
+        CHECK(error.message() == refused);
+    }
+    // A constant of a type a fill value has is made.
+    const Fill zero{.is = Fill::Is::constant,
+                    .aggregate = std::nullopt,
+                    .constant = duckdb::Value::INTEGER(0),
+                    .repr = "0",
+                    .named = false,
+                    .literal = false};
+    CHECK(Impute(std::nullopt, zero, false, std::nullopt).name() == "constant");
+}
+
+TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
+    Given::Item yes = item(Given::Is::boolean, "True");
+    yes.boolean = true;
+    CHECK(sq::steps::check_indicator(yes));
+    CHECK_FALSE(sq::steps::check_indicator(item(Given::Is::boolean, "False")));
+    // ASSUMPTION: by its kind, not its truth: a truthy text or number too.
+    for (const auto &[given, shown] : {std::pair{item(Given::Is::text, "'no'", "no"), "'no'"},
+                                       std::pair{item(Given::Is::number, "1"), "1"},
+                                       std::pair{item(Given::Is::other, "None"), "None"}}) {
+        try {
+            (void)sq::steps::check_indicator(given);
+            FAIL("the indicator was not refused");
+        } catch (const UserError &error) {
+            CHECK(error.message() ==
+                  std::format("sq.impute got indicator={}, which is not True or False. Why: "
+                              "indicator says whether to add a column marking where values were "
+                              "missing. Fix: give indicator=True or indicator=False.",
+                              shown));
+        }
     }
 }
 

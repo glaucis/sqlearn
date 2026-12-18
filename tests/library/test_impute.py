@@ -541,6 +541,40 @@ def test_a_dict_with_the_indicator_is_refused():
     )
 
 
+@pytest.mark.parametrize(
+    ("indicator", "shown"), [("no", "'no'"), (None, "None"), (1, "1")]
+)
+def test_an_indicator_that_is_not_a_bool_is_refused(indicator, shown):
+    """`indicator` is True or False: any other value, even a truthy one, is
+    refused naming it, for a dict too. Break: read it by its truth: 'no'
+    and 1 add the indicator, None leaves it out."""
+    expected = (
+        f"sq.impute got indicator={shown}, which is not True or False. Why: "
+        "indicator says whether to add a column marking where values were "
+        "missing. Fix: give indicator=True or indicator=False."
+    )
+    for make in (
+        lambda: sq.impute(indicator=indicator),
+        lambda: sq.impute.mean("a", indicator=indicator),
+        lambda: sq.impute({"a": "median"}, indicator=indicator),
+    ):
+        with pytest.raises(SqlearnError) as error:
+            make()
+        assert str(error.value) == expected
+
+
+def test_an_indicator_changed_to_no_bool_is_refused_at_learn():
+    """An indicator changed after the step was made is checked again by
+    learn. Break: read the attribute by its truth at learn."""
+    imputer = sq.impute.median("age")
+    imputer.indicator = "yes"  # ty: ignore[invalid-assignment]
+    with pytest.raises(SqlearnError) as error:
+        imputer.learn(people())
+    assert str(error.value).startswith(
+        "sq.impute got indicator='yes', which is not True or False."
+    )
+
+
 def test_a_scaler_after_the_indicator_waits_one_run():
     """The imputer with the indicator is dynamic and writes each column it
     reads back, so a scaler after it learns in the next run, from the filled

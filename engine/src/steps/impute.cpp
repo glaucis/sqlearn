@@ -423,6 +423,16 @@ Fill check_fill(const GivenFill &given, bool constant) {
     return out;
 }
 
+bool check_indicator(const agg::Given::Item &given) {
+    if (given.is == agg::Given::Is::boolean) {
+        return given.boolean;
+    }
+    throw core::UserError(
+        std::format("sq.impute got indicator={}, which is not True or False.", given.repr()),
+        "indicator says whether to add a column marking where values were missing.",
+        "give indicator=True or indicator=False.");
+}
+
 void check_dict_indicator(bool indicator, const agg::Repr &dict) {
     if (!indicator) {
         return;

@@ -160,6 +160,29 @@ def test_a_step_defining_learn_is_refused_when_its_class_is_made():
     assert raised.value.position == 0
 
 
+def test_a_guard_checks_every_class_of_the_mro():
+    """A mixin defining `apply` is refused when a step's class takes it in,
+    named as the class defining it, whatever the mixin's place in the MRO.
+    Break: the guard reads the new class's own `__dict__` alone."""
+
+    class Mixin:
+        def apply(self, data):
+            return data
+
+    # ASSUMPTION: after sq.Step too, where sq.Step's own apply shadows it:
+    # every class but sq.Step is checked, wherever it stands.
+    for bases in [(Mixin, sq.Step), (sq.Step, Mixin)]:
+        with pytest.raises(StepError) as raised:
+            type("Clipped", bases, {})
+        assert str(raised.value) == (
+            "Mixin defines apply, which reads data and is sqlearn's own. Why: "
+            "inside a step, what to learn is to_learn, and how to apply it is "
+            "to_apply. Fix: rename apply to to_apply."
+        )
+        assert raised.value.step == "Mixin"
+        assert raised.value.position == 0
+
+
 def test_apply_before_learn_is_refused():
     """A step that learns, applied before `learn`, is refused."""
     with pytest.raises(StepError) as raised:

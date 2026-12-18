@@ -1155,14 +1155,16 @@ nb::object fill_setting(nb::handle value, bool constant) {
 /// @param cols The columns given.
 /// @param value The fill value, or a dict of column to fill value.
 /// @param constant Whether the value was given to `sq.impute.constant`.
-/// @param indicator The `indicator` setting.
+/// @param indicator The `indicator` setting, refused unless a bool
+///     (steps::check_indicator).
 /// @return `(cols, value)`.
-nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant, bool indicator) {
+nb::tuple impute_settings(nb::handle cols, nb::handle value, bool constant, nb::handle indicator) {
     return guarded([&] {
+        const bool indicated = steps::check_indicator(classify(indicator));
         if (constant || !is_mapping(value)) {
             return nb::make_tuple(cols, fill_setting(value, constant));
         }
-        steps::check_dict_indicator(indicator, [value] { return repr_text(value); });
+        steps::check_dict_indicator(indicated, [value] { return repr_text(value); });
         std::vector<std::string> keys;
         nb::list names;
         nb::dict stored;
@@ -1207,7 +1209,7 @@ steps::Fill fill_of(nb::handle setting) {
 std::unique_ptr<step::Step> impute_of(nb::handle object, Settings settings) {
     const nb::object value = nb::getattr(object, "value", py_str("median"));
     const bool indicator =
-        nb::cast<bool>(nb::bool_(nb::getattr(object, "indicator", nb::bool_(false))));
+        steps::check_indicator(classify(nb::getattr(object, "indicator", nb::bool_(false))));
     if (!is_mapping(value)) {
         return std::make_unique<steps::Impute>(std::move(settings.cols), fill_of(value),
                                                settings.keep, std::move(settings.suffix),
@@ -1417,28 +1419,42 @@ Read read_data(const nb::object &data, bool learning) {
     return {.source = std::move(source), .sql = std::move(sql)};
 }
 
+/// Say whether a class is `sq.Step` itself, which defines `learn` and
+/// `apply`. The GIL must be held.
+/// @param cls The class.
+/// @return True for `sqlearn._steps.Step`.
+bool is_step_itself(nb::handle cls) {
+    return nb::getattr(cls, "__module__", nb::none()).equal(py_str("sqlearn._steps")) &&
+           nb::getattr(cls, "__qualname__", nb::none()).equal(py_str("Step"));
+}
+
 /// Refuse the class guard's cases: a class extending one of sqlearn's own
 /// steps (a base of it, not the class itself, names a C++ step in
-/// `_sqlearn_native`), and a step's class defining `learn` or `apply`.
+/// `_sqlearn_native`), and a class of its MRO but `sq.Step` defining `learn`
+/// or `apply`, named as the class defining it: a mixin's is refused too.
+/// The MRO is walked in a loop, any length (ADR 0098).
 /// @param cls The class being made.
 void step_class(const nb::handle &cls) {
     guarded([&] {
         const auto name = utf8(cls.attr("__name__"), "class name");
         bool itself = true;
         for (const nb::handle base : cls.attr("__mro__")) {
-            if (std::exchange(itself, false)) {
-                continue;
-            }
             const nb::object own = base.attr("__dict__");
-            if (nb::cast<bool>(own.attr("__contains__")(native_attribute))) {
+            if (!std::exchange(itself, false) &&
+                nb::cast<bool>(own.attr("__contains__")(native_attribute))) {
                 step::refuse_builtin_subclass(name, utf8(base.attr("__name__"), "class name"));
             }
         }
-        std::vector<std::string> names;
-        for (const nb::handle one : cls.attr("__dict__")) {
-            names.push_back(printable(nb::str(one)));
+        for (const nb::handle base : cls.attr("__mro__")) {
+            if (is_step_itself(base)) {
+                continue;
+            }
+            std::vector<std::string> names;
+            for (const nb::handle one : base.attr("__dict__")) {
+                names.push_back(printable(nb::str(one)));
+            }
+            step::refuse_reserved(utf8(base.attr("__name__"), "class name"), names);
         }
-        step::refuse_reserved(name, names);
         // Each class its own number, never reused: two classes of one name
         // are two identities, and an inspection is never recalled for a
         // class it was not made for.
@@ -1806,18 +1822,20 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         compose::Inspections &memory = session().inspections();
         const auto statement =
             compose::apply_chain(connection, input, chain, values, false, &memory, kinds);
-        // Checked as the relation's is, so a step's error reads the same
-        // whatever the output; a file is then written from the tree.
+        // A relation's query checked and printed; a file's written from the
+        // tree, bound once, by its COPY. Either refused, each step's stage
+        // is bound alone, the last's too, to name the step refused (ADR
+        // 0075), so a step's error reads the same whatever the output; a
+        // file whose steps all bind failed as a file.
         try {
-            text = compose::apply_sql(*statement, connection);
+            if (to.file) {
+                compose::write(connection, *statement, to.file->path, to.file->format);
+            } else {
+                text = compose::apply_sql(*statement, connection);
+            }
         } catch (const core::UserError &) {
-            // Only after DuckDB refused it: each step's stage bound alone,
-            // the last's too, names the step refused (ADR 0075).
             (void)compose::apply_chain(connection, input, chain, values, true, &memory, kinds);
             throw;
-        }
-        if (to.file) {
-            compose::write(connection, *statement, to.file->path, to.file->format);
         }
     }
     if (to.file) {
@@ -2003,9 +2021,11 @@ std::optional<std::pair<std::string, std::string>> setting(const nb::object &hel
 
 /// Return the call that builds a step, for its `repr`: the engine's own
 /// step's choice, else its kind (`sq.scale.standard`) or a user's class
-/// called with its settings by keyword. A setting changed after the step was
-/// made to one refused prints by keyword too: a `repr` never raises, and
-/// `learn` refuses it. The GIL must be held.
+/// called with its settings by keyword. The engine's own step is built only
+/// when a setting differs from its default: with none, its kind called with
+/// nothing is the call. A setting changed after the step was made to one
+/// refused prints by keyword too: a `repr` never raises, and `learn`
+/// refuses it. The GIL must be held.
 /// @param step The step.
 /// @param settings The settings differing from their defaults.
 /// @return The call.
@@ -2014,6 +2034,9 @@ std::string call_of(const nb::object &step,
     const auto kind = native_kind(step);
     if (!kind) {
         return group::call_repr(kind_of(step), {}, settings);
+    }
+    if (settings.empty()) {
+        return group::call_repr("sq." + *kind, {}, settings);
     }
     std::unique_ptr<step::Step> native;
     try {
@@ -2184,11 +2207,11 @@ void add_steps(nb::module_ &m) {
                   "tuple[object, object, object]"),
           "Check a scaler's center, spread and feature_range, each as the step stores it.");
     m.def("impute_settings", &impute_settings, nb::arg("cols").none(), nb::arg("value").none(),
-          nb::arg("constant"), nb::arg("indicator"),
+          nb::arg("constant"), nb::arg("indicator").none(),
           nb::sig("def impute_settings(cols: object, value: object, constant: bool, "
-                  "indicator: bool) -> tuple[object, object]"),
-          "Check an imputer's columns and fill value (a dict of them too, refused with the\n"
-          "indicator), each as the step stores it.");
+                  "indicator: object) -> tuple[object, object]"),
+          "Check an imputer's indicator (a bool), columns and fill value (a dict of them\n"
+          "too, refused with the indicator), each as the step stores it.");
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
     m.def("_step_kind", &step_kind, nb::arg("step"), nb::arg("data"),

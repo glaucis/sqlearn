@@ -128,6 +128,13 @@ void check_dict_cols(std::span<const std::string> keys,
                      const std::optional<std::vector<std::string>> &cols, bool has_cols,
                      const agg::Repr &dict, const agg::Repr &cols_repr);
 
+/// Check the `indicator` setting: True or False, never a value read by its
+/// truth.
+/// @param given The value given, as the bindings classify it.
+/// @return The setting.
+/// @throws core::UserError For any value but a bool.
+[[nodiscard]] bool check_indicator(const agg::Given::Item &given);
+
 /// Refuse a dict of fill values given with the indicator (the old
 /// `Impute`'s check): a dict step is one static step.
 /// @param indicator The `indicator` setting.
