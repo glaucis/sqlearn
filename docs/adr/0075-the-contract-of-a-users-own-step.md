@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [custom-steps, step-contract, static-dynamic, error-reporting, pipeline, sql]
-summary: "Consolidates earlier ADRs into one accepted contract for user-written steps: static/dynamic classification, declaration and inspection rules, failure diagnosis, and the declared properties keeps_inputs and copies_inputs."
-related: [docs/adr/0102-the-apis-names.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, old_python/src/sqlearn/_step.py, old_python/src/sqlearn/_diagnose.py]
-mdindex: [type=0fc814, tags=c96e1d, related=52a370, qmd=6a38d6, summary=98019a]
-qmd: {metadata: {type: adr, tags: [custom-steps, step-contract, static-dynamic, error-reporting, pipeline, sql], archived: false}}
+tags: [custom-steps, static-dynamic, step-contract, learn-apply, inspection, error-diagnosis, cpp-rewrite]
+summary: "Consolidates the contract for user-written steps: how they are classified static or dynamic, declared or inspected, how failures are located, and the extra declarations (keeps_inputs, copies_inputs, hooks, learned-value passing)."
+related: [docs/adr/0102-the-apis-names.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, tests/public_api.txt]
+mdindex: [type=0fc814, tags=21db10, related=f2badc, qmd=2b1774, summary=a375fe]
+qmd: {metadata: {type: adr, tags: [custom-steps, static-dynamic, step-contract, learn-apply, inspection, error-diagnosis, cpp-rewrite], archived: false}}
 ---
 # 0075: The contract of a user's own step
 

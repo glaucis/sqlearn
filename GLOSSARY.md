@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [glossary, terminology, sqlearn, duckdb, data-key, pipeline, engine]
-summary: "Glossary defining sqlearn's domain terms such as recipe, data key, sign, write count, native engine, kernel, selector and aggregate, in the sense the code and docs use them."
-mdindex: [type=edb465, tags=eaecb4, summary=ea4619, qmd=100ade]
-qmd: {metadata: {type: note, tags: [glossary, terminology, sqlearn, duckdb, data-key, pipeline, engine], archived: false}}
+tags: [glossary, terminology, sqlearn, duckdb, pipeline, engine, steps]
+summary: "A glossary defining the domain terms used in the sqlearn codebase and docs, such as recipe, data key, sign, selector, static and dynamic step, run, pass and native engine."
+mdindex: [type=edb465, tags=431b7c, summary=75ed95, qmd=31d185]
+qmd: {metadata: {type: note, tags: [glossary, terminology, sqlearn, duckdb, pipeline, engine, steps], archived: false}}
 ---
 # Glossary
 
