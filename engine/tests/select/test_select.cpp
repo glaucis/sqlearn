@@ -146,6 +146,27 @@ TEST_CASE("JSON, printed JSON, is text by its id", "[select]") {
     CHECK_FALSE(Selector::numeric().may_match(ty("JSON")));
 }
 
+TEST_CASE("a name in cols is found as DuckDB finds a column", "[select]") {
+    const Schema columns{{"age", ty("INTEGER")}, {"City", ty("VARCHAR")}};
+    // Exactly, else whatever the case, when one column matches.
+    CHECK(Selector::cols({"age"}).resolve(columns) == std::vector<std::string>{"age"});
+    CHECK(Selector::cols({"AGE", "city"}).resolve(columns) ==
+          std::vector<std::string>{"age", "City"});
+    CHECK(Selector::cols({"AGE"}).unmatched(columns).empty());
+    // A name matching nothing is left out of resolve and listed unmatched.
+    CHECK(Selector::cols({"gone", "age"}).resolve(columns) == std::vector<std::string>{"age"});
+    CHECK(Selector::cols({"gone", "age"}).unmatched(columns) == std::vector<std::string>{"gone"});
+    // Exact beats case: `a` and `A` both present, each name finds its own.
+    const Schema both{{"a", ty("INTEGER")}, {"A", ty("INTEGER")}};
+    CHECK(Selector::cols({"A"}).resolve(both) == std::vector<std::string>{"A"});
+    // Two columns match by case alone, neither exactly: ambiguous, so unmatched.
+    const Schema twins{{"aB", ty("INTEGER")}, {"Ab", ty("INTEGER")}};
+    CHECK(Selector::cols({"AB"}).resolve(twins).empty());
+    CHECK(Selector::cols({"AB"}).unmatched(twins) == std::vector<std::string>{"AB"});
+    // Other rules list nothing unmatched.
+    CHECK(Selector::numeric().unmatched(columns).empty());
+}
+
 TEST_CASE("selectors resolve in schema order", "[select]") {
     const auto numeric = Selector::numeric();
     const auto text = Selector::string();

@@ -17,6 +17,7 @@
 
 #include "core/expects.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enums/cte_materialize.hpp"
@@ -548,10 +549,12 @@ std::string value_slot(std::size_t slot) {
     return std::format("v{}", slot);
 }
 
-std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema) {
-    std::vector<std::string> columns = step.inputs(schema);
-    for (std::string &column : columns) {
+std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema,
+                                   bool unmatched) {
+    std::vector<std::string> columns;
+    for (const std::string &column : step.inputs(schema)) {
         if (std::ranges::find(schema, column, &step::Field::name) != schema.end()) {
+            columns.push_back(column);
             continue;
         }
         // As DuckDB finds a column: whatever the case it is asked in, under
@@ -559,8 +562,12 @@ std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &s
         const duckdb::Identifier asked(column);
         const auto found = std::ranges::find_if(
             schema, [&](const step::Field &field) { return asked == field.name; });
-        if (found != schema.end()) {
-            column = found->name;
+        columns.push_back(found != schema.end() ? found->name : column);
+    }
+    if (unmatched) {
+        if (const auto cols = step.cols()) {
+            const auto names = cols->unmatched(step::selectable(schema));
+            columns.insert(columns.end(), names.begin(), names.end());
         }
     }
     return columns;
@@ -908,7 +915,7 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
     const Known &known = known_->at(index);
     if (applied_all_ && known.check) {
         const auto now =
-            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
+            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_, true); });
         if (now != known.columns) {
             built_.mismatch = index;
             return false;
@@ -938,7 +945,7 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
 
 bool Walk::learn_or_wait(Placed &placed, std::size_t index, bool read_after) {
     placed.columns =
-        detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
+        detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_, true); });
     if (applied_all_) {
         refuse_missing(placed);
     }
@@ -1004,7 +1011,7 @@ bool Walk::apply_fresh(Placed &placed) {
     const auto nothing = [](std::size_t) { return step::Learned::constants({}); };
     if (applied_all_) {
         placed.columns =
-            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_); });
+            detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_, true); });
         refuse_missing(placed);
         stages_.apply(placed, nothing, std::nullopt);
         return true;
@@ -1111,7 +1118,6 @@ Built Walk::build() && {
 
 Probe Walk::probes(std::size_t last) && {
     Probe probe;
-    auto &out = probe.statements;
     const std::size_t stop = end();
     if (last >= stop) {
         return probe;
@@ -1125,7 +1131,7 @@ Probe Walk::probes(std::size_t last) && {
         visit(index, index + 1 < stop);
     }
     if (built_.mismatch) {
-        out.clear();
+        probe.statements.clear();
         return probe;
     }
     const step::Step &step = step_at(last);
@@ -1134,7 +1140,7 @@ Probe Walk::probes(std::size_t last) && {
         built_.learners.back().stage) {
         std::vector<expr::Tree> star;
         star.push_back(duckdb::make_uniq<duckdb::StarExpression>());
-        out.push_back(stages_.statement(detail::select(
+        probe.statements.push_back(stages_.statement(detail::select(
             std::move(star), detail::stage_ref(stage_name(position, step.name(), true)))));
     }
     const detail::Frame &frame = stages_.frame();
@@ -1144,7 +1150,7 @@ Probe Walk::probes(std::size_t last) && {
         for (const std::string &held : frame.held) {
             items.push_back(detail::col(frame.stage, held));
         }
-        out.push_back(every_value(
+        probe.statements.push_back(every_value(
             stages_.statement(detail::select(std::move(items), detail::stage_ref(frame.stage)))));
     }
     return probe;

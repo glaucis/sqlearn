@@ -675,9 +675,12 @@ void refuse_missing(const Placed &placed);
 /// A name no column matches is left as the step gave it.
 /// @param step The step.
 /// @param schema The columns reaching it.
+/// @param unmatched Also list each name the step's `cols` gives that no
+///     column matches, so a caller that applies refuses it as a column that
+///     does not reach the step (a name is never dropped in silence).
 /// @return `step.inputs(schema)`, spelt as the data does.
-[[nodiscard]] std::vector<std::string> inputs_in(const step::Step &step,
-                                                 const step::Schema &schema);
+[[nodiscard]] std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema,
+                                                 bool unmatched = false);
 
 /// Return whether a step's learning holds any value, so it has a learn stage.
 /// @param learning What `to_learn` gave for each column the step reads.

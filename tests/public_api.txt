@@ -1,4 +1,8 @@
 sqlearn.Config(out: 'object | None' = None, connection: 'duckdb.DuckDBPyConnection | None' = None, memory: 'int | None' = None) -> None
+sqlearn.Impute(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, value: object = 'median', indicator: bool = False, keep: bool = False, suffix: str | None = None) -> None
+sqlearn.OneHot(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, keep: bool = False) -> None
+sqlearn.Scale(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, center: sqlearn.agg.Aggregate | str | None = 'default', spread: sqlearn.agg.Aggregate | str | None = 'default', feature_range: tuple[float, float] | list[float] | str | None = 'default', keep: bool = False, suffix: str | None = None) -> None
+sqlearn.Selector: nb_type
 sqlearn.Step(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, to_learn: collections.abc.Callable[[duckdb._expression.Expression], collections.abc.Mapping[str, duckdb._expression.Expression]] | None = None, to_apply: collections.abc.Callable[..., object] | None = None, keep: bool = False, suffix: str | None = None) -> None
 sqlearn.__version__: str
 sqlearn.agg: module

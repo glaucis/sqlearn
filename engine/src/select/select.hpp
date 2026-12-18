@@ -80,10 +80,18 @@ public:
     [[nodiscard]] static Selector string();
 
     /// Return the names this selector chooses, in schema order. A name given
-    /// to cols but absent from the schema is left out.
+    /// to cols is matched exactly; failing that, as DuckDB finds a column,
+    /// whatever the case, when exactly one column matches. A name matching
+    /// no column is left out.
     /// @param schema The columns, in order.
     /// @return The chosen names.
     [[nodiscard]] std::vector<std::string> resolve(const Schema &schema) const;
+
+    /// Return the names of a selector of names alone that match no column,
+    /// exactly or by DuckDB's case rule with exactly one column.
+    /// @param schema The columns, in order.
+    /// @return The names given, in the order given; none for any other rule.
+    [[nodiscard]] std::vector<std::string> unmatched(const Schema &schema) const;
 
     /// Return the names a selector of names alone lists (`cols('a', 'b')`),
     /// so a planner can tell whether a name it asks is not known yet.

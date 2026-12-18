@@ -81,7 +81,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                       .columns = {},
                       .schema = schema};
         placed.columns =
-            detail::as_step(placed, [&] { return detail::inputs_in(step, placed.schema); });
+            detail::as_step(placed, [&] { return detail::inputs_in(step, placed.schema, true); });
         detail::refuse_missing(placed);
         const detail::Frame before = stages.frame();
         const std::size_t mark = stages.mark();

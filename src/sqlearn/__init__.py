@@ -22,15 +22,15 @@ _native.load(_duckdb.__file__)
 
 from sqlearn import agg, errors, fn, out
 from sqlearn._config import Config, get_config, set_config
-from sqlearn._selectors import Selector as Selector
-from sqlearn._selectors import cols
-from sqlearn._steps import Impute as Impute
-from sqlearn._steps import OneHot as OneHot
-from sqlearn._steps import Scale as Scale
-from sqlearn._steps import Step, encode, impute, scale
+from sqlearn._selectors import Selector, cols
+from sqlearn._steps import Impute, OneHot, Scale, Step, encode, impute, scale
 
 __all__ = [
     "Config",
+    "Impute",
+    "OneHot",
+    "Scale",
+    "Selector",
     "Step",
     "__version__",
     "agg",

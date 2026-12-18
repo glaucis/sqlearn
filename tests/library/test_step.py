@@ -1115,3 +1115,52 @@ def test_numpy_bools_are_bools():
     imputer = sq.impute(indicator=yes).learn(holes)
     assert relation(imputer.apply(holes)).columns == ["age", "age_missing"]
     sq.impute(indicator=no).learn(holes)
+
+
+def named(column: str, *values: int) -> duckdb.DuckDBPyRelation:
+    """Return a relation of one column spelt as given."""
+    rows = ", ".join(f"({v})" for v in values)
+    made = engine._connection().sql(f'SELECT * FROM (VALUES {rows}) v("{column}")')
+    assert isinstance(made, duckdb.DuckDBPyRelation)
+    return made
+
+
+def test_a_name_in_cols_learned_and_applied_in_another_case():
+    """A literal name in `cols` matches the column it names exactly, else the
+    one column DuckDB finds for it whatever the case: learned on `age` and
+    applied to `Age`, learned on `Age` and applied to `age`, and `cols="Age"`
+    learned on `age`. Break: match the name exactly: each learns or applies
+    nothing, silently."""
+    one = Clip(["age"]).learn(named("age", 1, 100))
+    assert relation(one.apply(named("Age", 500))).fetchall() == [(100,)]
+    other = Clip(["Age"]).learn(named("age", 1, 100))
+    assert other.learned.low == {"age": 1}
+    assert relation(other.apply(named("age", 500))).fetchall() == [(100,)]
+    back = Clip("Age").learn(named("Age", 1, 100))
+    assert relation(back.apply(named("age", 500))).fetchall() == [(100,)]
+
+
+def test_a_step_that_learns_nothing_follows_the_case_rule_in_cols():
+    """A step learning nothing, with `cols=["age"]`, applies to `Age`. Break:
+    exact matching: the column comes back unchanged."""
+    double = sq.Step(["age"], to_apply=lambda x: x * 2)
+    assert relation(double.apply(named("Age", 4))).fetchall() == [(8,)]
+
+
+def test_a_name_in_cols_matching_no_column_is_refused_naming_the_step():
+    """A literal name matching no column, in any case, is refused at learn and
+    at apply, naming the step and its position, not dropped in silence. Break:
+    drop it: the step learns nothing and returns the data unchanged."""
+    with pytest.raises(StepError) as raised:
+        Clip(["gone"]).learn(named("age", 1, 2))
+    assert (raised.value.step, raised.value.position) == ("clip", 1)
+    assert "'gone', which does not reach it" in str(raised.value)
+    learned = Clip(["age"]).learn(named("age", 1, 2))
+    with pytest.raises(StepError) as raised:
+        learned.apply(named("other", 3))
+    assert raised.value.step == "clip"
+    double = sq.Step(["gone"], to_apply=lambda x: x * 2)
+    with pytest.raises(StepError) as raised:
+        double.apply(named("age", 4))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert "'gone', which does not reach it" in str(raised.value)
