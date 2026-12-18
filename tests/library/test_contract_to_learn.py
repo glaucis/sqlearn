@@ -629,3 +629,82 @@ def test_to_learn_raising_what_stops_raises_it_as_raised(raised):
         engine.chain_learn([sq.scale.standard(), learning(raising)()], numbers())
     assert caught.value is raised
     assert not isinstance(caught.value, StepError)
+
+
+def method_property(name: str, raised: BaseException) -> type:
+    """Return a step class whose `name` (`to_learn` or `to_apply`) is a
+    property raising `raised` when read."""
+
+    def read(self):
+        raise raised
+
+    return type(
+        "Reading",
+        (Top,),
+        {name: property(read)},
+    )
+
+
+@pytest.mark.parametrize("name", ["to_learn", "to_apply"])
+def test_a_method_read_through_a_property_that_raises_is_refused(name):
+    """`to_learn` or `to_apply` a property raising ValueError: the step's
+    own error, naming it, its position and the method, the error its cause;
+    never read as a step that learns nothing. Break: nanobind's getattr
+    default: the step learns nothing and applies unchanged."""
+    raised = ValueError("no method today")
+    error = assert_refused(
+        learn_second(method_property(name, raised), numbers()),
+        step="step",
+        position=2,
+        says=name,
+    )
+    assert error.__cause__ is raised
+
+
+@pytest.mark.parametrize("name", ["to_learn", "to_apply"])
+def test_a_method_read_through_a_property_raising_the_interrupt_raises_it(name):
+    """`to_learn` or `to_apply` a property raising KeyboardInterrupt: the
+    interrupt, as raised. Break: the getattr default swallows it."""
+    raised = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt) as caught:
+        learn_second(method_property(name, raised), numbers())()
+    assert caught.value is raised
+
+
+@pytest.mark.parametrize(
+    "raised",
+    [ValueError("no name"), KeyboardInterrupt()],
+    ids=["ValueError", "interrupt"],
+)
+def test_default_name_read_through_a_property_that_raises_passes_it_through(raised):
+    """`default_name` a property that raises: what it raised reaches the
+    caller unchanged, as a `default_name()` that raises does (the step has
+    no name to give). Break: the getattr default names the step "step"."""
+    cls = method_property("default_name", raised)
+    with pytest.raises(type(raised)) as caught:
+        learn_second(cls, numbers())()
+    assert caught.value is raised
+
+
+def test_learned_values_read_through_an_attribute_hook_that_raises_is_refused():
+    """A step whose `__getattribute__` raises ValueError when sqlearn reads
+    what it learned: the step's own error, naming it, the error its cause;
+    never "has not learned yet". Break: the getattr default: "not
+    learned"."""
+
+    class Hooked(Top):
+        armed = False
+
+        def __getattribute__(self, attribute):
+            if attribute == "_sqlearn_learned" and object.__getattribute__(
+                self, "armed"
+            ):
+                raise ValueError("hooked")
+            return object.__getattribute__(self, attribute)
+
+    source = numbers()
+    step = Hooked()
+    step.learn(source)
+    step.armed = True
+    error = assert_refused(lambda: step.apply(source), step="step", position=1)
+    assert isinstance(error.__cause__, ValueError)

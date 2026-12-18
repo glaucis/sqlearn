@@ -451,6 +451,26 @@ std::string_view article(std::string_view type) {
     return !type.empty() && vowels.contains(type.front()) ? "n" : "";
 }
 
+/// Read an attribute of a step's as Python's `getattr(step, name, None)`
+/// reads it (#126): an AttributeError is none; any other error, the user's
+/// interrupt included, is thrown as Python raised it, for the caller to
+/// name the step or let it stop. The GIL must be held.
+/// @param object The step.
+/// @param attribute The attribute.
+/// @return It, or none when it is missing.
+/// @throws nb::python_error What reading it raised, but an AttributeError.
+nb::object attribute_or_none(nb::handle object, const char *attribute) {
+    nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
+    if (!got.is_valid()) {
+        if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            throw nb::python_error();
+        }
+        PyErr_Clear();
+        return nb::none();
+    }
+    return got;
+}
+
 /// Return a step's name, as a pipeline names a step given alone: its
 /// `default_name()`, "step" for `sq.Step` itself (the old
 /// `Step.default_name`), a subclass's own when it overrides it; "step" for an
@@ -462,7 +482,8 @@ std::string_view article(std::string_view type) {
 ///     UTF-8 cannot hold, naming the step's class (position 0: no chain
 ///     holds it yet).
 std::string default_name(nb::handle step) {
-    const nb::object method = nb::getattr(step, "default_name", nb::none());
+    // As `default_name()`'s own raise, an error reading it passes through.
+    const nb::object method = attribute_or_none(step, "default_name");
     if (method.is_none()) {
         return "step";
     }
@@ -1025,6 +1046,37 @@ auto reading_answer(const Caller &caller, const Read &read) -> decltype(read()) 
 /// @return The call.
 std::string call_text(const nb::object &step);
 
+/// Refuse a step whose attribute raised while sqlearn read it (#126): the
+/// user's interrupt, a SystemExit or a MemoryError stops as raised
+/// (`core::Stop`); any other error is the step's, its cause kept. Call it
+/// while handling the error. The GIL must be held.
+/// @param error What reading it raised.
+/// @param attribute The attribute.
+/// @param cls The step's class's name.
+/// @param name The step's name.
+/// @throws core::StepError At position 0, for the caller to place.
+[[noreturn]] void refuse_read(const nb::python_error &error, const char *attribute,
+                              const std::string &cls, const std::string &name) {
+    if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+        throw core::Stop(std::current_exception());
+    }
+    std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
+    std::throw_with_nested(core::StepError(
+        std::format("{}.{} raised {} when read: {}.", cls, attribute, type, first_line_of(error)),
+        std::format("the step's own code raised it: sqlearn reads step.{} as "
+                    "getattr(step, name, None) reads it, a declaration then by its truth.",
+                    attribute),
+        std::format("correct the step's {} so that reading it does not raise.", attribute), name,
+        0));
+}
+
+/// Return an attribute as read, for `declared_as`.
+/// @param given It.
+/// @return It.
+nb::object as_read(const nb::object &given) {
+    return given;
+}
+
 /// Read one of a step's declarations as Python's `getattr(step, name, None)`
 /// reads it, then by its truth when asked: an attribute missing
 /// (AttributeError) is none; the user's interrupt, a SystemExit or a
@@ -1045,28 +1097,9 @@ template <class Read>
 auto declared_as(nb::handle object, const char *attribute, const std::string &cls,
                  const std::string &name, const Read &read) -> decltype(read(nb::object())) {
     try {
-        nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
-        if (!got.is_valid()) {
-            if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
-                throw nb::python_error();
-            }
-            PyErr_Clear();
-            return read(nb::none());
-        }
-        return read(got);
+        return read(attribute_or_none(object, attribute));
     } catch (const nb::python_error &error) {
-        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
-            throw core::Stop(std::current_exception());
-        }
-        std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
-        std::throw_with_nested(core::StepError(
-            std::format("{}.{} raised {} when read: {}.", cls, attribute, type,
-                        first_line_of(error)),
-            "the step's own code raised it: sqlearn reads a declaration as "
-            "getattr(step, name, None) reads it, then by its truth.",
-            std::format("correct the step's {}: give True, False or None, or leave it unset.",
-                        attribute),
-            name, 0));
+        refuse_read(error, attribute, cls, name);
     }
 }
 
@@ -1102,8 +1135,7 @@ Declarations declarations_of(nb::handle object, const std::string &cls, const st
     } else if (is_static) {
         out.kind = *is_static ? step::Kind::stable : step::Kind::dynamic;
     }
-    const nb::object creates =
-        declared_as(object, "creates", cls, name, [](const nb::object &given) { return given; });
+    const nb::object creates = declared_as(object, "creates", cls, name, as_read);
     if (!creates.is_none()) {
         out.creates = created_type(creates, cls, name);
     }
@@ -1124,8 +1156,9 @@ public:
     /// @param object The step, an instance of `sq.Step`.
     explicit PyStep(nb::handle object)
         : object_(nb::borrow(object)), class_(type_kind(object)), name_(default_name(object)),
-          settings_(settings_of(object)), to_learn_(nb::getattr(object, "to_learn", nb::none())),
-          to_apply_(nb::getattr(object, "to_apply", nb::none())),
+          settings_(settings_of(object)),
+          to_learn_(declared_as(object, "to_learn", class_, name_, as_read)),
+          to_apply_(declared_as(object, "to_apply", class_, name_, as_read)),
           two_(to_apply_.is_none() || takes_learned(to_apply_)),
           declarations_(declarations_of(object, class_, name_)) {}
     PyStep(const PyStep &) = delete;
@@ -1793,7 +1826,14 @@ template <class Work> auto refusing_reentry(nb::handle step, int position, const
 /// @param step The step.
 /// @return Its learned values, or null before `learn`.
 const BoundLearned *learned_of(nb::handle step) {
-    const nb::object held = nb::getattr(step, learned_attribute, nb::none());
+    // Read as a declaration is (#126): an error reading it is the step's,
+    // never "not learned"; its name is asked only then.
+    nb::object held;
+    try {
+        held = attribute_or_none(step, learned_attribute);
+    } catch (const nb::python_error &error) {
+        refuse_read(error, learned_attribute, type_kind(step), default_name(step));
+    }
     if (held.is_none() || !nb::isinstance<BoundLearned>(held)) {
         return nullptr;
     }
