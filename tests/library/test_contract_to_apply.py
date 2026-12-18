@@ -21,7 +21,6 @@ import numpy as np
 import pytest
 
 import sqlearn as sq
-from sqlearn.errors import StepError
 from tests.library._contract import (
     assert_refused,
     assert_step_by_step,
@@ -174,13 +173,15 @@ def test_to_apply_returning_random_draws_on_each_read():
 
 
 def test_to_apply_returning_a_lambda_is_refused():
-    """A bare SQL lambda is no column: DuckDB refuses it, and so does
-    sqlearn, naming the step and its position. Break: let DuckDB's binder
+    """A bare SQL lambda is no column: DuckDB reads `z -> z` outside a call
+    as the column `z`, which is not there, and sqlearn names the step and
+    its position. Break: let DuckDB's binder
     error through unnamed."""
     assert_refused(
         learn_and_apply_last(applying(lambda x, learned: SQL("z -> z")), numbers()),
         step="step",
         position=2,
+        says="column 'z'",
     )
 
 
@@ -202,6 +203,7 @@ def test_to_apply_returning_an_empty_dict_on_every_column_is_refused():
         learn_and_apply_last(applying(lambda x, learned: {}), numbers()),
         step="step",
         position=2,
+        says="SELECT list is empty",
     )
 
 
@@ -261,6 +263,23 @@ class Named(sq.Step):
     def to_apply(self, x, learned):
         """`<column>_t<top>`."""
         return {f"t{int(learned.top)}": x - learned.top}
+
+
+def test_an_output_named_as_an_input_column_or_but_for_case_is_numbered():
+    """Data holding `a_c` and `A_D`; a step on `a` labelling its outputs `c`
+    and `d`: each final name, `a_c` and `a_d`, is taken by an input column
+    (the second but for case), so both are numbered `a_c_2` and `a_d_2`,
+    the input columns keep theirs, the step-by-step answer. Break: compare
+    names exactly: `a_d` is kept beside `A_D`, which DuckDB refuses as one
+    name twice."""
+    source = make(
+        "clash", 'SELECT 1.0::DOUBLE AS a, 7.0::DOUBLE AS a_c, 8.0::DOUBLE AS "A_D"'
+    )
+    cls = applying(lambda x, learned: {"c": x + 1.0, "d": x + 2.0})
+    chain = assert_step_by_step(lambda: [cls(cols=["a"]), Seen()], source)
+    out = relation(engine.chain_apply(chain, source))
+    assert out.columns == ["a_c_2", "a_d_2", "a_c", "A_D"]
+    assert out.fetchall() == [(2.0, 3.0, 7.0, 8.0)]
 
 
 def test_an_output_named_as_an_earlier_steps_output_is_numbered():
@@ -372,7 +391,7 @@ LOGIC: dict[str, Callable[[Any], float]] = {
     "an f-string": lambda v: float(len(f"{v}")),
     "str()": lambda v: float(len(str(v))),
     "repr()": lambda v: float(len(repr(v))),
-    "hash()": lambda v: float(hash(v) % 7),
+    "hash()": lambda v: float(hash(v)),
     "a dict key": lambda v: {v: 1.0}[v],
     "is None": lambda v: 1.0 if v is None else 0.0,
     "isinstance": lambda v: 1.0 if isinstance(v, float) else 0.0,
@@ -383,8 +402,10 @@ LOGIC: dict[str, Callable[[Any], float]] = {
 # What each kind ends in: the number added to each column (the real value
 # 1.0 seen, or an expression seen by a static step), or "refused".
 # A static step gets expressions (spec §4.2): logic needing the value is
-# refused as a declared-static step needing it (G5), and `is None`,
-# `isinstance` and a dict key see an expression, not 1.0. A dynamic step
+# refused as a declared-static step needing it (G5). KNOWN (ADR 0103, #129):
+# `is None`, `isinstance` and a dict key see the expression, not 1.0, and
+# Python's `is` and `isinstance` cannot be intercepted, so a static or an
+# undeclared step answers for the expression, silently. A dynamic step
 # gets Python values: a float has no len, iteration or index (the step's
 # own TypeError, refused). An undeclared step is inspected: where the
 # answer depends on the value it is dynamic, else static.
@@ -424,7 +445,7 @@ EXPECTED: dict[str, dict[str, float | str]] = {
         "an f-string": 3.0,
         "str()": 3.0,
         "repr()": 3.0,
-        "hash()": float(hash(1.0) % 7),
+        "hash()": float(hash(1.0)),
         "a dict key": 1.0,
         "is None": 0.0,
         "isinstance": 1.0,
@@ -438,11 +459,10 @@ EXPECTED["undeclared"] = {
     else EXPECTED["dynamic"][name]
     for name in LOGIC
 }
-# ASSUMPTION: `hash()` of an expression is Python's identity hash, so the
-# inspection's two calls of an undeclared step hashing `learned.top` give two
-# answers (refused as nondeterministic), unless the two draws agree modulo 7
-# (about one time in 7), when it is found dynamic and gives its answer.
-EXPECTED["undeclared"]["hash()"] = "refused, or dynamic's answer"
+# `hash()` of an expression is Python's identity hash: an undeclared step
+# hashing `learned.top` gives two answers to the inspection's two calls, and
+# is refused as nondeterministic.
+EXPECTED["undeclared"]["hash()"] = "refused"
 
 
 @pytest.mark.parametrize("name", list(LOGIC))
@@ -460,20 +480,14 @@ def test_python_logic_on_a_learned_value_ends_in_its_kinds_answer(kind, name):
     logic = LOGIC[name]
     cls = applying(lambda x, learned: x + sq.fn.const(logic(learned.top)), attributes)
     expected = EXPECTED[kind][name]
-    if expected == "refused, or dynamic's answer":
-        refused: list[StepError] = []
-        try:
-            learn_second(cls, source)()
-        except StepError as error:
-            refused.append(error)
-        if refused:
-            message = str(refused[0])
-            assert (refused[0].step, refused[0].position) == ("step", 2), message
-            assert "two different answers" in message, message
-            return
-        expected = EXPECTED["dynamic"][name]
     if expected == "refused":
-        assert_refused(learn_second(cls, source), step="step", position=2)
+        nondeterministic = (kind, name) == ("undeclared", "hash()")
+        assert_refused(
+            learn_second(cls, source),
+            step="step",
+            position=2,
+            says="two different answers" if nondeterministic else None,
+        )
         return
     chain = assert_step_by_step(lambda: [sq.scale.standard(), cls(), Seen()], source)
     assert isinstance(expected, float)

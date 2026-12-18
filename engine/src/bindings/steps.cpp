@@ -1373,6 +1373,12 @@ private:
             nb::object applied = stoppable(caller("to_apply"), [&] {
                 const nb::object given = inside_of(x, learned, false, read);
                 learned.forget_reads();
+                // Held until the next call, so the next call's objects are
+                // new ones, never the same memory again: a step answering
+                // by their identity (`hash()`, `id()`) answers otherwise on
+                // the inspection's repeat, and is found nondeterministic
+                // every time, not by the allocator's chance (#126).
+                previous_ = nb::make_tuple(xs, given);
                 return to_apply_(xs, given);
             });
             if (!read->empty()) {
@@ -1431,6 +1437,9 @@ private:
     Declarations declarations_;
     /// The identity, once read; nothing inside when the step has none.
     mutable std::optional<std::optional<std::string>> identity_;
+    /// The column and learned values the last call on references was given
+    /// (`applied_with`).
+    mutable nb::object previous_;
 };
 
 /// A step whose every method is another step's own, for a wrapper to
