@@ -3,8 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-18 · Branch: `main`, pushed with G3 Parts 1 to 3 (Tomas,
-2026-12-18: "after that merge all to main and push all"); the branches
+Updated: 2026-12-18 · Branch: `main`, pushed with G3 Parts 1 to 3 at
+`ce1489a1` (Tomas, 2026-12-18: "after that merge all to main and push all";
+GitHub green on the five places); ahead of GitHub by docs alone (Part 4's
+plan in full, the docs index), pushed with Part 4; the branches
 `g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept
 until he says to delete them
 
@@ -935,11 +937,13 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
-- **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all
-  to main and push all"): on the branch, `just check local all`, `just
-  validate local preprocessing`, `just verify local` and `just loop` (macOS,
-  Linux arm64, Windows arm64) passed before the merge. Part 4's plan written
-  (`docs/plans/2026-12-18-native-engine-g3-part-4.md`).
+- **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all to
+  main and push all"): on the branch, `just check local all`,
+  `just validate local preprocessing`, `just verify local` and `just loop`
+  (macOS, Linux arm64, Windows arm64) passed before the merge; after the push
+  the Checks, Site and Push runs (50207692622, the five places) were green. Part
+  4's plan written in full (`docs/plans/2026-12-18-native-engine-g3-part-4.md`,
+  his "Yes. Write plan."), from the code as Part 3 built it.
 
 - **G3 Part 2, merged into `main`** (2026-12-17, `77f517e5`, his "merge all
   to main ... do NOT push"): after the merge, on `main`, `just check local
