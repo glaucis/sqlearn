@@ -267,6 +267,72 @@ def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
     assert Failing.calls == 1
 
 
+class Selective(sq.Step):
+    """Undeclared: it learns nothing on `a`, so the inspection, on the first
+    column, finds it static; on `b` it learns a spread and tests its truth,
+    so learning finds it dynamic there."""
+
+    def to_learn(self, x):
+        """Learn nothing on `a`, the spread elsewhere."""
+        return {} if str(x) == '"a"' else {"std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """Keep `a`; divide the others by their spread, unless it is zero."""
+        if str(x) == '"a"':
+            return x
+        if learned.std == 0:
+            return x - x
+        return x / learned.std
+
+
+def test_a_step_found_dynamic_while_learning_applies_as_it_learned():
+    """A step inspected static that learning finds dynamic on the real
+    columns is applied as it learned: its `to_apply` gets the real values.
+    Break: apply by the inspection's kind: `if learned.std == 0` raises on
+    a constant expression."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES (1.0::DOUBLE, 1.0::DOUBLE), (2.0, 3.0), (3.0, 8.0)) "
+        "v(a, b)"
+    )
+    assert engine._step_kind(Selective(), data) == "static"
+    step = Selective()
+    engine.chain_learn([step], data)
+    out = engine.chain_apply([step], data, "numpy")
+    b = np.array([1.0, 3.0, 8.0])
+    assert out["a"].tolist() == [1.0, 2.0, 3.0]
+    np.testing.assert_allclose(out["b"], b / b.std(), rtol=1e-15)
+
+
+class Mistaken(sq.Step):
+    """Undeclared, with a genuine mistake in `to_apply`; it counts its
+    calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Read a name that does not exist."""
+        type(self).calls += 1
+        return x + undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
+
+
+def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply():
+    """The inspection calls `to_apply` once and, as it raised, counts the
+    step dynamic; learning a dynamic step does not apply it; `apply` calls
+    it once, with the real values, and its NameError reaches the user.
+    Break: retry a failed call: three calls."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
+    Mistaken.calls = 0
+    step = Mistaken().learn(data)
+    assert Mistaken.calls == 1
+    with pytest.raises(NameError):
+        step.apply(data)
+    assert Mistaken.calls == 2
+
+
 def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
     """The imputer with its indicator is dynamic and keeps each column it
     reads (keeps_inputs): a one-hot of the text columns after it knows the

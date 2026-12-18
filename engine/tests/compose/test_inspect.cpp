@@ -170,6 +170,41 @@ private:
     bool both_;
 };
 
+/// A step learning `low` over every column whose `to_apply` needs its value
+/// on `city` alone: inspected on `age`, the first column, it is static.
+class Choosy final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "choosy"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        std::vector<std::string> out;
+        out.reserve(schema.size());
+        for (const Field &field : schema) {
+            out.push_back(field.name);
+        }
+        return out;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        Learns learns;
+        learns.push_back({.name = "low", .aggregate = sq::expr::call("min", std::move(args))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        if (x.name == "city" && learned.value("low") == nullptr) {
+            throw std::runtime_error("low is not known yet");
+        }
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<std::string> identity() const override { return "choosy"; }
+};
+
 /// The columns reaching a step: `age` and `city`.
 Schema reaching() {
     return {{.name = "age", .type = duckdb::LogicalType::DOUBLE},
@@ -285,4 +320,29 @@ TEST_CASE("an interrupt during an inspection stops it and is not remembered",
     // Asked again, each is inspected again, never answered from memory.
     CHECK_THROWS_AS(kind_of(stopped, reaching(), memory), sq::core::Stop);
     CHECK(stopped.calls() == 2);
+}
+
+TEST_CASE("a step learning finds dynamic is applied as it learned, its inspection kept",
+          "[compose][inspect]") {
+    // Nothing in its run reads it, so learning asks its to_apply on the real
+    // columns, with references, and records what it found for apply; the
+    // inspection's memory, keyed by class and settings, keeps its answer.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const auto input = sq::compose::input(con, "SELECT 1.0 AS age, 'a' AS city");
+    Inspections memory;
+    const Choosy choosy;
+    REQUIRE(kind_of(choosy, reaching(), memory) == Kind::stable);
+    const Pass pass;
+    const std::array<const sq::step::Step *, 2> steps{&pass, &choosy};
+    const auto learning = sq::compose::learn_chain(con, input, steps, memory);
+    REQUIRE(learning.kinds.size() == 2);
+    CHECK_FALSE(learning.kinds.at(0).has_value());
+    CHECK(learning.kinds.at(1) == Kind::dynamic);
+    // A step whose to_apply builds from references learned as static.
+    const auto ages = sq::compose::input(con, "SELECT 1.0 AS age");
+    const Probe plain(Gives::expression);
+    const std::array<const sq::step::Step *, 1> alone{&plain};
+    CHECK(sq::compose::learn_chain(con, ages, alone, memory).kinds.at(0) == Kind::stable);
+    CHECK(kind_of(choosy, reaching(), memory) == Kind::stable);
 }

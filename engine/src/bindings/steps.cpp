@@ -153,9 +153,11 @@ public:
     /// @param step The step's name, for printing.
     /// @param values What it learned, by column.
     /// @return Them.
-    static BoundLearned of_step(std::string step, step::Values values) {
+    static BoundLearned of_step(std::string step, step::Values values,
+                                std::optional<step::Kind> learned_as = std::nullopt) {
         BoundLearned learned(Kind::step);
         learned.step_ = std::move(step);
+        learned.learned_as_ = learned_as;
         learned.values_ = std::make_shared<const step::Values>(std::move(values));
         return learned;
     }
@@ -178,13 +180,15 @@ public:
 
     BoundLearned(const BoundLearned &other)
         : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
-          column_name_(other.column_name_), entries_(other.entries_), read_(other.read_) {
+          column_name_(other.column_name_), entries_(other.entries_), read_(other.read_),
+          learned_as_(other.learned_as_) {
         ++live_learned;
     }
     BoundLearned(BoundLearned &&other) noexcept
         : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
           column_(other.column_), column_name_(std::move(other.column_name_)),
-          entries_(std::move(other.entries_)), read_(std::move(other.read_)) {
+          entries_(std::move(other.entries_)), read_(std::move(other.read_)),
+          learned_as_(other.learned_as_) {
         ++live_learned;
     }
     BoundLearned &operator=(const BoundLearned &) = delete;
@@ -194,6 +198,10 @@ public:
     /// Return the values, for `apply`.
     /// @return What the step learned, by column; null inside `to_apply`.
     [[nodiscard]] const std::shared_ptr<const step::Values> &values() const { return values_; }
+
+    /// Return the kind the step learned as, for `apply` (`Learning::kinds`).
+    /// @return It; none when not known.
+    [[nodiscard]] std::optional<step::Kind> learned_as() const { return learned_as_; }
 
     /// Return a learned name's value: a dict keyed by column for a step's,
     /// the Python value for a column's, the expression (or list) inside
@@ -357,6 +365,8 @@ private:
     std::vector<Entry> entries_;
     /// Inside `to_apply`, where the last name read is written, when asked.
     std::shared_ptr<std::string> read_;
+    /// A step's: the kind it learned as, for `apply`.
+    std::optional<step::Kind> learned_as_;
 };
 
 /// Say whether a value is an instance of `collections.abc.Mapping`.
@@ -1491,7 +1501,8 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     for (std::size_t at = 0; const nb::handle step : steps) {
         nb::setattr(step, learned_attribute,
                     nb::cast(BoundLearned::of_step(wrapped.at(at)->name(),
-                                                   std::move(learning.values.at(at)))));
+                                                   std::move(learning.values.at(at)),
+                                                   learning.kinds.at(at))));
         ++at;
     }
     return learning;
@@ -1536,6 +1547,8 @@ nb::dict chain_learn(const nb::list &steps, const nb::object &data) {
 struct Applying {
     std::optional<std::vector<std::string>> columns;
     step::Values values;
+    /// The kind the step learned as; none for one that learns nothing.
+    std::optional<step::Kind> learned_as;
 };
 
 /// Return what `apply` writes in for a step.
@@ -1551,7 +1564,9 @@ Applying applying(const nb::object &step) {
     if (learned == nullptr) {
         refuse_not_learned(probe->name());
     }
-    Applying out{.columns = std::vector<std::string>(), .values = *learned->values()};
+    Applying out{.columns = std::vector<std::string>(),
+                 .values = *learned->values(),
+                 .learned_as = learned->learned_as()};
     for (const auto &column : out.values) {
         out.columns->push_back(column.column);
     }
@@ -1756,11 +1771,14 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     const RunLock run;
     std::vector<std::unique_ptr<step::Step>> wrapped;
     std::vector<step::Values> values;
+    std::vector<std::optional<step::Kind>> kinds;
     std::optional<std::vector<std::string>> first;
     wrapped.reserve(steps.size());
     values.reserve(steps.size());
+    kinds.reserve(steps.size());
     for (const nb::handle one : steps) {
-        auto [columns, learned] = applying(nb::borrow<nb::object>(one));
+        auto [columns, learned, learned_as] = applying(nb::borrow<nb::object>(one));
+        kinds.push_back(learned_as);
         if (wrapped.empty()) {
             first = columns;
         }
@@ -1787,7 +1805,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         }
         compose::Inspections &memory = session().inspections();
         const auto statement =
-            compose::apply_chain(connection, input, chain, values, false, &memory);
+            compose::apply_chain(connection, input, chain, values, false, &memory, kinds);
         // Checked as the relation's is, so a step's error reads the same
         // whatever the output; a file is then written from the tree.
         try {
@@ -1795,7 +1813,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         } catch (const core::UserError &) {
             // Only after DuckDB refused it: each step's stage bound alone,
             // the last's too, names the step refused (ADR 0075).
-            (void)compose::apply_chain(connection, input, chain, values, true, &memory);
+            (void)compose::apply_chain(connection, input, chain, values, true, &memory, kinds);
             throw;
         }
         if (to.file) {

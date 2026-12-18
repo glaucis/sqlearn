@@ -175,6 +175,12 @@ struct Learning {
     Runs runs;
     std::vector<Pass> passes;
     std::vector<step::Values> values;
+    /// The kind each step learned as: dynamic where the data showed it so
+    /// (a step inspected static whose `to_apply` needed its values on the
+    /// real columns), which the inspection's memory, keyed by class and
+    /// settings, does not hold; none for a step that learned nothing.
+    /// `apply_chain` applies a step as it learned.
+    std::vector<std::optional<step::Kind>> kinds;
 };
 
 /// Learn a chain in runs (spec §4.4, ADR 0074): the planner's runs
@@ -245,6 +251,9 @@ learn_statement(duckdb::Connection &con, const Input &input,
 ///     a dynamic step's `to_apply` takes its values as values, a static
 ///     step's as exact-typed constants (spec §4.2). None counts an
 ///     undeclared step static.
+/// @param kinds The kind each step learned as (`Learning::kinds`), in
+///     chain order, used before its declaration and the inspection; empty,
+///     or none for a step, when not known.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
@@ -256,7 +265,7 @@ learn_statement(duckdb::Connection &con, const Input &input,
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every = false,
-            Inspections *memory = nullptr);
+            Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {});
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

@@ -597,6 +597,26 @@ void apply_learning(Stages &stages, const Placed &placed, const ToLearn &learnin
         stage ? std::optional<std::string>(learn_stage) : std::nullopt);
 }
 
+/// Call a step's `to_apply` on each column it reads with references into its
+/// learn stage, building nothing: whether it builds from references.
+/// @param placed The step.
+/// @param learning What it learns, by column.
+/// @param stage Its learn stage, if any.
+void try_apply(const Placed &placed, const ToLearn &learning,
+               const std::optional<LearnStage> &stage) {
+    const std::string learn_stage = stage_name(placed.position, placed.name, true);
+    const step::Learns none;
+    std::size_t slot = 0;
+    for (std::size_t column = 0; column < placed.columns.size(); ++column) {
+        const step::Learns &learns = stage ? learning.at(column) : none;
+        const auto field =
+            std::ranges::find(placed.schema, placed.columns.at(column), &step::Field::name);
+        SQ_EXPECTS(field != placed.schema.end());
+        (void)placed.step->to_apply(*field, learned_of(learn_stage, learns, slot));
+        slot += learns.size();
+    }
+}
+
 /// Drop the values a step keeps to itself (step::Learn::hidden) from what
 /// it learned, each column's entry kept, empty or not.
 /// @param values What it learned, by column, in its slots' order.
@@ -683,6 +703,10 @@ struct Known {
     /// Whether it was not applied in the run it learned in: a dynamic step,
     /// or one the data showed dynamic.
     bool dynamic = false;
+    /// Whether its `to_apply` needs its values as values (`as_values`): a
+    /// dynamic step, or an undeclared one whose `to_apply` failed on
+    /// references to them though nothing in its run read it.
+    bool as_values = false;
     /// Whether it learned past a step not applied, so the columns it reads
     /// are checked again once every step before it applies.
     bool check = false;
@@ -700,6 +724,7 @@ struct Learner {
     Placed placed;
     std::optional<LearnStage> stage;
     bool dynamic;
+    bool as_values;
     bool check;
 };
 
@@ -896,12 +921,24 @@ bool Walk::learn(Placed &placed, std::size_t index, bool read_after) {
             dynamic = !applied;
         }
     }
+    // A step nothing in the run reads was not applied in it: whether its
+    // to_apply needs its values on these columns is asked now, without a
+    // stage, so `apply` gives them as values (Learning::kinds); its runs do
+    // not change.
+    bool as_values = dynamic;
+    if (!as_values && !read_after && !step.declared()) {
+        as_values = !detail::unless_refused([&] {
+                         try_apply(placed, learning, stage);
+                         return true;
+                     }).has_value();
+    }
     // A static step last in the run is applied as far as the run goes:
     // nothing in it reads its output.
     built_.learners.push_back({.index = index,
                                .placed = placed,
                                .stage = std::move(stage),
                                .dynamic = dynamic,
+                               .as_values = as_values,
                                .check = !applied_all_});
     if (!applied) {
         unapplied(placed, dynamic);
@@ -1079,6 +1116,7 @@ std::vector<Pass> take(duckdb::Connection &con, Built &built, int run, std::vect
         one = {.learned = true,
                .run = run,
                .dynamic = learner.dynamic,
+               .as_values = learner.as_values,
                .check = learner.check,
                .columns = learner.placed.columns,
                .values = {},
@@ -1114,8 +1152,9 @@ void tell(std::span<const step::Step *const> steps, const std::vector<Known> &kn
 /// Return what a chain learned: the runs as they ran, the passes, and each
 /// step's values, what it keeps to itself dropped once it was told.
 Learning finish(const Runs &plan, std::vector<Known> known, std::vector<Pass> passes) {
-    Learning out{.runs = plan, .passes = std::move(passes), .values = {}};
+    Learning out{.runs = plan, .passes = std::move(passes), .values = {}, .kinds = {}};
     out.values.reserve(known.size());
+    out.kinds.reserve(known.size());
     for (std::size_t index = 0; Known &one : known) {
         StepRuns &ran = out.runs.steps.at(index++);
         if (one.learned) {
@@ -1123,6 +1162,10 @@ Learning finish(const Runs &plan, std::vector<Known> known, std::vector<Pass> pa
             ran.apply_run = one.run + (one.dynamic ? 1 : 0);
             out.runs.feed_run = std::max(out.runs.feed_run, ran.apply_run);
         }
+        out.kinds.push_back(one.learned ? std::optional<step::Kind>(one.dynamic || one.as_values
+                                                                        ? step::Kind::dynamic
+                                                                        : step::Kind::stable)
+                                        : std::nullopt);
         out.values.push_back(one.slots ? drop_hidden(std::move(one.values), *one.slots)
                                        : std::move(one.values));
     }

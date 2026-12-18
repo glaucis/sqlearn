@@ -51,10 +51,10 @@ constexpr std::string_view report = "please report it at https://github.com/glau
 
 } // namespace
 
-duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con, const Input &input,
-                                                        std::span<const step::Step *const> steps,
-                                                        std::span<const step::Values> values,
-                                                        bool bind_every, Inspections *memory) {
+duckdb::unique_ptr<duckdb::SelectStatement>
+apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
+            std::span<const step::Values> values, bool bind_every, Inspections *memory,
+            std::span<const std::optional<step::Kind>> kinds) {
     if (values.size() != steps.size()) {
         throw core::Error(std::format("an apply query was given values of {} steps for a chain "
                                       "of {}",
@@ -65,6 +65,7 @@ duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con,
     detail::Stages stages(input, nullptr);
     step::Schema schema = input.schema;
     auto own = values.begin();
+    auto kind = kinds.begin();
     for (std::size_t index = 0; const step::Step *const one : steps) {
         const step::Step &step = *one;
         Placed placed{.step = &step,
@@ -83,7 +84,12 @@ duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con,
         const detail::Frame before = stages.frame();
         const std::size_t mark = stages.mark();
         const step::Values &learned = *own++;
-        const auto declared = step.declared();
+        // As it learned, where known; else as declared or inspected.
+        std::optional<step::Kind> learned_as;
+        if (kind != kinds.end()) {
+            learned_as = *kind++;
+        }
+        const auto declared = learned_as ? learned_as : step.declared();
         const bool dynamic =
             declared
                 ? *declared == step::Kind::dynamic
