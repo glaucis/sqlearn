@@ -3,13 +3,20 @@
 /// dependency, no library of ours.
 #include "memory/memory.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <functional>
 #include <optional>
+#include <span>
+#include <vector>
 
 #if defined(__APPLE__)
 #include <pthread.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #elif defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -20,6 +27,8 @@
 #include <windows.h>
 #else
 #include <pthread.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 namespace sq::memory {
@@ -90,6 +99,101 @@ std::optional<std::size_t> stack_used() {
     return static_cast<std::size_t>(high - base);
 #else
     return std::nullopt;
+#endif
+}
+
+namespace {
+
+/// What a thread of `deepest_on_a_stack` runs, and what it threw.
+struct Measured {
+    const std::function<void()> *work;
+    std::exception_ptr thrown;
+    std::optional<std::size_t> committed;
+};
+
+#if defined(_WIN32)
+/// Run the work, then read how much of its stack the thread committed.
+DWORD WINAPI measured_thread(LPVOID argument) {
+    auto *measured = static_cast<Measured *>(argument);
+    try {
+        (*measured->work)();
+    } catch (...) {
+        measured->thrown = std::current_exception();
+    }
+    measured->committed = stack_used();
+    return 0;
+}
+#else
+/// The byte a painted stack holds until the thread writes over it.
+constexpr unsigned char paint = 0xA5;
+
+/// Run the work.
+void *measured_thread(void *argument) {
+    auto *measured = static_cast<Measured *>(argument);
+    try {
+        (*measured->work)();
+    } catch (...) {
+        measured->thrown = std::current_exception();
+    }
+    return nullptr;
+}
+#endif
+
+} // namespace
+
+std::optional<std::size_t> deepest_on_a_stack(std::size_t size, const std::function<void()> &work) {
+    Measured measured{.work = &work, .thrown = nullptr, .committed = std::nullopt};
+#if defined(_WIN32)
+    // Reserved, not committed: the thread commits a guard page at a time as
+    // it goes deeper, so what it committed is the deepest it went.
+    HANDLE thread = CreateThread(nullptr, size, measured_thread, &measured,
+                                 STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    if (thread == nullptr) {
+        return std::nullopt;
+    }
+    (void)WaitForSingleObject(thread, INFINITE);
+    (void)CloseHandle(thread);
+    if (measured.thrown) {
+        std::rethrow_exception(measured.thrown);
+    }
+    return measured.committed;
+#else
+    // A stack of our own, painted, its lowest page a guard: the deepest the
+    // thread went is the lowest byte no longer the paint.
+    const auto page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+    // The guard page is the stack's lowest, inside `size`, as a thread the
+    // system makes has its guard within the size asked.
+    const std::size_t pages = std::max<std::size_t>((size + page - 1) / page, 2);
+    std::vector<unsigned char> buffer((pages + 1) * page, paint);
+    const auto start = std::bit_cast<std::uintptr_t>(buffer.data());
+    const std::uintptr_t aligned = (start + page - 1) / page * page;
+    const std::size_t length = pages * page;
+    const std::span<unsigned char> stack =
+        std::span<unsigned char>(buffer).subspan(static_cast<std::size_t>(aligned - start), length);
+    unsigned char *const base = stack.data();
+    if (mprotect(base, page, PROT_NONE) != 0) {
+        return std::nullopt;
+    }
+    pthread_attr_t attributes;
+    (void)pthread_attr_init(&attributes);
+    const bool set = pthread_attr_setstack(&attributes, base, length) == 0;
+    pthread_t thread{};
+    const bool made = set && pthread_create(&thread, &attributes, measured_thread, &measured) == 0;
+    (void)pthread_attr_destroy(&attributes);
+    if (made) {
+        (void)pthread_join(thread, nullptr);
+    }
+    (void)mprotect(base, page, PROT_READ | PROT_WRITE);
+    if (!made) {
+        return std::nullopt;
+    }
+    if (measured.thrown) {
+        std::rethrow_exception(measured.thrown);
+    }
+    const std::span<const unsigned char> painted = stack.subspan(page);
+    const auto reached =
+        std::ranges::find_if(painted, [](unsigned char byte) { return byte != paint; });
+    return static_cast<std::size_t>(painted.end() - reached);
 #endif
 }
 

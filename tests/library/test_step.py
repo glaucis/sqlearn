@@ -1070,6 +1070,75 @@ def test_a_stop_asked_between_two_statements_runs_no_more():
             step.apply(ages(1, 2))
 
 
+def test_a_stop_asked_with_no_run_watched_stops_no_later_run():
+    """A stop asked while no run is watched (a SIGINT under a user's own
+    handler, or none in progress) is no stop: a later learn, on another
+    thread (never watched) or on the main thread, learns. Break: keep the
+    request: the next run fails with DuckDB's InterruptException."""
+    engine._request_interrupt_for_test()
+    done: list[object] = []
+    thread = threading.Thread(
+        target=lambda: done.append(bounded(lambda: Clip(["age"]).learn(ages(1, 5))))
+    )
+    thread.start()
+    thread.join(timeout=60)
+    assert done == [None]
+    assert Clip(["age"]).learn(ages(1, 5)).learned.high == {"age": 5}
+
+
+class Stopped(sq.Step):
+    """Declared dynamic: its `to_apply`, between runs, asks the run to stop,
+    then raises the user's own interrupt."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Ask to stop, then raise."""
+        engine._request_interrupt_for_test()
+        raise KeyboardInterrupt("mine")
+
+
+def test_the_users_interrupt_with_a_stop_asked_is_the_one_raised():
+    """A step's own KeyboardInterrupt, raised once a stop was asked, reaches
+    the caller as raised, its arguments its own, never one made afresh.
+    Break: raise a new KeyboardInterrupt whenever a stop was asked."""
+    with pytest.raises(KeyboardInterrupt) as raised:
+        engine.chain_learn([Stopped(["age"]), sq.scale.standard(["age"])], ages(1, 5))
+    assert raised.value.args == ("mine",)
+
+
+class StopsAtApply(sq.Step):
+    """Learns nothing, so `apply` calls its `to_apply`: it asks the run to
+    stop, as a Ctrl-C just before the hand-over would."""
+
+    def to_apply(self, x, learned):
+        """Ask to stop, then the column through `handed(x)`, a Python
+        function DuckDB runs only when it hands the frame over."""
+        engine._request_interrupt_for_test()
+        return duckdb.FunctionExpression("handed", x)
+
+
+def test_a_stop_asked_before_a_frame_is_handed_over_hands_none_over():
+    """A stop asked while `apply` builds, before DuckDB hands the frame
+    over: KeyboardInterrupt, and DuckDB never runs the statement (the
+    function in it never called). Break: no check before the hand-over: the
+    frame is made, then the interrupt raised."""
+    calls: list[int] = []
+
+    def handed(value: int) -> int:
+        calls.append(1)
+        return value
+
+    engine._connection().create_function("handed", handed, ["INTEGER"], "INTEGER")
+    with pytest.raises(KeyboardInterrupt):
+        StopsAtApply(["age"]).apply(ages(1, 5), out="numpy")
+    assert calls == []
+
+
 class Encoder(sq.Step):
     """A step keeping its setting under another name, `_mode`, whose kind
     the setting decides."""

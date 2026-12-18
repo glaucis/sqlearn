@@ -5,6 +5,7 @@
 /// once by DuckDB, reads back as the same query.
 #include "compose/compose.hpp"
 #include "compose/diagnose.hpp"
+#include "memory/memory.hpp"
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
@@ -15,11 +16,13 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -1132,6 +1135,36 @@ TEST_CASE("a chain past max_expression_depth is refused at the step that passes 
         CHECK(std::string_view(error.what()).contains("max_expression_depth, 50 levels"));
         CHECK(std::string_view(error.fix()).contains("SET max_expression_depth = 100"));
     }
+}
+
+TEST_CASE("the stack a level of an apply statement takes to bind is measured and printed",
+          "[compose][apply][depth]") {
+    // The facts the stack bounds rest on (#132), for the build it runs in:
+    // the deepest a thread of a 16 MiB stack goes binding the apply
+    // statement of 50 and of 150 steps.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const auto deepest = [&](std::size_t count) {
+        std::vector<std::unique_ptr<Written>> made;
+        std::vector<const sq::step::Step *> steps;
+        std::vector<Values> values;
+        for (std::size_t at = 0; at < count; ++at) {
+            made.push_back(std::make_unique<Written>(std::vector<std::string>{"x"}, true));
+            steps.push_back(made.back().get());
+            values.push_back({{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(1.0)}}}});
+        }
+        return sq::memory::deepest_on_a_stack(std::size_t{16} << 20U, [&] {
+            const auto statement = sq::compose::apply_chain(con, input, steps, values);
+            (void)con.context->BindStatement(statement->Copy());
+        });
+    };
+    const std::size_t low = deepest(50).value_or(0);
+    const std::size_t high = deepest(150).value_or(0);
+    REQUIRE(low > 0);
+    REQUIRE(high > low);
+    WARN("[stack] apply statement bind: " << low << " bytes at 50 steps, " << high
+                                          << " at 150: " << (high - low) / 100 << " bytes a level");
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

@@ -384,14 +384,59 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
             Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
             std::vector<Answers> *answers = nullptr, Created *created = nullptr);
 
-/// The depth of a statement past which a thread of a 1 MiB stack cannot
-/// bind and plan it, its read included: measured on Apple clang's build at
-/// 3.2 KiB a level (a lazy relation of N static steps read with
-/// `fetchall()` on a thread of a 1 MiB stack crashed from N = 325, of 512
-/// KiB from N = 163, 2026-12-18), with 64 KiB kept for the caller's frames.
-/// Windows' cost a level is printed by `test_contract_interrupts.py`'s
-/// measurement and sets it there (ADR 0103).
-inline constexpr std::size_t small_stack_levels = (1024 - 64) * 10 / 32;
+// The stack DuckDB takes to bind and plan a chain, by recursion one stage
+// within the other, from which every bound of sqlearn's on the stack follows
+// (#132; ADR 0103): `stack_per_level` a level of the statement's depth
+// (`depth_of`), `stack_reserve` for the rest (the caller's frames, DuckDB's
+// planning and execution, a learn statement's own). Measured 2026-12-18 with
+// `memory::deepest_on_a_stack`, the deepest a thread of a 16 MiB stack went,
+// at two chain lengths (`test_contract_chains.py` and `test_apply.cpp` print
+// them on each place):
+//
+//   place, build                   a level    fixed
+//   macOS arm64, release           3,232 B    13.5 KB static steps' learn;
+//                                             264 to 335 KB a learn of
+//                                             steps learning in a row (about
+//                                             0.8 to 1.1 KB a level); 208 to
+//                                             270 KB a lazy relation's read
+//                                             (DuckDB's execution)
+//   macOS arm64, AddressSanitizer  13,344 B   38 KB the apply statement's
+//                                             bind (C++ alone)
+//   Linux arm64, release           see #132
+//   Windows, release               see #132
+//
+// The constants: the largest cost a level measured times about 1.5, and a
+// reserve above the largest fixed cost measured; AddressSanitizer's own, its
+// frames about 4.1 times larger, found by the compiler's own feature test,
+// not a flag (only the C++ tests run sanitized: a constant covering both
+// would refuse a 1 MiB thread's chain past 35 levels in release).
+#if defined(__SANITIZE_ADDRESS__)
+#define SQ_STACK_ADDRESS_SANITIZER 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SQ_STACK_ADDRESS_SANITIZER 1
+#endif
+#endif
+#if defined(SQ_STACK_ADDRESS_SANITIZER)
+/// The stack a level of a chain takes to bind, with room.
+inline constexpr std::size_t stack_per_level = std::size_t{20} * 1024U;
+/// The stack kept beside the levels.
+inline constexpr std::size_t stack_reserve = std::size_t{1536} * 1024U;
+#else
+/// The stack a level of a chain takes to bind, with room.
+inline constexpr std::size_t stack_per_level = std::size_t{5} * 1024U;
+/// The stack kept beside the levels.
+inline constexpr std::size_t stack_reserve = std::size_t{384} * 1024U;
+#endif
+
+/// The depth of a statement a thread of a 1 MiB stack binds, its read
+/// included, under the bound above (a program's main thread on Windows):
+/// the warning of a lazy relation deeper (ADR 0046) and the bound at learn
+/// and apply follow one pair of constants.
+inline constexpr std::size_t small_stack_levels =
+    stack_reserve >= (std::size_t{1} << 20U)
+        ? 0
+        : ((std::size_t{1} << 20U) - stack_reserve) / stack_per_level;
 
 /// Return a statement's depth as the compositor counts it (`count_depths`):
 /// its deepest stage, the select over it, and DuckDB's levels beyond.
@@ -399,18 +444,22 @@ inline constexpr std::size_t small_stack_levels = (1024 - 64) * 10 / 32;
 /// @return The depth.
 [[nodiscard]] std::size_t depth_of(const duckdb::SelectStatement &statement);
 
-/// Ask the run in progress to stop before its next statement: set by a
-/// SIGINT seen while sqlearn runs (the bindings' watcher), lock-free, so a
-/// signal handler may set it. DuckDB forgets an interrupt at the start of
-/// each statement, so the runs check this before each (#126, #130).
+/// Say whether a run is watched for a Ctrl-C (the bindings' watcher, for
+/// the run it watches); either way a request to stop is forgotten.
+/// @param watched True when the run starts, false when it ends.
+void watch_runs(bool watched) noexcept;
+
+/// Ask the watched run to stop before its next statement: set by a SIGINT
+/// seen while sqlearn runs (the bindings' watcher), lock-free, so a signal
+/// handler may set it. DuckDB forgets an interrupt at the start of each
+/// statement, so the runs check this before each (#126, #130). With no run
+/// watched it does nothing, so no later run, unwatched, reads it.
 void request_interrupt() noexcept;
 
-/// Return whether `request_interrupt` was called since the last clear.
-/// @return True when it was.
+/// Return whether the watched run was asked to stop.
+/// @return True when a run is watched and `request_interrupt` was called
+///     since it began.
 [[nodiscard]] bool interrupt_requested() noexcept;
-
-/// Forget a request to stop (at the start and end of a watched run).
-void clear_interrupt_request() noexcept;
 
 /// Bind an apply statement whole, reading no data: a chain each of whose
 /// stages binds alone may still fail together, and learn refuses it then,

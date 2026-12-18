@@ -2891,13 +2891,43 @@ struct Gathered {
     std::optional<std::vector<std::string>> first;
 };
 
+/// Run `work` on a thread of a stack of `size` bytes, really that size on
+/// every place (`memory::deepest_on_a_stack`), and return what it returned
+/// and the deepest its stack went: a private seam for the tests of #132. The
+/// GIL is let go while the thread runs and taken by it for `work`; what
+/// `work` raised is raised here.
+/// @param size The stack's size, in bytes.
+/// @param work A callable of no argument.
+/// @return `(result, bytes)`, bytes None where the place does not say.
+nb::tuple on_a_stack_for_test(std::size_t size, const nb::object &work) {
+    nb::object result = nb::none();
+    nb::object raised;
+    std::optional<std::size_t> reached;
+    {
+        const nb::gil_scoped_release release;
+        reached = memory::deepest_on_a_stack(size, [&] {
+            const nb::gil_scoped_acquire acquire;
+            try {
+                result = work();
+            } catch (nb::python_error &error) {
+                raised = nb::borrow<nb::object>(error.value());
+            }
+        });
+    }
+    if (raised.is_valid()) {
+        PyErr_SetObject(raised.type().ptr(), raised.ptr());
+        throw nb::python_error();
+    }
+    return nb::make_tuple(result, reached ? nb::object(nb::int_(*reached)) : nb::none());
+}
+
 /// Warn when a lazy relation is deeper than a thread of a 1 MiB stack can
 /// bind and plan when it is read (a program's main thread on Windows):
 /// DuckDB binds it again on whichever thread reads it, by recursion, where
 /// sqlearn checks nothing (#132; ADR 0046, 0103). The GIL must be held.
 /// @param depth The apply statement's depth (`compose::depth_of`).
 void warn_if_deep(std::size_t depth) {
-    if (depth < compose::small_stack_levels) {
+    if (depth <= compose::small_stack_levels) {
         return;
     }
     warn(core::WarningKind::general,
@@ -2976,6 +3006,11 @@ nb::object run_applied(const Destination &to, const Gathered &gathered, const Re
     // A frame or array handed over runs the chain here, in DuckDB's
     // conversion: a failure of DuckDB's while it runs is diagnosed as a
     // file's is.
+    // A Ctrl-C just before the hand-over: DuckDB would forget it when its
+    // statement begins.
+    if (compose::interrupt_requested()) {
+        throw duckdb::InterruptException();
+    }
     try {
         return hand_over(relation, to);
     } catch (const nb::python_error &error) {
@@ -3033,7 +3068,13 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     // A Ctrl-C while DuckDB binds, writes or hands over is the user's
     // interrupt, whatever DuckDB's error then says (#126, #130).
     const InterruptWatch watch(*con->con.GetConnection().context);
-    return watching(watch, [&] { return run_applied(to, gathered, read, con); });
+    nb::object result = watching(watch, [&] { return run_applied(to, gathered, read, con); });
+    if (watch.tripped()) {
+        // A Ctrl-C after the last statement: the user's interrupt all the
+        // same.
+        watch.raise();
+    }
+    return result;
 }
 
 /// Apply a chain of steps (`apply_steps`), a step's method that ran sqlearn
@@ -3461,6 +3502,15 @@ void add_steps(nb::module_ &m) {
         "_stack_left", [] { return memory::stack_left(); },
         nb::sig("def _stack_left() -> int | None"),
         "Return the stack left to the calling thread, in bytes.");
+    m.def(
+        "_on_a_stack_for_test",
+        [](std::size_t size, const nb::object &work) {
+            return guarded([&] { return on_a_stack_for_test(size, work); });
+        },
+        nb::arg("size"), nb::arg("work"),
+        nb::sig("def _on_a_stack_for_test(size: int, work: object) -> tuple[object, int | None]"),
+        "Run work on a thread of a stack of size bytes; return its result and the deepest "
+        "the stack went.");
     m.def(
         "_stack_used", [] { return memory::stack_used(); },
         nb::sig("def _stack_used() -> int | None"),

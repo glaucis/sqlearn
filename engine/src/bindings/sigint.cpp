@@ -168,12 +168,13 @@ InterruptWatch::InterruptWatch(duckdb::ClientContext &context) : context_(&conte
         return;
     }
     seen.store(false);
-    compose::clear_interrupt_request();
     watched.store(context_);
     watching_ = install();
     if (!watching_) {
         watched.store(nullptr);
+        return;
     }
+    compose::watch_runs(true);
 }
 
 InterruptWatch::~InterruptWatch() {
@@ -190,7 +191,7 @@ InterruptWatch::~InterruptWatch() {
         // The statement it interrupted is over; the next must not read it.
         context_->ClearInterrupt();
     }
-    compose::clear_interrupt_request();
+    compose::watch_runs(false);
 }
 
 bool InterruptWatch::tripped() const {

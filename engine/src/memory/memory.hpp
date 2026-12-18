@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -42,6 +43,18 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 /// cost (`tests/library/test_contract_interrupts.py`).
 /// @return Bytes, or nothing on any other place.
 [[nodiscard]] std::optional<std::size_t> stack_used();
+
+/// Run `work` on a thread of a stack of `size` bytes, really that size on
+/// every place, and return the deepest its stack went: on macOS and Linux a
+/// stack of its own, painted before and read after; on Windows reserved, not
+/// committed (`STACK_SIZE_PARAM_IS_A_RESERVATION`), and what it committed
+/// (`stack_used`). A measurement for the tests (#132), and a thread whose
+/// stack is the size asked. What `work` throws is thrown here.
+/// @param size The stack's size, in bytes.
+/// @param work The work.
+/// @return Bytes, or nothing when no such thread could be made.
+[[nodiscard]] std::optional<std::size_t> deepest_on_a_stack(std::size_t size,
+                                                            const std::function<void()> &work);
 
 /// Return a Linux machine's memory, less a container's limit.
 /// @param machine Physical memory as `sysconf` gives it, in bytes.

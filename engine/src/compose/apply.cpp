@@ -170,22 +170,30 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 
 namespace {
 
-/// Whether the run in progress was asked to stop (`request_interrupt`).
-std::atomic<bool> stop_asked{false}; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// Whether a run is watched (`watch_runs`), and whether it was asked to stop
+// (`request_interrupt`): read and written from a signal handler, so
+// lock-free atomics alone.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<bool> runs_watched{false};
+std::atomic<bool> stop_asked{false};
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 static_assert(std::atomic<bool>::is_always_lock_free);
 
 } // namespace
 
+void watch_runs(bool watched) noexcept {
+    stop_asked.store(false);
+    runs_watched.store(watched);
+}
+
 void request_interrupt() noexcept {
-    stop_asked.store(true);
+    if (runs_watched.load()) {
+        stop_asked.store(true);
+    }
 }
 
 bool interrupt_requested() noexcept {
-    return stop_asked.load();
-}
-
-void clear_interrupt_request() noexcept {
-    stop_asked.store(false);
+    return runs_watched.load() && stop_asked.load();
 }
 
 void bind_whole(duckdb::Connection &con, const duckdb::SelectStatement &statement) {

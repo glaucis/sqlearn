@@ -644,19 +644,8 @@ namespace {
 /// N = 997, as DuckDB's planner counts (measured 2026-12-18).
 constexpr std::size_t levels_beyond = 2;
 
-/// Bytes in a KiB.
+/// Bytes in a KiB, for the messages.
 constexpr std::size_t kib = 1024;
-
-/// The stack DuckDB takes to bind one level of a statement, with room: 3.1
-/// KiB measured on Apple clang's build (a chain of N static steps bound on
-/// a thread of a 1 MiB stack crashed from N = 325, of 512 KiB from N =
-/// 163), doubled for other compilers and builds (#132; ADR 0103).
-constexpr std::size_t stack_per_level = 6 * kib;
-
-/// The stack kept for what binds besides the levels: the caller's frames,
-/// DuckDB's planning and a learn statement's own (about 200 KiB measured
-/// for a chain learning in a row).
-constexpr std::size_t stack_reserve = 256 * kib;
 
 /// DuckDB's default `max_expression_depth`, for stages with no connection.
 constexpr std::size_t default_depth = 1000;
