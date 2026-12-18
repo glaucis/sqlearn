@@ -193,8 +193,8 @@ def test_apply_before_learn_is_refused():
     with pytest.raises(StepError) as raised:
         Clip(["age"]).apply(ages(1, 2))
     assert str(raised.value) == (
-        "clip has not learned yet. Why: apply writes in the values learn computes. "
-        "Fix: clip.learn(data) first."
+        "clip (step 1) has not learned yet. Why: apply writes in the values learn "
+        "computes. Fix: clip.learn(data) first."
     )
 
 

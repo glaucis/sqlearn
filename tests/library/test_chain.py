@@ -486,6 +486,21 @@ def test_the_same_step_object_twice_in_a_chain_is_refused():
     engine.chain_learn([shared, copy.copy(shared)], source)
 
 
+def test_a_step_not_learned_in_a_chain_is_refused_at_its_position():
+    """Applying a chain whose second step has not learned names that step
+    at position 2, in the text and the error. Break: every unlearned step
+    placed at position 1, as a step alone is."""
+    source = table()
+    imputer = sq.impute.median().learn(source)
+    with pytest.raises(StepError) as raised:
+        engine.chain_apply([imputer, sq.scale.standard()], source)
+    assert (raised.value.step, raised.value.position) == ("standard", 2)
+    assert str(raised.value) == (
+        "standard (step 2) has not learned yet. Why: apply writes in the values "
+        "learn computes. Fix: standard.learn(data) first."
+    )
+
+
 def test_the_same_learned_step_twice_at_apply_says_to_copy_before_learning():
     """At apply the step is already learned, and a copy made now carries the
     first place's values, so the Fix says to copy before learning and learn

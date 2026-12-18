@@ -343,7 +343,7 @@ def test_names_and_cols_together_are_refused():
 def test_apply_before_learn_is_refused():
     """The scaler learns, so apply before learn is refused.
     Break: apply runs with nothing written in."""
-    with pytest.raises(StepError, match=r"standard has not learned yet"):
+    with pytest.raises(StepError, match=r"standard \(step 1\) has not learned yet"):
         sq.scale.standard().apply({"a": np.array([1.0])})
 
 

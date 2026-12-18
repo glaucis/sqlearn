@@ -1888,12 +1888,14 @@ const BoundLearned *learned_of(nb::handle step) {
 
 /// Refuse a step that learns and has not learned.
 /// @param name The step's name.
-/// @param asked What was asked of it: `apply`, or `.learned`.
-[[noreturn]] void refuse_not_learned(const std::string &name, std::string_view asked) {
-    throw core::StepError(std::format("{} has not learned yet.", name),
-                          asked == "apply" ? "apply writes in the values learn computes."
-                                           : ".learned holds the values learn computes.",
-                          std::format("{}.learn(data) first.", name), name, 1);
+/// @param position Its position in the chain applied, from 1; none when
+///     `.learned` was read, which no chain asks.
+[[noreturn]] void refuse_not_learned(const std::string &name, std::optional<int> position) {
+    const std::string who = position ? std::format("{} (step {})", name, *position) : name;
+    throw core::StepError(std::format("{} has not learned yet.", who),
+                          position ? "apply writes in the values learn computes."
+                                   : ".learned holds the values learn computes.",
+                          std::format("{}.learn(data) first.", name), name, position.value_or(1));
 }
 
 /// The largest row group suggested: what the Gram benchmark wrote at 200
@@ -2528,9 +2530,10 @@ struct Applying {
 
 /// Return what `apply` writes in for a step.
 /// @param step The step.
+/// @param position Its position in the chain applied, from 1.
 /// @return Its columns and values.
 /// @throws core::StepError When the step learns and has not learned.
-Applying applying(const nb::object &step) {
+Applying applying(const nb::object &step, int position) {
     if (const BoundLearned *learned = learned_of(step); learned != nullptr && learned->frozen()) {
         // Frozen at learn: nothing of the Python object is read again.
         return {.columns = learned->frozen()->columns,
@@ -2546,7 +2549,7 @@ Applying applying(const nb::object &step) {
     }
     const BoundLearned *learned = learned_of(step);
     if (learned == nullptr) {
-        refuse_not_learned(probe->name(), "apply");
+        refuse_not_learned(probe->name(), position);
     }
     Applying out{.columns = std::vector<std::string>(),
                  .values = *learned->values(),
@@ -2801,7 +2804,7 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
 Applying applying_refusing_reentry(nb::handle step, int position) {
     return placed(position, [&] {
         return refusing_reentry(step, position,
-                                [&] { return applying(nb::borrow<nb::object>(step)); });
+                                [&] { return applying(nb::borrow<nb::object>(step), position); });
     });
 }
 
@@ -3103,7 +3106,7 @@ nb::object step_learned(const nb::object &step) {
         }
         const auto probe = as_step(step, std::nullopt);
         if (probe->learns()) {
-            refuse_not_learned(probe->name(), ".learned");
+            refuse_not_learned(probe->name(), std::nullopt);
         }
         return nb::cast(BoundLearned::of_step(probe->name(), {}));
     });
