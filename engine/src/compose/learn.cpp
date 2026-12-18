@@ -38,6 +38,7 @@
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
+#include "duckdb/parser/expression/lambda_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/parsed_expression_iterator.hpp"
@@ -147,32 +148,67 @@ bool has_values(const ToLearn &learning) {
                                [](const step::Learns &learns) { return !learns.empty(); });
 }
 
+/// The names of the lambda parameters in scope at a node.
+using Scope = std::shared_ptr<const duckdb::identifier_set_t>;
+
+/// One node for `point` to walk, with the parameters in scope there.
+using Visit = std::pair<expr::Tree *, Scope>;
+
+/// Return a lambda's sides for `point` to walk: its body with its own
+/// parameters added to the scope, compared without regard to case as
+/// DuckDB's binder compares them (LambdaExpression::IsLambdaParameter); or,
+/// when its left side is no list of parameters (DuckDB binds it as JSON's
+/// `->` operator), both sides with the scope as it is.
+/// @param lambda The lambda.
+/// @param scope The parameters in scope around it.
+/// @return The sides to walk.
+std::vector<Visit> open_lambda(duckdb::LambdaExpression &lambda, const Scope &scope) {
+    std::string error;
+    const auto parameters = lambda.ExtractColumnRefExpressions(error);
+    std::vector<Visit> sides;
+    if (!error.empty()) {
+        sides.emplace_back(&lambda.LeftMutable(), scope);
+        sides.emplace_back(&lambda.RightMutable(), scope);
+        return sides;
+    }
+    auto inner = std::make_shared<duckdb::identifier_set_t>(*scope);
+    for (const duckdb::ParsedExpression &parameter : parameters) {
+        inner->insert(parameter.Cast<duckdb::ColumnRefExpression>().GetColumnName());
+    }
+    sides.emplace_back(&lambda.RightMutable(), std::move(inner));
+    return sides;
+}
+
 } // namespace
 
 void point(expr::Tree &tree, const Frame &frame) {
-    std::vector<expr::Tree *> stack{&tree};
+    // Each node with the lambda parameters in scope where it stands.
+    std::vector<Visit> stack;
+    stack.emplace_back(&tree, std::make_shared<const duckdb::identifier_set_t>());
     while (!stack.empty()) {
-        expr::Tree *slot = stack.back();
+        auto [slot, scope] = std::move(stack.back());
         stack.pop_back();
         duckdb::ParsedExpression &node = **slot;
         if (node.GetExpressionClass() == duckdb::ExpressionClass::LAMBDA) {
+            std::ranges::move(open_lambda(node.Cast<duckdb::LambdaExpression>(), scope),
+                              std::back_inserter(stack));
             continue;
         }
         if (node.GetExpressionClass() == duckdb::ExpressionClass::COLUMN_REF) {
             const auto &ref = node.Cast<duckdb::ColumnRefExpression>();
-            if (!ref.IsQualified()) {
-                const auto column = column_of(frame, ref.GetColumnName().GetIdentifierName());
-                if (column) {
-                    auto pointed = reference(frame, *column);
-                    pointed->SetAlias(node.GetAlias());
-                    *slot = std::move(pointed);
-                }
+            const auto column = ref.IsQualified() || scope->contains(ref.GetColumnName())
+                                    ? std::nullopt
+                                    : column_of(frame, ref.GetColumnName().GetIdentifierName());
+            if (column) {
+                auto pointed = reference(frame, *column);
+                pointed->SetAlias(node.GetAlias());
+                *slot = std::move(pointed);
             }
             continue;
         }
         duckdb::ParsedExpressionIterator::EnumerateChildren(
-            node, [&stack](duckdb::unique_ptr<duckdb::ParsedExpression> &child) {
-                stack.push_back(&child);
+            node, [&stack, &scope](duckdb::unique_ptr<duckdb::ParsedExpression> &child) {
+                stack.emplace_back(&child, scope);
             });
     }
 }
@@ -357,10 +393,16 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
     expr::Tree rows = expr::call("count_star", {});
     rows->SetAlias(duckdb::Identifier(rows_slot));
     node->select_list.push_back(std::move(rows));
+    // The learn stage's own aggregates computed in a level's read where they
+    // can be, so it reads no data of its own (a scaler's mean and rows with
+    // its standard deviation's first pass).
+    const auto folded = levels.fold(node->select_list, frame_);
     std::vector<duckdb::unique_ptr<duckdb::TableRef>> from;
-    from.push_back(stage_ref(frame_.stage));
+    from.push_back(stage_ref(folded ? *folded : frame_.stage));
     for (const std::string &row : levels.add(ctes_, frame_)) {
-        from.push_back(stage_ref(row));
+        if (row != folded) {
+            from.push_back(stage_ref(row));
+        }
     }
     node->from_table = cross(std::move(from));
     ctes_.map.insert(duckdb::Identifier(stage), stage_of(std::move(node), true));
@@ -623,17 +665,21 @@ void try_apply(const Placed &placed, const ToLearn &learning,
 /// @param slots Its learn stage's slots.
 /// @return The values shown.
 step::Values drop_hidden(step::Values values, std::span<const Slot> slots) {
+    // One slot a value, in order: each value read against its own slot, and
+    // every slot read, so a value is never shown or dropped by another's.
     auto slot = slots.begin();
     for (step::ColumnValues &column : values) {
         std::vector<std::pair<std::string, duckdb::Value>> shown;
         for (auto &entry : column.values) {
             SQ_EXPECTS(slot != slots.end());
+            SQ_EXPECTS(slot->column == column.column && slot->name == entry.first);
             if (!(slot++)->hidden) {
                 shown.push_back(std::move(entry));
             }
         }
         column.values = std::move(shown);
     }
+    SQ_EXPECTS(slot == slots.end());
     return values;
 }
 

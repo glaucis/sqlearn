@@ -233,6 +233,10 @@ Read Sort::pass() const {
     return {.stage = stage_, .reason = "the exact quantiles' sort"};
 }
 
+Read Sort::tally() const {
+    return {.stage = stage_ + "_tally", .reason = "the exact quantiles' counts"};
+}
+
 expr::Tree Sort::read(const duckdb::ParsedExpression &node, bool in_aggregate) {
     const auto &function = node.Cast<duckdb::FunctionExpression>();
     const auto &args = function.GetArguments();

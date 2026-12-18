@@ -134,6 +134,49 @@ private:
     Builders builders_;
 };
 
+/// A step learning `mean(x - median(x))` for every column that refuses a
+/// missing value in its own words, as a scaler refuses an all-missing
+/// column.
+class RefuseMissing final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "centre"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        std::vector<std::string> all;
+        all.reserve(schema.size());
+        for (const Field &field : schema) {
+            all.push_back(field.name);
+        }
+        return all;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        learns.push_back({.name = "centred",
+                          .aggregate = agg("mean", binary("-", x_of(x), agg("median", x_of(x))))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    void after_learn(const Values &values) const override {
+        for (const auto &column : values) {
+            for (const auto &[name, value] : column.values) {
+                if (value.IsNull()) {
+                    throw sq::core::StepError(
+                        std::format("centre cannot centre the column '{}'.", column.column),
+                        "every value of it is missing.", "impute the column first.", "centre", 1);
+                }
+            }
+        }
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+};
+
 /// Return the value a step learned for a column under a name.
 duckdb::Value learned_value(const Values &values, std::string_view column, std::string_view name) {
     for (const auto &column_values : values) {
@@ -463,6 +506,83 @@ TEST_CASE("a marker not as sq.agg builds it is refused, with the builder to use"
         INFO(one.sql << ": " << message);
         CHECK(message.find(one.fix) != std::string::npos);
     }
+}
+
+TEST_CASE("a missing inner value reaches a refusing step's message", "[compose][levels]") {
+    // The inner median is NULL, so the outer mean is: the step itself
+    // refuses it in after_learn, in its own words, not DuckDB's.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const RefuseMissing step;
+    CHECK(
+        refusal(con, "SELECT * FROM (VALUES (CAST(NULL AS DOUBLE)), ('NaN'::DOUBLE)) t(x)", step) ==
+        "centre cannot centre the column 'x'. Why: every value of it is missing. Fix: impute "
+        "the column first.");
+}
+
+TEST_CASE("a quantile with DISTINCT is refused", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("__sqlearn_quantile(DISTINCT x, 0.5, 'linear')");
+                        }}});
+    CHECK(refusal(con, four, step) ==
+          "spread (step 1) learns __sqlearn_quantile of 3 arguments. Why: __sqlearn_quantile "
+          "takes a value a row, q and the method as sq.agg builds it, and nothing else. Fix: "
+          "build it with sq.agg.quantile, sq.agg.median or sq.agg.iqr.");
+}
+
+TEST_CASE("a quantile with a FILTER is refused", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse(
+                                "__sqlearn_quantile(x, 0.5, 'linear') FILTER (WHERE x > 1)");
+                        }}});
+    CHECK(refusal(con, four, step) ==
+          "spread (step 1) learns __sqlearn_quantile of 3 arguments. Why: __sqlearn_quantile "
+          "takes a value a row, q and the method as sq.agg builds it, and nothing else. Fix: "
+          "build it with sq.agg.quantile, sq.agg.median or sq.agg.iqr.");
+}
+
+TEST_CASE("a mode with an ORDER BY is refused", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("__sqlearn_mode(x ORDER BY x)");
+                        }}});
+    CHECK(refusal(con, four, step) ==
+          "spread (step 1) learns __sqlearn_mode of 1 arguments. Why: __sqlearn_mode takes one "
+          "value a row as sq.agg builds it, and nothing else. Fix: build it with sq.agg.mode.");
+}
+
+TEST_CASE("a mode with two arguments is refused", "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("__sqlearn_mode(x, x)");
+                        }}});
+    CHECK(refusal(con, four, step) ==
+          "spread (step 1) learns __sqlearn_mode of 2 arguments. Why: __sqlearn_mode takes one "
+          "value a row as sq.agg builds it, and nothing else. Fix: build it with sq.agg.mode.");
+}
+
+TEST_CASE("a marker not as sq.agg builds it inside a mode is refused", "[compose][levels]") {
+    // The walk refuses the inner marker before the mode around it is placed.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"bad", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("__sqlearn_mode(__sqlearn_std(x, x))");
+                        }}});
+    CHECK(refusal(con, four, step) ==
+          "spread (step 1) learns __sqlearn_std of 2 arguments. Why: __sqlearn_std takes one "
+          "value a row as sq.agg builds it, and nothing else. Fix: build it with sq.agg.std or "
+          "sq.agg.var.");
 }
 
 TEST_CASE("a function in no catalogue is left to DuckDB's binder", "[compose][levels]") {

@@ -23,6 +23,8 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/expression/function_expression.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -496,6 +498,31 @@ TEST_CASE("the name is the shortcut the settings match", "[steps][impute]") {
     by_column.emplace_back("a", fill(aggregate("median")));
     const Impute dict(std::move(by_column), false, std::nullopt);
     CHECK(dict.name() == "impute");
+}
+
+TEST_CASE("the approximate median is DuckDB's approx_quantile", "[steps][impute]") {
+    // What the imputer stores to learn: DuckDB's approximate quantile at a
+    // half, not the exact quantile's marker sorted by sqlearn.
+    const auto approx = sq::agg::lookup("median")->with(
+        std::vector<Given>{sq::agg::given("approx", sq::agg::Value{true})});
+    GivenFill given = aggregate("median");
+    given.aggregate = approx;
+    const auto learns = imputer(given).to_learn({.name = "x", .type = duckdb::LogicalType::DOUBLE});
+    REQUIRE(!learns.empty());
+    CHECK(learns.front().name == "value");
+    const auto &stored = learns.front().aggregate->Cast<duckdb::FunctionExpression>();
+    CHECK(stored.FunctionName().GetIdentifierName() == "approx_quantile");
+    REQUIRE(stored.GetArguments().size() == 2);
+    CHECK(stored.GetArguments().at(1).GetExpression().ToString() ==
+          "CAST(CAST(0.5 AS DOUBLE) AS FLOAT)");
+
+    const auto exact =
+        imputer(aggregate("median")).to_learn({.name = "x", .type = duckdb::LogicalType::DOUBLE});
+    REQUIRE(!exact.empty());
+    CHECK(exact.front()
+              .aggregate->Cast<duckdb::FunctionExpression>()
+              .FunctionName()
+              .GetIdentifierName() == "__sqlearn_quantile");
 }
 
 TEST_CASE("the imputer prints as the shortest call that rebuilds it", "[steps][impute]") {

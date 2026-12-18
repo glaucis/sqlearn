@@ -152,13 +152,15 @@ struct Runs {
     int count = 1;
 };
 
-/// One read of the data inside a run (spec §4.4, ADR 0078): the run, the
-/// step's position (from 1) and name, the stage reading, and why the read is
-/// needed, one of `"the learn stage"` (a step's first read, the compensated
-/// mean of its standard deviations' first pass included),
-/// `"level <k> of nested aggregates"` (a read the values of a lower level
-/// must be complete for), `"the standard deviation's second pass"`, `"the
-/// exact quantiles' sort"` and `"the mode's counts"`.
+/// One read of the data inside a run (spec §4.4, ADR 0078), one a stage that
+/// reads it, as DuckDB's plan does: the run, the step's position (from 1)
+/// and name, the stage reading, and why the read is needed, one of `"the
+/// learn stage"` (a step's own aggregates, read with its standard
+/// deviations' first pass where it has one), `"level <k> of nested
+/// aggregates"` (a read the values of a lower level must be complete for),
+/// `"the standard deviation's first pass"` (one no other aggregate shares),
+/// `"the standard deviation's second pass"`, `"the exact quantiles'
+/// counts"`, `"the exact quantiles' sort"` and `"the mode's counts"`.
 struct Pass {
     int run;
     int position;

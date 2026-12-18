@@ -415,24 +415,29 @@ TEST_CASE("the passes name their reasons", "[compose][runs]") {
 
     const Learner scale("scale", {{"mean", mean_of}, {"std", std_of}}, {"x"});
     const std::vector<const sq::step::Step *> scaler{&scale};
+    // The mean and the rows read with the standard deviation's first pass.
     CHECK(
         passes_of(sq::compose::learn_chain(con, input, scaler, memory)) ==
-        std::vector<std::string>{"0 1 scale l01_scale: the learn stage",
+        std::vector<std::string>{"0 1 scale l01_scale_mean: the learn stage",
                                  "0 1 scale l01_scale_var: the standard deviation's second pass"});
 
     const Learner median("median", {{"median", median_of}}, {"x"});
     const std::vector<const sq::step::Step *> sorted{&scale, &median};
     CHECK(passes_of(sq::compose::learn_chain(con, input, sorted, memory)) ==
-          std::vector<std::string>{"0 1 scale l01_scale: the learn stage",
-                                   "0 1 scale l01_scale_var: the standard deviation's second pass",
-                                   "0 2 median l02_median: the learn stage",
-                                   "0 2 median l02_median_quantile: the exact quantiles' sort"});
+          std::vector<std::string>{
+              "0 1 scale l01_scale_mean: the learn stage",
+              "0 1 scale l01_scale_var: the standard deviation's second pass",
+              "0 2 median l02_median: the learn stage",
+              "0 2 median l02_median_quantile_tally: the exact quantiles' counts",
+              "0 2 median l02_median_quantile: the exact quantiles' sort"});
 
     const Learner nested("nested", {{"mean", centred_mean_of}}, {"x"});
     const std::vector<const sq::step::Step *> levels{&nested};
     CHECK(passes_of(sq::compose::learn_chain(con, input, levels, memory)) ==
-          std::vector<std::string>{"0 1 nested l01_nested: level 2 of nested aggregates",
-                                   "0 1 nested l01_nested_quantile: the exact quantiles' sort"});
+          std::vector<std::string>{
+              "0 1 nested l01_nested: level 2 of nested aggregates",
+              "0 1 nested l01_nested_quantile_tally: the exact quantiles' counts",
+              "0 1 nested l01_nested_quantile: the exact quantiles' sort"});
 
     // A second run reports its passes as its own.
     const Input text = sq::compose::input(con, cities);

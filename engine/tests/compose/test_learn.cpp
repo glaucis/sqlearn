@@ -14,6 +14,7 @@
 #include "duckdb/common/identifier.hpp"                     // IWYU pragma: keep
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/config.hpp"
@@ -30,6 +31,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
@@ -203,6 +205,39 @@ public:
     void after_learn(const Values &values) const override {
         (void)values;
         throw StepError("refuse refuses what it learned.", "it always does.", "none.", "refuse", 2);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+};
+
+/// A step reading `Age` that learns and applies through lambdas: `outer`
+/// reads the column `age` from a lambda's body, `own` a parameter named
+/// `age`, which is the lambda's, never the column.
+class Lambdas final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "lambdas"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"Age"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        Learns learns;
+        learns.push_back({.name = "outer",
+                          .aggregate = sq::expr::parse(
+                              R"(favg(list_sum(list_transform([0.0], lambda v: v + "age"))))")});
+        learns.push_back({.name = "own",
+                          .aggregate = sq::expr::parse(
+                              R"(favg(list_sum(list_transform([5.0], lambda age: age))))")});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return sq::expr::parse(R"(list_sum(list_transform([0.0], lambda v: v + "age")))");
     }
 
     [[nodiscard]] bool learns() const override { return true; }
@@ -536,6 +571,37 @@ TEST_CASE("the learn statement is a tree, not text", "[compose]") {
     // The counter sees a text query on the same connection.
     REQUIRE_FALSE(con.Query("SELECT 1")->HasError());
     CHECK(counter->calls > 0);
+}
+
+TEST_CASE("a lambda's column references point at the stage", "[compose]") {
+    // Age beside age: a stage holds age under a name of its own (age_1), so
+    // "age" left unpointed in a lambda's body would bind, without regard to
+    // case, to Age. A parameter keeps its name, even one a column has.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, R"(SELECT 1.0 AS "Age", 10.0 AS "age" UNION ALL SELECT 3.0, 30.0)");
+    const Lambdas lambdas;
+    const std::vector<const sq::step::Step *> steps{&lambdas};
+    const auto values = learn_chain(con, input, steps);
+    REQUIRE(values.size() == 1);
+    CHECK(learned_value(values.front(), "Age", "outer") == duckdb::Value::DOUBLE(20.0));
+    CHECK(learned_value(values.front(), "Age", "own") == duckdb::Value::DOUBLE(5.0));
+
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
+    REQUIRE(statement);
+    const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+    INFO((result->HasError() ? result->GetError() : std::string()));
+    REQUIRE(!result->HasError());
+    std::vector<double> ages;
+    while (const auto chunk = result->Fetch()) {
+        for (std::size_t row = 0; row < chunk->size(); ++row) {
+            ages.push_back(chunk->GetValue(0, row).GetValue<double>());
+        }
+    }
+    // Age replaced by age's values, age passed through.
+    std::ranges::sort(ages);
+    CHECK(ages == std::vector<double>{10.0, 30.0});
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

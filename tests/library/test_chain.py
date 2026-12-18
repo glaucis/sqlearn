@@ -83,14 +83,23 @@ def test_a_chain_learns_and_applies_as_its_steps_one_by_one():
 
 def test_the_chain_reports_its_runs_and_passes():
     """One run for two static steps, each read of the data named with its
-    reason. Break: the sort left out of the passes: three, not four."""
+    reason: the median's learn stage, its tally and its sort; the scaler's
+    mean and rows read with its first pass, then its second pass.
+    Break: the sort left out of the passes: four, not five."""
     report = engine.chain_learn([sq.impute.median(), sq.scale.standard()], table())
     assert report == {
         "runs": 1,
         "passes": [
             (0, 1, "median", "l01_median", "the learn stage"),
+            (
+                0,
+                1,
+                "median",
+                "l01_median_quantile_tally",
+                "the exact quantiles' counts",
+            ),
             (0, 1, "median", "l01_median_quantile", "the exact quantiles' sort"),
-            (0, 2, "standard", "l02_standard", "the learn stage"),
+            (0, 2, "standard", "l02_standard_mean", "the learn stage"),
             (
                 0,
                 2,

@@ -39,7 +39,7 @@ Each output column is a case:
   ``ulps`` the count of values that differ (a column one side has and the
   other has not counts each of its rows); scikit-learn's ``<text>_nan`` is
   sqlearn's ``<text>_NULL``.
-- **The runs and passes** the chain reports: two runs and the five passes,
+- **The runs and passes** the chain reports: two runs and the six passes,
   each named with its reason, or it fails.
 
 A dataset of no rows is refused by the imputer, as scikit-learn refuses it.
@@ -91,8 +91,9 @@ SCALED_NOTE = (
 RUNS = 2
 PASSES = [
     (0, 1, "median", "l01_median", "the learn stage"),
+    (0, 1, "median", "l01_median_quantile_tally", "the exact quantiles' counts"),
     (0, 1, "median", "l01_median_quantile", "the exact quantiles' sort"),
-    (0, 2, "standard", "l02_standard", "the learn stage"),
+    (0, 2, "standard", "l02_standard_mean", "the learn stage"),
     (0, 2, "standard", "l02_standard_var", "the standard deviation's second pass"),
     (0, 3, "onehot", "l03_onehot", "the learn stage"),
 ]
