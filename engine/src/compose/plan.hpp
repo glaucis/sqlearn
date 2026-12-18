@@ -50,4 +50,21 @@ namespace sq::compose {
 [[nodiscard]] Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,
                              Inspections &memory);
 
+/// Refuse a dynamic step whose declarations, which `plan_runs` trusted, do
+/// not describe the columns it made (#126 G3, G4): called once its outputs
+/// are bound, before any later step learns on them. Its created columns
+/// (those whose names did not reach it) are each of the type it `creates`,
+/// when it declares one; without `keep`, `keeps_inputs` true writes each
+/// column it reads back under its own name, of its own type, and stated
+/// false writes none back (unset, a column written back is one it creates);
+/// with `keep`, `copies_inputs` makes one new column of each read column's
+/// type, the rest of the type it creates. Types are compared as DuckDB's
+/// types, never as their names.
+/// @param placed The step: the columns reaching it, and those it read.
+/// @param after The columns after it, as bound.
+/// @throws core::StepError For a user's step, naming it, its position and
+///     the column, with what it declared and what it made.
+/// @throws core::Error For a built-in step: sqlearn's bug.
+void refuse_untrue(const Placed &placed, const step::Schema &after);
+
 } // namespace sq::compose

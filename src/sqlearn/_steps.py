@@ -96,10 +96,17 @@ class Step:
     it reads under its own name; ``copies_inputs = True`` when, with
     ``keep``, it also creates a copy of each column it reads, of that
     column's type. A declared step is trusted, and ``to_apply`` is not
-    called to find out. A step that builds SQL text or column names from
-    its learned values, or needs them as real values on some columns only,
-    should declare ``dynamic = True``: the one call that finds out is made
-    on the first column the step reads alone.
+    called to find out. A dynamic step's ``creates``, ``keeps_inputs``
+    (when set, ``True`` or ``False``) and ``copies_inputs`` are checked
+    against the columns it makes once they are known, before a later step
+    learns on them, the types compared as DuckDB reads them
+    (``"INT"`` is ``"INTEGER"``); one they do not describe is refused,
+    naming the step and the column. Left unset, ``keeps_inputs`` says
+    nothing: a column written back is one of those it creates. A step that
+    builds SQL text or column names from its learned values, or needs them
+    as real values on some columns only, should declare ``dynamic = True``:
+    the one call that finds out is made on the first column the step reads
+    alone.
 
     Examples
     --------

@@ -245,6 +245,15 @@ public:
     /// @return The declaration.
     [[nodiscard]] virtual bool keeps_inputs() const { return false; }
 
+    /// Return whether `keeps_inputs` is the step's own statement, so a
+    /// dynamic step that writes a column it reads back under its own name
+    /// while it says false is refused. A Python step that leaves
+    /// `keeps_inputs` unset makes no statement: its false is the planner's
+    /// guess, and a column it writes back is one of the columns it creates.
+    /// True unless overridden.
+    /// @return Whether it is stated.
+    [[nodiscard]] virtual bool declares_keeps_inputs() const { return true; }
+
     /// Return whether a dynamic step with `keep` also creates a copy of each
     /// column it reads, of that column's own type (`creates` then types only
     /// the other columns it creates). False unless overridden.

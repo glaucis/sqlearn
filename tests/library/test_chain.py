@@ -355,8 +355,8 @@ def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
     reads (keeps_inputs): a one-hot of the text columns after it knows the
     filled city is still text, so it waits for the fill and learns once,
     in run 1, no NULL category among the cities.
-    Break: turn keeps_inputs off: the planner takes the city for gone, the
-    encoder first learns in run 0 on the name alone, then again in run 1."""
+    Break: turn keeps_inputs off: the imputer writes the city back while
+    saying it is gone, refused as sqlearn's bug (#126 G4)."""
     engine._connection().execute(
         "CREATE TABLE p AS SELECT * FROM (VALUES (1.0::DOUBLE, 'oslo', 'ann'), "
         "(4.0, 'rome', 'bob'), (2.0, NULL, 'ann'), (9.0, 'oslo', 'cy')) "
@@ -507,3 +507,164 @@ def test_two_objects_of_one_setting_are_no_repeat():
     """Equal steps are fine: only the same object is refused."""
     source = table()
     engine.chain_learn([sq.scale.standard(), sq.scale.standard()], source)
+
+
+def places() -> str:
+    """Write a table of a city and a number, and return its name."""
+    engine._connection().execute(
+        "CREATE TABLE c AS SELECT * FROM (VALUES ('oslo', 1.0::DOUBLE), "
+        "('rome', 2.0), ('oslo', 2.0)) v(city, n)"
+    )
+    return "c"
+
+
+class Labelled(sq.Step):
+    """Declared dynamic, creating INTEGER: a text label named by the
+    learned most common value, so it creates VARCHAR, not what it says."""
+
+    dynamic = True
+    creates = "INTEGER"
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """Label each row with it, as text."""
+        return {"label": sq.fn.const(f"v{learned.top}")}
+
+
+def test_a_dynamic_step_creating_another_type_than_it_declares_is_refused():
+    """#126 G3: the planner trusts `creates` to place a text encoder after
+    it; a step that says INTEGER and makes VARCHAR is refused once its
+    column is known, naming the step, its position and the column, with
+    both types. Break: no check: the encoder learns, then learns again."""
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(
+            [Labelled(cols="n"), sq.encode.onehot(cols=sq.cols.string())], places()
+        )
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) made the column 'n_label' of type VARCHAR, but declares "
+        "that it creates INTEGER. Why: the planner chooses which later steps "
+        "read a dynamic step's columns by the type it declares in creates: it "
+        "declared INTEGER and made VARCHAR. Fix: declare creates as VARCHAR, the "
+        "type it makes, or leave creates unset so its columns may be of any type."
+    )
+
+
+class Flag(sq.Step):
+    """Declared dynamic: a 0/1 flag of the rows holding the learned most
+    common value, of the type its `creates` names."""
+
+    dynamic = True
+
+    def __init__(self, cols=None, creates="INTEGER"):
+        """Keep the spelling of the type it declares."""
+        super().__init__(cols=cols)
+        self.creates = creates
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """Flag the rows holding it."""
+        return {"top": (x == sq.fn.const(learned.top)).cast(sqltypes.INTEGER)}
+
+
+@pytest.mark.parametrize(
+    "creates", ["INTEGER", "integer", "INT", "int4", sqltypes.INTEGER]
+)
+def test_a_dynamic_step_declaring_the_type_it_makes_learns_as_before(creates):
+    """The type is compared as DuckDB reads it, never as text: every spelling
+    of INTEGER is the INTEGER made, and the chain learns in its planned runs,
+    the scaler once, in run 1, on the flag. Break: compare the names' text:
+    'INT' is refused."""
+    flag, scaler = Flag(cols="n", creates=creates), sq.scale.standard()
+    report = engine.chain_learn([flag, scaler], places())
+    assert report["runs"] == 2
+    assert [p[:3] for p in report["passes"]] == [
+        (0, 1, "step"),
+        (0, 1, "step"),
+        (1, 2, "standard"),
+        (1, 2, "standard"),
+    ]
+    # The mode of [1, 2, 2] is 2: flags [0, 1, 1], mean 2/3.
+    assert scaler.learned.center == {"n_top": pytest.approx(2 / 3)}
+
+
+class Doubled(sq.Step):
+    """Declared dynamic, writing its column back doubled under its own
+    name (the label ''), with what it says of that set per test."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """The column doubled, under its own name."""
+        return {"": x * 2}
+
+
+class SaysGone(Doubled):
+    """Says each column it reads is gone once it applies, and writes it
+    back."""
+
+    keeps_inputs = False
+
+
+def test_a_dynamic_step_writing_back_what_it_says_is_gone_is_refused():
+    """#126 G4: `keeps_inputs = False` stated, and `n` written back: a later
+    reader of `n` would be planned on its being gone. Refused, naming the
+    column. Break: no check: it learns."""
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([SaysGone(cols="n"), sq.scale.standard(cols="n")], places())
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value).startswith(
+        "step (step 1) writes the column 'n' back under its own name, but "
+        "declares keeps_inputs = False. Why:"
+    )
+
+
+def test_a_dynamic_step_leaving_keeps_inputs_unset_may_write_a_column_back():
+    """Unset is no statement (ASSUMPTION: the planner's default is a guess,
+    not the user's word): the column written back is one it creates, and
+    the scaler learns on the doubled `n`, mean 10/3. Break: read unset as a
+    stated False: refused."""
+    scaler = sq.scale.standard(cols="n")
+    engine.chain_learn([Doubled(cols="n"), scaler], places())
+    assert scaler.learned.center == {"n": pytest.approx(10 / 3)}
+
+
+class Copying(sq.Step):
+    """Declared dynamic with keep, saying it copies each column it reads,
+    but its one new column is text."""
+
+    dynamic = True
+    creates = "VARCHAR"
+    copies_inputs = True
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """A text of the value, beside the column."""
+        return {"text": x.cast(sqltypes.VARCHAR)}
+
+
+def test_a_dynamic_step_saying_it_copies_without_a_copy_is_refused():
+    """`copies_inputs = True` with keep and no new column of `n`'s type:
+    refused, naming the column and its type. Break: no check: it learns."""
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(
+            [Copying(cols="n", keep=True), sq.scale.standard()], places()
+        )
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value).startswith(
+        "step (step 1) declares copies_inputs = True, but made no copy of the "
+        "column 'n', of type DOUBLE. Why:"
+    )

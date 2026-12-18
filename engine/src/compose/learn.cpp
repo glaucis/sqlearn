@@ -1129,6 +1129,13 @@ void Walk::visit(std::size_t index, bool read_after) {
     const std::size_t mark = stages_.mark();
     if (place(placed, index, read_after) && read_after && stages_.mark() > mark) {
         schema_ = stages_.bind(*con_, before, placed.schema, mark, placed);
+        // A dynamic step applies only in a run after it learned, and here
+        // its columns are first known: what the planner trusted of it is
+        // checked against them before any later step of the run learns on
+        // them (a step learned earlier on a guess is checked after it).
+        if (planned_dynamic(index) && known_->at(index).learned) {
+            refuse_untrue(placed, schema_);
+        }
     }
 }
 

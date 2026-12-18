@@ -487,6 +487,8 @@ struct Declarations {
     bool both = false;
     std::optional<duckdb::LogicalType> creates;
     bool keeps_inputs = false;
+    /// Whether `keeps_inputs` was given, not left unset.
+    bool keeps_inputs_stated = false;
     bool copies_inputs = false;
 };
 
@@ -562,7 +564,9 @@ Declarations declarations_of(nb::handle object, const std::string &cls, const st
     if (!creates.is_none()) {
         out.creates = created_type(creates, cls, name);
     }
-    out.keeps_inputs = truth("keeps_inputs").value_or(false);
+    const auto keeps = truth("keeps_inputs");
+    out.keeps_inputs = keeps.value_or(false);
+    out.keeps_inputs_stated = keeps.has_value();
     out.copies_inputs = truth("copies_inputs").value_or(false);
     return out;
 }
@@ -1066,6 +1070,10 @@ public:
 
     [[nodiscard]] bool keeps_inputs() const override { return declarations_.keeps_inputs; }
 
+    [[nodiscard]] bool declares_keeps_inputs() const override {
+        return declarations_.keeps_inputs_stated;
+    }
+
     [[nodiscard]] bool copies_inputs() const override { return declarations_.copies_inputs; }
 
     [[nodiscard]] std::optional<select::Selector> cols() const override { return settings_.cols; }
@@ -1217,6 +1225,10 @@ public:
     }
 
     [[nodiscard]] bool keeps_inputs() const override { return inner_->keeps_inputs(); }
+
+    [[nodiscard]] bool declares_keeps_inputs() const override {
+        return inner_->declares_keeps_inputs();
+    }
 
     [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
 
