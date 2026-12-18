@@ -114,9 +114,11 @@ built.
      issue #115. Phase 4's G3 (#82; steps, the compositor, the planner): spec
      `docs/specs/native-engine-g3-steps.md`, index plan
      `docs/plans/2026-12-17-native-engine-g3.md`, ADR 0102 (the API's names);
-     Parts 1 and 2 built and merged into `main` (2026-12-17), not pushed
-     (the push after all of G3, Tomas's word). **Next:** G3 Part 3
-     (`docs/plans/2026-12-17-native-engine-g3-part-3.md`), in a fresh
+     Parts 1, 2 and 3 built, merged into `main` and pushed (2026-12-18, his
+     "merge all to main and push all"; Part 3, dynamic steps and the
+     planner: `docs/plans/2026-12-17-native-engine-g3-part-3.md`).
+     **Next:** G3 Part 4, the diagnosis and the close
+     (`docs/plans/2026-12-18-native-engine-g3-part-4.md`), in a fresh
      session, on a plain branch, one writing agent at a time; the audit of what
      still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the
      review of the tooling's size between phases, on Tomas's word; from

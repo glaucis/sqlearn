@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, steps, compositor, planner, dynamic-steps, onehot, impute, cpp, implementation-plan]
 summary: "Part 3 implementation plan for native engine G3: step declarations and the inspection of undeclared steps, the planner's runs and passes on a column graph, learning a chain in runs, sq.encode.onehot, the imputer's indicator, the private chain runner, and the whole chain validated against scikit-learn."
 related: [docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-17-native-engine-g3-part-2.md, docs/specs/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0078-how-aggregates-learn.md]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, planner, dynamic-steps, onehot, impute, cpp, implementation-plan], archived: false}}
+mdindex: [qmd=88156f]
 ---
 # Native engine, G3, Part 3: dynamic steps and the planner — plan
 
@@ -115,7 +117,7 @@ owned by a task below (Task 7 and Task 8 hold most).
   settings. Built-in steps declare: scaler stable; imputer stable (Task 5
   makes it dynamic with the indicator).
 
-- [ ] **Step 1: Write the failing tests.** C++ (`test_inspect.cpp`):
+- [x] **Step 1: Write the failing tests.** C++ (`test_inspect.cpp`):
   `"a declared step is trusted, not inspected"` (a step whose `to_apply`
   would throw, declared stable: `kind_of` is stable and `to_apply` never
   called); `"one expression back is a static step"`; `"a mapping or pairs
@@ -129,12 +131,12 @@ owned by a task below (Task 7 and Task 8 hold most).
   `test_creates_takes_a_type_name`,
   `test_an_undeclared_step_is_inspected_once_a_session` (a counter in the
   step's `to_apply`; after `_reset_session` inspected again).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all
   //engine/tests/step:all` → fail (`kind_of` undefined).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: a step's declarations and the inspection of
+- [x] **Step 5: Commit** `feat: a step's declarations and the inspection of
   undeclared steps (#82)`.
 
 ### Task 2: The planner's runs on a graph of columns
@@ -171,7 +173,7 @@ owned by a task below (Task 7 and Task 8 hold most).
   named by the one naming, from `to_apply` with references, called once.
   The schema reaching each step is computed here, never by preparing SQL.
 
-- [ ] **Step 1: Write the failing tests**, each asserting `learn_run`,
+- [x] **Step 1: Write the failing tests**, each asserting `learn_run`,
   `apply_run` and `count` for ADR 0074's combinations, with C++ test steps
   (declared, so no DuckDB but the schema): `"a chain of static steps is one
   run"`; `"a dynamic step alone is one run"`; `"a static step after a
@@ -187,12 +189,12 @@ owned by a task below (Task 7 and Task 8 hold most).
   generated chains of up to 8 steps (stable or dynamic, `cols` a name, none,
   or a type selector, over 4 input columns), the oracle the rule written
   once in the test (spec §4.8).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
   fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine` → PASS (the property sized
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine` → PASS (the property sized
   for GitHub's slowest place).
-- [ ] **Step 5: Commit** `feat: the planner's runs on a graph of columns
+- [x] **Step 5: Commit** `feat: the planner's runs on a graph of columns
   (#82)`.
 
 ### Task 3: Learning a chain in runs, and its passes reported
@@ -235,7 +237,7 @@ owned by a task below (Task 7 and Task 8 hold most).
   as `step_learn` sets it) and `chain_apply(steps: list, data, out=None) ->
   object` (as `step_apply`).
 
-- [ ] **Step 1: Write the failing tests.** C++ (`test_runs.cpp`):
+- [x] **Step 1: Write the failing tests.** C++ (`test_runs.cpp`):
       `"a chain of static steps learns in one statement"` (one query logged);
       `"a step after a dynamic step learns from its applied output"` (a C++
       dynamic test step creating a column per value, then a mean of the created
@@ -252,12 +254,12 @@ owned by a task below (Task 7 and Task 8 hold most).
       `test_the_chain_reports_its_runs_and_passes`;
       `test_learning_a_step_alone_still_runs_one_query` (Part 1's and Part 2's
       one-query tests pass unchanged).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/compose:all` →
   fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: a chain learned in runs, its passes reported
+- [x] **Step 5: Commit** `feat: a chain learned in runs, its passes reported
   (#82)`.
 
 ### Task 4: `sq.encode.onehot`
@@ -289,7 +291,7 @@ owned by a task below (Task 7 and Task 8 hold most).
   when `has_null`; `.learned.categories["city"]` the list; the old
   docstring and messages, ADR 0102's names.
 
-- [ ] **Step 1: Write the failing tests**: C++
+- [x] **Step 1: Write the failing tests**: C++
       `"the categories are sorted, NULL apart"`, `"NaN is a category"`,
       `"one 0/1 column per category, in sorted label order"`; Python
       `test_onehot_makes_one_column_per_category`,
@@ -300,16 +302,16 @@ owned by a task below (Task 7 and Task 8 hold most).
       `test_text_columns_by_default`, `test_keep_keeps_the_column`,
       `test_suffix_is_refused`, `test_onehot_prints_as_its_call`,
       `test_learned_categories_by_column`.
-- [ ] **Step 2: Run** `just test local engine`, `just test local python` →
+- [x] **Step 2: Run** `just test local engine`, `just test local python` →
   fail.
-- [ ] **Step 3: Implement**; port the validation (scikit-learn's
+- [x] **Step 3: Implement**; port the validation (scikit-learn's
   `OneHotEncoder(handle_unknown="ignore", sparse_output=False)`, the old
   cases and bound 0, the empty data refused); write the preprocessing
   results with the preprocessing runner alone (Part 2's way, so
   `gram.results.json` stays out).
-- [ ] **Step 4: Run** `just test local engine`, `just test local python`,
+- [x] **Step 4: Run** `just test local engine`, `just test local python`,
   `just validate local preprocessing` → PASS.
-- [ ] **Step 5: Commit** `feat: sq.encode.onehot (#82)`.
+- [x] **Step 5: Commit** `feat: sq.encode.onehot (#82)`.
 
 ### Task 5: The imputer's indicator
 
@@ -336,7 +338,7 @@ owned by a task below (Task 7 and Task 8 hold most).
   name `"indicator"` for the shortcut; a dict value with `indicator=True`
   refused with the old message, decided in C++.
 
-- [ ] **Step 1: Write the failing tests**: C++
+- [x] **Step 1: Write the failing tests**: C++
       `"the indicator is learned beside the value"`,
       `"a dict with the indicator is refused"`; Python
       `test_indicator_adds_a_missing_column_where_values_were_missing`,
@@ -346,12 +348,12 @@ owned by a task below (Task 7 and Task 8 hold most).
       `test_the_indicator_shortcut_prints_as_its_call`,
       `test_a_scaler_after_the_indicator_waits_one_run` (through the chain
       runner: 2 runs, the scaler reading the filled column).
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement**; the validation's indicator cases against
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement**; the validation's indicator cases against
   `SimpleImputer(add_indicator=True)`, bound 0; results as Task 4.
-- [ ] **Step 4: Run** `just test local engine`, `just test local python`,
+- [x] **Step 4: Run** `just test local engine`, `just test local python`,
   `just validate local preprocessing` → PASS.
-- [ ] **Step 5: Commit** `feat: the imputer's indicator (#82)`.
+- [x] **Step 5: Commit** `feat: the imputer's indicator (#82)`.
 
 ### Task 6: The whole chain validated, and broken users' steps
 
@@ -365,7 +367,7 @@ owned by a task below (Task 7 and Task 8 hold most).
 **Interfaces:**
 - Consumes: the chain runner (Task 3), the three steps.
 
-- [ ] **Step 1: Write the failing tests**: the runner's cases: impute
+- [x] **Step 1: Write the failing tests**: the runner's cases: impute
   (median) → scale → one-hot against scikit-learn's `Pipeline` of
   `ColumnTransformer`s of `SimpleImputer(strategy="median")`,
   `StandardScaler` and `OneHotEncoder(handle_unknown="ignore")`, each
@@ -378,13 +380,13 @@ owned by a task below (Task 7 and Task 8 hold most).
   ADR 0075's broken steps with their exact messages: a step declared static
   whose `to_apply` returns pairs; `to_apply` returning SQL DuckDB refuses;
   a step reading a missing column; `learn` defined (the guard).
-- [ ] **Step 2: Run** → fail where the code lacks it (name each in the
+- [x] **Step 2: Run** → fail where the code lacks it (name each in the
   report).
-- [ ] **Step 3: Implement** what fails; the results by the preprocessing
+- [x] **Step 3: Implement** what fails; the results by the preprocessing
   runner alone.
-- [ ] **Step 4: Run** `just validate local preprocessing`, `just test local
+- [x] **Step 4: Run** `just validate local preprocessing`, `just test local
   python` → PASS.
-- [ ] **Step 5: Commit** `test: the chain of the three steps validated
+- [x] **Step 5: Commit** `test: the chain of the three steps validated
   (#82)`.
 
 ### Task 7: The compositor's carried items
@@ -397,7 +399,7 @@ owned by a task below (Task 7 and Task 8 hold most).
 
 From the index plan's "Carried to later parts", Part 3:
 
-- [ ] **Step 1: Write the failing tests**: `"a lambda's column references
+- [x] **Step 1: Write the failing tests**: `"a lambda's column references
   point at the stage"` (a `list_transform(x, v -> v + "Age")` on a column
   `Age` beside `age`); `"a scaler's plain aggregates read the data once with
   its first pass"` (the passes report of Task 3: one fewer pass); `"no join
@@ -406,13 +408,13 @@ From the index plan's "Carried to later parts", Part 3:
   arguments; a marker inside a mode; the unknown method's own message);
   `"a missing inner value reaches a refusing step's message"`; `"the
   approximate median is DuckDB's approx_quantile"` (the stored aggregate).
-- [ ] **Step 2: Run** → fail where the code lacks it.
-- [ ] **Step 3: Implement**: point a lambda body's column references at the
+- [x] **Step 2: Run** → fail where the code lacks it.
+- [x] **Step 3: Implement**: point a lambda body's column references at the
   stage, keeping its own parameters; fold the plain aggregates of level 1
   into the first pass's stage; a comment on `ClearInterrupt` clearing this
   connection's flag; `drop_hidden`'s bound check.
-- [ ] **Step 4: Run** `just test local engine` → PASS.
-- [ ] **Step 5: Commit** `fix: the compositor's carried items (#82)`.
+- [x] **Step 4: Run** `just test local engine` → PASS.
+- [x] **Step 5: Commit** `fix: the compositor's carried items (#82)`.
 
 ### Task 8: The bindings' carried items
 
@@ -423,17 +425,17 @@ From the index plan's "Carried to later parts", Part 3:
 - Modify: `engine/tests/steps/test_impute.cpp`, `tests/library/test_step.py`,
   `tests/library/test_out.py`
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
       `test_a_guard_checks_every_class_of_the_mro` (a mixin defining `learn`
       refused); `test_a_file_output_binds_its_query_once` (the logged queries);
       C++ `"the imputer's settings refused when made"` (`check_made`).
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement**: the guard walks `__mro__`; a file output binds
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement**: the guard walks `__mro__`; a file output binds
   once; `call_of` builds the C++ step only when a setting differs from its
   default; the moves above, no behaviour changed by them.
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python`, `just check local all` → PASS.
-- [ ] **Step 5: Commit** `refactor: the bindings' carried items (#82)`.
+- [x] **Step 5: Commit** `refactor: the bindings' carried items (#82)`.
 
 ### Task 9: Part 3's close
 
@@ -442,9 +444,9 @@ From the index plan's "Carried to later parts", Part 3:
   carried items done or moved to Part 4), `HANDOFF.md`,
   `docs/architecture/engine-inventory.md`, the old Python's rows
 
-- [ ] **Step 1: Run** `just check local all`, `just validate local
+- [x] **Step 1: Run** `just check local all`, `just validate local
   preprocessing`, `just verify local`, then `just loop`; name every failure.
-- [ ] **Step 2: Request** a whole-branch review
+- [x] **Step 2: Request** a whole-branch review
   (superpowers:requesting-code-review); fix what it finds, re-reviewed.
-- [ ] **Step 3: Commit** `docs: G3 Part 3 built (#82)`, write Part 4's plan,
+- [x] **Step 3: Commit** `docs: G3 Part 3 built (#82)`, write Part 4's plan,
   and put the merge to Tomas (no push: after all of G3).

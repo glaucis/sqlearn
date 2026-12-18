@@ -3,11 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-17 · Branch: `main`, pushed at `a9078237`; ahead of GitHub
-by G3's spec and plans, G3 Parts 1 and 2 (merged locally) and Part 3's plan,
-not pushed (Tomas, 2026-12-17: "do NOT push. we will push after all G3 is
-done"); the branches `g3-part-1`, `g3-part-2` and `change-detection-part-2`
-to `-part-6` kept until he says to delete them
+Updated: 2026-12-18 · Branch: `main`, pushed with G3 Parts 1 to 3 (Tomas,
+2026-12-18: "after that merge all to main and push all"); the branches
+`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept
+until he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -16,49 +15,40 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G3 (#82), steps, the compositor and the planner: Parts 1 and 2
-built and merged into `main`, not pushed (the push after all of G3, his
-word); Part 3 next, in a fresh session** (2026-12-17, his "yes lets do g3",
-"yes i approve", "Subagent-driven"; Part 2: "yes start g2 part 2 and if
-possible as subagents", then "when part 2 is finished. merge all to main,
-run just local. but do NOT push ... after merge write next part plan ...
-part 3 will go in fresh session").
+**Phase 4's G3 (#82), steps, the compositor and the planner: Parts 1 to 3
+built, merged into `main` and pushed (2026-12-18); Part 4, the diagnosis and
+the close, next, in a fresh session**
+(`docs/plans/2026-12-18-native-engine-g3-part-4.md`). His words: "yes lets do
+g3", "yes i approve", "Subagent-driven"; for Part 3, "run it all with
+subagents in new branch. after that merge all to main and push all".
 
-- **Part 2 built** (2026-12-17, on `g3-part-2`,
-  `docs/plans/2026-12-17-native-engine-g3-part-2.md`, 7 tasks, ticked):
-  the exact quantiles by one sort a learn stage (`engine/src/compose/sort.cpp`,
-  numpy's `linear` and `averaged_inverted_cdf`, 200 medians in one sort),
-  the mode (`mode.cpp`, the smallest value wins a tie, the column's type
-  kept, every type read back), aggregates nested at any depth in levels
-  (`levels.cpp`, ADR 0078; a RapidCheck property against DuckDB's own
-  aggregates), the scaler's `center`, `spread` and `feature_range` (checked
-  in `steps/scale`, validated against `RobustScaler`), a learned value a step
-  keeps hidden (`step::Learn::hidden`: `infinite` no longer in `.learned`,
-  his "yes hide it then"), and `sq.impute` with `mean`, `median`, `mode` and
-  `constant` (`steps/impute`, validated against `SimpleImputer`; the
-  indicator is Part 3's). Subagent-driven: every task reviewed, four fix
-  rounds, the branch reviewed whole and its fix wave re-reviewed. Checks on
-  the branch: `just check local all`, `just validate local preprocessing`,
-  `just verify local`; on `main` after the merge: see "Just finished".
-  What the reviews left for Parts 3 and 4: the index plan's "Carried to
-  later parts". Filed: #121 (an opt-in that repairs refused data and warns,
-  his idea), #122 (the quantiles' gather, quadratic in the quantiles). Spec
-`docs/specs/native-engine-g3-steps.md`, index plan
-`docs/plans/2026-12-17-native-engine-g3.md` (four parts; its "Carried to later
-parts" lists what Part 1's reviews left for Parts 2 to 4), Part 1's plan
-`docs/plans/2026-12-17-native-engine-g3-part-1.md` (8 tasks, ticked). Built: ADR
-0102 (the API's names), `docs/architecture/api.md` and its check; the C++ step
-contract (`engine/src/step`); the compositor on DuckDB's own trees
-(`engine/src/compose`: the learn query run as a tree, the standard deviation's
-two passes, the apply query checked to read back); `sq.Step` with `to_learn`,
-`to_apply`, `.learned`, `learn`, `apply`, `keep`, `suffix`, the guard; `out=`
-and `sq.out`; `sq.scale.standard` in C++, validated against scikit-learn (worst
-1 ULP, bounds 1 and 2). Every task reviewed, the branch reviewed whole, its fix
-wave re-reviewed. Checks: `just check local all`,
-`just validate local preprocessing`, `just verify local` at `95bb75f6`;
-`just loop` at the branch's tip. Filed with it: #118 (a JIT or AOT apply
-pass), #119 (G2's read renames a column differing only in case, `Age`, `age_1`).
-Waits on him: the push, the rulings below, then Part 2's plan.
+- Spec `docs/specs/native-engine-g3-steps.md` (§4.2 amended 2026-12-18: a
+  dynamic Python step's `to_apply` gets Python values), index plan
+  `docs/plans/2026-12-17-native-engine-g3.md` (its "Carried to later parts",
+  Part 4, lists everything Parts 1 to 3's reviews left, and the rulings for
+  ADR 0103), the part plans `docs/plans/2026-12-17-native-engine-g3-part-1.md`
+  to `-part-3.md` (all ticked).
+- **Part 1** (2026-12-17): ADR 0102 (the API's names), the C++ step contract
+  (`engine/src/step`), the compositor on DuckDB's own trees
+  (`engine/src/compose`), `sq.Step`, `out=` and `sq.out`, `sq.scale.standard`
+  validated (worst 1 ULP). Filed: #118, #119.
+- **Part 2** (2026-12-17): the exact quantiles by one sort, the mode, nested
+  aggregates in levels, the scaler's `center`, `spread` and `feature_range`,
+  hidden learned values, `sq.impute` without the indicator. Filed: #121, #122.
+- **Part 3** (2026-12-17 to 2026-12-18, on `g3-part-3`): a step's
+  declarations and the inspection of undeclared steps (`compose::kind_of`,
+  remembered per class and settings in the session); the planner's runs on a
+  graph of columns (`engine/src/compose/plan.*`); a chain learned in runs, one
+  statement each, its passes reported with their reasons and checked against
+  DuckDB's physical plan; the private chain runner (`chain_learn`,
+  `chain_apply`); `sq.encode.onehot`; the imputer's indicator and
+  `sq.impute.indicator`; the chain impute → scale → one-hot validated against
+  scikit-learn's `Pipeline`; the compositor's and the bindings' carried items.
+  Subagent-driven: every task reviewed (fix rounds on Tasks 1, 2, 4 and 6),
+  the branch reviewed whole (a differential fuzzer of 790 random chains
+  against step-by-step learning found one bug, fixed), its fix wave
+  re-reviewed. Filed: #124 (DuckDB copies the input when a run reads it
+  twice).
 
 **#115, knowing that data changed without a hash: all six parts built,
 merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
@@ -353,6 +343,18 @@ run; both stay unarchived until it runs), ADR 0089.
   `learn` reads its input unkeyed (`read(..., keyed=False)`), G2's refusals
   and warnings kept. (`infinite` in `.learned`: answered 2026-12-17, hidden.)
   (since 2026-12-17)
+
+- **G3 Part 3's rulings, his to overrule** (2026-12-18; each listed with
+  its reason in the index plan's "Carried to later parts", Part 4, "For ADR
+  0103"). The ones that most need his word: a dynamic Python step's
+  `to_apply` gets Python values and a static one exact-typed constants (spec
+  §4.2 and ADR 0075 amended); a lone dynamic step counts 2 runs (its learn,
+  then the run its output is read in); the inspections' memory unbounded,
+  keyed by class and settings (bound it at 4096 as #115's?); boolean
+  category labels `True`/`False`, other types DuckDB's text; the chain's
+  scaled outputs bounded at 16 units of 2⁻⁵²; `indicator` refused unless
+  `True` or `False`; and #124, DuckDB copying the input when a run reads it
+  twice (a measurement, on his go-ahead, decides). (since 2026-12-18)
 
 - **G3 Part 2's rulings, his to overrule** (2026-12-17; the index plan's
   "Carried to later parts", Part 4, lists each for ADR 0103):
@@ -746,12 +748,13 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G3 Part 3** (#82), in a fresh session (his word), subagent-driven, on
-   a plain branch `g3-part-3` from `main`, no worktrees, one writing agent at
-   a time (`docs/agents/working-with-tomas.md`, "One branch, one writer"):
-   `docs/plans/2026-12-17-native-engine-g3-part-3.md`; then Part 4, its plan
-   written when Part 3 merges; the push of `main` after all of G3, on his
-   word. G4 to G12 after G3, one spec each. Phase 3b's
+2. **G3 Part 4** (#82), in a fresh session, subagent-driven, on a plain
+   branch `g3-part-4` from `main`, no worktrees, one writing agent at a time
+   (`docs/agents/working-with-tomas.md`, "One branch, one writer"):
+   `docs/plans/2026-12-18-native-engine-g3-part-4.md` (7 tasks: the failing
+   step named, a built-in step's failure, out of memory, the refusals made
+   consistent, Part 3's tests and small code, ADR 0103, G3's close). G4 to
+   G12 after G3, one spec each. Phase 3b's
    follow-ups filed earlier: #104 (the review's later items), #105 (a check
    that `mull.yml` parses).
 3. **The audit of what still runs twice**
@@ -931,6 +934,12 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all
+  to main and push all"): on the branch, `just check local all`, `just
+  validate local preprocessing`, `just verify local` and `just loop` (macOS,
+  Linux arm64, Windows arm64) passed before the merge. Part 4's plan written
+  (`docs/plans/2026-12-18-native-engine-g3-part-4.md`).
 
 - **G3 Part 2, merged into `main`** (2026-12-17, `77f517e5`, his "merge all
   to main ... do NOT push"): after the merge, on `main`, `just check local
