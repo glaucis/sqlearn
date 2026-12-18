@@ -845,16 +845,18 @@ def test_an_undeclared_step_is_inspected_once_a_session():
     """The inspection's answer is remembered by class and settings until the
     session is reset. Break: forget the answer: three inspections, not one.
     """
+    # Its to_apply raises on references, a doubt: asked twice, the second
+    # time to see it raise again (the same answer), each inspection.
     Counted.calls = 0
     for _ in range(3):
         assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
-    assert Counted.calls == 1
+    assert Counted.calls == 2
     # Other settings are another identity.
     assert engine._step_kind(Counted(["age"], keep=True), ages(1)) == "dynamic"
-    assert Counted.calls == 2
+    assert Counted.calls == 4
     engine._reset_session()
     assert engine._step_kind(Counted(["age"]), ages(1)) == "dynamic"
-    assert Counted.calls == 3
+    assert Counted.calls == 6
 
 
 def test_a_step_with_a_function_setting_is_inspected_each_time():
@@ -1518,15 +1520,17 @@ class Shifted(sq.Step):
 
 
 def test_the_inspection_is_remembered_once_per_class_and_settings():
-    """The first inspection asks `to_apply` twice, one per set of stand-ins;
-    the same class and settings after it, not at all. Break: ask once: one
-    call; forget the answer: six."""
+    """It reads its learned value, a doubt: the first inspection asks
+    `to_apply` with references twice, then with constants, then with each
+    extreme constant an INTEGER takes (NULL, 0, its largest), six calls;
+    the same class and settings after it, not at all. Break: no stronger
+    test: two calls; forget the answer: eighteen."""
     Shifted.calls = 0
     assert engine._step_kind(Shifted(["age"]), ages(1)) == "static"
-    assert Shifted.calls == 2
+    assert Shifted.calls == 6
     for _ in range(2):
         assert engine._step_kind(Shifted(["age"]), ages(1)) == "static"
-    assert Shifted.calls == 2
+    assert Shifted.calls == 6
 
 
 class DeclaredTextOfTop(TextOfTop):
@@ -1549,3 +1553,182 @@ def test_a_declared_static_step_that_lies_is_refused():
         "to write its SQL is dynamic. Fix: remove static=True (sqlearn will then "
         "detect it), or set dynamic=True."
     )
+
+
+# A user's step detected in levels (#126, Tomas's item of 2026-12-18): its
+# declaration, checked; the remembered answer; the two sets of stand-ins; on
+# doubt (the step raised, read a learned value, or gave different shapes),
+# the stronger test: the same stand-ins twice, then extreme constants; the
+# check on the real columns while learning. The check at `apply` is the next
+# task's (a user's step frozen at learn).
+
+
+class ZeroSpread(sq.Step):
+    """Centre and scale, but only centre when the spread is zero: a branch
+    on a learned value's own number, a constant's `.value` while static, the
+    float itself while dynamic (a reference is neither)."""
+
+    def to_learn(self, x):
+        """Learn the mean and the population standard deviation."""
+        return {"mean": sq.agg.mean(x), "std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """x - mean when the spread is zero, else (x - mean) / std."""
+        spread = getattr(learned.std, "value", learned.std)
+        if isinstance(spread, float) and spread == 0:
+            return x - learned.mean
+        return (x - learned.mean) / learned.std
+
+
+def test_a_step_branching_on_a_zero_spread_is_found_dynamic():
+    """References and small constants both take the second branch, one
+    tree: only the extreme constant 0 shows the first, so it is dynamic,
+    and on data of no spread it centres. Break: skip the extreme
+    constants: static."""
+    assert engine._step_kind(ZeroSpread(["age"]), ages(1, 5)) == "dynamic"
+    step = ZeroSpread(["age"]).learn(ages(3, 3))
+    assert relation(step.apply(ages(3, 3))).fetchall() == [(0.0,), (0.0,)]
+    step = ZeroSpread(["age"]).learn(ages(1, 5))
+    assert relation(step.apply(ages(1, 5))).fetchall() == [(-1.0,), (1.0,)]
+
+
+class DeclaredZeroSpread(ZeroSpread):
+    """ZeroSpread declared static, which it is not."""
+
+    static = True
+
+
+def test_a_declared_static_step_branching_on_a_zero_spread_is_refused():
+    """A user's `static = True` meets the extreme constants too: its SQL
+    changes at a zero spread, so it is refused naming the value, though the
+    data learned on has a spread. Break: skip the extreme constants for a
+    declared step: it learns and applies, silently wrong at a zero spread.
+    """
+    with pytest.raises(StepError) as raised:
+        DeclaredZeroSpread(["age"]).learn(ages(1, 5))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) is declared static, but its to_apply() uses learned.std, "
+        "which is only known after learning. Why: a step that needs learned values "
+        "to write its SQL is dynamic. Fix: remove static=True (sqlearn will then "
+        "detect it), or set dynamic=True."
+    )
+
+
+class Alternating(sq.Step):
+    """A step whose `to_apply` subtracts on odd calls and adds on even ones:
+    no deterministic code."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """x - low, then x + low, in turn."""
+        type(self).calls += 1
+        if type(self).calls % 2:
+            return x - learned.low
+        return x + learned.low
+
+
+NONDETERMINISTIC = (
+    "step (step 1) gave two different answers from its to_apply() to the same "
+    "learned values. Why: sqlearn calls to_apply more than once (to inspect the "
+    "step, to learn and to apply), so its answer may depend only on the column, "
+    "the learned values and the step's settings. Fix: build to_apply's answer "
+    "from x, learned and the settings alone, keeping counters, random draws and "
+    "the clock out of it; randomness the data needs belongs in the SQL it "
+    "returns (DuckDB's random())."
+)
+
+
+def test_a_step_answering_differently_to_the_same_stand_ins_is_refused():
+    """It reads a learned value, a doubt: the same references twice give
+    x - low, then x + low, so it is refused naming the step, on every
+    inspection (never remembered). Break: skip the second ask: dynamic,
+    and it learns, its answer drifting by the call."""
+    Alternating.calls = 0
+    for _ in range(2):
+        with pytest.raises(StepError) as raised:
+            Alternating(["age"]).learn(ages(1, 5))
+        assert (raised.value.step, raised.value.position) == ("step", 1)
+        assert str(raised.value) == NONDETERMINISTIC
+    with pytest.raises(StepError, match="two different answers"):
+        engine._step_kind(Alternating(["age"]), ages(1, 5))
+
+
+class RandomNames(sq.Step):
+    """A step naming its one output by a counter: other names each call."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """{"v<call>": x - low}."""
+        type(self).calls += 1
+        return {f"v{type(self).calls}": x - learned.low}
+
+
+def test_a_step_naming_its_outputs_otherwise_on_each_call_is_refused():
+    """Outputs make it dynamic, and its reading a learned value a doubt: the
+    same references twice give the labels v1 and v2, refused. Break: ask
+    twice only for one expression: it learns names that apply never
+    makes."""
+    RandomNames.calls = 0
+    with pytest.raises(StepError) as raised:
+        RandomNames(["age"]).learn(ages(1, 5))
+    assert str(raised.value) == NONDETERMINISTIC
+
+
+class RefusesNoSpread(sq.Step):
+    """A step whose own code refuses a zero spread it can see."""
+
+    def to_learn(self, x):
+        """Learn the mean and the population standard deviation."""
+        return {"mean": sq.agg.mean(x), "std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """(x - mean) / std; a ValueError for a known zero spread."""
+        if getattr(learned.std, "value", None) == 0:
+            raise ValueError("no spread to scale by")
+        return (x - learned.mean) / learned.std
+
+
+def test_a_step_raising_on_an_extreme_stand_in_is_dynamic_not_refused():
+    """A raise in the stronger test is no proof of anything but a need for
+    the value: dynamic, never refused, and it learns and applies. Break:
+    read a raise there as a lie: refused."""
+    assert engine._step_kind(RefusesNoSpread(["age"]), ages(1, 5)) == "dynamic"
+    step = RefusesNoSpread(["age"]).learn(ages(1, 5))
+    assert relation(step.apply(ages(1, 5))).fetchall() == [(-1.0,), (1.0,)]
+
+
+class ReadsNothing(sq.Step):
+    """A step that learns a value its `to_apply` never reads; it counts its
+    calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """Twice the column."""
+        type(self).calls += 1
+        return x * 2
+
+
+def test_a_step_in_no_doubt_is_asked_once_a_set_once_a_session():
+    """Reading no learned value and agreeing under both sets, it is in no
+    doubt: two calls, then remembered. Break: take every step as in doubt:
+    six calls (the repeat, and NULL, 0 and the largest INTEGER)."""
+    ReadsNothing.calls = 0
+    for _ in range(3):
+        assert engine._step_kind(ReadsNothing(["age"]), ages(1)) == "static"
+    assert ReadsNothing.calls == 2

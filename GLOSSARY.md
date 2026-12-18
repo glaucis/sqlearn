@@ -178,18 +178,22 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   declaration is trusted, but a user's `static = True` is checked once per
   class and settings by the inspection's two sets of placeholders, and a
   step whose answers differ is refused; sqlearn's own steps declare theirs.
-- **Inspection:** how sqlearn finds an undeclared step's kind: its `to_apply`
-  is called on the first column it reads with two sets of placeholders for
-  its learned values, references to their slots, then constants of the types
+- **Inspection:** how sqlearn finds an undeclared step's kind: its `to_apply` is
+  called on the first column it reads with two sets of placeholders for its
+  learned values, references to their slots, then constants of the types
   `to_learn`'s aggregates bind to; it is static only when both give one
-  expression and the same tree once the references are read as those
-  constants, dynamic otherwise or when anything is raised (#126 G5, G7). The
-  answer is kept for the session by the step's class and settings, a
-  planning guess: once a step planned static learns, its answer with its
-  real values is compared with its answer with references on every column
-  it read, and a difference makes it dynamic, learned again (or, declared
-  static, refused). A step learned again as dynamic where the inspection
-  said static is applied as it learned.
+  expression and the same tree once the references are read as those constants,
+  dynamic otherwise or when anything is raised (#126 G5, G7). On doubt (a raise,
+  a learned value read, the two sets answered otherwise) the stronger test
+  follows: the references again, a different answer refused as no deterministic
+  code, then each extreme constant the learned types take (NULL, 0, NaN, the
+  infinities, the largest value, the empty text), any difference or raise making
+  it dynamic (#126). The answer is kept for the session by the step's class and
+  settings, a planning guess: once a step planned static learns, its answer with
+  its real values is compared with its answer with references on every column it
+  read, and a difference makes it dynamic, learned again (or, declared static,
+  refused). A step learned again as dynamic where the inspection said static is
+  applied as it learned.
 - **Run:** one statement that learns the steps whose learn run it is, in
   order, each from the output of the steps before it. A run splits only where
   a dynamic step's learned values decide columns a later step reads. A chain's

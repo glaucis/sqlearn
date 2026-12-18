@@ -65,6 +65,8 @@ template <class Call> auto as_step(const Placed &placed, const Call &call) -> de
         replace_step(error, placed);
     } catch (const step::NeedsLearned &needs) {
         step::refuse_declared_static(placed.name, placed.position, needs);
+    } catch (const step::Nondeterministic &) {
+        step::refuse_nondeterministic(placed.name, placed.position);
     } catch (const step::Raised &raised) {
         step::refuse_raised(placed.name, placed.position, raised);
     }
@@ -743,10 +745,12 @@ learned_types(const step::Step &step, const step::Field &x, const step::Schema &
 /// @param x The column.
 /// @param slots Each learned name and its slot.
 /// @param set The stand-ins, one a slot.
+/// @param read Where to write whether it read a learned value
+///     (`step::Learned::was_read`), when it returns; none for none.
 /// @return What `to_apply` gave.
 [[nodiscard]] step::Applied asked(const step::Step &step, const step::Field &x,
                                   std::span<const std::pair<std::string, std::string>> slots,
-                                  const StandIns &set);
+                                  const StandIns &set, bool *read = nullptr);
 
 /// Return whether two answers of `to_apply`, each given its own set of
 /// stand-ins, are one output: each answer's references to a slot the other

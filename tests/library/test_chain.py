@@ -214,7 +214,8 @@ def test_an_undeclared_step_needing_real_values_learns_right():
     engine.chain_apply([again], "s")
     placeholders = [g for g in Spread.given if isinstance(g, duckdb.Expression)]
     values = [g for g in Spread.given if not isinstance(g, duckdb.Expression)]
-    assert len(placeholders) == 1, Spread.given
+    # The inspection's references, twice: its raise is a doubt, asked again.
+    assert len(placeholders) == 2, Spread.given
     assert len(values) == 4, Spread.given
     assert all(isinstance(v, float) for v in values)
 
@@ -332,14 +333,15 @@ class Mistaken(sq.Step):
 
 
 def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply():
-    """The inspection calls `to_apply` once and, as it raised, counts the
-    step dynamic; learning a dynamic step does not apply it; `apply` calls
-    it once, with the real values, and its NameError reaches the user.
-    Break: retry a failed call: three calls."""
+    """The inspection calls `to_apply` and, as it raised (a doubt), once
+    more to see it raise again, so it is dynamic, not refused; learning a
+    dynamic step does not apply it; `apply` calls it once, with the real
+    values, and its NameError reaches the user. Break: skip the repeat on a
+    failure: two calls in all; retry every failed call: four."""
     data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
     Mistaken.calls = 0
     step = Mistaken().learn(data)
-    assert Mistaken.calls == 1
+    assert Mistaken.calls == 2
     with pytest.raises(StepError) as raised:
         step.apply(data)
     assert str(raised.value).startswith(
@@ -347,7 +349,7 @@ def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply
         "'undefined_name' is not defined."
     )
     assert type(raised.value.__cause__) is NameError
-    assert Mistaken.calls == 2
+    assert Mistaken.calls == 3
 
 
 def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
@@ -982,31 +984,33 @@ def test_a_step_static_on_one_column_and_not_another_applies_as_learned():
     assert out.fetchall() == [(1.0, 0.0), (2.0, 1.0)]
 
 
-class ZeroIsSpecial(sq.Step):
-    """Python logic on the learned value's text: a zero smallest value
-    multiplies by 100, any other is subtracted."""
+class SpecialLow(sq.Step):
+    """Python logic on the learned value's text: a smallest value of -5
+    multiplies by 100, any other is subtracted. -5 is no stand-in an
+    inspection gives (a reference, 1, NULL, 0, the largest INTEGER), so
+    only the real value shows it dynamic."""
 
     def to_learn(self, x):
         """Learn the smallest value."""
         return {"low": sq.agg.min(x)}
 
     def to_apply(self, x, learned):
-        """x * 100 when low is 0, else x - low."""
-        if str(learned.low) == "0":
+        """x * 100 when low is -5, else x - low."""
+        if str(learned.low) == "-5":
             return x * 100
         return x - learned.low
 
 
 def test_a_step_whose_logic_turns_on_the_learned_value_matches_step_by_step():
-    """Its stand-ins give one answer, its real value 0 another: learned as
-    dynamic, the scaler after it learns on 0 and 1000, centre 500 and spread
+    """Its stand-ins give one answer, its real value -5 another: learned as
+    dynamic, the scaler after it learns on -500 and 500, centre 0 and spread
     500, as learning each step alone gives. Break: trust the inspection: the
-    scaler learns on x - 0, centre 5. The first attempt's three reads ran
+    scaler learns on x + 5, centre 5. The first attempt's three reads ran
     and stay in the report, in run 0; the relearn is run 1, the scaler's
     learn run 2: three statements, three runs. Break: drop a relearn's
     reads, or give the redo the same run: runs 2, three passes."""
-    data = engine._connection().sql("SELECT * FROM (VALUES (0), (10)) v(age)")
-    steps = [ZeroIsSpecial(), sq.scale.standard()]
+    data = engine._connection().sql("SELECT * FROM (VALUES (-5), (5)) v(age)")
+    steps = [SpecialLow(), sq.scale.standard()]
     report = engine.chain_learn(steps, data)
     assert report == {
         "runs": 3,
@@ -1040,9 +1044,9 @@ def test_two_steps_found_dynamic_relearn_once_each():
     is found once and learned again once, five statements in all, and the
     answer is learning each step alone: a * 100 and b * 100, each scaled to
     -1 and 1. Break: forget a step found dynamic on the next relearn: it is
-    found again, without end, or the scaler learns on x - 0."""
-    data = engine._connection().sql("SELECT * FROM (VALUES (0, 0), (10, 20)) v(a, b)")
-    steps = [ZeroIsSpecial(["a"]), ZeroIsSpecial(["b"]), sq.scale.standard()]
+    found again, without end, or the scaler learns on x + 5."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (-5, -5), (5, 15)) v(a, b)")
+    steps = [SpecialLow(["a"]), SpecialLow(["b"]), sq.scale.standard()]
     report = engine.chain_learn(steps, data)
     var = "the standard deviation's second pass"
     assert report == {
@@ -1065,8 +1069,8 @@ def test_two_steps_found_dynamic_relearn_once_each():
     assert out.fetchall() == [(-1.0, -1.0), (1.0, 1.0)]
 
 
-class ZeroKeepsNothing(ZeroIsSpecial):
-    """ZeroIsSpecial saying it keeps none of its inputs, though it writes its
+class SpecialKeepsNothing(SpecialLow):
+    """SpecialLow saying it keeps none of its inputs, though it writes its
     column back: a declaration only a dynamic step's planning trusts."""
 
     keeps_inputs = False
@@ -1079,8 +1083,8 @@ def test_a_step_found_dynamic_is_not_held_to_a_dynamic_steps_declarations():
     `keeps_inputs` is not checked (#126 G4's check is for steps planned
     dynamic). Break: check every step dynamic as it learned: refused as a
     keeps_inputs lie."""
-    data = engine._connection().sql("SELECT * FROM (VALUES (0), (10)) v(age)")
-    steps = [ZeroKeepsNothing(), sq.scale.standard()]
+    data = engine._connection().sql("SELECT * FROM (VALUES (-5), (5)) v(age)")
+    steps = [SpecialKeepsNothing(), sq.scale.standard()]
     engine.chain_learn(steps, data)
     out = relation(engine.chain_apply(steps, data))
     assert out.fetchall() == [(-1.0,), (1.0,)]

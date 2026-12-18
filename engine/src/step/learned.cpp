@@ -91,6 +91,7 @@ const Learned::Entry *Learned::find(std::string_view name) const {
 }
 
 const duckdb::ParsedExpression &Learned::operator[](std::string_view name) const {
+    read_ = true;
     if (const Entry *entry = find(name); entry != nullptr) {
         return *entry->expression;
     }
@@ -98,6 +99,7 @@ const duckdb::ParsedExpression &Learned::operator[](std::string_view name) const
 }
 
 const duckdb::Value *Learned::value(std::string_view name) const {
+    read_ = true;
     const Entry *entry = find(name);
     return entry == nullptr || !entry->value ? nullptr : &*entry->value;
 }

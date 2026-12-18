@@ -118,17 +118,33 @@ public:
     /// @return True for values.
     [[nodiscard]] bool as_values() const { return as_values_; }
 
-    /// Return a learned value's expression.
+    /// Return a learned value's expression; the read is recorded
+    /// (`was_read`).
     /// @param name The learned name.
     /// @return Its expression, owned by this object.
     /// @throws core::StepError When nothing of that name was learned.
     [[nodiscard]] const duckdb::ParsedExpression &operator[](std::string_view name) const;
 
-    /// Return a learned value itself, when it is known.
+    /// Return a learned value itself, when it is known; the read is
+    /// recorded (`was_read`).
     /// @param name The learned name.
     /// @return The value, owned by this object; null for a reference or a
     ///     name nothing learned.
     [[nodiscard]] const duckdb::Value *value(std::string_view name) const;
+
+    /// Return whether `to_apply` read a learned value: an inspection's
+    /// doubt (#126), since a step reading none cannot branch on one.
+    /// @return True once `operator[]`, `value` or `note_read` was called
+    ///     since it was made or `forget_reads`.
+    [[nodiscard]] bool was_read() const { return read_; }
+
+    /// Record a read made where this object does not see it: by Python,
+    /// through the bindings' own copy of the values.
+    void note_read() const { read_ = true; }
+
+    /// Forget the reads so far: the bindings read every value to hand it to
+    /// Python, which is no read of the step's.
+    void forget_reads() const { read_ = false; }
 
     /// Return the learned names.
     /// @return Each name, in the order given.
@@ -149,6 +165,9 @@ private:
 
     std::vector<Entry> entries_;
     bool as_values_ = false;
+    /// Whether a value was read (`was_read`): a record, not the values'
+    /// state, so kept by a const object.
+    mutable bool read_ = false;
 };
 
 /// Whether a step's output columns are known before it learns (ADR 0028,
@@ -397,6 +416,25 @@ private:
     std::string name_;
     bool loops_;
 };
+
+/// A step's `to_apply` answered the same stand-ins differently in two calls
+/// (#126): thrown by the inspection, which does not know the step's
+/// position; whoever placed the step turns it into a `core::StepError`
+/// naming both (`refuse_nondeterministic`).
+class Nondeterministic : public std::exception {
+public:
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step's to_apply answered the same learned values differently";
+    }
+};
+
+/// Refuse a step whose `to_apply` gave two different answers to the same
+/// learned values: sqlearn calls it more than once, so no answer of it
+/// could be trusted.
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_nondeterministic(std::string_view step, int position);
 
 /// A step's own method raised an ordinary exception (a Python step's
 /// `Exception`, never an interrupt): thrown by the bindings, which know the

@@ -99,6 +99,19 @@ void refuse_declared_static(std::string_view step, int position, const NeedsLear
         position);
 }
 
+void refuse_nondeterministic(std::string_view step, int position) {
+    throw core::StepError(
+        std::format("{} (step {}) gave two different answers from its to_apply() to the same "
+                    "learned values.",
+                    step, position),
+        "sqlearn calls to_apply more than once (to inspect the step, to learn and to apply), so "
+        "its answer may depend only on the column, the learned values and the step's settings.",
+        "build to_apply's answer from x, learned and the settings alone, keeping counters, random "
+        "draws and the clock out of it; randomness the data needs belongs in the SQL it returns "
+        "(DuckDB's random()).",
+        std::string(step), position);
+}
+
 void refuse_reserved(std::string_view class_name, std::span<const std::string> defined) {
     static constexpr std::array<std::string_view, 2> reserved{"learn", "apply"};
     for (const std::string_view name : reserved) {

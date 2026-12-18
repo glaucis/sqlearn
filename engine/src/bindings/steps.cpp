@@ -1125,9 +1125,22 @@ private:
                            [&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
         }
         auto read = std::make_shared<std::string>();
+        // Handing the values over reads every one, which is no read of the
+        // step's: only a name Python reads counts (`Learned::was_read`).
         try {
-            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, false, read)); });
+            nb::object applied = stoppable([&] {
+                const nb::object given = inside_of(x, learned, false, read);
+                learned.forget_reads();
+                return to_apply_(xs, given);
+            });
+            if (!read->empty()) {
+                learned.note_read();
+            }
+            return applied;
         } catch (const nb::python_error &error) {
+            if (!read->empty()) {
+                learned.note_read();
+            }
             const auto names = learned.names();
             const bool references = !names.empty() && learned.value(names.front()) == nullptr;
             if (references && declarations_.kind == step::Kind::stable && !read->empty()) {
@@ -2276,6 +2289,8 @@ std::string step_kind(const nb::object &step, const nb::object &data) {
                                         *connection.context);
             } catch (const step::NeedsLearned &needs) {
                 step::refuse_declared_static(wrapped->name(), 1, needs);
+            } catch (const step::Nondeterministic &) {
+                step::refuse_nondeterministic(wrapped->name(), 1);
             }
         }
         return std::string(kind == step::Kind::stable ? "static" : "dynamic");

@@ -57,7 +57,13 @@ enum class Gives : unsigned char {
     branches,        ///< The column itself for a constant `low`, minus it for a reference.
     interrupts,      ///< DuckDB's interrupt.
     stops,           ///< A stop the bindings raise for Python's KeyboardInterrupt.
-    exhausts         ///< Memory running out.
+    exhausts,        ///< Memory running out.
+    ignores,         ///< The column itself, no learned value read.
+    alternates,      ///< Minus `low` on odd calls, plus it on even ones.
+    zero_guard,      ///< The column itself when `low` is a known 0, else minus it.
+    raises_at_zero,  ///< A failure when `low` is a known 0, else minus it.
+    stops_at_zero,   ///< The user's interrupt when `low` is a known 0, else minus it.
+    raises_once      ///< A failure on the first call alone, else minus `low`.
 };
 
 /// A step whose `to_apply` gives what it is told to, and counts its calls.
@@ -94,7 +100,12 @@ public:
     [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
         ++calls_;
         seen_ = x.name;
+        if (gives_ == Gives::ignores) {
+            return sq::expr::column(x.name);
+        }
         const duckdb::Value *low = learned.value("low");
+        const bool zero = low != nullptr && !low->IsNull() && low->type().IsNumeric() &&
+                          low->GetValue<double>() == 0.0;
         given_.push_back(low == nullptr ? std::nullopt : std::optional(low->type()));
         if (resets_ != nullptr) {
             // The session is reset while the step's own code runs.
@@ -127,6 +138,17 @@ public:
                 throw std::runtime_error("low is not known yet");
             }
             break;
+        case Gives::ignores:
+            break;
+        case Gives::alternates:
+        case Gives::zero_guard:
+        case Gives::raises_at_zero:
+        case Gives::stops_at_zero:
+        case Gives::raises_once:
+            if (auto given = stronger(x, learned, zero)) {
+                return std::move(*given);
+            }
+            break;
         }
         std::vector<sq::expr::Tree> args;
         args.push_back(sq::expr::column(x.name));
@@ -137,6 +159,53 @@ public:
     [[nodiscard]] bool learns() const override { return true; }
 
     [[nodiscard]] std::optional<Kind> declared() const override { return declared_; }
+
+    /// Answer as the probes of the stronger test do.
+    /// @param x The column.
+    /// @param learned Its learned values.
+    /// @param zero Whether `low` is a known 0.
+    /// @return Its own answer, or nothing for the column minus `low`.
+    [[nodiscard]] std::optional<Applied> stronger(const Field &x, const Learned &learned,
+                                                  bool zero) const {
+        switch (gives_) {
+        case Gives::alternates:
+            if (calls_ % 2 == 0) {
+                std::vector<sq::expr::Tree> args;
+                args.push_back(sq::expr::column(x.name));
+                args.push_back(learned["low"].Copy());
+                return sq::expr::call("+", std::move(args));
+            }
+            return std::nullopt;
+        case Gives::zero_guard:
+            return zero ? std::optional<Applied>(sq::expr::column(x.name)) : std::nullopt;
+        case Gives::raises_at_zero:
+            if (zero) {
+                throw std::runtime_error("no spread");
+            }
+            return std::nullopt;
+        case Gives::stops_at_zero:
+            if (zero) {
+                throw sq::core::Stop(std::make_exception_ptr(std::runtime_error("interrupted")));
+            }
+            return std::nullopt;
+        case Gives::raises_once:
+            if (calls_ == 1) {
+                throw std::runtime_error("only the first time");
+            }
+            return std::nullopt;
+        case Gives::expression:
+        case Gives::outputs:
+        case Gives::throws:
+        case Gives::needs_the_value:
+        case Gives::branches:
+        case Gives::interrupts:
+        case Gives::stops:
+        case Gives::exhausts:
+        case Gives::ignores:
+            return std::nullopt;
+        }
+        return std::nullopt;
+    }
 
     [[nodiscard]] std::optional<std::string> identity() const override { return identity_; }
 
@@ -279,9 +348,10 @@ TEST_CASE("one expression back is a static step", "[compose][inspect]") {
     Inspections memory;
     const Probe probe(Gives::expression);
     CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
-    // Asked with references, then with constants of the type min(age)
-    // binds to.
-    CHECK(probe.calls() == 2);
+    // It reads low, a doubt: asked with references twice, then with
+    // constants of the type min(age) binds to, then with each extreme a
+    // DOUBLE takes (NULL, 0, NaN, infinity, minus infinity, its largest).
+    CHECK(probe.calls() == 9);
     // The first column the step reads.
     CHECK(probe.seen() == "age");
 }
@@ -318,7 +388,8 @@ TEST_CASE("an inspection is remembered by identity", "[compose][inspect]") {
     for (int time = 0; time < 3; ++time) {
         CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
     }
-    CHECK(probe.calls() == 1);
+    // A failure is a doubt: asked again, it fails again, the same answer.
+    CHECK(probe.calls() == 2);
     // Another step of the same identity takes the remembered answer.
     const Probe same(Gives::expression, std::nullopt, "probe(cols='age')");
     CHECK(kind_of(same, reaching(), memory, connected.context()) == Kind::dynamic);
@@ -326,7 +397,7 @@ TEST_CASE("an inspection is remembered by identity", "[compose][inspect]") {
     // Emptied, the memory inspects again.
     memory.clear();
     CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
-    CHECK(probe.calls() == 2);
+    CHECK(probe.calls() == 4);
 }
 
 TEST_CASE("an inspection started before a reset stores nothing in the new session",
@@ -353,7 +424,7 @@ TEST_CASE("a step with no identity is inspected each time", "[compose][inspect]"
     for (int time = 0; time < 3; ++time) {
         CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
     }
-    CHECK(probe.calls() == 6);
+    CHECK(probe.calls() == 27);
 }
 
 TEST_CASE("declaring both kinds is refused", "[compose][inspect]") {
@@ -433,9 +504,10 @@ TEST_CASE("an inspection asks with references, then constants of the learned typ
     Inspections memory;
     const Probe probe(Gives::expression);
     REQUIRE(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
-    REQUIRE(probe.given().size() == 2);
+    REQUIRE(probe.given().size() == 9);
     CHECK_FALSE(probe.given().at(0).has_value());
-    CHECK(probe.given().at(1) == duckdb::LogicalType::DOUBLE);
+    CHECK_FALSE(probe.given().at(1).has_value());
+    CHECK(probe.given().at(2) == duckdb::LogicalType::DOUBLE);
 }
 
 TEST_CASE("a step whose answer changes with a constant is dynamic", "[compose][inspect]") {
@@ -444,9 +516,10 @@ TEST_CASE("a step whose answer changes with a constant is dynamic", "[compose][i
     Inspections memory;
     const Probe probe(Gives::branches, std::nullopt, "branches()");
     CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
-    CHECK(probe.calls() == 2);
+    // References twice (it reads low, a doubt), then the constants.
+    CHECK(probe.calls() == 3);
     CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
-    CHECK(probe.calls() == 2);
+    CHECK(probe.calls() == 3);
 }
 
 TEST_CASE("a user's step declared static whose answers differ is refused naming the value",
@@ -473,7 +546,8 @@ TEST_CASE("a user's honest static declaration is checked once per identity", "[c
     for (int time = 0; time < 3; ++time) {
         CHECK(kind_of(honest, reaching(), memory, connected.context()) == Kind::stable);
     }
-    CHECK(honest.calls() == 2);
+    // In doubt as an undeclared step is: the repeat and the six extremes.
+    CHECK(honest.calls() == 9);
     // A built-in step's declaration is trusted, never checked.
     const Probe built_in(Gives::branches, Kind::stable, "built_in()");
     CHECK(kind_of(built_in, reaching(), memory, connected.context()) == Kind::stable);
@@ -502,4 +576,117 @@ TEST_CASE("a user's static declaration learning nothing is remembered as checked
     empty.learns_nothing();
     CHECK(kind_of(empty, reaching(), memory, connected.context()) == Kind::stable);
     CHECK(memory.size() == 1);
+}
+
+// The levels (#126, Tomas's item of 2026-12-18): on doubt (a failure, a
+// learned value read, different shapes), the stronger test asks the same
+// references twice, then each extreme constant the learned types take.
+
+TEST_CASE("a step reading no learned value is in no doubt: asked once a set",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::ignores, std::nullopt, "ignores()");
+    for (int time = 0; time < 3; ++time) {
+        CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
+    }
+    CHECK(probe.calls() == 2);
+}
+
+TEST_CASE("a step answering the same references differently is refused, never remembered",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::alternates, std::nullopt, "alternates()");
+    CHECK_THROWS_AS(kind_of(probe, reaching(), memory, connected.context()),
+                    sq::step::Nondeterministic);
+    CHECK(probe.calls() == 2);
+    CHECK(memory.size() == 0);
+    // Failing once and not again is no deterministic answer either.
+    const Probe once(Gives::raises_once, std::nullopt, "once()");
+    CHECK_THROWS_AS(kind_of(once, reaching(), memory, connected.context()),
+                    sq::step::Nondeterministic);
+    CHECK(once.calls() == 2);
+    // A user's step declared static is held to the same.
+    Probe declared(Gives::alternates, Kind::stable, "declared()");
+    declared.users();
+    CHECK_THROWS_AS(kind_of(declared, reaching(), memory, connected.context()),
+                    sq::step::Nondeterministic);
+    CHECK(memory.size() == 0);
+}
+
+TEST_CASE("a step answering differently is refused naming it and its position",
+          "[compose][inspect]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const auto input = sq::compose::input(con, "SELECT 1.0 AS age");
+    const Pass first;
+    const Probe probe(Gives::alternates);
+    const std::array<const sq::step::Step *, 2> steps{&first, &probe};
+    try {
+        Inspections memory;
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("learn did not refuse a step answering the same references differently");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "probe (step 2) gave two different answers from its to_apply() to the same "
+              "learned values. Why: sqlearn calls to_apply more than once (to inspect the "
+              "step, to learn and to apply), so its answer may depend only on the column, "
+              "the learned values and the step's settings. Fix: build to_apply's answer "
+              "from x, learned and the settings alone, keeping counters, random draws and "
+              "the clock out of it; randomness the data needs belongs in the SQL it "
+              "returns (DuckDB's random()).");
+        CHECK(error.step() == "probe");
+        CHECK(error.position() == 2);
+    }
+}
+
+TEST_CASE("a step branching on an extreme constant is dynamic", "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::zero_guard, std::nullopt, "zero_guard()");
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    // References twice, the constants, then NULL and 0, where it differs.
+    CHECK(probe.calls() == 5);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    CHECK(probe.calls() == 5);
+}
+
+TEST_CASE("a raise on an extreme constant keeps a step dynamic, not refused",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::raises_at_zero, std::nullopt, "raises_at_zero()");
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    CHECK(memory.size() == 1);
+}
+
+TEST_CASE("the user's interrupt in the stronger test passes through, not remembered",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    const Probe probe(Gives::stops_at_zero, std::nullopt, "stops_at_zero()");
+    CHECK_THROWS_AS(kind_of(probe, reaching(), memory, connected.context()), sq::core::Stop);
+    CHECK(memory.size() == 0);
+}
+
+TEST_CASE("a user's step declared static branching on an extreme is refused naming the value",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    Probe lying(Gives::zero_guard, Kind::stable, "zero_lying()");
+    lying.users();
+    try {
+        (void)kind_of(lying, reaching(), memory, connected.context());
+        FAIL("kind_of trusted a declaration an extreme constant contradicts");
+    } catch (const sq::step::NeedsLearned &needs) {
+        CHECK(needs.name() == "low");
+        CHECK_FALSE(needs.loops());
+    }
+    CHECK(memory.size() == 0);
+    // A raise on an extreme is no proven lie: left to learning, unremembered.
+    Probe raising(Gives::raises_at_zero, Kind::stable, "zero_raising()");
+    raising.users();
+    CHECK(kind_of(raising, reaching(), memory, connected.context()) == Kind::stable);
+    CHECK(memory.size() == 0);
 }

@@ -151,8 +151,15 @@ private:
 /// needed), or aggregates DuckDB does not bind, make it dynamic. A user's
 /// declared static step is checked by the same two sets once per identity:
 /// different answers are a lie, refused; a failure leaves the declaration
-/// trusted, for learning to raise. A step declaring both kinds is refused by
-/// the planner and `learn_chain`, not here.
+/// trusted, for learning to raise. On doubt (a failure, a learned value read
+/// through `step::Learned`, the two sets answered otherwise), the stronger
+/// test (#126): the references asked again, a different answer or a failure
+/// once only refused; then, when the two sets agreed, one set an extreme
+/// constant the learned types take (NULL, 0, NaN, the infinities, the
+/// largest value, the empty text), a different answer or a failure making
+/// an undeclared step dynamic and a declared one's different answer a lie.
+/// A step declaring both kinds is refused by the planner and `learn_chain`,
+/// not here.
 /// @param step The step.
 /// @param reaching The columns reaching it.
 /// @param memory The session's inspections.
@@ -161,6 +168,9 @@ private:
 /// @throws step::NeedsLearned For a user's step declared static whose two
 ///     answers differ, naming the first learned value whose constant changes
 ///     its answer; the caller refuses it with the step's position.
+/// @throws step::Nondeterministic When the same references gave two
+///     answers; never remembered, the caller refuses it with the step's
+///     position (`step::refuse_nondeterministic`).
 /// @throws core::StepError From the step's `inputs`, which an inspection does
 ///     not catch.
 /// @throws duckdb::InterruptException When the connection is interrupted
