@@ -16,6 +16,7 @@
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
+#include "duckdb/common/type_visitor.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
@@ -114,6 +115,18 @@ step::Schema bound_schema(duckdb::Connection &con,
     return schema;
 }
 
+/// Return a column's type as a report of sqlearn's bug names it: as DuckDB
+/// prints it, but a type holding an ENUM by its kind alone (`ENUM`,
+/// `STRUCT`), since an ENUM prints its values, the data's.
+/// @param type The type.
+/// @return Its text.
+std::string type_text(const duckdb::LogicalType &type) {
+    if (duckdb::TypeVisitor::Contains(type, duckdb::LogicalTypeId::ENUM)) {
+        return duckdb::LogicalTypeIdToString(type.id());
+    }
+    return type.ToString();
+}
+
 /// Return the columns a step reads, each with its type, as a report of
 /// sqlearn's bug lists them: `age DOUBLE, city VARCHAR`; a column the
 /// columns reaching it lack by its name alone; "none" for none.
@@ -137,7 +150,7 @@ std::string typed_columns(const Placed &placed) {
         out += name;
         const auto field = std::ranges::find(placed.schema, name, &step::Field::name);
         if (field != placed.schema.end()) {
-            out += " " + field->type.ToString();
+            out += " " + type_text(field->type);
         }
     }
     return out.empty() ? "none" : out;
@@ -188,6 +201,15 @@ Versions versions() {
     Kept &held = kept();
     const std::lock_guard guard(held.lock);
     return held.versions;
+}
+
+bool of_the_data(const duckdb::ErrorData &error) {
+    using duckdb::ExceptionType;
+    static constexpr std::array data{
+        ExceptionType::CONVERSION,     ExceptionType::INVALID_INPUT, ExceptionType::OUT_OF_RANGE,
+        ExceptionType::DIVIDE_BY_ZERO, ExceptionType::DECIMAL,       ExceptionType::OBJECT_SIZE,
+    };
+    return std::ranges::find(data, error.Type()) != data.end();
 }
 
 bool diagnosable(const duckdb::ErrorData &error) {
@@ -260,15 +282,20 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement) {
 }
 
 void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running) {
-    if (placed.step != nullptr && placed.step->built_in()) {
+    const bool built_in = placed.step != nullptr && placed.step->built_in();
+    // A built-in step failing on the data's values is the user's data not
+    // suiting it; any other failure of its SQL is sqlearn's bug.
+    if (built_in && !(running && of_the_data(error))) {
         refuse_built_in(placed, error);
     }
     const std::string says = std::format("DuckDB says: {}", first_line(error));
     if (running) {
         throw core::StepError(
             std::format("{} (step {}) fails while running.", placed.name, placed.position), says,
-            "check that the step's to_learn and to_apply suit the values in the data.", placed.name,
-            placed.position);
+            built_in ? "check that the data suits the step: give it columns whose values it can "
+                       "compute with, of the types it learned from when it applies."
+                     : "check that the step's to_learn and to_apply suit the values in the data.",
+            placed.name, placed.position);
     }
     // DuckDB names a column it cannot find in the error's own facts, not
     // only in its text (BinderException::ColumnNotFound).

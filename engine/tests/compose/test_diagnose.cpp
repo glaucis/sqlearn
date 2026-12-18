@@ -17,7 +17,6 @@
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/types.hpp"
-#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
@@ -134,11 +133,19 @@ private:
     mutable std::size_t calls_ = 0;
 };
 
-/// A built-in step reading one column, learning `max(error('boom'))`, which
-/// fails while running: sqlearn's own step, so its failure is sqlearn's bug.
+/// A built-in step reading one column, learning either the largest value
+/// of a function DuckDB does not have, which DuckDB refuses while building
+/// the statement (sqlearn's bug), or the largest value cast to DOUBLE, which
+/// fails while running on a text that is no number (the data's).
 class Boom final : public sq::step::Step {
 public:
-    explicit Boom(std::string column) : column_(std::move(column)) {}
+    /// How its learning fails.
+    enum class Fails : unsigned char {
+        building, ///< a function DuckDB does not have
+        on_data,  ///< a cast of the column to DOUBLE
+    };
+
+    Boom(std::string column, Fails fails) : column_(std::move(column)), fails_(fails) {}
 
     [[nodiscard]] std::string name() const override { return "boom"; }
 
@@ -148,13 +155,17 @@ public:
     }
 
     [[nodiscard]] Learns to_learn(const Field &x) const override {
-        (void)x;
-        std::vector<sq::expr::Tree> message;
-        message.push_back(sq::expr::constant(duckdb::Value("boom")));
-        std::vector<sq::expr::Tree> raised;
-        raised.push_back(sq::expr::call("error", std::move(message)));
+        std::vector<sq::expr::Tree> inner;
+        if (fails_ == Fails::building) {
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::column(x.name));
+            inner.push_back(sq::expr::call("no_such_function", std::move(args)));
+        } else {
+            inner.push_back(duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE,
+                                                                      sq::expr::column(x.name)));
+        }
         Learns learns;
-        learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(raised))});
+        learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(inner))});
         return learns;
     }
 
@@ -177,6 +188,7 @@ public:
 
 private:
     std::string column_;
+    Fails fails_;
 };
 
 /// Learn a chain of one built-in step and return the internal error it
@@ -310,11 +322,11 @@ TEST_CASE("a built-in step that fails is sqlearn's bug", "[compose][diagnose]") 
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     sq::compose::set_versions({.sqlearn = "9.8.7", .duckdb = "v1.2.3", .python = "3.12.4"});
-    const Boom step("word");
+    const Boom step("word", Boom::Fails::building);
     const sq::core::Error error = internal_error(con, words, step);
-    CHECK(std::string(error.what()) == "boom (step 1) is a built-in step "
-                                       "(sq.test.boom(cols='word')) and it failed: Invalid Input "
-                                       "Error: boom");
+    CHECK(std::string(error.what()) ==
+          "boom (step 1) is a built-in step (sq.test.boom(cols='word')) and it failed: Catalog "
+          "Error: Scalar Function with name no_such_function does not exist!");
     CHECK(error.why() == "this is sqlearn's bug, not a mistake in your pipeline.");
     CHECK(error.fix() == "please report it at https://github.com/glaucis/sqlearn/issues with the "
                          "call, the columns and the versions: sq.test.boom(cols='word'); columns "
@@ -324,7 +336,7 @@ TEST_CASE("a built-in step that fails is sqlearn's bug", "[compose][diagnose]") 
 TEST_CASE("a built-in step's report holds no data", "[compose][diagnose]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
-    const Boom step("note");
+    const Boom step("note", Boom::Fails::building);
     const sq::core::Error error =
         internal_error(con, "SELECT * FROM (VALUES ('secret')) t(note)", step);
     const std::string report =
@@ -332,4 +344,44 @@ TEST_CASE("a built-in step's report holds no data", "[compose][diagnose]") {
     INFO(report);
     CHECK(report.contains("columns note VARCHAR;"));
     CHECK(!report.contains("secret"));
+}
+
+TEST_CASE("a built-in step's report names an ENUM column without its values",
+          "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Boom step("note", Boom::Fails::building);
+    const sq::core::Error error =
+        internal_error(con, "SELECT 'secret'::ENUM('secret', 'other') AS note", step);
+    INFO(error.fix());
+    CHECK(error.fix().contains("columns note ENUM;"));
+    CHECK(!error.fix().contains("secret"));
+}
+
+TEST_CASE("a built-in step failing on the data's values is the user's to fix",
+          "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Boom step("word", Boom::Fails::on_data);
+    const StepError error = refusal(con, words, {&step});
+    CHECK(std::string(error.what()) == "boom (step 1) fails while running.");
+    CHECK(error.step() == "boom");
+    CHECK(error.position() == 1);
+    CHECK(error.why().starts_with("DuckDB says: Conversion Error: "));
+    CHECK(error.fix() == "check that the data suits the step: give it columns whose values it "
+                         "can compute with, of the types it learned from when it applies.");
+}
+
+TEST_CASE("every DuckDB error of the data's values is the data's", "[compose][diagnose]") {
+    using duckdb::ExceptionType;
+    for (const ExceptionType type :
+         {ExceptionType::CONVERSION, ExceptionType::INVALID_INPUT, ExceptionType::OUT_OF_RANGE,
+          ExceptionType::DIVIDE_BY_ZERO, ExceptionType::DECIMAL, ExceptionType::OBJECT_SIZE}) {
+        CHECK(sq::compose::of_the_data(duckdb::ErrorData(type, "no")));
+    }
+    for (const ExceptionType type : {ExceptionType::CATALOG, ExceptionType::BINDER,
+                                     ExceptionType::INTERNAL, ExceptionType::MISMATCH_TYPE,
+                                     ExceptionType::INVALID_TYPE, ExceptionType::NOT_IMPLEMENTED}) {
+        CHECK(!sq::compose::of_the_data(duckdb::ErrorData(type, "no")));
+    }
 }

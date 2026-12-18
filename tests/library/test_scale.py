@@ -389,3 +389,19 @@ def test_a_built_in_step_refuses_its_python_methods(method):
         "and .learned; for a step of your own, subclass sq.Step."
     )
     assert (error.value.step, error.value.position) == ("standard", 0)
+
+
+def test_a_scaler_applied_to_text_it_cannot_convert_names_the_step() -> None:
+    """A scaler learned on numbers, then applied to a text column of the same
+    name holding no number, fails on the data's values: the user's data, a
+    StepError naming the step, never sqlearn's InternalError."""
+    step = sq.scale.standard().learn({"x": np.array([1.0, 2.0, 3.0])})
+    with pytest.raises(StepError) as raised:
+        step.apply({"x": np.array(["abc0", "abc1", "abc2"])}, out="numpy")
+    assert str(raised.value).startswith(
+        "standard (step 1) fails while running. Why: DuckDB says: Conversion Error: "
+    )
+    assert str(raised.value).endswith(
+        "Fix: check that the data suits the step: give it columns whose values it can "
+        "compute with, of the types it learned from when it applies."
+    )

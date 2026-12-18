@@ -43,6 +43,8 @@ __all__ = [
 ]
 
 __version__: str = _metadata.version("sqlearn")
+# The version a report of sqlearn's own bug names.
+_native.set_report_version(__version__)
 
 
 def version() -> str:

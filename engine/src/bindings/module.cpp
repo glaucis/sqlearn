@@ -27,6 +27,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace nb = nanobind;
 
@@ -143,6 +144,30 @@ nb::dict build_identity() {
     });
 }
 
+/// Keep sqlearn's version for a report of sqlearn's bug, the others as
+/// they are.
+/// @param version sqlearn.__version__.
+void set_report_version(const std::string &version) {
+    sq::bindings::guarded([&] {
+        auto versions = sq::compose::versions();
+        versions.sqlearn = version;
+        sq::compose::set_versions(std::move(versions));
+    });
+}
+
+/// Return the versions a report of sqlearn's bug names.
+/// @return sqlearn, duckdb and python, each a string.
+nb::dict report_versions() {
+    return sq::bindings::guarded([] {
+        const auto versions = sq::compose::versions();
+        nb::dict out;
+        out["sqlearn"] = versions.sqlearn;
+        out["duckdb"] = versions.duckdb;
+        out["python"] = versions.python;
+        return out;
+    });
+}
+
 /// Return core::describe's one line for this build.
 /// @return The line sq.version() and SELECT sqlearn_version() give.
 std::string describe() {
@@ -176,13 +201,22 @@ NB_MODULE(_native, m) {
     // directory cannot be made the handler is not installed, and the
     // import goes on.
     (void)sq::crash::install_default();
-    // The versions a report of sqlearn's bug names, given once: the build's
-    // sqlearn (as sqlearn.__version__ and sq.version() give it), the DuckDB
-    // it runs, and the Python running it (platform.python_version()).
-    sq::compose::set_versions({.sqlearn = sq::core::build_identity().sqlearn_version,
-                               .duckdb = duckdb::DuckDB::LibraryVersion(),
-                               .python = nb::cast<std::string>(
-                                   nb::module_::import_("platform").attr("python_version")())});
+    // The versions a report of sqlearn's bug names: the DuckDB it runs and
+    // the Python running it (platform.python_version()) now; sqlearn's
+    // ("unknown" until then) once sqlearn/__init__.py has its __version__,
+    // through set_report_version, and kept when the module loads again.
+    {
+        auto versions = sq::compose::versions();
+        versions.duckdb = duckdb::DuckDB::LibraryVersion();
+        versions.python =
+            nb::cast<std::string>(nb::module_::import_("platform").attr("python_version")());
+        sq::compose::set_versions(std::move(versions));
+    }
+    m.def("set_report_version", &set_report_version, nb::arg("version"),
+          nb::sig("def set_report_version(version: str) -> None"),
+          "Keep sqlearn.__version__ as the version a report of sqlearn's bug names.");
+    m.def("report_versions", &report_versions, nb::sig("def report_versions() -> dict[str, str]"),
+          "Return the versions a report of sqlearn's bug names: sqlearn, duckdb, python.");
     m.def("build_identity", &build_identity, nb::sig("def build_identity() -> dict[str, str]"),
           "Return what this engine was built as: sqlearn's and DuckDB's versions,\n"
           "DuckDB's commit, the compiler and the build type.");

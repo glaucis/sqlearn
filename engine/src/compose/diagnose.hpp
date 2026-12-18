@@ -52,6 +52,15 @@ void set_versions(Versions versions);
 /// @return Whether a step is looked for.
 [[nodiscard]] bool diagnosable(const duckdb::ErrorData &error);
 
+/// Return whether DuckDB's error, raised while running, is one of the
+/// data's values, by its type alone: a value that does not convert, is out
+/// of range, divides by zero, overflows a decimal, is too large, or is
+/// refused as input. A built-in step failing so is the user's data not
+/// suiting it, never sqlearn's bug.
+/// @param error DuckDB's error.
+/// @return Whether it is.
+[[nodiscard]] bool of_the_data(const duckdb::ErrorData &error);
+
 /// The step a diagnosis found failing: its index in the chain, from 0,
 /// DuckDB's error, whether it failed while running (else DuckDB refused to
 /// bind it), and the columns reaching it, when its probe knew them.
@@ -99,16 +108,20 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement);
 /// Refuse the step DuckDB refused or failed (the old `_user`'s messages, in
 /// the what/Why/Fix form): a column it reads that is not in the data reaching
 /// it, SQL DuckDB refuses, or a failure while running, each with DuckDB's
-/// first line. The one place a failing step is blamed. A built-in step's
-/// failure is sqlearn's bug, never the user's mistake: its error asks for a
-/// report naming the step's call, the columns it reads with their types and
-/// the versions, never the data nor anything learned from it.
+/// first line. The one place a failing step is blamed. A built-in step
+/// failing while running on the data's values (`of_the_data`) is the user's
+/// data not suiting it, a `core::StepError`; any other failure of a
+/// built-in step is sqlearn's bug, never the user's mistake: its error asks
+/// for a report naming the step's call, the columns it reads with their
+/// types and the versions, never the data nor anything learned from it.
 /// @param placed The step; the columns it reads are asked of it, from the
 ///     columns reaching it, when none are given.
 /// @param error DuckDB's error.
 /// @param running Whether it failed while running, else while binding.
-/// @throws core::StepError For a user's step, naming it and its position.
-/// @throws core::Error For a built-in step (`step::Step::built_in`).
+/// @throws core::StepError For a user's step, or a built-in step's failure
+///     on the data's values, naming it and its position.
+/// @throws core::Error For any other failure of a built-in step
+///     (`step::Step::built_in`).
 [[noreturn]] void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running);
 
 } // namespace sq::compose
