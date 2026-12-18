@@ -42,8 +42,17 @@
 
 namespace sq::compose::detail {
 
+/// Throw a `StepError` again under a step's name and position, keeping
+/// what it carries nested (the `step::Raised` of a step's own method, its
+/// cause), so the bindings still chain it.
+/// @param error The error.
+/// @param placed The step.
+[[noreturn]] void replace_step(const core::StepError &error, const Placed &placed);
+
 /// Call one of a step's own methods, so a `StepError` it raises names the
-/// step and its position in the chain, which the step itself does not know.
+/// step and its position in the chain, which the step itself does not know,
+/// and so does an exception its own code raised (`step::Raised`, the
+/// original nested as the error's cause).
 /// @param placed The step.
 /// @param call The call.
 /// @return What the call returns.
@@ -51,19 +60,26 @@ template <class Call> auto as_step(const Placed &placed, const Call &call) -> de
     try {
         return call();
     } catch (const core::StepError &error) {
-        throw core::StepError(error.what(), error.why(), error.fix(), placed.name, placed.position);
+        replace_step(error, placed);
     } catch (const step::NeedsLearned &needs) {
         step::refuse_declared_static(placed.name, placed.position, needs);
+    } catch (const step::Raised &raised) {
+        step::refuse_raised(placed.name, placed.position, raised);
     }
 }
 
-/// Run a step's method whose failure is not raised, letting through what
-/// stops the work itself.
+/// Run a step's method whose failure is not raised (an inspection, or a
+/// trial whose failure says the step waits or is dynamic), letting through
+/// what stops the work itself and sqlearn's own bugs.
 /// @param call The call.
-/// @return What it returns, or nothing when it threw anything else.
+/// @return What it returns, or nothing when the step refused: a
+///     `core::UserError` (a `StepError` among them), a `step::Raised`, a
+///     `step::NeedsLearned`, or DuckDB's refusal of what the step built.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 /// @throws core::Stop When the method was stopped (the user's interrupt).
 /// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's (a `PreconditionError`
+///     among them), never read as the step's refusal.
 template <class Call> auto unless_refused(const Call &call) -> std::optional<decltype(call())> {
     try {
         return call();
@@ -72,6 +88,8 @@ template <class Call> auto unless_refused(const Call &call) -> std::optional<dec
     } catch (const core::Stop &) {
         throw;
     } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const core::Error &) {
         throw;
     } catch (...) {
         return std::nullopt;

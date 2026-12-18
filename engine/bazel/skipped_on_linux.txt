@@ -325,6 +325,7 @@
 //engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/step:step_includes_learned include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_diagnose include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_input include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_inspect include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/step:step_includes_step include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -336,6 +337,7 @@
 //engine/src/compose:compose_includes_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/step:test_step_includes_test_step include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_diagnose include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_inspect include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_levels include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -702,6 +704,7 @@
 //engine/tests/session:test_session_includes_test_sources include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/step:step_includes_learned include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/compose:compose_includes_diagnose include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_input include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/compose:compose_includes_inspect include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/step:step_includes_step include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -713,6 +716,7 @@
 //engine/src/compose:compose_includes_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/step:test_step_includes_test_step include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_apply include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_diagnose include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_inspect include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_learn include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_levels include-what-you-use runs on macOS alone, as today's `systems=macos`

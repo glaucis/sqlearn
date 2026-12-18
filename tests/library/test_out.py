@@ -233,8 +233,8 @@ def test_a_step_duckdb_refuses_is_named_when_writing_a_file(tmp_path):
         bad.apply(numbers(), out=sq.out.parquet(path))
     assert (raised.value.step, raised.value.position) == ("step", 1)
     assert str(raised.value).startswith(
-        "step (step 1) builds SQL that DuckDB refuses. Why: Catalog Error: "
-        "Scalar Function with name no_such_function does not exist!"
+        "step (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Catalog "
+        "Error: Scalar Function with name no_such_function does not exist!"
     )
     assert not path.exists()
 

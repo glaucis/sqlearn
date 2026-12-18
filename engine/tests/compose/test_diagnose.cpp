@@ -1,0 +1,220 @@
+/// @file
+/// The diagnosis (spec §4.4.1, ADR 0075): after DuckDB failed a run, the
+/// chain is run again cut short, one step longer at a time, and the first
+/// step whose own stages fail is named; a step's own method that raised is
+/// named where it is called; an interrupt during the reruns stops it.
+#include "compose/compose.hpp"
+#include "compose/stages.hpp"
+
+#include "core/error.hpp"
+#include "expr/tree.hpp"
+#include "select/select.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/common/exception.hpp"
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/parser/expression/cast_expression.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <exception>
+// std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
+// used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using sq::compose::Input;
+using sq::compose::Inspections;
+using sq::core::StepError;
+using sq::step::Applied;
+using sq::step::Field;
+using sq::step::Kind;
+using sq::step::Learned;
+using sq::step::Learns;
+using sq::step::Schema;
+
+/// Two text columns: `num` holds numbers, `word` does not.
+constexpr std::string_view words = "SELECT * FROM (VALUES ('1', 'one'), ('2', 'two')) t(num, word)";
+
+/// The same columns, every value a number.
+constexpr std::string_view numbers = "SELECT * FROM (VALUES ('1', '3'), ('2', '4')) t(num, word)";
+
+/// A declared static step reading one column, learning the largest value of
+/// it cast to DOUBLE (which fails while running on a text that is no
+/// number), and applying the column as it is. It counts its `to_learn`
+/// calls, and interrupts its connection on each past `interrupt_after`.
+class Casting final : public sq::step::Step {
+public:
+    Casting(std::string name, std::string column)
+        : name_(std::move(name)), column_(std::move(column)) {}
+
+    [[nodiscard]] std::string name() const override { return name_; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {column_};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        ++calls_;
+        if (interrupt_after_ && calls_ > *interrupt_after_ && con_ != nullptr) {
+            con_->Interrupt();
+        }
+        if (raise_) {
+            try {
+                throw std::runtime_error("the step's own error");
+            } catch (const std::exception &) {
+                throw sq::step::Raised("to_learn", "ValueError", "no such thing",
+                                       std::current_exception());
+            }
+        }
+        std::vector<sq::expr::Tree> cast;
+        cast.push_back(duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE,
+                                                                 sq::expr::column(x.name)));
+        Learns learns;
+        learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(cast))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({column_});
+    }
+
+    /// Interrupt a connection on each `to_learn` call past this many, the
+    /// count started again.
+    void interrupt(duckdb::Connection &con, std::size_t after) {
+        con_ = &con;
+        interrupt_after_ = after;
+        calls_ = 0;
+    }
+
+    /// Raise from `to_learn`, as a Python step's own code would.
+    void raise() { raise_ = true; }
+
+    /// Return the `to_learn` calls counted.
+    [[nodiscard]] std::size_t calls() const { return calls_; }
+
+private:
+    std::string name_;
+    std::string column_;
+    std::optional<std::size_t> interrupt_after_;
+    duckdb::Connection *con_ = nullptr;
+    bool raise_ = false;
+    mutable std::size_t calls_ = 0;
+};
+
+/// Learn a chain and return its refusal.
+/// @return The error; fails the test when learning succeeds.
+StepError refusal(duckdb::Connection &con, std::string_view sql,
+                  const std::vector<const sq::step::Step *> &steps) {
+    const Input input = sq::compose::input(con, sql);
+    Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+    } catch (const StepError &error) {
+        return error;
+    }
+    FAIL("learn did not refuse");
+    return {"", "", "", "", 0};
+}
+
+} // namespace
+
+TEST_CASE("the step whose prefix first fails is the one named", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // Both learn in one run; the statement fails on the second's cast alone.
+    const Casting fine("fine", "num");
+    const Casting broken("broken", "word");
+    const StepError second = refusal(con, words, {&fine, &broken});
+    CHECK(std::string(second.what()) == "broken (step 2) fails while running.");
+    CHECK(second.step() == "broken");
+    CHECK(second.position() == 2);
+    CHECK(second.why().starts_with("DuckDB says: Conversion Error: "));
+    CHECK(second.why().find('\n') == std::string::npos);
+    CHECK(second.fix() ==
+          "check that the step's to_learn and to_apply suit the values in the data.");
+    // Both failing, the first is named.
+    const Casting first("first", "word");
+    const StepError earlier = refusal(con, words, {&first, &broken});
+    CHECK(earlier.step() == "first");
+    CHECK(earlier.position() == 1);
+}
+
+TEST_CASE("an interrupt during the reruns stops the diagnosis", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    Casting step("step", "word");
+    const std::vector<const sq::step::Step *> steps{&step};
+    Inspections memory;
+    // The calls a run makes before its statement runs, counted on data that
+    // learns: every call past them on the failing data is the diagnosis's.
+    (void)sq::compose::learn_chain(con, sq::compose::input(con, numbers), steps, memory);
+    const std::size_t before = step.calls();
+    step.interrupt(con, before);
+    const Input input = sq::compose::input(con, words);
+    CHECK_THROWS_AS(sq::compose::learn_chain(con, input, steps, memory),
+                    duckdb::InterruptException);
+    CHECK(step.calls() > before);
+}
+
+TEST_CASE("a step's own raise is named, the original nested", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    Casting step("mine", "num");
+    step.raise();
+    const Input input = sq::compose::input(con, numbers);
+    Inspections memory;
+    const std::vector<const sq::step::Step *> steps{&step};
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("learn did not refuse");
+    } catch (const StepError &error) {
+        CHECK(std::string(error.what()) ==
+              "mine (step 1) failed in its to_learn() with ValueError: no such thing.");
+        CHECK(error.why() == "the step's own code raised it.");
+        CHECK(error.fix() == "correct the step's code; sqlearn calls to_apply with SQL "
+                             "expressions for a static step and with Python values for a "
+                             "dynamic one.");
+        CHECK(error.position() == 1);
+        const auto *nested = dynamic_cast<const std::nested_exception *>(&error);
+        REQUIRE(nested != nullptr);
+        CHECK_THROWS_AS(nested->rethrow_nested(), sq::step::Raised);
+    }
+}
+
+TEST_CASE("unless_refused lets an internal error through", "[compose][diagnose]") {
+    CHECK_THROWS_AS(sq::compose::detail::unless_refused([]() -> int {
+                        throw sq::core::Error("a bug", "sqlearn's own", "report it");
+                    }),
+                    sq::core::Error);
+    // A step's own refusals are still read as its answer.
+    CHECK_FALSE(sq::compose::detail::unless_refused([]() -> int {
+                    throw StepError("no", "why", "fix", "s", 1);
+                }).has_value());
+    CHECK_FALSE(sq::compose::detail::unless_refused([]() -> int {
+                    throw sq::step::Raised("to_apply", "TypeError", "no", nullptr);
+                }).has_value());
+}

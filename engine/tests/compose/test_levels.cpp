@@ -596,10 +596,12 @@ TEST_CASE("a function in no catalogue is left to DuckDB's binder", "[compose][le
                             }}});
         INFO(sql);
         // Not an aggregate to the walk, and refused by DuckDB when the
-        // statement binds, naming the function.
+        // statement binds, naming the function; the diagnosis names the
+        // step that wrote it.
         const std::string message = refusal(con, four, step);
         INFO(message);
-        CHECK(message.find("DuckDB refused the query that learns the steps.") != std::string::npos);
+        CHECK(message.starts_with(
+            "spread (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Catalog Error: "));
     }
 }
 

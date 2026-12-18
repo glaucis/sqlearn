@@ -346,17 +346,29 @@ def in_another_thread(work) -> None:
     assert not errors, errors
 
 
+RAISED_FIX = (
+    " Why: the step's own code raised it. Fix: correct the step's code; sqlearn "
+    "calls to_apply with SQL expressions for a static step and with Python values "
+    "for a dynamic one."
+)
+
+
 @pytest.mark.parametrize("method", ["to_learn", "after_learn"])
 def test_a_method_raising_in_learn_reaches_the_caller(method):
     """What `to_learn` or `after_learn` raises reaches the caller as the
-    user's own error, through the engine's released GIL and its lock on the
-    connection, and the step learns again afterwards: no lock is left held.
-    Break: the bindings turn a Python error into a SqlearnError: the type
-    is lost."""
+    step's error, its own error the cause, through the engine's released GIL
+    and its lock on the connection, and the step learns again afterwards: no
+    lock is left held. Break: the bindings drop the cause: the user's own
+    error is lost."""
     flaky = Flaky(["age"])
     flaky.failing = method
-    with pytest.raises(RefusalError, match=f"^{method} says no$"):
+    with pytest.raises(StepError) as raised:
         flaky.learn(ages(1, 100))
+    assert str(raised.value) == (
+        f"clip (step 1) failed in its {method}() with RefusalError: {method} says no."
+        + RAISED_FIX
+    )
+    assert isinstance(raised.value.__cause__, RefusalError)
     flaky.failing = ""
 
     def learn_again() -> None:
@@ -368,16 +380,51 @@ def test_a_method_raising_in_learn_reaches_the_caller(method):
     assert flaky.learned.high == {"age": 40}
 
 
+def test_a_step_whose_to_learn_raises_is_named():
+    """A `to_learn` that raises is named with its step's position, the
+    method, the error's type and first line, why and the fix; the error
+    raised is its cause. Break: let the Python error through: no step is
+    named."""
+    flaky = Flaky(["age"])
+    flaky.failing = "to_learn"
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([sq.Step(), flaky], ages(1, 100))
+    assert (raised.value.step, raised.value.position) == ("clip", 2)
+    assert str(raised.value) == (
+        "clip (step 2) failed in its to_learn() with RefusalError: to_learn says no."
+        + RAISED_FIX
+    )
+    assert type(raised.value.__cause__) is RefusalError
+    assert str(raised.value.__cause__) == "to_learn says no"
+
+
+def test_a_step_whose_to_apply_raises_is_named():
+    """A `to_apply` that raises while the step applies is named with its
+    position, the method and the error; the error raised is its cause.
+    Break: let the Python error through: no step is named."""
+    flaky = Flaky(["age"])
+    engine.chain_learn([sq.Step(), flaky], ages(1, 100))
+    flaky.failing = "to_apply"
+    with pytest.raises(StepError) as raised:
+        engine.chain_apply([sq.Step(), flaky], ages(500), None)
+    assert (raised.value.step, raised.value.position) == ("clip", 2)
+    assert str(raised.value) == (
+        "clip (step 2) failed in its to_apply() with RefusalError: to_apply says no."
+        + RAISED_FIX
+    )
+    assert type(raised.value.__cause__) is RefusalError
+
+
 def test_to_apply_raising_reaches_the_caller():
-    """What `to_apply` raises reaches the caller as the user's own error,
-    and the step applies again afterwards: no lock is left held.
-    Break: the bindings turn a Python error into a SqlearnError: the type
-    is lost."""
+    """What `to_apply` raises reaches the caller as the step's error, and
+    the step applies again afterwards: no lock is left held.
+    Break: the bindings drop the cause: the user's own error is lost."""
     flaky = Flaky(["age"])
     flaky.learn(ages(1, 100))
     flaky.failing = "to_apply"
-    with pytest.raises(RefusalError, match=r"^to_apply says no$"):
+    with pytest.raises(StepError) as raised:
         flaky.apply(ages(500))
+    assert isinstance(raised.value.__cause__, RefusalError)
     flaky.failing = ""
 
     def apply_again() -> None:
@@ -385,6 +432,91 @@ def test_to_apply_raising_reaches_the_caller():
 
     in_another_thread(apply_again)
     assert relation(flaky.apply(ages(-5))).fetchall() == [(1,)]
+
+
+class AsNumber(sq.Step):
+    """Learns the largest value of its column read as a number, and applies
+    the column read as a number: both fail while running on a text that is
+    no number."""
+
+    def default_name(self):
+        """Name the step "as_number"."""
+        return "as_number"
+
+    def to_learn(self, x):
+        """Learn the largest value as a DOUBLE."""
+        return {"high": sq.agg.max(x.cast(sqltypes.DOUBLE))}
+
+    def to_apply(self, x, learned):
+        """The column as a DOUBLE."""
+        return x.cast(sqltypes.DOUBLE)
+
+
+def texts(*values: str) -> duckdb.DuckDBPyRelation:
+    """Return a relation of one text column `word`, on the session's
+    connection."""
+    rows = ", ".join(f"('{v}')" for v in values)
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    relation = con.sql(f"SELECT * FROM (VALUES {rows}) v(word)")
+    assert relation is not None
+    return relation
+
+
+RUNNING_FIX = (
+    " Fix: check that the step's to_learn and to_apply suit the values in the data."
+)
+
+
+def test_a_step_whose_learn_fails_while_running_is_named():
+    """A learn stage DuckDB fails while running (a text that is no number
+    cast to DOUBLE) is traced to its step, with DuckDB's first line, why and
+    the fix. Break: no diagnosis: DuckDB's error names no step."""
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([sq.Step(), AsNumber()], texts("1", "a"))
+    assert (raised.value.step, raised.value.position) == ("as_number", 2)
+    assert str(raised.value) == (
+        "as_number (step 2) fails while running. Why: DuckDB says: Conversion "
+        "Error: Could not convert string 'a' to DOUBLE when casting from source "
+        "column word" + RUNNING_FIX
+    )
+
+
+def test_a_step_whose_apply_fails_while_writing_a_file_is_named(tmp_path):
+    """An apply DuckDB fails while writing a file is traced to its step.
+    Break: report the write's error: the folder is blamed, no step named."""
+    step = AsNumber().learn(texts("1", "2"))
+    path = tmp_path / "out.parquet"
+    with pytest.raises(StepError) as raised:
+        engine.chain_apply([sq.Step(), step], texts("1", "a"), sq.out.parquet(path))
+    assert (raised.value.step, raised.value.position) == ("as_number", 2)
+    assert str(raised.value) == (
+        "as_number (step 2) fails while running. Why: DuckDB says: Conversion "
+        "Error: Could not convert string 'a' to DOUBLE when casting from source "
+        "column word" + RUNNING_FIX
+    )
+
+
+def test_a_step_whose_apply_fails_while_handing_over_a_frame_is_named():
+    """An apply DuckDB fails while handing a pandas frame over is traced to
+    its step, as a file's is. Break: let DuckDB's error through: no step is
+    named."""
+    step = AsNumber().learn(texts("1", "2"))
+    with pytest.raises(StepError) as raised:
+        engine.chain_apply([sq.Step(), step], texts("1", "a"), "pandas")
+    assert (raised.value.step, raised.value.position) == ("as_number", 2)
+    assert str(raised.value).startswith("as_number (step 2) fails while running.")
+
+
+def test_a_relation_handed_back_fails_in_duckdb_unchanged():
+    """`apply` handing back a relation is lazy: a failure while the user
+    reads it is DuckDB's own, unchanged. Break: run the apply to check it:
+    the relation is no longer lazy, and the error is sqlearn's."""
+    step = AsNumber().learn(texts("1", "2"))
+    out = relation(step.apply(texts("1", "a")))
+    with pytest.raises(
+        duckdb.ConversionException, match="Could not convert string 'a'"
+    ):
+        out.fetchall()
 
 
 def test_learn_takes_no_content_key():
@@ -811,7 +943,7 @@ def test_a_step_declared_static_needing_learned_values_names_them():
         engine.chain_learn(steps, people())
     assert (raised.value.step, raised.value.position) == ("step", 3)
     assert str(raised.value) == (
-        "step (step 3) is declared static, but its to_apply loops over "
+        "step (step 3) is declared static, but its to_apply() loops over "
         "learned.cities, which is only known after learning. Why: a step that "
         "needs learned values to write its SQL is dynamic. Fix: remove static=True "
         "(sqlearn will then detect it), or set dynamic=True."
@@ -842,8 +974,8 @@ def test_to_apply_returning_sql_duckdb_refuses_names_the_step(learning):
     assert (raised.value.step, raised.value.position) == ("step", position)
     message = str(raised.value)
     assert message.startswith(
-        f"step (step {position}) builds SQL that DuckDB refuses. Why: Catalog "
-        "Error: Scalar Function with name no_such_function does not exist!"
+        f"step (step {position}) builds SQL that DuckDB refuses. Why: DuckDB says: "
+        "Catalog Error: Scalar Function with name no_such_function does not exist!"
     )
     assert message.endswith(BAD_SQL_FIX)
 

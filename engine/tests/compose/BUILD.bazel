@@ -60,6 +60,7 @@ cc_binary(
     testonly = True,
     srcs = [
         "test_apply.cpp",
+        "test_diagnose.cpp",
         "test_inspect.cpp",
         "test_learn.cpp",
         "test_levels.cpp",
@@ -148,6 +149,7 @@ sq_launched_test(
 sq_tidy_tests(
     srcs = [
         "test_apply.cpp",
+        "test_diagnose.cpp",
         "test_inspect.cpp",
         "test_learn.cpp",
         "test_levels.cpp",

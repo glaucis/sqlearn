@@ -7,17 +7,22 @@
 /// the connection, it gives the names and types the tree gives. Written to
 /// a file, the tree itself runs inside DuckDB's `COPY ... TO`, with no text.
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 #include "compose/stages.hpp"
 
 #include "core/error.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/error_data.hpp"
+#include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"       // IWYU pragma: keep
 #include "duckdb/common/types/value.hpp" // IWYU pragma: keep
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -121,8 +126,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 std::string apply_sql(const duckdb::SelectStatement &statement, duckdb::Connection &con) {
     const auto tree = con.Prepare(statement.Copy());
     if (tree->HasError()) {
-        throw core::UserError("DuckDB refused the query that applies the steps.", tree->GetError(),
-                              "check the step its stage names (sNN_, NN its position).");
+        const duckdb::ErrorData &error = tree->GetErrorObject();
+        if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
+            throw duckdb::InterruptException();
+        }
+        throw Refused("DuckDB refused the query that applies the steps.", error,
+                      "check the step its stage names (sNN_, NN its position).");
     }
     std::string text = statement.ToString();
     const auto back = con.Prepare(text);
@@ -188,10 +197,20 @@ void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
            const std::string &path, FileFormat format) {
     const auto result = con.Query(copy_statement(statement, path, format));
     if (result->HasError()) {
-        throw core::UserError(std::format("DuckDB could not write the file '{}'.", path),
-                              result->GetError(),
-                              "check that its folder exists and can be written, or choose "
-                              "another path.");
+        const duckdb::ErrorData &error = result->GetErrorObject();
+        if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
+            throw duckdb::InterruptException();
+        }
+        // As a learn statement's: the flag the failing task left, cleared.
+        con.context->ClearInterrupt();
+        std::string what = std::format("DuckDB could not write the file '{}'.", path);
+        std::string fix =
+            "check that its folder exists and can be written, or choose another path.";
+        if (!diagnosable(error)) {
+            // Out of memory: its own diagnosis (Part 4's Task 3), no step's.
+            throw core::UserError(std::move(what), error.Message(), std::move(fix));
+        }
+        throw Refused(std::move(what), error, std::move(fix));
     }
 }
 

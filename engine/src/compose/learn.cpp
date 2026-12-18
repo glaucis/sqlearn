@@ -11,6 +11,7 @@
 /// by `after_learn`, the last step first, so a later step's refusal leaves
 /// no earlier step told.
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 #include "compose/plan.hpp"
 #include "compose/stages.hpp"
 
@@ -530,28 +531,7 @@ step::Schema Stages::bind(duckdb::Connection &con, const Frame &before, const st
         if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        // DuckDB names a column it cannot find in the error's own facts, not
-        // only in its text (BinderException::ColumnNotFound).
-        const auto &facts = error.ExtraInfo();
-        const auto subtype = facts.find("error_subtype");
-        const auto column = facts.find("name");
-        if (subtype != facts.end() && subtype->second == "COLUMN_NOT_FOUND" &&
-            column != facts.end()) {
-            const std::string &message = error.Message();
-            throw core::StepError(
-                std::format("{} (step {}) reads column '{}', which is not in the data reaching it.",
-                            placed.name, placed.position, column->second),
-                std::format("DuckDB says: {}", message.substr(0, message.find('\n'))),
-                "read only columns that reach the step, or add an earlier step that makes the "
-                "column.",
-                placed.name, placed.position);
-        }
-        throw core::StepError(std::format("{} (step {}) builds SQL that DuckDB refuses.",
-                                          placed.name, placed.position),
-                              error.Message(),
-                              "check that the step's to_learn and to_apply suit the columns it "
-                              "is given.",
-                              placed.name, placed.position);
+        refuse_failed(placed, error, false);
     }
     const auto &types = bound.types;
     step::Schema out;
@@ -801,6 +781,14 @@ public:
     /// Build the run.
     /// @return It, built.
     Built build() &&;
+
+    /// Build the run cut short after one step, for a diagnosis: the
+    /// statements that read whole what that step adds to it, its learn stage
+    /// and its data stage, each as the run builds it.
+    /// @param last The step's index.
+    /// @return The statements; none when the step adds nothing to the run,
+    ///     or is past its end.
+    std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> probes(std::size_t last) &&;
 
 private:
     /// Return the step at an index.
@@ -1099,6 +1087,42 @@ Built Walk::build() && {
     return std::move(built_);
 }
 
+std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> Walk::probes(std::size_t last) && {
+    std::vector<duckdb::unique_ptr<duckdb::SelectStatement>> out;
+    const std::size_t stop = end();
+    if (last >= stop) {
+        return out;
+    }
+    // Each step visited as the run visits it, so the stages are those of
+    // the statement that failed, up to this step.
+    for (std::size_t index = 0; index <= last && !built_.mismatch; ++index) {
+        visit(index, index + 1 < stop);
+    }
+    if (built_.mismatch) {
+        return out;
+    }
+    const step::Step &step = step_at(last);
+    const int position = static_cast<int>(last + 1);
+    if (!built_.learners.empty() && built_.learners.back().index == last &&
+        built_.learners.back().stage) {
+        std::vector<expr::Tree> star;
+        star.push_back(duckdb::make_uniq<duckdb::StarExpression>());
+        out.push_back(stages_.statement(detail::select(
+            std::move(star), detail::stage_ref(stage_name(position, step.name(), true)))));
+    }
+    const detail::Frame &frame = stages_.frame();
+    if (frame.stage == stage_name(position, step.name(), false)) {
+        std::vector<expr::Tree> items;
+        items.reserve(frame.held.size());
+        for (const std::string &held : frame.held) {
+            items.push_back(detail::col(frame.stage, held));
+        }
+        out.push_back(every_value(
+            stages_.statement(detail::select(std::move(items), detail::stage_ref(frame.stage)))));
+    }
+    return out;
+}
+
 /// Refuse every step's settings, then plan the chain.
 Runs planned(const Input &input, std::span<const step::Step *const> steps, Inspections &memory) {
     for (std::size_t index = 0; index < steps.size(); ++index) {
@@ -1112,16 +1136,30 @@ Runs planned(const Input &input, std::span<const step::Step *const> steps, Inspe
 /// @param statement The statement.
 /// @return Its row.
 /// @throws duckdb::InterruptException When the connection was interrupted.
-/// @throws core::UserError When DuckDB refuses it.
+/// @throws Refused When DuckDB refuses or fails it: the diagnosis looks for
+///     the step (`learn_chain`).
+/// @throws core::UserError When DuckDB ran out of memory, left to its own
+///     diagnosis (Part 4's Task 3).
 duckdb::unique_ptr<duckdb::DataChunk>
 run_statement(duckdb::Connection &con, duckdb::unique_ptr<duckdb::SelectStatement> statement) {
     const auto result = con.Query(std::move(statement));
     if (result->HasError()) {
-        if (result->GetErrorObject().Type() == duckdb::ExceptionType::INTERRUPT) {
+        const duckdb::ErrorData &error = result->GetErrorObject();
+        if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        throw core::UserError("DuckDB refused the query that learns the steps.", result->GetError(),
-                              "check the step its stage names (sNN_ or lNN_, NN its position).");
+        // The task that found the error interrupted the others; a query run
+        // from text clears that flag, one run as a tree does not
+        // (ClientContext::Query), so it is cleared here, or the next lookup
+        // would read it as the user's interrupt.
+        con.context->ClearInterrupt();
+        if (!diagnosable(error)) {
+            throw core::UserError(
+                "DuckDB refused the query that learns the steps.", result->GetError(),
+                "check the step its stage names (sNN_ or lNN_, NN its position).");
+        }
+        throw Refused("DuckDB refused the query that learns the steps.", error,
+                      "check the step its stage names (sNN_ or lNN_, NN its position).");
     }
     const auto rows = result->RowCount();
     if (rows != 1) {
@@ -1257,7 +1295,20 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
         for (const std::size_t index : built.checked) {
             known.at(index).check = false;
         }
-        std::ranges::move(take(con, built, run, known), std::back_inserter(passes));
+        try {
+            std::ranges::move(take(con, built, run, known), std::back_inserter(passes));
+        } catch (const Refused &) {
+            // Only now, after the failure: the run rebuilt one step longer
+            // at a time until a step's own stages fail.
+            const auto failure = first_failing(con, steps.size(), [&](std::size_t last) {
+                return Walk(con, input, steps, plan, known, run, safe).probes(last);
+            });
+            if (failure) {
+                refuse_failed(placed_at(steps, failure->index, {}), failure->error,
+                              failure->running);
+            }
+            throw; // not reproduced: DuckDB's error as it was
+        }
         ++run;
     }
     tell(steps, known);

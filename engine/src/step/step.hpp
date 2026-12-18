@@ -346,6 +346,61 @@ private:
     bool loops_;
 };
 
+/// A step's own method raised an ordinary exception (a Python step's
+/// `Exception`, never an interrupt): thrown by the bindings, which know the
+/// method and what was raised but not the step's position; whoever calls the
+/// step turns it into a `core::StepError` naming both (`refuse_raised`), the
+/// original kept for the bindings to chain as the error's cause.
+class Raised : public std::exception {
+public:
+    /// Say what was raised.
+    /// @param method The method: `to_learn`, `to_apply`, `after_learn` or
+    ///     `inputs`.
+    /// @param type The exception's type's name, such as `ValueError`.
+    /// @param message The first line of its message.
+    /// @param original The exception as it was raised, for the cause.
+    Raised(std::string method, std::string type, std::string message,
+           std::exception_ptr original) noexcept
+        : method_(std::move(method)), type_(std::move(type)), message_(std::move(message)),
+          original_(std::move(original)) {}
+
+    /// Return the method that raised.
+    /// @return Its name.
+    [[nodiscard]] const std::string &method() const noexcept { return method_; }
+
+    /// Return the type raised.
+    /// @return Its name.
+    [[nodiscard]] const std::string &type() const noexcept { return type_; }
+
+    /// Return the first line of its message.
+    /// @return It.
+    [[nodiscard]] const std::string &message() const noexcept { return message_; }
+
+    /// Return the exception as it was raised.
+    /// @return It.
+    [[nodiscard]] const std::exception_ptr &original() const noexcept { return original_; }
+
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step's own method raised";
+    }
+
+private:
+    std::string method_;
+    std::string type_;
+    std::string message_;
+    std::exception_ptr original_;
+};
+
+/// Refuse a step whose own method raised (the old `_diagnose`'s message, in
+/// the what/Why/Fix form). Call it while handling the `Raised`: the error
+/// thrown carries it nested (`std::throw_with_nested`), so the bindings
+/// chain the original as its cause.
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @param raised What it raised.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_raised(std::string_view step, int position, const Raised &raised);
+
 /// Refuse a step declared static whose `to_apply` needs a learned value
 /// (the old `_diagnose`'s message, its text kept).
 /// @param step The step's name.

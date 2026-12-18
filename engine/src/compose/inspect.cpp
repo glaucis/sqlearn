@@ -70,6 +70,8 @@ step::Kind inspect(const step::Step &step, const step::Schema &reaching) {
         throw; // the user's interrupt, raised inside a Python step
     } catch (const std::bad_alloc &) {
         throw; // memory ran out: nothing to learn of the step
+    } catch (const core::Error &) {
+        throw; // sqlearn's own bug, never read as the step's answer
     } catch (...) {
         // A failure on a reference means the step needs a value only learning
         // knows (ADR 0075): never shown, it makes the step dynamic.

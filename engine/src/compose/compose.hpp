@@ -12,9 +12,11 @@
 /// it runs as a tree inside DuckDB's `COPY ... TO`.
 #pragma once
 
+#include "core/error.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
@@ -34,9 +36,32 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sq::compose {
+
+/// DuckDB refused or failed a statement sqlearn built and ran itself (a
+/// learn run, an apply checked or written to a file): the error the user
+/// reads when no step is found, with DuckDB's own, which a diagnosis reads
+/// by its type and facts. Never an interrupt or running out of memory.
+class Refused : public core::UserError {
+public:
+    /// Hold DuckDB's error under sqlearn's words.
+    /// @param what What failed.
+    /// @param error DuckDB's error, its message the why.
+    /// @param fix The fix.
+    Refused(std::string what, duckdb::ErrorData error, std::string fix)
+        : core::UserError(std::move(what), error.Message(), std::move(fix)),
+          error_(std::move(error)) {}
+
+    /// Return DuckDB's error.
+    /// @return It.
+    [[nodiscard]] const duckdb::ErrorData &error() const noexcept { return error_; }
+
+private:
+    duckdb::ErrorData error_;
+};
 
 /// The data a chain reads: its query, parsed once, and its columns.
 struct Input {
@@ -276,7 +301,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 /// @param statement The apply statement.
 /// @param con The connection it runs on.
 /// @return Its text.
-/// @throws core::UserError When DuckDB refuses the statement itself.
+/// @throws Refused When DuckDB refuses the statement itself.
 /// @throws core::Error When the text does not read back as the tree, naming
 ///     the column and both types (a bug).
 [[nodiscard]] std::string apply_sql(const duckdb::SelectStatement &statement,
@@ -316,10 +341,38 @@ copy_statement(const duckdb::SelectStatement &statement, std::string path, FileF
 /// @param statement The apply statement.
 /// @param path The file to write, UTF-8; written over when it exists.
 /// @param format Its format.
-/// @throws core::UserError When DuckDB cannot write it (its folder missing,
-///     or not writable), naming the path, with DuckDB's reason.
+/// @throws Refused When DuckDB cannot write it (its folder missing, or not
+///     writable, or a step failing while it runs), naming the path, with
+///     DuckDB's reason; a diagnosis may name the step (`diagnose_apply`).
+/// @throws core::UserError When DuckDB ran out of memory, left to its own
+///     diagnosis.
+/// @throws duckdb::InterruptException When the connection is interrupted.
 void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
            const std::string &path, FileFormat format);
+
+/// Find the step that made an apply fail, after DuckDB refused or failed what
+/// sqlearn ran itself (a file written, a frame handed over): each step's
+/// stage bound alone, then the chain cut short after each step run in
+/// order, every value of its last stage read, until one fails (ADR 0075).
+/// Nothing on the normal path calls it. It returns when no step fails, so
+/// the caller raises its own error.
+/// @param con The connection the input runs on.
+/// @param input The chain's input.
+/// @param steps The steps, in order.
+/// @param values What each step learned, as `apply_chain` takes them.
+/// @param memory The session's inspections, as `apply_chain` takes them.
+/// @param kinds The kind each step learned as, as `apply_chain` takes them.
+/// @param run Whether to run the chain cut short (a file written, a frame
+///     handed over), else only bind each step's stage (a relation handed
+///     back, which stays lazy).
+/// @throws core::StepError Naming the first step refused or failing, with
+///     DuckDB's first line, why and the fix.
+/// @throws duckdb::InterruptException When the connection is interrupted
+///     during a rerun.
+void diagnose_apply(duckdb::Connection &con, const Input &input,
+                    std::span<const step::Step *const> steps, std::span<const step::Values> values,
+                    Inspections *memory, std::span<const std::optional<step::Kind>> kinds,
+                    bool run);
 
 /// Return the expression that computes an aggregate a step learns: the one
 /// place an aggregate is rendered (#99's seam, where a mean may become

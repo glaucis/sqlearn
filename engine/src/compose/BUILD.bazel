@@ -32,6 +32,7 @@ cc_library(
     name = "compose",
     srcs = [
         "apply.cpp",
+        "diagnose.cpp",
         "input.cpp",
         "inspect.cpp",
         "learn.cpp",
@@ -44,6 +45,7 @@ cc_library(
     # stages.hpp: the compositor's own pieces, shared by its sources.
     hdrs = [
         "compose.hpp",
+        "diagnose.hpp",
         "plan.hpp",
         "stages.hpp",
     ],
@@ -72,6 +74,7 @@ cc_library(
 sq_tidy_tests(
     srcs = [
         "apply.cpp",
+        "diagnose.cpp",
         "input.cpp",
         "inspect.cpp",
         "learn.cpp",

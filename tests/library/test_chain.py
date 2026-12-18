@@ -14,6 +14,7 @@ from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
+from sqlearn.errors import StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -265,14 +266,15 @@ class Failing(sq.Step):
 
 
 def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
-    """A NameError in a dynamic step's `to_apply` is raised as it is, from
-    its one call. Break: call it again with other values after a failure:
-    two calls."""
+    """A NameError in a dynamic step's `to_apply` reaches the user as the
+    step's error, the NameError its cause, from its one call. Break: call it
+    again with other values after a failure: two calls."""
     data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
     step = Failing().learn(data)
     Failing.calls = 0
-    with pytest.raises(NameError):
+    with pytest.raises(StepError) as raised:
         step.apply(data)
+    assert type(raised.value.__cause__) is NameError
     assert Failing.calls == 1
 
 
@@ -337,8 +339,13 @@ def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply
     Mistaken.calls = 0
     step = Mistaken().learn(data)
     assert Mistaken.calls == 1
-    with pytest.raises(NameError):
+    with pytest.raises(StepError) as raised:
         step.apply(data)
+    assert str(raised.value).startswith(
+        "step (step 1) failed in its to_apply() with NameError: name "
+        "'undefined_name' is not defined."
+    )
+    assert type(raised.value.__cause__) is NameError
     assert Mistaken.calls == 2
 
 
@@ -428,3 +435,30 @@ def test_a_step_learned_with_real_values_applies_with_them_in_a_later_run():
     assert list(chained) == list(by_hand)
     for name in chained:
         np.testing.assert_allclose(chained[name], by_hand[name], rtol=1e-15)
+
+
+class Numbered(sq.Step):
+    """Learns the largest value of the columns it is given read as a
+    number, which fails while running on a text that is no number."""
+
+    def to_learn(self, x):
+        """Learn the largest value as a DOUBLE."""
+        return {"high": sq.agg.max(x.cast(sqltypes.DOUBLE))}
+
+
+def test_the_second_failing_step_of_a_run_is_named():
+    """Two steps learning in one run, the second's cast failing on `word`:
+    the second is named, not the first. Break: blame the first step of the
+    failed run."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES ('1', 'one'), ('2', 'two')) v(num, word)"
+    )
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([Numbered(cols="num"), Numbered(cols="word")], data)
+    assert (raised.value.step, raised.value.position) == ("step", 2)
+    assert str(raised.value) == (
+        "step (step 2) fails while running. Why: DuckDB says: Conversion Error: "
+        "Could not convert string 'one' to DOUBLE when casting from source column "
+        "word Fix: check that the step's "
+        "to_learn and to_apply suit the values in the data."
+    )

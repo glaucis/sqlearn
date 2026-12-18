@@ -653,6 +653,47 @@ template <class Call> nb::object stoppable(const Call &call) {
     }
 }
 
+/// Return the first line of a Python exception's message, as `str` gives it,
+/// never failing on it. The GIL must be held.
+/// @param error The exception.
+/// @return Its first line; Python's own words when its `str` raises.
+std::string first_line_of(const nb::python_error &error) {
+    std::string text;
+    try {
+        text = printable(nb::str(error.value()));
+    } catch (nb::python_error &failed) {
+        failed.restore();
+        PyErr_Clear();
+        return "<exception str() failed>";
+    }
+    return text.substr(0, text.find('\n'));
+}
+
+/// Turn what a step's own Python method raised into `step::Raised`, naming
+/// the method, the type and the first line, the original kept for its
+/// cause. The GIL must be held, and it is called while handling the error.
+/// @param method The method: `to_learn`, `to_apply` or `after_learn`.
+/// @param error What it raised, an `Exception` that stops nothing.
+[[noreturn]] void raise_step(std::string method, const nb::python_error &error) {
+    std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
+    throw step::Raised(std::move(method), std::move(type), first_line_of(error),
+                       std::current_exception());
+}
+
+/// Call one of a step's own Python methods (`stoppable`), turning an
+/// ordinary exception it raises into `step::Raised`, so whoever calls the
+/// step names it with its position. The GIL must be held.
+/// @param method The method's name.
+/// @param call The call.
+/// @return What it returns.
+template <class Call> nb::object raising(std::string_view method, const Call &call) {
+    try {
+        return stoppable(call);
+    } catch (const nb::python_error &error) {
+        raise_step(std::string(method), error);
+    }
+}
+
 /// A Python step as the compositor sees it: each of its methods called on
 /// the Python object, the GIL taken back for the call (the compositor runs
 /// with it released), its expressions bridged as G1's. Made and dropped with
@@ -688,7 +729,7 @@ public:
 
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
         const nb::gil_scoped_acquire acquire;
-        const nb::object given = stoppable([&] { return to_learn_(column(x)); });
+        const nb::object given = raising("to_learn", [&] { return to_learn_(column(x)); });
         if (!is_mapping(given)) {
             throw core::StepError(
                 std::format("{}.to_learn returned a{} {}, not a mapping.", class_,
@@ -727,8 +768,8 @@ public:
         if (to_apply_.is_none()) {
             return from_python(xs);
         }
-        const nb::object given =
-            two_ ? applied_with(x, xs, learned) : stoppable([&] { return to_apply_(xs); });
+        const nb::object given = two_ ? applied_with(x, xs, learned)
+                                      : raising("to_apply", [&] { return to_apply_(xs); });
         const nb::object type = expression_type();
         if (is_expression(given, type)) {
             return from_python(given);
@@ -762,7 +803,9 @@ public:
 
     void after_learn(const step::Values &values) const override {
         const nb::gil_scoped_acquire acquire;
-        (void)object_.attr("after_learn")(nb::cast(BoundLearned::of_step(name_, values)));
+        (void)raising("after_learn", [&] {
+            return object_.attr("after_learn")(nb::cast(BoundLearned::of_step(name_, values)));
+        });
     }
 
     [[nodiscard]] bool learns() const override { return !to_learn_.is_none(); }
@@ -810,12 +853,13 @@ private:
     /// @return What `to_apply` gave.
     /// @throws step::NeedsLearned For a step declared static needing a
     ///     learned value.
-    /// @throws nanobind::python_error What `to_apply` raised.
+    /// @throws step::Raised What `to_apply` raised.
     /// @throws core::Stop For the user's interrupt.
     [[nodiscard]] nb::object applied_with(const step::Field &x, const nb::object &xs,
                                           const step::Learned &learned) const {
         if (learned.as_values()) {
-            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
+            return raising("to_apply",
+                           [&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
         }
         auto read = std::make_shared<std::string>();
         try {
@@ -826,7 +870,7 @@ private:
             if (references && declarations_.kind == step::Kind::stable && !read->empty()) {
                 throw step::NeedsLearned(*read, error.matches(PyExc_TypeError));
             }
-            throw;
+            raise_step("to_apply", error);
         }
     }
 
@@ -1405,6 +1449,19 @@ nb::object hand_over(const nb::object &relation, const Destination &to) {
     return relation;
 }
 
+/// Return whether DuckDB's Python error, raised while a frame or array is
+/// handed over, starts a diagnosis: one of DuckDB's errors, but neither an
+/// interrupt nor running out of memory (diagnosed apart, Part 4's Task 3).
+/// Read by its type, never its text. The GIL must be held.
+/// @param error The error.
+/// @return Whether a step is looked for.
+bool diagnosable(const nb::python_error &error) {
+    const nb::module_ duckdb_module = nb::module_::import_("duckdb");
+    return error.matches(duckdb_module.attr("Error")) &&
+           !error.matches(duckdb_module.attr("InterruptException")) &&
+           !error.matches(duckdb_module.attr("OutOfMemoryException"));
+}
+
 /// Apply a chain of steps to data, handed back in the form `out=` names: the
 /// lazy relation of the apply query, every step's learned values written in,
 /// DuckDB's conversion of it, or the path of the file DuckDB wrote it to.
@@ -1457,15 +1514,18 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         // tree, bound once, by its COPY. Either refused, each step's stage
         // is bound alone, the last's too, to name the step refused (ADR
         // 0075), so a step's error reads the same whatever the output; a
-        // file whose steps all bind failed as a file.
+        // file's write also runs the chain, so a failure while it runs is
+        // diagnosed by running the chain cut short, while a relation stays
+        // lazy. A file whose steps all bind and run failed as a file.
         try {
             if (to.file) {
                 compose::write(connection, *statement, to.file->path, to.file->format);
             } else {
                 text = compose::apply_sql(*statement, connection);
             }
-        } catch (const core::UserError &) {
-            (void)compose::apply_chain(connection, input, chain, values, true, &memory, kinds);
+        } catch (const compose::Refused &) {
+            compose::diagnose_apply(connection, input, chain, values, &memory, kinds,
+                                    to.file.has_value());
             throw;
         }
     }
@@ -1477,7 +1537,26 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     // long as the relation does (the old `_hold`).
     (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
                                                            read.source);
-    return hand_over(relation, to);
+    if (to.kind == Kind::relation) {
+        return relation;
+    }
+    // A frame or array handed over runs the chain here, in DuckDB's
+    // conversion: a failure of DuckDB's while it runs is diagnosed as a
+    // file's is.
+    try {
+        return hand_over(relation, to);
+    } catch (const nb::python_error &error) {
+        if (!diagnosable(error)) {
+            throw;
+        }
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        compose::diagnose_apply(connection, input, chain, values, &session().inspections(), kinds,
+                                true);
+        throw;
+    }
 }
 
 /// Apply a step to data, a chain of one, handed back in the form `out=`

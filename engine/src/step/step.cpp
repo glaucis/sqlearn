@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <exception>
 #include <format>
 #include <optional>
 #include <span>
@@ -78,9 +79,19 @@ void refuse_both_kinds(std::string_view step, int position) {
         "declare one, or neither (sqlearn will then detect it).", std::string(step), position);
 }
 
+void refuse_raised(std::string_view step, int position, const Raised &raised) {
+    std::throw_with_nested(core::StepError(
+        std::format("{} (step {}) failed in its {}() with {}: {}.", step, position, raised.method(),
+                    raised.type(), raised.message()),
+        "the step's own code raised it.",
+        "correct the step's code; sqlearn calls to_apply with SQL expressions for a static step "
+        "and with Python values for a dynamic one.",
+        std::string(step), position));
+}
+
 void refuse_declared_static(std::string_view step, int position, const NeedsLearned &needs) {
     throw core::StepError(
-        std::format("{} (step {}) is declared static, but its to_apply {} learned.{}, which is "
+        std::format("{} (step {}) is declared static, but its to_apply() {} learned.{}, which is "
                     "only known after learning.",
                     step, position, needs.loops() ? "loops over" : "uses", needs.name()),
         "a step that needs learned values to write its SQL is dynamic.",

@@ -798,8 +798,8 @@ TEST_CASE("a step's output DuckDB refuses is named once the apply query is refus
         CHECK(error.step() == "broken");
         CHECK(error.position() == 2);
         CHECK(std::string(error.what()) == "broken (step 2) builds SQL that DuckDB refuses.");
-        CHECK(error.why().starts_with(
-            "Catalog Error: Scalar Function with name no_such_function does not exist!"));
+        CHECK(error.why() == "DuckDB says: Catalog Error: Scalar Function with name "
+                             "no_such_function does not exist!");
         CHECK(error.fix() ==
               "check that the step's to_learn and to_apply suit the columns it is given.");
     }

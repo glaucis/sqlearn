@@ -11,6 +11,7 @@
 #include "core/error.hpp"
 #include "core/version.hpp"
 #include "crash/handler.hpp"
+#include "step/step.hpp"
 
 #include <Python.h>
 #include <nanobind/nanobind.h>
@@ -19,6 +20,7 @@
 #include <nanobind/stl/string.h> // IWYU pragma: keep
 
 #include <cstddef>
+#include <exception>
 #include <format>
 #include <string>
 #include <string_view>
@@ -69,7 +71,28 @@ std::string repr_text(nb::handle value) {
     return printable(nb::repr(value));
 }
 
-void raise_user(const std::string &message, const core::StepError *step) {
+nb::object cause_of(const std::exception &error) {
+    // The nested errors walked in a loop, any depth (ADR 0098).
+    const auto *nested = dynamic_cast<const std::nested_exception *>(&error);
+    std::exception_ptr next = nested != nullptr ? nested->nested_ptr() : nullptr;
+    while (next != nullptr) {
+        try {
+            std::rethrow_exception(next);
+        } catch (const step::Raised &raised) {
+            next = raised.original();
+        } catch (const nb::python_error &original) {
+            return nb::borrow(original.value());
+        } catch (const std::exception &inner) {
+            const auto *more = dynamic_cast<const std::nested_exception *>(&inner);
+            next = more != nullptr ? more->nested_ptr() : nullptr;
+        } catch (...) {
+            next = nullptr; // nothing of Python's to chain
+        }
+    }
+    return {};
+}
+
+void raise_user(const std::string &message, const core::StepError *step, nb::handle cause) {
     const nb::module_ errors = nb::module_::import_("sqlearn.errors");
     const nb::str text(message.c_str(), message.size());
     nb::object error;
@@ -78,6 +101,10 @@ void raise_user(const std::string &message, const core::StepError *step) {
                                          nb::arg("position") = step->position());
     } else {
         error = errors.attr("SqlearnError")(text);
+    }
+    if (cause.is_valid()) {
+        // As `raise ... from cause`: its __suppress_context__ set too.
+        nb::setattr(error, "__cause__", cause);
     }
     PyErr_SetObject(error.type().ptr(), error.ptr());
     throw nb::python_error();
