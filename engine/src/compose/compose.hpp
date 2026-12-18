@@ -186,6 +186,24 @@ private:
 [[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
                                  Inspections &memory, duckdb::ClientContext &context);
 
+/// Ask a user's step declared dynamic its typed stand-ins twice, as values,
+/// once per class and settings (#126): nondeterminism the stand-ins show is
+/// refused, as an undeclared step's is. Learning calls it before the step's
+/// first answer to its real values, the columns reaching it known.
+/// Nondeterminism only the real values show is not seen: learn keeps the
+/// first real answer (KNOWN).
+/// @param step The step.
+/// @param reaching The columns reaching it.
+/// @param memory The session's inspections, where a step asked is
+///     remembered by its identity.
+/// @param context The connection's context.
+/// @throws step::Nondeterministic When the same stand-ins gave two answers;
+///     the caller refuses it with the step's position.
+/// @throws duckdb::InterruptException, core::Stop, std::bad_alloc As
+///     `kind_of`.
+void check_dynamic(const step::Step &step, const step::Schema &reaching, Inspections &memory,
+                   duckdb::ClientContext &context);
+
 /// When one step of a chain learns, and what it reads from.
 struct StepRuns {
     /// The run it learns in, from 0 (a static step that learns nothing gets

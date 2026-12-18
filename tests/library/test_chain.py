@@ -271,15 +271,16 @@ class Failing(sq.Step):
 
 def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
     """A NameError in a dynamic step's `to_apply` reaches the caller of
-    `learn` as the step's error, the NameError its cause, from its one call,
-    when learn freezes its answer. Break: call it again with other values
-    after a failure: two calls."""
+    `learn` as the step's error, the NameError its cause, from its one call
+    with the real values, when learn freezes its answer, after the repeat's
+    two calls on stand-ins (#126: two raises are one answer). Break: call it
+    again with other values after a failure: four calls."""
     data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
     Failing.calls = 0
     with pytest.raises(StepError) as raised:
         Failing().learn(data)
     assert type(raised.value.__cause__) is NameError
-    assert Failing.calls == 1
+    assert Failing.calls == 3
 
 
 class Selective(sq.Step):

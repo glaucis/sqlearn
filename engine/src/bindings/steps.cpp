@@ -2331,8 +2331,12 @@ public:
         // refuses is refused here, named, never first at apply; and the
         // whole statement bound once more, no data read, so a chain apply
         // could not run never learns (#126, #132).
-        const auto statement = compose::apply_chain(con, input, chain_, learning.values, true,
-                                                    nullptr, kinds_, &answers_, &created);
+        // The session's inspections: every kind is known here, so nothing is
+        // inspected; a dynamic step first answering its real values is asked
+        // its stand-ins twice first (#126).
+        const auto statement =
+            compose::apply_chain(con, input, chain_, learning.values, true,
+                                 &session().inspections(), kinds_, &answers_, &created);
         compose::bind_whole(con, *statement);
     }
 

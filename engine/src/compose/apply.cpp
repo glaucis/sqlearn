@@ -114,6 +114,11 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
     // The context looks up whether a call `to_apply` gave is an aggregate;
     // nothing here learns.
     detail::Stages stages(input, con.context.get());
+    if (answers != nullptr) {
+        // The freeze at learn: a dynamic step first answering real values
+        // here is asked its stand-ins twice first (#126).
+        stages.ask_dynamic(memory);
+    }
     step::Schema schema = input.schema;
     auto own = values.begin();
     auto kind = kinds.begin();

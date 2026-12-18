@@ -503,6 +503,36 @@ void learn_on(const step::Step &step, Asking &asking) {
     }
 }
 
+/// Return whether two answers to one set of values are the same: the same
+/// outputs, each the same tree, constants compared as they are (no
+/// stand-in read as a reference, so a constant of the step's own equal to a
+/// stand-in is never taken for it).
+/// @param one One answer.
+/// @param two The other.
+/// @return Whether they are the same.
+bool same_answer(const step::Applied &one, const step::Applied &two) {
+    if (one.index() != two.index()) {
+        return false;
+    }
+    if (const auto *tree = std::get_if<expr::Tree>(&one)) {
+        return detail::same_tree(**tree, *std::get<expr::Tree>(two));
+    }
+    const auto &ones = std::get<std::vector<step::Output>>(one);
+    const auto &twos = std::get<std::vector<step::Output>>(two);
+    if (ones.size() != twos.size()) {
+        return false;
+    }
+    for (std::size_t at = 0; at < ones.size(); ++at) {
+        const step::Output &left = ones.at(at);
+        const step::Output &right = twos.at(at);
+        if (left.label != right.label || left.category != right.category ||
+            !detail::same_tree(*left.expression, *right.expression)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// A step's learned types on its column and its typed constants of them.
 struct Typed {
     std::vector<duckdb::LogicalType> types;
@@ -775,6 +805,45 @@ public:
         return extremes_hold(*first.applied, *typed, declared) ? Found::stable : Found::dynamic;
     }
 
+    /// Ask a step declared dynamic its typed stand-ins twice, as values (a
+    /// dynamic step takes Python values, spec §4.2): two answers to one
+    /// set are no deterministic code (#126). Nothing else of it is checked:
+    /// a dynamic step may answer any values as it likes. Asked only when a
+    /// column of the data reaches it (an `x` of no type tells nothing).
+    /// @throws step::Nondeterministic When the same stand-ins gave two
+    ///     answers.
+    void repeat_only() {
+        if (detail::inputs_in(*step_, *reaching_).empty()) {
+            return;
+        }
+        if (!detail::unless_failed([&] {
+                learn_on(*step_, asking_);
+                return true;
+            })) {
+            return; // learning raises it
+        }
+        const auto typed = constants_on(*step_, asking_, *reaching_, *context_);
+        if (!typed) {
+            return; // no learned type to ask with: learning raises it
+        }
+        step::ColumnValues values{.column = asking_.x.name, .values = {}};
+        for (std::size_t k = 0; k < asking_.slots.size(); ++k) {
+            const auto &constant = typed->constants.at(k);
+            values.values.emplace_back(asking_.slots.at(k).first,
+                                       constant ? *constant : duckdb::Value());
+        }
+        const auto ask = [&] {
+            return detail::unless_failed(
+                [&] { return step_->to_apply(asking_.x, step::Learned::constants(values, true)); });
+        };
+        const auto first = ask();
+        const auto second = ask();
+        const bool same = first && second ? same_answer(*first, *second) : !first && !second;
+        if (!same) {
+            throw step::Nondeterministic();
+        }
+    }
+
     /// Return the value whose stand-in changed a declared step's answer.
     /// @return Its name; empty when none did (or the step failed).
     [[nodiscard]] const std::string &changed() const { return changed_; }
@@ -879,6 +948,13 @@ std::string declared_key(const std::string &identity) {
     return "declared static\n" + identity;
 }
 
+/// The key a declared dynamic step's repeat is remembered under.
+/// @param identity The step's identity.
+/// @return The key.
+std::string dynamic_key(const std::string &identity) {
+    return "declared dynamic\n" + identity;
+}
+
 } // namespace
 
 std::optional<step::Kind> Inspections::recall(const std::string &identity) const {
@@ -939,6 +1015,21 @@ step::Kind kind_of(const step::Step &step, const step::Schema &reaching, Inspect
         memory.remember(*key, kind, generation);
     }
     return kind;
+}
+
+void check_dynamic(const step::Step &step, const step::Schema &reaching, Inspections &memory,
+                   duckdb::ClientContext &context) {
+    const auto identity = step.identity();
+    const auto key = identity ? std::optional(dynamic_key(*identity)) : std::nullopt;
+    if (key && memory.recall(*key)) {
+        return;
+    }
+    const std::size_t generation = memory.generation();
+    Levels levels(step, reaching, context);
+    levels.repeat_only();
+    if (key) {
+        memory.remember(*key, step::Kind::dynamic, generation);
+    }
 }
 
 } // namespace sq::compose

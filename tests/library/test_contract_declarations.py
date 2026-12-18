@@ -554,3 +554,88 @@ def test_keeps_or_copies_inputs_on_a_static_step_is_ignored(attribute, value):
     cls = type("Top", (Top,), {"static": True, attribute: value})
     assert_step_by_step(lambda: [cls(), Seen()], source)
     assert_step_by_step(lambda: [cls(keep=True), Seen()], source)
+
+
+class Ticking(sq.Step):
+    """Declared dynamic, the column less its top plus a constant that
+    changes on every call: no deterministic code, its learned value read."""
+
+    dynamic = True
+    calls = 0
+
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top + the calls so far, mod 2."""
+        type(self).calls += 1
+        return x - learned.top + sq.fn.const(float(type(self).calls % 2))
+
+
+def test_a_step_declared_dynamic_answering_its_stand_ins_differently_is_refused():
+    """A step declared dynamic is asked the inspection's references twice
+    once per class and settings (#126, the controller's ruling of Task 9):
+    two answers to one set are no deterministic code, refused naming the
+    step and its position. Break: trust `dynamic = True` unasked: learn
+    keeps the first real answer, silently."""
+    assert_refused(
+        lambda: engine.chain_learn([sq.scale.standard(), Ticking()], numbers()),
+        step="step",
+        position=2,
+        says="gave two different answers from its to_apply() to the same learned",
+    )
+
+
+class Counted(sq.Step):
+    """Declared dynamic and deterministic: the column less its top, its
+    `to_apply` calls counted."""
+
+    dynamic = True
+    calls = 0
+
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top."""
+        type(self).calls += 1
+        return x - learned.top
+
+
+def test_a_step_declared_dynamic_is_asked_its_stand_ins_once_per_class_and_settings():
+    """The repeat runs once per class and settings, remembered: the first
+    learn asks the references twice and the real values once a column
+    (2 + 2 calls over two columns), a second learn the real values alone
+    (2). Break: ask on every learn: 4 calls the second time."""
+    source = numbers()
+    Counted.calls = 0
+    engine.chain_learn([Counted()], source)
+    assert Counted.calls == 4
+    Counted.calls = 0
+    engine.chain_learn([Counted()], source)
+    assert Counted.calls == 2
+    assert_step_by_step(lambda: [Counted()], source)
+
+
+class RaisingOnStandIns(sq.Step):
+    """Declared dynamic, needing a Python number: raises on every
+    stand-in (an expression), answers on the real values."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - float(top)."""
+        return x - sq.fn.const(float(learned.top))
+
+
+def test_a_step_declared_dynamic_raising_on_every_stand_in_learns_step_by_step():
+    """Two raises to one set are one answer (Task 4's ruling): a dynamic
+    step needing Python values is not refused. Break: read a raise as
+    nondeterminism: refused."""
+    assert_step_by_step(lambda: [RaisingOnStandIns(), sq.scale.standard()], numbers())

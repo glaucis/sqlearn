@@ -562,10 +562,21 @@ void Stages::refuse_in_output(const duckdb::ParsedExpression &output, const Plac
     }
 }
 
+step::Applied Stages::real_answer(const Placed &placed, const step::Field &field,
+                                  const step::Learned &values, bool &repeated) const {
+    if (!repeated && ask_dynamic_ != nullptr && context_ != nullptr &&
+        placed.step->declared() == step::Kind::dynamic) {
+        repeated = true;
+        check_dynamic(*placed.step, placed.schema, *ask_dynamic_, *context_);
+    }
+    return placed.step->to_apply(field, values);
+}
+
 void Stages::apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
                    const std::optional<std::string> &join, Answers *answers) {
     // The answers of this stage's columns, the kept ones reused.
     Answers used;
+    bool repeated = false;
     const auto answer = [&](const step::Field &field, const step::Learned &values) {
         if (answers == nullptr) {
             return placed.step->to_apply(field, values);
@@ -575,7 +586,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
         const auto kept = std::ranges::find_if(
             *answers, [&](const auto &one) { return asked == duckdb::Identifier(one.first); });
         step::Applied given = kept != answers->end() ? step::copied(kept->second)
-                                                     : placed.step->to_apply(field, values);
+                                                     : real_answer(placed, field, values, repeated);
         used.emplace_back(field.name, step::copied(given));
         return given;
     };
@@ -1196,10 +1207,14 @@ class Walk {
 public:
     Walk(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
          const Runs &plan, const std::vector<Known> &known, int run, bool safe,
-         const std::vector<bool> &found, std::vector<Answers> &answers)
+         const std::vector<bool> &found, std::vector<Answers> &answers, Inspections &memory)
         : con_(&con), steps_(steps), plan_(&plan), known_(&known), found_(&found),
           answers_(&answers), run_(run), safe_(safe), stages_(input, con.context.get()),
-          schema_(input.schema), select_(duckdb::make_uniq<duckdb::SelectNode>()) {}
+          schema_(input.schema), select_(duckdb::make_uniq<duckdb::SelectNode>()) {
+        // A user's dynamic step first answering its real values here is
+        // asked its stand-ins twice first (#126).
+        stages_.ask_dynamic(&memory);
+    }
 
     /// Build the run.
     /// @return It, built.
@@ -1919,7 +1934,7 @@ learn_statement(duckdb::Connection &con, const Input &input,
     const std::vector<Known> known(steps.size());
     const std::vector<bool> found(steps.size(), false);
     std::vector<Answers> answers(steps.size());
-    return Walk(con, input, steps, plan, known, 0, false, found, answers).build().statement;
+    return Walk(con, input, steps, plan, known, 0, false, found, answers, memory).build().statement;
 }
 
 Learning learn_chain(duckdb::Connection &con, const Input &input,
@@ -1939,7 +1954,8 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
     };
     bool safe = false;
     for (int run = 0; waiting(steps, known);) {
-        Built built = Walk(con, input, steps, plan, known, run, safe, found, answers).build();
+        Built built =
+            Walk(con, input, steps, plan, known, run, safe, found, answers, memory).build();
         if (built.mismatch) {
             // A step learned past an unapplied one reads other columns once
             // the chain applies whole: it and every step after it learn
@@ -1958,7 +1974,8 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
             // Only now, after the failure: the run rebuilt one step longer
             // at a time until a step's own stages fail.
             const auto failure = first_failing(con, steps.size(), [&](std::size_t last) {
-                return Walk(con, input, steps, plan, known, run, safe, found, answers).probes(last);
+                return Walk(con, input, steps, plan, known, run, safe, found, answers, memory)
+                    .probes(last);
             });
             if (failure) {
                 refuse_failed(placed_at(steps, failure->index, failure->schema), failure->error,

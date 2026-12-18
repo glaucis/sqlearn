@@ -552,15 +552,16 @@ def test_a_dynamic_step_receives_each_learned_type_as_its_python_value(name):
     source = make("t", f"SELECT {sql} AS v")
     Typed.given = []
     assert_step_by_step(lambda: [Typed(), Seen()], source)
-    assert Typed.given
-    assert all(isinstance(value, python) for value in Typed.given), Typed.given
+    # The first two calls are the repeat's, on stand-ins, once per class
+    # and settings; every later one has the real value.
+    real = Typed.given[2:]
+    assert real
+    assert all(isinstance(value, python) for value in real), Typed.given
     if name == "-0.0":
-        assert all(
-            isinstance(v, float) and math.copysign(1.0, v) == -1.0 for v in Typed.given
-        )
+        assert all(isinstance(v, float) and math.copysign(1.0, v) == -1.0 for v in real)
     if name == "TIMESTAMPTZ":
         instant = datetime.datetime(2020, 1, 2, 3, 4, 5, tzinfo=datetime.UTC)
-        assert all(value == instant for value in Typed.given)
+        assert all(value == instant for value in real)
 
 
 class Categories(sq.Step):

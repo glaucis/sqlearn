@@ -667,6 +667,12 @@ public:
     /// @param gone The columns it takes away.
     void pass_on(const Placed &placed, const std::vector<std::string> &gone);
 
+    /// Ask each user's step declared dynamic its stand-ins twice before it
+    /// first answers real values in `apply` (`check_dynamic`), only where
+    /// answers are kept: at learn, never at apply.
+    /// @param memory The session's inspections; null asks none.
+    void ask_dynamic(Inspections *memory) { ask_dynamic_ = memory; }
+
     /// Return the data the next step reads.
     [[nodiscard]] const Frame &frame() const { return frame_; }
 
@@ -705,6 +711,20 @@ public:
     statement(duckdb::unique_ptr<duckdb::SelectNode> select) const;
 
 private:
+    /// Return a user's step's answer to one column's real values in `apply`
+    /// (answers kept); before a dynamic step's first, once a stage, ask it
+    /// its stand-ins twice (`check_dynamic`, #126), when `ask_dynamic` gave
+    /// the session's inspections.
+    /// @param placed The step.
+    /// @param field The column.
+    /// @param values Its learned values.
+    /// @param repeated Whether this stage asked already; set when it asks.
+    /// @return What `to_apply` gave.
+    /// @throws step::Nondeterministic When the same stand-ins gave two
+    ///     answers.
+    step::Applied real_answer(const Placed &placed, const step::Field &field,
+                              const step::Learned &values, bool &repeated) const;
+
     /// Refuse what an output of `to_apply` may not hold: a marker
     /// (`refuse_markers`) or an aggregate (`refuse_aggregates`, when the
     /// stages have a context).
@@ -732,6 +752,8 @@ private:
     void refuse_deep(const Placed &placed, const std::string &stage);
 
     duckdb::ClientContext *context_;
+    /// Where a declared dynamic step's repeat is remembered (`ask_dynamic`).
+    Inspections *ask_dynamic_ = nullptr;
     duckdb::CommonTableExpressionMap ctes_;
     /// Each stage's depth (`refuse_deep`), and how many stages of `ctes_`
     /// are counted.

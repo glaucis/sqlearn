@@ -2238,7 +2238,9 @@ def test_a_learned_step_that_learns_nothing_applies_to_the_columns_it_was_frozen
 
 class Tallied(sq.Step):
     """Declared dynamic: its one output adds 1000 times the number of its
-    `to_apply` calls so far, a different expression on every call."""
+    `to_apply` calls past the repeat's two on stand-ins, a different
+    expression on every later call: nondeterminism only the real values
+    see, which the repeat cannot (KNOWN, #134)."""
 
     dynamic = True
     calls = 0
@@ -2248,21 +2250,22 @@ class Tallied(sq.Step):
         return {"top": sq.agg.max(x)}
 
     def to_apply(self, x, learned):
-        """`o`: x + 1000 * calls."""
+        """`o`: x + 1000 * (calls - 2), never below x."""
         type(self).calls += 1
-        return {"o": x + sq.fn.const(type(self).calls * 1000)}
+        return {"o": x + sq.fn.const(max(type(self).calls - 2, 0) * 1000)}
 
 
 def test_a_step_answering_differently_each_call_keeps_its_first_real_answer():
     """Learned alone, its one call with the real values is the answer kept:
     two applies give x + 1000, and no call is made but that one.
-    Break: call `to_apply` at `apply`: x + 2000 then x + 3000, three calls."""
+    Break: call `to_apply` at `apply`: x + 2000 then x + 3000, five calls."""
     Tallied.calls = 0
     step = Tallied(["age"]).learn(ages(1, 3))
     first = relation(step.apply(ages(1, 3))).fetchall()
     second = relation(step.apply(ages(1, 3))).fetchall()
     assert first == second == [(1001,), (1003,)]
-    assert Tallied.calls == 1
+    # The repeat's two calls on stand-ins, then the one with real values.
+    assert Tallied.calls == 3
 
 
 def test_a_dynamic_step_in_a_chain_keeps_the_answer_the_next_step_learned_on():
@@ -2276,7 +2279,7 @@ def test_a_dynamic_step_in_a_chain_keeps_the_answer_the_next_step_learned_on():
     out = relation(engine.chain_apply(steps, ages(1, 3)))
     assert out.columns == ["age_o"]
     assert out.fetchall() == [(-1.0,), (1.0,)]
-    assert Tallied.calls == 1
+    assert Tallied.calls == 3
 
 
 class Drifting(sq.Step):
