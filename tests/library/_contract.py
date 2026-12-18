@@ -171,10 +171,13 @@ def finishes_within(code: str, seconds: float) -> None:
     """Run `code` in a child Python (the engine loaded as `engine`, its
     connection as `con`), bounded at `seconds`: a case too slow to finish
     raises `subprocess.TimeoutExpired`, the child killed, never a thread
-    left running in the test's own process."""
-    subprocess.run(
+    left running in the test's own process; a child that fails is an
+    AssertionError showing its stderr."""
+    done = subprocess.run(
         [sys.executable, "-c", _CHILD_PREAMBLE + code],
-        check=True,
+        check=False,
         timeout=seconds,
         capture_output=True,
+        text=True,
     )
+    assert done.returncode == 0, f"the child exited {done.returncode}:\n{done.stderr}"
