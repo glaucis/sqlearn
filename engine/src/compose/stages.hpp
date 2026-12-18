@@ -103,6 +103,10 @@ struct Frame {
     std::string stage;
     std::vector<std::string> names;
     std::vector<std::string> held;
+    /// For a step's data stage, each column's source: the column the step
+    /// read that `to_apply` made it from, or nothing for a column passed
+    /// through or kept; empty for any other stage.
+    std::vector<std::optional<std::string>> from;
 };
 
 /// One read of the data a learn stage makes: the stage reading, and why

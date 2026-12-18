@@ -11,6 +11,10 @@ from sqlearn import _native
 
 # load binds no private name into sqlearn._native: ask the module.
 _engine = _native.load(_duckdb.__file__)
+# The tests run the release build, which leaves built-in steps' declarations
+# unchecked: here a wrong one is raised as sqlearn's bug, so a test catches
+# it (#126).
+_engine._check_built_ins(True)
 
 
 @pytest.fixture

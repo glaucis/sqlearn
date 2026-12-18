@@ -9,7 +9,9 @@
 #include "compose/compose.hpp"
 #include "step/step.hpp"
 
+#include <optional>
 #include <span>
+#include <string>
 
 namespace sq::compose {
 
@@ -60,11 +62,29 @@ namespace sq::compose {
 /// with `keep`, `copies_inputs` makes one new column of each read column's
 /// type, the rest of the type it creates. Types are compared as DuckDB's
 /// types, never as their names.
+/// A built-in step's declarations are sqlearn's own, checked only while
+/// `checks_built_ins` is on (a build without NDEBUG, or sqlearn's own tests):
+/// a wrong one is then raised as sqlearn's bug, so a test catches it. Off (a
+/// release build, the user's), none is checked, and a wrong one costs a run
+/// as the chain learns again (ADR 0074), never an error for the user.
 /// @param placed The step: the columns reaching it, and those it read.
 /// @param after The columns after it, as bound.
+/// @param from Each column's source, as the step's data stage recorded it
+///     (`Frame::from`): the column it read that the column was made from.
 /// @throws core::StepError For a user's step, naming it, its position and
 ///     the column, with what it declared and what it made.
-/// @throws core::Error For a built-in step: sqlearn's bug.
-void refuse_untrue(const Placed &placed, const step::Schema &after);
+/// @throws core::Error For a built-in step, while `checks_built_ins` is on.
+void refuse_untrue(const Placed &placed, const step::Schema &after,
+                   std::span<const std::optional<std::string>> from);
+
+/// Turn the check of built-in steps' declarations on or off, for the
+/// process: on by default in a build without NDEBUG, off with it; sqlearn's
+/// tests, which run the release build, turn it on.
+/// @param on Whether to check them.
+void check_built_ins(bool on) noexcept;
+
+/// Return whether built-in steps' declarations are checked.
+/// @return Whether they are.
+[[nodiscard]] bool checks_built_ins() noexcept;
 
 } // namespace sq::compose

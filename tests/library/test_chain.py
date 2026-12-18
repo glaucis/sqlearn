@@ -5,7 +5,7 @@ step alone are a chain of one.
 """
 
 import copy
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import _duckdb
 import duckdb
@@ -725,6 +725,47 @@ def typed_table(kind: str) -> str:
     return "src"
 
 
+# Each built-in dynamic step over two columns side by side.
+PAIRED = {
+    "indicator": lambda keep: sq.impute.indicator(cols=["v", "u"], keep=keep),
+    "mean": lambda keep: sq.impute.mean(cols=["v", "u"], indicator=True, keep=keep),
+    "onehot": lambda keep: sq.encode.onehot(cols=["v", "u"], keep=keep),
+}
+
+
+@pytest.mark.parametrize("keep", [False, True], ids=["replace", "keep"])
+@pytest.mark.parametrize("name", list(PAIRED))
+def test_a_built_in_dynamic_step_over_two_columns_side_by_side_learns_right(name, keep):
+    """Two read columns next to each other, each with missing values: each
+    output is checked against the column it comes from, so the chain learns
+    what the steps learn one by one. Break: split the outputs by name and
+    order: `u`'s outputs given to `v`, refused as sqlearn's bug."""
+    kinds = ("DOUBLE", "DOUBLE") if name == "mean" else ("VARCHAR", "VARCHAR")
+    v = TYPED[kinds[0]][1]
+    u = list(reversed(TYPED[kinds[1]][1]))
+    rows = ", ".join(
+        f"({a}::{kinds[0]}, {b}::{kinds[1]}, {w}::DOUBLE)"
+        for a, b, w in zip(v, u, ["1.0", "3.0", "4.0", "8.0"], strict=True)
+    )
+    engine._connection().execute(
+        f"CREATE TABLE pair AS SELECT * FROM (VALUES {rows}) t(v, u, w)"
+    )
+    make = PAIRED[name]
+    first, scaler = make(keep), sq.scale.standard()
+    engine.chain_learn([first, scaler], "pair")
+
+    alone = make(keep).learn("pair")
+    relation(alone.apply("pair")).create("one")
+    after = sq.scale.standard().learn("one")
+    assert str(first.learned) == str(alone.learned)
+    assert scaler.learned.center == after.learned.center
+    assert scaler.learned.scale == after.learned.scale
+    chained = relation(engine.chain_apply([first, scaler], "pair"))
+    by_hand = relation(after.apply("one"))
+    assert chained.columns == by_hand.columns
+    assert chained.fetchall() == by_hand.fetchall()
+
+
 @pytest.mark.parametrize("keep", [False, True], ids=["replace", "keep"])
 @pytest.mark.parametrize(
     ("name", "kind"),
@@ -837,3 +878,65 @@ def test_a_created_column_named_as_a_column_it_does_not_read_is_checked():
         "step (step 1) made the column 'a_b_2' of type VARCHAR, but declares that "
         "it creates INTEGER. Why:"
     )
+
+
+def by_hand(steps: list[Any], source: str) -> tuple[list[Any], duckdb.DuckDBPyRelation]:
+    """Learn each step alone on the previous one's output written to a
+    table; return the steps learned and the last output."""
+    learned, current = [], source
+    for at, step in enumerate(steps):
+        learned.append(step.learn(current))
+        relation(step.apply(current)).create(f"hand_{at}")
+        current = f"hand_{at}"
+    return learned, engine._connection().sql(f"SELECT * FROM {current}")
+
+
+# Chains of two built-in dynamic steps, the second over the first's output,
+# then a scaler: each a factory of fresh steps, and the type of `v`.
+TWO_DYNAMIC = {
+    "indicator then onehot": (
+        lambda keep: [
+            sq.impute.indicator(cols="v", keep=keep),
+            sq.encode.onehot(cols=sq.cols.string()),
+            sq.scale.standard(),
+        ],
+        "VARCHAR",
+    ),
+    "mode then onehot": (
+        lambda keep: [
+            sq.impute.mode(cols="v", indicator=True, keep=keep),
+            sq.encode.onehot(cols=sq.cols.string()),
+            sq.scale.standard(),
+        ],
+        "ENUM",
+    ),
+    "mean then onehot of its indicator": (
+        lambda keep: [
+            sq.impute.mean(cols="v", indicator=True, keep=keep),
+            sq.encode.onehot(cols="v_missing"),
+            sq.scale.standard(),
+        ],
+        "INTEGER",
+    ),
+}
+
+
+@pytest.mark.parametrize("keep", [False, True], ids=["replace", "keep"])
+@pytest.mark.parametrize("name", list(TWO_DYNAMIC))
+def test_two_built_in_dynamic_steps_in_a_row_learn_as_one_by_one(name, keep):
+    """Two dynamic built-in steps, the second reading what the first makes,
+    then a scaler: the chain learns and applies what each learns alone on
+    the previous one's output written to a table. Break: the imputer's
+    numeric fill declared of the column's own type: raised as sqlearn's
+    bug."""
+    make, kind = TWO_DYNAMIC[name]
+    source = typed_table(kind)
+    chain = make(keep)
+    engine.chain_learn(chain, source)
+    alone, output = by_hand(make(keep), source)
+    for chained, one in zip(chain, alone, strict=True):
+        assert str(chained.learned) == str(one.learned)
+    applied = relation(engine.chain_apply(chain, source))
+    assert applied.columns == output.columns
+    assert applied.types == output.types
+    assert applied.fetchall() == output.fetchall()

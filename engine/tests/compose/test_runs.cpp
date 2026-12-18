@@ -5,6 +5,7 @@
 /// read of the data inside a run reported as a pass with its reason (ADR
 /// 0078).
 #include "compose/compose.hpp"
+#include "compose/plan.hpp"
 
 #include "agg/agg.hpp"
 #include "core/error.hpp"
@@ -443,6 +444,10 @@ constexpr std::string_view cities =
     "SELECT * FROM (VALUES ('oslo', 1.0), ('rome', 2.0), ('oslo', 4.0), ('bern', 9.0)) "
     "t(city, x)";
 
+/// sqlearn's tests check built-in steps' declarations: the release build
+/// they run does not by itself.
+const bool built_ins_checked = (sq::compose::check_built_ins(true), true);
+
 /// The same data, its number a DOUBLE.
 constexpr std::string_view doubles =
     "SELECT * FROM (VALUES ('oslo', 1.0::DOUBLE), ('rome', 2.0), ('oslo', 4.0), ('bern', 9.0)) "
@@ -670,20 +675,20 @@ TEST_CASE("a step that learned needing its values gets them when a later run app
     CHECK(learned_value(learning.values.at(2), "b", "mean") == duckdb::Value::DOUBLE(0.0));
 }
 
-TEST_CASE("a dynamic step making columns of a type it does not declare is refused",
+TEST_CASE("a built-in dynamic step making columns of a type it does not declare",
           "[compose][runs]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
-    // The encoder says it creates text and creates numbers: a numeric step
-    // after it would be planned beside it on what it says (#126 G3). Refused
-    // once its columns are known, before the numeric step learns on them.
+    // The encoder (built in, as a C++ step is unless it says otherwise) says
+    // it creates text and creates numbers: a numeric step after it is
+    // planned beside it on what it says (#126 G3).
     const Categories encode("city", duckdb::LogicalType::VARCHAR);
     const Learner centre("centre", {{"mean", mean_of}}, sq::select::Selector::numeric());
     const std::vector<const sq::step::Step *> steps{&encode, &centre};
+    // Checked (sqlearn's tests, a build without NDEBUG): raised as sqlearn's
+    // bug.
     const Input input = sq::compose::input(con, cities);
     Inspections memory;
-    // A built-in step's declaration not describing its columns is
-    // sqlearn's bug: it asks for a report.
     try {
         (void)sq::compose::learn_chain(con, input, steps, memory);
         FAIL("the chain learned");
@@ -696,6 +701,19 @@ TEST_CASE("a dynamic step making columns of a type it does not declare is refuse
         CHECK(error.why() == "this is sqlearn's bug, not a mistake in your pipeline.");
         CHECK(error.fix().ends_with(" with the call: categories."));
     }
+
+    // Unchecked (a release build, the user's): never an error. The numeric
+    // step learns again once the encoder applies, on its columns too, so its
+    // values are those learned step by step (ADR 0074).
+    sq::compose::check_built_ins(false);
+    const auto [learning, statements] = learn_logged(con, cities, steps);
+    sq::compose::check_built_ins(true);
+    CHECK(statements == 2);
+    CHECK(learning.runs.steps.at(1).learn_run == 1);
+    const Values &means = learning.values.at(1);
+    REQUIRE(means.size() == 4);
+    CHECK(learned_value(means, "city_oslo", "mean") == duckdb::Value::DOUBLE(0.5));
+    CHECK(learned_value(means, "x", "mean") == duckdb::Value::DOUBLE(4.0));
 }
 
 TEST_CASE("a dynamic step's declared type is compared as a type, never as text",
@@ -876,6 +894,36 @@ TEST_CASE("a copy is looked for among the outputs of its own column", "[compose]
         refused(con, "SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (3.0, 4.0)) t(x, y)", steps)
             .starts_with("rewrite (step 1) declares copies_inputs = True, but made no copy "
                          "of the column 'y', of type DOUBLE.\n"));
+}
+
+TEST_CASE("each output is the column's it comes from, two read columns side by side",
+          "[compose][runs]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    constexpr std::string_view pair =
+        "SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (3.0, 6.0)) t(x, y)";
+    const Learner centre("centre", {{"mean", mean_of}});
+    // Both written back as they were: true, so it learns; x mean 2, y 4.
+    const Rewrite back(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
+                       {.keeps_inputs = true});
+    const std::vector<const sq::step::Step *> written{&back, &centre};
+    const auto [learning, statements] = learn_logged(con, pair, written);
+    CHECK(statements == 2);
+    CHECK(learned_value(learning.values.at(1), "x", "mean") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(learning.values.at(1), "y", "mean") == duckdb::Value::DOUBLE(4.0));
+
+    // x written back with a second output, y given none: y is the one not
+    // written back, though the outputs reach it in a row.
+    const Rewrite uneven(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
+                         {.creates = duckdb::LogicalType::DOUBLE,
+                          .keeps_inputs = true,
+                          .more_on = "x",
+                          .none_on = "y"});
+    const std::vector<const sq::step::Step *> lying{&uneven, &centre};
+    CHECK(refused(con, pair, lying)
+              .starts_with(
+                  "rewrite (step 1) declares keeps_inputs = True, but did not write the column 'y' "
+                  "back.\n"));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

@@ -21,6 +21,7 @@
 #include "bindings/settings.hpp"
 #include "compose/compose.hpp"
 #include "compose/diagnose.hpp"
+#include "compose/plan.hpp"
 #include "core/expects.hpp"
 #include "group/group.hpp"
 #include "memory/memory.hpp"
@@ -2574,6 +2575,11 @@ void add_steps(nb::module_ &m) {
           "or inspected.");
     m.def("_step_declarations", &step_declarations, nb::arg("step"),
           "Return what a step declares: (kind, creates, keeps_inputs, copies_inputs).");
+    m.def(
+        "_check_built_ins", [](bool on) { guarded([&] { compose::check_built_ins(on); }); },
+        nb::arg("on"), nb::sig("def _check_built_ins(on: bool) -> None"),
+        "Check built-in steps' declarations against the columns they make, raising a\n"
+        "wrong one as sqlearn's bug: for sqlearn's own tests (off in a release build).");
     m.def(
         "_live_learned", [] { return guarded([] { return live_learned.load(); }); },
         "Return how many bound learned values are alive, for the test that none leaks.");

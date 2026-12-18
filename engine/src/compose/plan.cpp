@@ -23,6 +23,7 @@
 #include "duckdb/parser/parsed_expression.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <format>
 #include <iterator>
@@ -549,50 +550,37 @@ struct Made {
     std::vector<step::Field> created;
 };
 
-/// Return what a step made of each column it reads, from the columns after
-/// it. The compositor writes, for each column reaching the step in order,
-/// the column itself when the step does not read it, and else the column
-/// kept (with `keep`) followed by its outputs (`Stages::apply`): so each
-/// output belongs to the read column before it.
+/// Return what a step made of each column it reads, each column after it
+/// given to the column its source names (the compositor's own record,
+/// `Frame::from`).
 /// @param placed The step.
 /// @param after The columns after it.
-/// @return One entry a column it reads, in the order they reach it.
-std::vector<Made> made_of(const Placed &placed, const step::Schema &after) {
-    const step::Schema &before = placed.schema;
-    const auto read = [&](const std::string &name) {
-        return std::ranges::find(placed.columns, name) != placed.columns.end();
-    };
-    const bool keep = placed.step->keep();
+/// @param from Each one's source: the column it was made from, or nothing
+///     for a column passed through or kept.
+/// @return One entry a column it reads, in the order it reads them.
+std::vector<Made> made_of(const Placed &placed, const step::Schema &after,
+                          std::span<const std::optional<std::string>> from) {
+    SQ_EXPECTS(from.size() == after.size());
     std::vector<Made> out;
+    out.reserve(placed.columns.size());
+    for (const std::string &column : placed.columns) {
+        out.push_back({.column = column, .back = std::nullopt, .created = {}});
+    }
+    const bool keep = placed.step->keep();
     std::size_t at = 0;
-    for (std::size_t field = 0; field < before.size(); ++field) {
-        const std::string &name = before.at(field).name;
-        if (!read(name)) {
-            SQ_EXPECTS(at < after.size() && after.at(at).name == name);
-            ++at;
+    for (const std::optional<std::string> &source : from) {
+        const step::Field &field = after.at(at++);
+        if (!source) {
             continue;
         }
-        if (keep) {
-            SQ_EXPECTS(at < after.size() && after.at(at).name == name);
-            ++at;
+        const auto made = std::ranges::find(out, *source, &Made::column);
+        SQ_EXPECTS(made != out.end());
+        if (!keep && field.name == *source) {
+            made->back = field;
+        } else {
+            made->created.push_back(field);
         }
-        // Its outputs run to the next column reaching it that is written as
-        // it is: with `keep` every column is, else those it does not read.
-        const auto next = std::ranges::find_if(
-            before.begin() + static_cast<std::ptrdiff_t>(field) + 1, before.end(),
-            [&](const step::Field &later) { return keep || !read(later.name); });
-        Made made{.column = name, .back = std::nullopt, .created = {}};
-        for (; at < after.size() && (next == before.end() || after.at(at).name != next->name);
-             ++at) {
-            if (!keep && after.at(at).name == name) {
-                made.back = after.at(at);
-            } else {
-                made.created.push_back(after.at(at));
-            }
-        }
-        out.push_back(std::move(made));
     }
-    SQ_EXPECTS(at == after.size());
     return out;
 }
 
@@ -705,11 +693,19 @@ void take_copy(const Placed &placed, Made &made, const duckdb::LogicalType &kept
 
 } // namespace
 
-void refuse_untrue(const Placed &placed, const step::Schema &after) {
+void refuse_untrue(const Placed &placed, const step::Schema &after,
+                   std::span<const std::optional<std::string>> from) {
     const step::Step &step = *placed.step;
+    // A built-in step's declarations are sqlearn's own: a wrong one is a bug
+    // the tests catch, never the user's error. Unchecked, they are trusted as
+    // before, and a wrong one costs a run, the chain learning again (ADR
+    // 0074).
+    if (step.built_in() && !checks_built_ins()) {
+        return;
+    }
     const bool keep = step.keep();
     const auto creates = step.creates();
-    for (Made &made : made_of(placed, after)) {
+    for (Made &made : made_of(placed, after, from)) {
         const step::Field *was = field_of(placed.schema, made.column);
         SQ_EXPECTS(was != nullptr);
         const duckdb::LogicalType kept = step.kept_type(*was);
@@ -728,6 +724,29 @@ void refuse_untrue(const Placed &placed, const step::Schema &after) {
             }
         }
     }
+}
+
+namespace {
+
+/// Return whether built-in steps' declarations are checked, for the
+/// process: on in a build without NDEBUG, off with it, until set.
+std::atomic<bool> &built_ins_checked() noexcept {
+#ifdef NDEBUG
+    static std::atomic<bool> on{false};
+#else
+    static std::atomic<bool> on{true};
+#endif
+    return on;
+}
+
+} // namespace
+
+void check_built_ins(bool on) noexcept {
+    built_ins_checked().store(on);
+}
+
+bool checks_built_ins() noexcept {
+    return built_ins_checked().load();
 }
 
 Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,

@@ -117,7 +117,8 @@ std::vector<std::string> stage_columns(std::span<const std::string> names) {
 /// Return the frame of a stage, its columns named as the steps see them.
 Frame frame_of(std::string stage, std::vector<std::string> names) {
     std::vector<std::string> held = stage_columns(names);
-    return {.stage = std::move(stage), .names = std::move(names), .held = std::move(held)};
+    return {
+        .stage = std::move(stage), .names = std::move(names), .held = std::move(held), .from = {}};
 }
 
 /// Return the column a frame holds under a name, matched exactly (with
@@ -405,12 +406,14 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
 void Stages::apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
                    const std::optional<std::string> &join) {
     std::vector<Named> named;
+    std::vector<std::optional<std::string>> sources;
     duckdb::vector<expr::Tree> items;
     for (std::size_t at = 0; at < placed.schema.size(); ++at) {
         const step::Field &field = placed.schema.at(at);
         const auto chosen = std::ranges::find(placed.columns, field.name);
         if (chosen == placed.columns.end() || column_of(frame_, field.name) != at) {
             named.push_back({.column = field.name, .label = "", .place = at});
+            sources.emplace_back();
             items.push_back(reference(frame_, at));
             continue;
         }
@@ -420,6 +423,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
         if (keep) {
             // Kept under its own name, the outputs beside it (ADR 0035).
             named.push_back({.column = field.name, .label = "", .place = at});
+            sources.emplace_back();
             items.push_back(reference(frame_, at));
         }
         for (step::Output &output : as_step(placed, [&] {
@@ -431,11 +435,13 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
                              .label = output.label,
                              .place = at,
                              .category = output.category});
+            sources.emplace_back(field.name);
             items.push_back(std::move(output.expression));
         }
     }
     Frame next =
         frame_of(stage_name(placed.position, placed.name, false), output_names(named, placed));
+    next.from = std::move(sources);
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t at = 0; at < items.size(); ++at) {
         point(items.at(at), frame_);
@@ -1134,7 +1140,7 @@ void Walk::visit(std::size_t index, bool read_after) {
         // checked against them before any later step of the run learns on
         // them (a step learned earlier on a guess is checked after it).
         if (planned_dynamic(index) && known_->at(index).learned) {
-            refuse_untrue(placed, schema_);
+            refuse_untrue(placed, schema_, stages_.frame().from);
         }
     }
 }
