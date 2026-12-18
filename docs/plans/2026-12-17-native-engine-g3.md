@@ -62,7 +62,9 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
 - [ ] **Part 4, the diagnosis and the close** (spec §6 item 4): the failing
   step located and reported, out-of-memory messages; ADR 0103, the glossary,
   the inventory, the old Python deleted, the spec archived:
-  [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md).
+  [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md),
+  with the step contract under every input (#126):
+  [2026-12-18-native-engine-g3-part-4-contract.md](2026-12-18-native-engine-g3-part-4-contract.md).
 
 Each part on its own branch from `main` (`g3-part-1` and so on), merged into
 `main` when its tasks are done and reviewed, `main` green between parts

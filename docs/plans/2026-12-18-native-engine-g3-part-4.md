@@ -134,7 +134,7 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   exception is the `StepError`'s `__cause__`.
 - a column missing: Part 3's `refuse_missing`, unchanged.
 
-- [ ] **Step 1: Write the failing tests.** Python (`test_step.py`), each
+- [x] **Step 1: Write the failing tests.** Python (`test_step.py`), each
   asserting the exact message, `.step`, `.position` and, for a raise,
   `__cause__`'s type: `test_a_step_whose_to_learn_raises_is_named`,
   `test_a_step_whose_to_apply_raises_is_named`,
@@ -148,10 +148,10 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   `"the step whose prefix first fails is the one named"`, `"an interrupt
   during the reruns stops the diagnosis"`, `"unless_refused lets an internal
   error through"`.
-- [ ] **Step 2: Run** `just test local engine`, `just build local module`,
+- [x] **Step 2: Run** `just test local engine`, `just build local module`,
   `just test local python` → the new tests fail (DuckDB's bare error, or
   the raw Python exception).
-- [ ] **Step 3: Implement.** `PyStep` turns a Python exception that is an
+- [x] **Step 3: Implement.** `PyStep` turns a Python exception that is an
   `Exception` (not an interrupt, Part 3's `stoppable`) into `step::Raised`;
   `detail::as_step` turns `Raised` into the `StepError` above with the
   placed name and position; `guarded` raises it from the original. In
@@ -159,9 +159,9 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   diagnosis; its result replaces the error. `unless_refused` rethrows
   `core::Error` (the index plan's carried item) and keeps swallowing only a
   step's own refusals during an inspection or a trial.
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python`, `just check local all` → PASS.
-- [ ] **Step 5: Commit** `feat: the failing step named, with why and fix
+- [x] **Step 5: Commit** `feat: the failing step named, with why and fix
   (#82)`.
 
 ### Task 2: A built-in step's failure
@@ -191,17 +191,17 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   DuckDB's `DuckDB::LibraryVersion()`, `platform.python_version()`), passed
   down once a session; never the data or its learned values.
 
-- [ ] **Step 1: Write the failing tests** (C++): `"a built-in step that
+- [x] **Step 1: Write the failing tests** (C++): `"a built-in step that
   fails is sqlearn's bug"` (a C++ test step with `built_in()` true whose
   `to_learn` gives `error('boom')` while running: a `core::Error` with the
   exact what, the call, the columns and the versions); `"a built-in step's
   report holds no data"` (an input of one text value `'secret'`: not in the
   message).
-- [ ] **Step 2: Run** `just test local engine` → fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 2: Run** `just test local engine` → fail.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: a built-in step's failure as sqlearn's bug
+- [x] **Step 5: Commit** `feat: a built-in step's failure as sqlearn's bug
   (#82)`.
 
 ### Task 3: Out of memory
@@ -316,6 +316,16 @@ reading), `src/sqlearn/_steps.py`; their tests.
 - [ ] **Step 4: Commit** `test: the planner's property and Part 3's gaps
   (#82)`.
 
+### Tasks C1 to C10: the step contract under every input (#126)
+
+Added 2026-12-18 on Tomas's word ("Add it to Part 4", "send it all to that
+session"): between Task 5 and Task 6, so ADR 0103 records what they found, in
+a plan of their own:
+[2026-12-18-native-engine-g3-part-4-contract.md](2026-12-18-native-engine-g3-part-4-contract.md)
+(the gaps G1 to G7, the inspection by two sets of stand-ins with a level for
+doubt, a user's step frozen at learn, the catalogue's groups A to H, a grammar
+fuzzer and metamorphic properties, then Mull, on his go-ahead).
+
 ### Task 6: ADR 0103, the amended ADRs, the glossary
 
 **Files:**
@@ -354,5 +364,5 @@ reading), `src/sqlearn/_steps.py`; their tests.
 - [ ] **Step 2: Review** the whole branch (superpowers:requesting-code-review,
   the most capable model, with a differential fuzzer of chains as Part 3's);
   one fix wave, re-reviewed.
-- [ ] **Step 3: Commit** `docs: G3 built (#82)`; put the merge and the push
-  to Tomas.
+- [ ] **Step 3: Commit** `docs: G3 built (#82)`; merge into `main`, his word
+  2026-12-18 ("No. You merge"); the push waits on his word.
