@@ -103,6 +103,31 @@ def test_a_kind_declared_as_any_value_is_read_by_its_truth(attribute, value, tru
     assert_step_by_step(lambda: [sq.scale.standard(), cls()], source)
 
 
+class Unanswerable:
+    """A value whose truth raises, as a numpy array of two values does."""
+
+    def __bool__(self):
+        """Raise."""
+        raise ValueError("the truth of this value is ambiguous")
+
+
+@pytest.mark.parametrize(
+    "attribute", ["static", "dynamic", "keeps_inputs", "copies_inputs"]
+)
+def test_a_declaration_whose_truth_raises_is_refused_naming_the_step(attribute):
+    """A declaration whose `bool()` raises is the step's own mistake: a
+    refusal naming the step and its place in the chain, never an internal
+    error. Break: let the ValueError through unnamed."""
+    source = numbers()
+    cls = declared(attribute, Unanswerable())
+    error = assert_refused(
+        lambda: engine.chain_learn([sq.scale.standard(), cls()], source),
+        step="step",
+        position=2,
+    )
+    assert attribute in str(error)
+
+
 class Flipping(Top):
     """`static` read as true and false in turn, one read after another."""
 
@@ -122,6 +147,44 @@ def test_a_declaration_changing_on_each_read_applies_the_kind_it_learned_as():
     values in as the other kind."""
     source = numbers()
     assert_step_by_step(lambda: [sq.scale.standard(), Flipping()], source)
+
+
+class Raising(Top):
+    """A declaration that raises when read."""
+
+    error: ClassVar[type[BaseException]] = ValueError
+
+    @property
+    def static(self):
+        """Raise."""
+        raise type(self).error("not today")
+
+
+def test_a_declaration_raising_is_refused_naming_the_step():
+    """A `static` property raising ValueError is the step's own mistake: a
+    refusal naming the step and its position, the error its cause; never
+    read silently as no declaration. Break: Python's getattr default taken
+    for any error: the step is inspected and learns."""
+    source = numbers()
+    error = assert_refused(
+        lambda: engine.chain_learn([sq.scale.standard(), Raising()], source),
+        step="step",
+        position=2,
+        says="static",
+    )
+    assert isinstance(error.__cause__, ValueError)
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit, MemoryError])
+def test_a_declaration_raising_the_users_interrupt_raises_it(stop):
+    """A declaration raising KeyboardInterrupt, SystemExit or MemoryError
+    stops the learn with exactly that, as the user raised it. Break: read
+    any error as no declaration: the interrupt is swallowed and the step
+    learns."""
+    source = numbers()
+    cls = type("Stopping", (Raising,), {"error": stop})
+    with pytest.raises(stop):
+        engine.chain_learn([sq.scale.standard(), cls()], source)
 
 
 class Mock(Top):

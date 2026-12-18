@@ -573,41 +573,6 @@ duckdb::LogicalType created_type(nb::handle given, const std::string &cls,
     return parsed;
 }
 
-/// Return a step's declarations, read from the object. The GIL must be
-/// held. `dynamic` true declares the step dynamic; else `static` given
-/// declares it static when true, dynamic when false (the old `classify`).
-/// @param object The step.
-/// @param cls Its class's name.
-/// @param name Its name.
-/// @return Them.
-Declarations declarations_of(nb::handle object, const std::string &cls, const std::string &name) {
-    const auto truth = [&](const char *attribute) -> std::optional<bool> {
-        const nb::object given = nb::getattr(object, attribute, nb::none());
-        if (given.is_none()) {
-            return std::nullopt;
-        }
-        return nb::cast<bool>(nb::bool_(given));
-    };
-    Declarations out;
-    const auto is_static = truth("static");
-    const auto is_dynamic = truth("dynamic");
-    out.both = is_static.value_or(false) && is_dynamic.value_or(false);
-    if (is_dynamic.value_or(false)) {
-        out.kind = step::Kind::dynamic;
-    } else if (is_static) {
-        out.kind = *is_static ? step::Kind::stable : step::Kind::dynamic;
-    }
-    const nb::object creates = nb::getattr(object, "creates", nb::none());
-    if (!creates.is_none()) {
-        out.creates = created_type(creates, cls, name);
-    }
-    const auto keeps = truth("keeps_inputs");
-    out.keeps_inputs = keeps.value_or(false);
-    out.keeps_inputs_stated = keeps.has_value();
-    out.copies_inputs = truth("copies_inputs").value_or(false);
-    return out;
-}
-
 /// The attribute of a step's own class holding its number, given when the
 /// class is made (`step_class`): two classes of one name are two identities.
 constexpr const char *identity_attribute = "_sqlearn_identity";
@@ -1032,6 +997,95 @@ template <class Call> nb::object raising(const Caller &caller, const Call &call)
 /// @param step The step.
 /// @return The call.
 std::string call_text(const nb::object &step);
+
+/// Read one of a step's declarations as Python's `getattr(step, name, None)`
+/// reads it, then by its truth when asked: an attribute missing
+/// (AttributeError) is none; the user's interrupt, a SystemExit or a
+/// MemoryError raised while it is read stops as raised (`core::Stop`); a
+/// call to sqlearn made meanwhile is left to `refusing_reentry`; any
+/// other error, its own or its truth's (`bool()` of a numpy array of two
+/// values), refuses the step, the error its cause (#126). The GIL must be
+/// held.
+/// @param object The step.
+/// @param attribute The declaration.
+/// @param cls The step's class's name.
+/// @param name The step's name.
+/// @param read The read: the attribute, then its truth if wanted.
+/// @return What `read` gives.
+/// @throws core::StepError When reading it raised, at position 0 for the
+///     caller to place.
+template <class Read>
+auto declared_as(nb::handle object, const char *attribute, const std::string &cls,
+                 const std::string &name, const Read &read) -> decltype(read(nb::object())) {
+    try {
+        PyObject *got = PyObject_GetAttrString(object.ptr(), attribute);
+        if (got == nullptr) {
+            if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
+                throw nb::python_error();
+            }
+            PyErr_Clear();
+            return read(nb::none());
+        }
+        return read(nb::steal(got));
+    } catch (const nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw core::Stop(std::current_exception());
+        }
+        std::string type = printable(nb::getattr(error.type(), "__name__", py_str("Exception")));
+        std::throw_with_nested(core::StepError(
+            std::format("{}.{} raised {} when read: {}.", cls, attribute, type,
+                        first_line_of(error)),
+            "the step's own code raised it: sqlearn reads a declaration as "
+            "getattr(step, name, None) reads it, then by its truth.",
+            std::format("correct the step's {}: give True, False or None, or leave it unset.",
+                        attribute),
+            name, 0));
+    }
+}
+
+/// Return a step's declarations, read from the object. The GIL must be
+/// held. `dynamic` true declares the step dynamic; else `static` given
+/// declares it static when true, dynamic when false (the old `classify`).
+/// Each is read as `declared_as` reads it.
+/// @param object The step.
+/// @param cls Its class's name.
+/// @param name Its name.
+/// @return Them.
+/// @throws core::StepError When a declaration is not one, or reading it
+///     raised.
+Declarations declarations_of(nb::handle object, const std::string &cls, const std::string &name) {
+    const auto truth = [&](const char *attribute) -> std::optional<bool> {
+        return declared_as(object, attribute, cls, name, [&](const nb::object &given) {
+            if (given.is_none()) {
+                return std::optional<bool>();
+            }
+            const int is = PyObject_IsTrue(given.ptr());
+            if (is < 0) {
+                throw nb::python_error();
+            }
+            return std::optional<bool>(is == 1);
+        });
+    };
+    Declarations out;
+    const auto is_static = truth("static");
+    const auto is_dynamic = truth("dynamic");
+    out.both = is_static.value_or(false) && is_dynamic.value_or(false);
+    if (is_dynamic.value_or(false)) {
+        out.kind = step::Kind::dynamic;
+    } else if (is_static) {
+        out.kind = *is_static ? step::Kind::stable : step::Kind::dynamic;
+    }
+    const nb::object creates =
+        declared_as(object, "creates", cls, name, [](const nb::object &given) { return given; });
+    if (!creates.is_none()) {
+        out.creates = created_type(creates, cls, name);
+    }
+    const auto keeps = truth("keeps_inputs");
+    out.keeps_inputs = keeps.value_or(false);
+    out.keeps_inputs_stated = keeps.has_value();
+    out.copies_inputs = truth("copies_inputs").value_or(false);
+    return out;
+}
 
 /// A Python step as the compositor sees it: each of its methods called on
 /// the Python object, the GIL taken back for the call (the compositor runs
