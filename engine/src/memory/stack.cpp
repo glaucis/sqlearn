@@ -25,6 +25,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+
+#include <intrin.h>
 #else
 #include <pthread.h>
 #include <sys/mman.h>
@@ -40,9 +42,14 @@ namespace {
 /// @param low The lowest address of the thread's stack.
 /// @return The bytes left, or nothing when the local lies outside it.
 std::optional<std::size_t> above(std::uintptr_t low) {
-    const char here = 0;
-    // The address of a local as a number: nothing is read through it.
-    const auto at = std::bit_cast<std::uintptr_t>(&here);
+    // This frame's address on the thread's own stack: never a local's,
+    // which AddressSanitizer may keep on a stack of its own (its
+    // use-after-return check), and nothing is read through it.
+#if defined(_MSC_VER) && !defined(__clang__)
+    const auto at = std::bit_cast<std::uintptr_t>(_AddressOfReturnAddress());
+#else
+    const auto at = std::bit_cast<std::uintptr_t>(__builtin_frame_address(0));
+#endif
     if (at <= low) {
         return std::nullopt;
     }
