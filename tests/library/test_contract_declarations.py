@@ -639,3 +639,40 @@ def test_a_step_declared_dynamic_raising_on_every_stand_in_learns_step_by_step()
     step needing Python values is not refused. Break: read a raise as
     nondeterminism: refused."""
     assert_step_by_step(lambda: [RaisingOnStandIns(), sq.scale.standard()], numbers())
+
+
+class FailsTheRepeatOnce(sq.Step):
+    """Declared dynamic and ticking; its `to_learn` raises on its second
+    call alone, the repeat's first, so that repeat checks nothing."""
+
+    dynamic = True
+    learns = 0
+    calls = 0
+
+    def to_learn(self, x):
+        """The largest value; a ValueError on the second call."""
+        type(self).learns += 1
+        if type(self).learns == 2:
+            raise ValueError("once")
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top + the calls so far, mod 2."""
+        type(self).calls += 1
+        return x - learned.top + sq.fn.const(float(type(self).calls % 2))
+
+
+def test_a_repeat_that_checked_nothing_is_not_remembered():
+    """A repeat whose `to_learn` failed checked nothing, so it is not
+    remembered: the next learn of the same class and settings asks again,
+    and the ticking is refused. Break: remember every repeat: the second
+    learn is frozen at its first answer, silently."""
+    source = numbers()
+    FailsTheRepeatOnce.learns = FailsTheRepeatOnce.calls = 0
+    engine.chain_learn([FailsTheRepeatOnce(["a"])], source)
+    assert_refused(
+        lambda: engine.chain_learn([FailsTheRepeatOnce(["a"])], source),
+        step="step",
+        position=1,
+        says="gave two different answers from its to_apply() to the same learned",
+    )

@@ -195,7 +195,8 @@ private:
 /// @param step The step.
 /// @param reaching The columns reaching it.
 /// @param memory The session's inspections, where a step asked is
-///     remembered by its identity.
+///     remembered by its identity; one that could not be asked (no column,
+///     `to_learn` failed, its aggregates do not bind) is not.
 /// @param context The connection's context.
 /// @throws step::Nondeterministic When the same stand-ins gave two answers;
 ///     the caller refuses it with the step's position.

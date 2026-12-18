@@ -810,21 +810,23 @@ public:
     /// set are no deterministic code (#126). Nothing else of it is checked:
     /// a dynamic step may answer any values as it likes. Asked only when a
     /// column of the data reaches it (an `x` of no type tells nothing).
+    /// @return Whether it asked: false when nothing could be (no column,
+    ///     `to_learn` failed, or its aggregates do not bind).
     /// @throws step::Nondeterministic When the same stand-ins gave two
     ///     answers.
-    void repeat_only() {
+    bool repeat_only() {
         if (detail::inputs_in(*step_, *reaching_).empty()) {
-            return;
+            return false;
         }
         if (!detail::unless_failed([&] {
                 learn_on(*step_, asking_);
                 return true;
             })) {
-            return; // learning raises it
+            return false; // learning raises it
         }
         const auto typed = constants_on(*step_, asking_, *reaching_, *context_);
         if (!typed) {
-            return; // no learned type to ask with: learning raises it
+            return false; // no learned type to ask with: learning raises it
         }
         step::ColumnValues values{.column = asking_.x.name, .values = {}};
         for (std::size_t k = 0; k < asking_.slots.size(); ++k) {
@@ -842,6 +844,7 @@ public:
         if (!same) {
             throw step::Nondeterministic();
         }
+        return true;
     }
 
     /// Return the value whose stand-in changed a declared step's answer.
@@ -1026,8 +1029,8 @@ void check_dynamic(const step::Step &step, const step::Schema &reaching, Inspect
     }
     const std::size_t generation = memory.generation();
     Levels levels(step, reaching, context);
-    levels.repeat_only();
-    if (key) {
+    // Remembered only when it asked, as a declared static step's check.
+    if (levels.repeat_only() && key) {
         memory.remember(*key, step::Kind::dynamic, generation);
     }
 }
