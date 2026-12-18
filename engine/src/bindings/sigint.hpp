@@ -44,4 +44,9 @@ private:
     bool watching_ = false;
 };
 
+/// Put the watcher's SIGINT handler in place with no run watched and leave
+/// it there, as a SIGINT landing while a watcher ends could on Windows: a
+/// private seam for the tests, which run it in a process of their own.
+void leave_watcher_installed_for_test();
+
 } // namespace sq::bindings

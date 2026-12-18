@@ -761,9 +761,9 @@ void refuse_past_limit(const Placed &placed, std::size_t depth, std::size_t limi
 /// 0065: no crash reaching the user).
 /// @param placed The step whose stage made it so.
 /// @param depth The statement's depth.
+/// @param left The stack left to the calling thread, if known.
 /// @throws core::StepError Naming the step, the stack and the fixes.
-void refuse_past_stack(const Placed &placed, std::size_t depth) {
-    const auto left = memory::stack_left();
+void refuse_past_stack(const Placed &placed, std::size_t depth, std::optional<std::size_t> left) {
     if (!left) {
         return;
     }
@@ -788,18 +788,33 @@ void refuse_past_stack(const Placed &placed, std::size_t depth) {
 
 } // namespace
 
-void Stages::refuse_deep(const Placed &placed, const std::string &stage) {
+std::size_t levels_beyond_stages() {
+    return levels_beyond;
+}
+
+void count_depths(const duckdb::CommonTableExpressionMap &ctes,
+                  duckdb::identifier_map_t<std::size_t> &depths, std::size_t &counted) {
     // Each stage reads only stages added before it: counted in their order.
-    for (auto at = ctes_.map.begin() + static_cast<std::ptrdiff_t>(counted_); at != ctes_.map.end();
-         ++at, ++counted_) {
+    for (auto at = ctes.map.begin() + static_cast<std::ptrdiff_t>(counted); at != ctes.map.end();
+         ++at, ++counted) {
         // The input's own query is one level.
         const std::size_t deepest =
-            counted_ == 0 ? 0 : deepest_read(*at->second->query_node, depths_);
-        depths_[at->first] = deepest + (joins(*at->second->query_node) ? 2U : 1U);
+            counted == 0 ? 0 : deepest_read(*at->second->query_node, depths);
+        depths[at->first] = deepest + (joins(*at->second->query_node) ? 2U : 1U);
     }
+}
+
+void Stages::refuse_deep(const Placed &placed, const std::string &stage) {
+    count_depths(ctes_, depths_, counted_);
     const std::size_t depth = depths_.at(duckdb::Identifier(stage)) + levels_beyond;
     refuse_past_limit(placed, depth, depth_limit(context_));
-    refuse_past_stack(placed, depth);
+    // Read once a chain: on Linux's main thread each read parses
+    // /proc/self/maps.
+    if (!stack_read_) {
+        stack_left_ = memory::stack_left();
+        stack_read_ = true;
+    }
+    refuse_past_stack(placed, depth, stack_left_);
 }
 
 duckdb::unique_ptr<duckdb::SelectStatement>
@@ -1598,6 +1613,11 @@ Runs planned(duckdb::Connection &con, const Input &input, std::span<const step::
 ///     causes (`diagnosable`).
 duckdb::unique_ptr<duckdb::DataChunk>
 run_statement(duckdb::Connection &con, duckdb::unique_ptr<duckdb::SelectStatement> statement) {
+    // A Ctrl-C between two statements: DuckDB forgets an interrupt when a
+    // statement begins, so it is asked here.
+    if (interrupt_requested()) {
+        throw duckdb::InterruptException();
+    }
     const auto result = con.Query(std::move(statement));
     if (result->HasError()) {
         const duckdb::ErrorData &error = result->GetErrorObject();
@@ -1977,6 +1997,19 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
     Learning out = finish(ran, std::move(known), std::move(passes));
     out.answers = std::move(answers);
     return out;
+}
+
+std::size_t depth_of(const duckdb::SelectStatement &statement) {
+    const auto &node = *statement.node;
+    duckdb::identifier_map_t<std::size_t> depths;
+    std::size_t counted = 0;
+    detail::count_depths(node.cte_map, depths, counted);
+    std::size_t deepest = 0;
+    for (const auto &[name, depth] : depths) {
+        deepest = std::max(deepest, depth);
+    }
+    // Counted as `refuse_deep` counts the deepest stage.
+    return deepest + detail::levels_beyond_stages();
 }
 
 } // namespace sq::compose

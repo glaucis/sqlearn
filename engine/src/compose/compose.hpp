@@ -384,6 +384,34 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
             Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
             std::vector<Answers> *answers = nullptr, Created *created = nullptr);
 
+/// The depth of a statement past which a thread of a 1 MiB stack cannot
+/// bind and plan it, its read included: measured on Apple clang's build at
+/// 3.2 KiB a level (a lazy relation of N static steps read with
+/// `fetchall()` on a thread of a 1 MiB stack crashed from N = 325, of 512
+/// KiB from N = 163, 2026-12-18), with 64 KiB kept for the caller's frames.
+/// Windows' cost a level is printed by `test_contract_interrupts.py`'s
+/// measurement and sets it there (ADR 0103).
+inline constexpr std::size_t small_stack_levels = (1024 - 64) * 10 / 32;
+
+/// Return a statement's depth as the compositor counts it (`count_depths`):
+/// its deepest stage, the select over it, and DuckDB's levels beyond.
+/// @param statement The statement `apply_chain` built.
+/// @return The depth.
+[[nodiscard]] std::size_t depth_of(const duckdb::SelectStatement &statement);
+
+/// Ask the run in progress to stop before its next statement: set by a
+/// SIGINT seen while sqlearn runs (the bindings' watcher), lock-free, so a
+/// signal handler may set it. DuckDB forgets an interrupt at the start of
+/// each statement, so the runs check this before each (#126, #130).
+void request_interrupt() noexcept;
+
+/// Return whether `request_interrupt` was called since the last clear.
+/// @return True when it was.
+[[nodiscard]] bool interrupt_requested() noexcept;
+
+/// Forget a request to stop (at the start and end of a watched run).
+void clear_interrupt_request() noexcept;
+
 /// Bind an apply statement whole, reading no data: a chain each of whose
 /// stages binds alone may still fail together, and learn refuses it then,
 /// so a chain that learns applies (#126).

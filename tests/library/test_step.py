@@ -13,6 +13,8 @@ import decimal
 import gc
 import math
 import signal
+import subprocess
+import sys
 import threading
 import warnings
 from typing import ClassVar, cast
@@ -977,6 +979,95 @@ def test_a_users_own_sigint_handler_is_kept_while_sqlearn_learns():
         signal.signal(signal.SIGINT, before)
     assert called == [signal.SIGINT]
     assert step.learned.top == {"age": 5}
+
+
+# The SIGINT watcher's handler left in place with no run watched, as a
+# SIGINT landing while a watcher ends could leave it on Windows; then a
+# learn (a watcher's whole life), then a SIGINT.
+LEFT_IN_PLACE = """
+import signal
+
+import _duckdb
+import sqlearn as sq
+from sqlearn import _native
+
+engine = _native.load(_duckdb.__file__)
+engine._connection().execute("CREATE TABLE d AS SELECT 1.0::DOUBLE AS a")
+engine._leave_sigint_watcher_installed_for_test()
+sq.scale.standard().learn("d")
+try:
+    signal.raise_signal(signal.SIGINT)
+except KeyboardInterrupt:
+    print("KeyboardInterrupt")
+"""
+
+
+def test_a_sigint_watcher_left_in_place_never_calls_itself():
+    """A watcher's handler already in place when a run starts is not taken
+    for the handler before it: after the run Python's own is back, and a
+    SIGINT raises KeyboardInterrupt, in a process of its own. Break: keep
+    whatever handler was there as the one before: the watcher calls itself
+    until the stack overflows."""
+    done = subprocess.run(
+        [sys.executable, "-c", LEFT_IN_PLACE],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert (done.returncode, done.stdout) == (0, "KeyboardInterrupt\n"), done.stderr
+
+
+class Asking(sq.Step):
+    """Declared dynamic: its `to_apply`, called with the real values between
+    the first run and the next, asks the run to stop, as a SIGINT landing
+    between two statements does."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """The largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Ask to stop, then the column less its top."""
+        engine._request_interrupt_for_test()
+        return x - sq.fn.const(float(learned.top))
+
+
+class CountedRead(sq.Step):
+    """Learns the top of `counted(x)`, a Python function DuckDB runs in its
+    learn statement, counting its calls."""
+
+    def to_learn(self, x):
+        """The largest value through the function."""
+        return {"top": sq.agg.max(duckdb.FunctionExpression("counted", x))}
+
+    def to_apply(self, x, learned):
+        """The column less its top."""
+        return x - learned.top
+
+
+def test_a_stop_asked_between_two_statements_runs_no_more():
+    """A stop asked between a learn's first statement and its next (DuckDB
+    forgets an interrupt when a statement begins) runs no next statement:
+    KeyboardInterrupt, the learn statement of the second run never run, no
+    step learned. Break: no check before each statement: the second run
+    reads the data (the function called) and the learn ends."""
+    calls: list[int] = []
+
+    def counted(value: float) -> float:
+        calls.append(1)
+        return value
+
+    engine._connection().create_function("counted", counted, ["DOUBLE"], "DOUBLE")
+    first, second = Asking(["age"]), CountedRead(["age"])
+    with pytest.raises(KeyboardInterrupt):
+        engine.chain_learn([first, second], ages(1, 5))
+    assert calls == []
+    for step in (first, second):
+        with pytest.raises(StepError, match="has not learned yet"):
+            step.apply(ages(1, 2))
 
 
 class Encoder(sq.Step):

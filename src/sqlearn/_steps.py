@@ -294,6 +294,13 @@ class Step:
         StepError
             When the step learns and has not learned yet, or the data lacks
             a column it learned on.
+
+        Warns
+        -----
+        SqlearnWarning
+            When the relation handed back is so deep (a chain of about 300
+            steps) that a thread of a 1 MiB stack reading it could overflow
+            its stack in DuckDB's binder.
         SqlearnError
             When `out` is no output kind, or names a library not installed.
 

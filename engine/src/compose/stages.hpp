@@ -615,6 +615,19 @@ struct LearnStage {
     std::vector<Read> passes;
 };
 
+/// Return the levels DuckDB plans beyond a statement's stages.
+/// @return Them.
+[[nodiscard]] std::size_t levels_beyond_stages();
+
+/// Count the depth of each stage of a map not counted yet: one more than
+/// the deepest stage it reads, two when it joins, the first (the input's
+/// own query) one.
+/// @param ctes The stages, in the order they were added.
+/// @param depths Each stage's depth; those not counted yet are added.
+/// @param counted How many of `ctes` are counted; moved past them.
+void count_depths(const duckdb::CommonTableExpressionMap &ctes,
+                  duckdb::identifier_map_t<std::size_t> &depths, std::size_t &counted);
+
 /// The stages of a chain as they are built, in order.
 class Stages {
 public:
@@ -724,6 +737,10 @@ private:
     /// are counted.
     duckdb::identifier_map_t<std::size_t> depths_;
     std::size_t counted_ = 0;
+    /// The stack left to the thread building the stages, read once
+    /// (`refuse_deep`).
+    std::optional<std::size_t> stack_left_;
+    bool stack_read_ = false;
     Frame frame_;
     /// Each call `to_apply` gave, by qualified name: whether it is an
     /// aggregate (`refuse_aggregates`).

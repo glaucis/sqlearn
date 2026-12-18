@@ -20,6 +20,7 @@
 #include "bindings/session.hpp"
 #include "bindings/settings.hpp"
 #include "bindings/sigint.hpp"
+#include "bindings/warn.hpp"
 #include "compose/compose.hpp"
 #include "compose/diagnose.hpp"
 #include "compose/plan.hpp"
@@ -54,6 +55,7 @@
 #include <nanobind/nanobind.h>
 // nanobind's casters for the arguments and the results, which the calls
 // below use through templates, so no symbol of them is named here.
+#include <nanobind/stl/optional.h>   // IWYU pragma: keep
 #include <nanobind/stl/string.h>     // IWYU pragma: keep
 #include <nanobind/stl/unique_ptr.h> // IWYU pragma: keep
 #include <nanobind/stl/vector.h>     // IWYU pragma: keep
@@ -2434,6 +2436,12 @@ auto watching(const InterruptWatch &watch, const Work &work) -> decltype(work())
         return work();
     } catch (const core::Stop &) {
         throw;
+    } catch (const nb::python_error &error) {
+        // The user's interrupt already raised keeps its traceback.
+        if (watch.tripped() && !error.matches(PyExc_KeyboardInterrupt)) {
+            watch.raise();
+        }
+        throw;
     } catch (...) {
         if (watch.tripped()) {
             watch.raise();
@@ -2883,6 +2891,24 @@ struct Gathered {
     std::optional<std::vector<std::string>> first;
 };
 
+/// Warn when a lazy relation is deeper than a thread of a 1 MiB stack can
+/// bind and plan when it is read (a program's main thread on Windows):
+/// DuckDB binds it again on whichever thread reads it, by recursion, where
+/// sqlearn checks nothing (#132; ADR 0046, 0103). The GIL must be held.
+/// @param depth The apply statement's depth (`compose::depth_of`).
+void warn_if_deep(std::size_t depth) {
+    if (depth < compose::small_stack_levels) {
+        return;
+    }
+    warn(core::WarningKind::general,
+         std::format("the relation apply hands back is {} levels deep: a thread of a 1 MiB stack "
+                     "(a program's main thread on Windows) that reads it may overflow its stack "
+                     "in DuckDB's binder and end the process, past about {} levels. Fix: read it "
+                     "on the thread that made it, or pass out= a file or a frame, which sqlearn "
+                     "runs itself and checks, or split the chain.",
+                     depth, compose::small_stack_levels));
+}
+
 /// Run what `apply_steps` gathered: the apply query checked and printed, a
 /// file written, or a frame handed over, each refused naming the step.
 /// @param to Where it goes.
@@ -2893,6 +2919,7 @@ struct Gathered {
 nb::object run_applied(const Destination &to, const Gathered &gathered, const Read &read,
                        const std::shared_ptr<duckdb::DuckDBPyConnection> &con) {
     std::string text;
+    std::size_t deep = 0;
     try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
@@ -2911,6 +2938,7 @@ nb::object run_applied(const Destination &to, const Gathered &gathered, const Re
         const auto statement =
             compose::apply_chain(connection, input, gathered.chain, gathered.values, false, &memory,
                                  gathered.kinds, nullptr, &clashes);
+        deep = compose::depth_of(*statement);
         // A relation's query checked and printed; a file's written from the
         // tree, bound once, by its COPY. Either refused, each step's stage
         // is bound alone, the last's too, to name the step refused (ADR
@@ -2942,6 +2970,7 @@ nb::object run_applied(const Destination &to, const Gathered &gathered, const Re
     (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
                                                            read.source);
     if (to.kind == Kind::relation) {
+        warn_if_deep(deep);
         return relation;
     }
     // A frame or array handed over runs the chain here, in DuckDB's
@@ -3419,6 +3448,23 @@ void add_steps(nb::module_ &m) {
     add_settings(m);
     m.def("step_repr", &step_repr, nb::arg("step"), nb::sig("def step_repr(step: object) -> str"),
           "Return a step's settings, and the table of what it learned once it has.");
+    m.def(
+        "_request_interrupt_for_test", [] { compose::request_interrupt(); },
+        nb::sig("def _request_interrupt_for_test() -> None"),
+        "Ask the run in progress to stop before its next statement, as a SIGINT does.");
+    m.def(
+        "_leave_sigint_watcher_installed_for_test",
+        [] { guarded([] { leave_watcher_installed_for_test(); }); },
+        nb::sig("def _leave_sigint_watcher_installed_for_test() -> None"),
+        "Leave the SIGINT watcher's handler in place with no run watched.");
+    m.def(
+        "_stack_left", [] { return memory::stack_left(); },
+        nb::sig("def _stack_left() -> int | None"),
+        "Return the stack left to the calling thread, in bytes.");
+    m.def(
+        "_stack_used", [] { return memory::stack_used(); },
+        nb::sig("def _stack_used() -> int | None"),
+        "Return the stack the calling thread has committed so far (Windows), in bytes.");
     m.def("_step_kind", &step_kind, nb::arg("step"), nb::arg("data"),
           "Return a step's kind over data, \"static\" or \"dynamic\": declared, remembered\n"
           "or inspected.");

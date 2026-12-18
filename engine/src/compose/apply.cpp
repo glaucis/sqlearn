@@ -36,6 +36,7 @@
 #include "duckdb/parser/tableref.hpp" // IWYU pragma: keep
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <exception>
 #include <format>
@@ -167,6 +168,26 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
     return stages.statement(std::move(select));
 }
 
+namespace {
+
+/// Whether the run in progress was asked to stop (`request_interrupt`).
+std::atomic<bool> stop_asked{false}; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+static_assert(std::atomic<bool>::is_always_lock_free);
+
+} // namespace
+
+void request_interrupt() noexcept {
+    stop_asked.store(true);
+}
+
+bool interrupt_requested() noexcept {
+    return stop_asked.load();
+}
+
+void clear_interrupt_request() noexcept {
+    stop_asked.store(false);
+}
+
 void bind_whole(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
     try {
         (void)con.context->BindStatement(statement.Copy());
@@ -256,6 +277,11 @@ duckdb::unique_ptr<duckdb::CopyStatement> copy_statement(const duckdb::SelectSta
 
 void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
            const std::string &path, FileFormat format) {
+    // A Ctrl-C before the write begins (DuckDB forgets an interrupt when a
+    // statement begins).
+    if (interrupt_requested()) {
+        throw duckdb::InterruptException();
+    }
     const auto result = con.Query(copy_statement(statement, path, format));
     if (result->HasError()) {
         const duckdb::ErrorData &error = result->GetErrorObject();

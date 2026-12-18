@@ -73,4 +73,24 @@ std::optional<std::size_t> stack_left() {
 #endif
 }
 
+std::optional<std::size_t> stack_used() {
+#if defined(_WIN32)
+    ULONG_PTR low = 0;
+    ULONG_PTR high = 0;
+    GetCurrentThreadStackLimits(&low, &high);
+    const char here = 0;
+    MEMORY_BASIC_INFORMATION pages{};
+    if (VirtualQuery(&here, &pages, sizeof pages) == 0) {
+        return std::nullopt;
+    }
+    const auto base = std::bit_cast<std::uintptr_t>(pages.BaseAddress);
+    if (base >= high) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(high - base);
+#else
+    return std::nullopt;
+#endif
+}
+
 } // namespace sq::memory

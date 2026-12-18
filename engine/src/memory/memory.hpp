@@ -35,6 +35,14 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 /// @return Bytes left, or nothing when the place does not say.
 [[nodiscard]] std::optional<std::size_t> stack_left();
 
+/// Return the stack the calling thread has committed so far: on Windows its
+/// stack's top less the base of the committed pages below here
+/// (`VirtualQuery`), which grow by a guard page as the thread first reaches
+/// them, so the deepest the thread has reached; a measurement of a level's
+/// cost (`tests/library/test_contract_interrupts.py`).
+/// @return Bytes, or nothing on any other place.
+[[nodiscard]] std::optional<std::size_t> stack_used();
+
 /// Return a Linux machine's memory, less a container's limit.
 /// @param machine Physical memory as `sysconf` gives it, in bytes.
 /// @param cgroup_max The text of cgroup v2's `memory.max`, if it was read.

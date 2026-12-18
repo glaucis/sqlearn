@@ -139,7 +139,12 @@ namespace {
 constexpr std::size_t large_frame = 65'536;
 
 /// Return the stack left below a frame holding `large_frame` of its own.
-[[gnu::noinline]] std::optional<std::size_t> left_below_a_large_frame() {
+#if defined(_MSC_VER) && !defined(__clang__)
+__declspec(noinline)
+#else
+[[gnu::noinline]]
+#endif
+std::optional<std::size_t> left_below_a_large_frame() {
     std::array<volatile char, large_frame> held{};
     held.at(0) = 1;
     held.at(held.size() - 1) = held.at(0);
