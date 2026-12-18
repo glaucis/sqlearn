@@ -607,8 +607,12 @@ public:
     /// @param learned A column's learned values, by its index among the
     ///     columns the step reads.
     /// @param join The learn stage the data stage reads, if any.
+    /// @param answers The step's answers kept (`Answers`): a column found
+    ///     there is not asked again, a column asked is added; on return it
+    ///     holds the answers of the columns this stage applied, in order.
+    ///     None asks `to_apply` for every column and keeps nothing.
     void apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
-               const std::optional<std::string> &join);
+               const std::optional<std::string> &join, Answers *answers = nullptr);
 
     /// Add a stage for a step not applied, passing on the columns it leaves
     /// to the steps after it in their order: every column but those it takes
@@ -784,6 +788,8 @@ enum class Compared : std::uint8_t {
 struct Comparison {
     Compared is;
     std::string changed;
+    /// The answer to the constants, when they were asked and it returned.
+    std::optional<step::Applied> answer;
 };
 
 /// Ask a step's `to_apply` on a column with references to its learned
@@ -798,6 +804,9 @@ struct Comparison {
 ///     references as different, without the second call.
 /// @param name Find, after a difference, the first value whose constant
 ///     alone changes the answer (one more call a value), else the first.
+/// @param given The answer to the references already given, its references
+///     read as the inspection's (`as_inspected`), so it is not asked again;
+///     none asks it.
 /// @return The comparison; a step learning nothing is asked once and the
 ///     same.
 /// @throws duckdb::InterruptException When the connection is interrupted.
@@ -806,6 +815,18 @@ struct Comparison {
 /// @throws core::Error For a bug of sqlearn's.
 [[nodiscard]] Comparison compare_sets(const step::Step &step, const step::Field &x,
                                       std::span<const std::pair<std::string, std::string>> slots,
-                                      const StandIns &constants, bool one_expression, bool name);
+                                      const StandIns &constants, bool one_expression, bool name,
+                                      const step::Applied *given = nullptr);
+
+/// Return an answer of `to_apply` built on references into a learn stage,
+/// each reference read as the inspection's (`"learn"."v<k>"`), so
+/// `same_output` compares it with an answer to stand-ins.
+/// @param applied The answer.
+/// @param stage The learn stage.
+/// @param slots The stage's slots the column's values hold, in order: the
+///     k-th read as `v<k>`.
+/// @return A copy, its references so read.
+[[nodiscard]] step::Applied as_inspected(const step::Applied &applied, std::string_view stage,
+                                         std::span<const std::string> slots);
 
 } // namespace sq::compose::detail

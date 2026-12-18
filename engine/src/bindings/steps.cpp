@@ -23,7 +23,6 @@
 #include "compose/diagnose.hpp"
 #include "compose/plan.hpp"
 #include "core/error.hpp"
-#include "expr/tree.hpp"
 #include "group/group.hpp"
 #include "memory/memory.hpp"
 #include "select/select.hpp"
@@ -47,7 +46,6 @@
 #include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
-#include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/python_objects.hpp"
 
@@ -74,7 +72,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace nb = nanobind;
@@ -161,22 +158,6 @@ std::string table(const std::vector<std::vector<std::string>> &rows) {
             line.pop_back();
         }
         out += (out.empty() ? "" : "\n") + line;
-    }
-    return out;
-}
-
-/// Return a deep copy of what `to_apply` gave.
-/// @param applied One expression or outputs.
-/// @return The same, every tree copied.
-step::Applied copied(const step::Applied &applied) {
-    if (const auto *one = std::get_if<expr::Tree>(&applied)) {
-        return (*one)->Copy();
-    }
-    std::vector<step::Output> out;
-    for (const step::Output &output : std::get<std::vector<step::Output>>(applied)) {
-        out.push_back({.label = output.label,
-                       .expression = output.expression->Copy(),
-                       .category = output.category});
     }
     return out;
 }
@@ -1420,7 +1401,7 @@ public:
         const duckdb::Identifier asked(x.name);
         for (const auto &[column, applied] : frozen_->applied) {
             if (asked == duckdb::Identifier(column)) {
-                return copied(applied);
+                return step::copied(applied);
             }
         }
         throw core::Error(std::format("the step frozen at learn kept no answer for '{}'", x.name),
@@ -1447,37 +1428,6 @@ public:
 private:
     std::string name_;
     std::shared_ptr<const Frozen> frozen_;
-};
-
-/// A user's step while `learn` finishes: every method its own, and each
-/// answer of `to_apply` kept, a copy, by column, for `Frozen`.
-class Recording final : public Forwarding {
-public:
-    /// Record a step's answers.
-    /// @param inner The step, as `apply` wraps it.
-    explicit Recording(std::unique_ptr<step::Step> inner) : Forwarding(std::move(inner)) {}
-    Recording(const Recording &) = delete;
-    Recording(Recording &&) = delete;
-    Recording &operator=(const Recording &) = delete;
-    Recording &operator=(Recording &&) = delete;
-    ~Recording() override = default;
-
-    [[nodiscard]] step::Applied to_apply(const step::Field &x,
-                                         const step::Learned &learned) const override {
-        step::Applied applied = Forwarding::to_apply(x, learned);
-        kept_.emplace_back(x.name, copied(applied));
-        return applied;
-    }
-
-    /// Return the answers kept, by column, in the order given.
-    /// @return Them, moved out.
-    [[nodiscard]] std::vector<std::pair<std::string, step::Applied>> take() {
-        return std::move(kept_);
-    }
-
-private:
-    /// The answers so far: a record of the calls, not the step's state.
-    mutable std::vector<std::pair<std::string, step::Applied>> kept_;
 };
 
 /// The engine's own step, built from a Python step's settings: every method
@@ -1941,42 +1891,43 @@ std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
     return out;
 }
 
-/// A learned chain's users' steps being frozen (#126): the chain built as
-/// `apply` builds it, each user's step's `to_apply` called once a column
-/// with the real values, and its answers kept (`Frozen`). Bound stage by
-/// stage as `apply` binds, never run, so no data is read; a step's failure
-/// there is learn's. Built-in steps are not frozen: their C++ `to_apply` runs
-/// no user code and gives one answer to one set of values. Made and dropped
-/// with the GIL held.
+/// A learned chain's users' steps being frozen (#126). Each user's step
+/// keeps the answers learning made with its real values (`Learning::answers`):
+/// the one its check compared for a static step, the one a later run applied
+/// for a dynamic step. The chain is built as `apply` builds it, over those
+/// answers, so a column learning made none for (a dynamic step nothing
+/// after it read, a step that learns nothing) is asked here, once, and that
+/// answer is the one kept. Bound stage by stage as `apply` binds, never run,
+/// so no data is read; a step's failure there is learn's. Built-in steps are
+/// not frozen: their C++ `to_apply` runs no user code and gives one answer to
+/// one set of values. Made and dropped with the GIL held.
 class Freezing {
 public:
-    /// Wrap the steps as `apply` wraps them, each user's step recorded.
-    /// The GIL must be held.
+    /// Wrap the steps as `apply` wraps them. The GIL must be held.
     /// @param steps The steps, in order.
-    /// @param learning What the chain learned.
-    Freezing(const nb::list &steps, const compose::Learning &learning)
-        : recorders_(steps.size(), nullptr), kinds_(learning.kinds) {
-        bool users = false;
-        for (const nb::handle one : steps) {
-            users = users || !native_kind(one);
+    /// @param learning What the chain learned; its answers are taken.
+    Freezing(const nb::list &steps, compose::Learning &learning)
+        : users_(steps.size(), false), kinds_(learning.kinds),
+          answers_(std::move(learning.answers)) {
+        answers_.resize(steps.size());
+        bool any = false;
+        for (std::size_t at = 0; const nb::handle one : steps) {
+            users_.at(at) = !native_kind(one);
+            any = any || users_.at(at);
+            ++at;
         }
-        if (!users) {
+        if (!any) {
             return;
         }
         for (std::size_t at = 0; const nb::handle one : steps) {
-            // A step that learns reads the columns it learned on.
-            std::optional<std::vector<std::string>> columns;
-            if (as_step(one, std::nullopt)->learns()) {
-                columns.emplace();
+            auto made = as_step(one, std::nullopt);
+            if (made->learns()) {
+                // A step that learns reads the columns it learned on.
+                std::vector<std::string> columns;
                 for (const auto &column : learning.values.at(at)) {
-                    columns->push_back(column.column);
+                    columns.push_back(column.column);
                 }
-            }
-            auto made = as_step(one, std::move(columns));
-            if (!native_kind(one)) {
-                auto recording = std::make_unique<Recording>(std::move(made));
-                recorders_.at(at) = recording.get();
-                made = std::move(recording);
+                made = std::make_unique<LearnedOn>(std::move(made), std::move(columns));
             }
             chain_.push_back(made.get());
             wrapped_.push_back(std::move(made));
@@ -1994,10 +1945,11 @@ public:
     Freezing &operator=(Freezing &&) = delete;
     ~Freezing() = default;
 
-    /// Build the chain as `apply` does, calling each step's `to_apply`
-    /// with its real values; nothing when every step is built in. The GIL
-    /// released, the connection's lock held: each user's method takes the
-    /// GIL back for its call.
+    /// Build the chain as `apply` does over the answers kept, asking a
+    /// user's `to_apply` only for a column learning made no answer for;
+    /// nothing when every step is built in. The GIL released, the
+    /// connection's lock held: each user's method takes the GIL back for its
+    /// call.
     /// @param con The connection.
     /// @param input The chain's input, as learn read it.
     /// @param learning What the chain learned.
@@ -2006,7 +1958,8 @@ public:
         if (chain_.empty()) {
             return;
         }
-        (void)compose::apply_chain(con, input, chain_, learning.values, false, nullptr, kinds_);
+        (void)compose::apply_chain(con, input, chain_, learning.values, false, nullptr, kinds_,
+                                   &answers_);
     }
 
     /// Return each step's frozen answers: null for a built-in step.
@@ -2014,18 +1967,21 @@ public:
     /// @return One a step.
     [[nodiscard]] std::vector<std::shared_ptr<const Frozen>>
     take(const compose::Learning &learning) {
-        std::vector<std::shared_ptr<const Frozen>> out(recorders_.size());
-        for (std::size_t at = 0; at < recorders_.size(); ++at) {
-            Recording *recording = recorders_.at(at);
-            if (recording == nullptr) {
+        std::vector<std::shared_ptr<const Frozen>> out(users_.size());
+        if (chain_.empty()) {
+            return out;
+        }
+        for (std::size_t at = 0; at < users_.size(); ++at) {
+            if (!users_.at(at)) {
                 continue;
             }
+            const step::Step &step = *chain_.at(at);
             Frozen made{.columns = {},
-                        .applied = recording->take(),
+                        .applied = std::move(answers_.at(at)),
                         .kind = kinds_.at(at).value_or(step::Kind::stable),
-                        .learns = recording->learns(),
-                        .keep = recording->keep(),
-                        .suffix = recording->suffix()};
+                        .learns = step.learns(),
+                        .keep = step.keep(),
+                        .suffix = step.suffix()};
             if (made.learns) {
                 for (const auto &column : learning.values.at(at)) {
                     made.columns.push_back(column.column);
@@ -2041,10 +1997,11 @@ public:
     }
 
 private:
+    std::vector<bool> users_;
     std::vector<std::unique_ptr<step::Step>> wrapped_;
     std::vector<const step::Step *> chain_;
-    std::vector<Recording *> recorders_;
     std::vector<std::optional<step::Kind>> kinds_;
+    std::vector<compose::Answers> answers_;
 };
 
 /// Learn a chain of steps from data, in as few runs as the planner allows,
@@ -2206,8 +2163,8 @@ void refuse_missing(const std::string &name, const std::vector<std::string> &col
             known += (known.empty() ? "" : ", ") + one;
         }
         throw core::StepError(
-            std::format("{} learned on the column '{}', which the data to apply lacks.", name,
-                        column),
+            std::format("{} (step 1) learned on the column '{}', which the data to apply lacks.",
+                        name, column),
             "apply writes in the values learned for each column.",
             std::format("pass data with every column the step learned on: {}.", known), name, 1);
     }

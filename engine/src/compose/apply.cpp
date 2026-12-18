@@ -49,10 +49,24 @@
 
 namespace sq::compose {
 
+namespace {
+
+/// Return where a step's answers to its real values are kept: a user's
+/// step's entry, none for a built-in step or when none are kept.
+/// @param answers Each step's answers, or none.
+/// @param step The step.
+/// @param index Its index in the chain.
+/// @return The entry, or none.
+Answers *kept_of(std::vector<Answers> *answers, const step::Step &step, std::size_t index) {
+    return answers != nullptr && !step.built_in() ? &answers->at(index) : nullptr;
+}
+
+} // namespace
+
 duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every, Inspections *memory,
-            std::span<const std::optional<step::Kind>> kinds) {
+            std::span<const std::optional<step::Kind>> kinds, std::vector<Answers> *answers) {
     if (values.size() != steps.size()) {
         throw core::Error(std::format("an apply query was given values of {} steps for a chain "
                                       "of {}",
@@ -103,7 +117,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
             [&](std::size_t column) {
                 return detail::constants_of(learned, placed.columns.at(column), dynamic);
             },
-            std::nullopt);
+            std::nullopt, kept_of(answers, step, index));
         if (++index < steps.size() || bind_every) {
             schema = stages.bind(con, before, placed.schema, mark, placed);
         }

@@ -254,7 +254,7 @@ def test_a_learned_column_missing_from_the_data_is_refused():
     with pytest.raises(StepError) as raised:
         clip.apply(engine._connection().sql("SELECT 1 AS a"))
     assert str(raised.value) == (
-        "clip learned on the column 'b', which the data to apply lacks. Why: "
+        "clip (step 1) learned on the column 'b', which the data to apply lacks. Why: "
         "apply writes in the values learned for each column. Fix: pass data with "
         "every column the step learned on: a, b."
     )
@@ -1971,3 +1971,99 @@ def test_a_learned_step_that_learns_nothing_applies_to_the_columns_it_was_frozen
     out = relation(step.apply(con.sql("SELECT 1 AS a, 5 AS b")))
     assert out.columns == ["a", "b"]
     assert out.fetchall() == [(2, 5)]
+
+
+class Tallied(sq.Step):
+    """Declared dynamic: its one output adds 1000 times the number of its
+    `to_apply` calls so far, a different expression on every call."""
+
+    dynamic = True
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """`o`: x + 1000 * calls."""
+        type(self).calls += 1
+        return {"o": x + sq.fn.const(type(self).calls * 1000)}
+
+
+def test_a_step_answering_differently_each_call_keeps_its_first_real_answer():
+    """Learned alone, its one call with the real values is the answer kept:
+    two applies give x + 1000, and no call is made but that one.
+    Break: call `to_apply` at `apply`: x + 2000 then x + 3000, three calls."""
+    Tallied.calls = 0
+    step = Tallied(["age"]).learn(ages(1, 3))
+    first = relation(step.apply(ages(1, 3))).fetchall()
+    second = relation(step.apply(ages(1, 3))).fetchall()
+    assert first == second == [(1001,), (1003,)]
+    assert Tallied.calls == 1
+
+
+def test_a_dynamic_step_in_a_chain_keeps_the_answer_the_next_step_learned_on():
+    """A scaler after it learns on the dynamic step's one real-values answer,
+    and `apply` applies that very answer: centred, (-1), (1).
+    Break: keep a second call's answer: the scaler's centre 1002 meets
+    x + 2000, (999), (1001), silently."""
+    Tallied.calls = 0
+    steps = [Tallied(["age"]), sq.scale.standard()]
+    engine.chain_learn(steps, ages(1, 3))
+    out = relation(engine.chain_apply(steps, ages(1, 3)))
+    assert out.columns == ["age_o"]
+    assert out.fetchall() == [(-1.0,), (1.0,)]
+    assert Tallied.calls == 1
+
+
+class Drifting(sq.Step):
+    """Undeclared static: x - top, until its `to_apply` has been called
+    `after` times; from then on x - top + 100."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, after=0):
+        super().__init__(cols)
+        self.after = after
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top, drifting by 100 after `after` calls."""
+        type(self).calls += 1
+        if type(self).calls > self.after:
+            return x - learned.top + 100
+        return x - learned.top
+
+
+@pytest.mark.parametrize("after", range(1, 13))
+def test_a_static_step_drifting_on_a_later_call_never_applies_unlike_it_learned(after):
+    """Whichever call it drifts on, the scaler after it learns on the answer
+    that is applied: (-1), (1) (a shift does not move a scaled column).
+    Drifting on the first call, the inspection's second ask of the same
+    references differs, and the step is refused instead.
+    Break: keep a fresh call's answer: on the 8th or 10th call the scaler's
+    centre meets the drifted tree, (99), (101), silently."""
+    Drifting.calls = 0
+    steps = [Drifting(["age"], after=after), sq.scale.standard()]
+    if after == 1:
+        with pytest.raises(StepError, match="gave two different answers") as refused:
+            engine.chain_learn(steps, ages(1, 3))
+        assert (refused.value.step, refused.value.position) == ("step", 1)
+        return
+    engine.chain_learn(steps, ages(1, 3))
+    out = relation(engine.chain_apply(steps, ages(1, 3)))
+    assert out.fetchall() == [(-1.0,), (1.0,)]
+
+
+def test_a_learned_step_applied_to_a_widened_column_applies_its_tree():
+    """Learned on INTEGER, `x - top` applied to DOUBLE binds: DuckDB widens
+    the constant, and the kept tree applies, not decided again.
+    ASSUMPTION: a retype the kept tree binds to is applied, not refused (for
+    ADR 0103). Break: refuse any type other than the one learned on."""
+    step = Watched(["age"]).learn(ages(1, 3))
+    con = engine._connection()
+    out = relation(step.apply(con.sql("SELECT * FROM (VALUES (1.5::DOUBLE)) v(age)")))
+    assert out.fetchall() == [(-1.5,)]

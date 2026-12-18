@@ -244,6 +244,12 @@ struct Pass {
 /// more for each step its real values showed dynamic), every
 /// pass of every run, and each step's values, in chain order (empty for a
 /// step that learns nothing).
+/// A user's step's answers of `to_apply` with its real values, by column,
+/// in the order given (#126): each made by one call, then used for every
+/// purpose, never asked again: the check of a static step, every run that
+/// applies the step, and the copy `apply` builds from.
+using Answers = std::vector<std::pair<std::string, step::Applied>>;
+
 struct Learning {
     Runs runs;
     /// Every read of the data a run made, in the order they ran. The passes of
@@ -260,6 +266,10 @@ struct Learning {
     /// settings, does not hold; none for a step that learned nothing.
     /// `apply_chain` applies a step as it learned.
     std::vector<std::optional<step::Kind>> kinds;
+    /// Each user's step's answers with its real values, those learning
+    /// made (`Answers`); empty for a built-in step and for a column no run
+    /// applied with its real values.
+    std::vector<Answers> answers;
 };
 
 /// Learn a chain in runs (spec §4.4, ADR 0074): the planner's runs
@@ -333,6 +343,10 @@ learn_statement(duckdb::Connection &con, const Input &input,
 /// @param kinds The kind each step learned as (`Learning::kinds`), in
 ///     chain order, used before its declaration and the inspection; empty,
 ///     or none for a step, when not known.
+/// @param answers Each step's answers with its real values (`Answers`), in
+///     chain order: a user's step's column found there is not asked again,
+///     and one asked is added; on return each user's step's entry holds the
+///     answers of the columns it applied to, in order. None asks every step.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
@@ -344,7 +358,8 @@ learn_statement(duckdb::Connection &con, const Input &input,
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every = false,
-            Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {});
+            Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
+            std::vector<Answers> *answers = nullptr);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

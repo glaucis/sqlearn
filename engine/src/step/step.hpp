@@ -69,6 +69,11 @@ struct Output {
 /// outputs (a mapping's items in order, or pairs).
 using Applied = std::variant<expr::Tree, std::vector<Output>>;
 
+/// Return a deep copy of what `to_apply` gave.
+/// @param applied One expression or outputs.
+/// @return The same, every tree copied.
+[[nodiscard]] Applied copied(const Applied &applied);
+
 /// What a step learned for one column: each name and its value, in the order
 /// `to_learn` gave them.
 struct ColumnValues {

@@ -404,7 +404,22 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
 }
 
 void Stages::apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
-                   const std::optional<std::string> &join) {
+                   const std::optional<std::string> &join, Answers *answers) {
+    // The answers of this stage's columns, the kept ones reused.
+    Answers used;
+    const auto answer = [&](const step::Field &field, const step::Learned &values) {
+        if (answers == nullptr) {
+            return placed.step->to_apply(field, values);
+        }
+        // As DuckDB finds a column: whatever the case it is asked in.
+        const duckdb::Identifier asked(field.name);
+        const auto kept = std::ranges::find_if(
+            *answers, [&](const auto &one) { return asked == duckdb::Identifier(one.first); });
+        step::Applied given = kept != answers->end() ? step::copied(kept->second)
+                                                     : placed.step->to_apply(field, values);
+        used.emplace_back(field.name, step::copied(given));
+        return given;
+    };
     std::vector<Named> named;
     std::vector<std::optional<std::string>> sources;
     duckdb::vector<expr::Tree> items;
@@ -427,7 +442,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
             items.push_back(reference(frame_, at));
         }
         for (step::Output &output : as_step(placed, [&] {
-                 return step::labelled(placed.step->to_apply(field, values), placed.name, keep,
+                 return step::labelled(answer(field, values), placed.name, keep,
                                        placed.step->suffix());
              })) {
             refuse_markers(*output.expression, placed);
@@ -456,6 +471,9 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
     node->from_table = cross(std::move(from));
     ctes_.map.insert(duckdb::Identifier(next.stage), stage_of(std::move(node), false));
     frame_ = std::move(next);
+    if (answers != nullptr) {
+        *answers = std::move(used);
+    }
 }
 
 duckdb::unique_ptr<duckdb::SelectStatement>
@@ -669,8 +687,10 @@ step::Learned learned_of(std::string_view stage, const step::Learns &learns, std
 
 /// Add a step's data stage while a chain learns, its learned values read
 /// from its learn stage.
+/// @param referenced Where to keep its answers to the references, by
+///     column (a user's step's, for its check), or none.
 void apply_learning(Stages &stages, const Placed &placed, const ToLearn &learning,
-                    const std::optional<LearnStage> &stage) {
+                    const std::optional<LearnStage> &stage, Answers *referenced = nullptr) {
     const std::string learn_stage = stage_name(placed.position, placed.name, true);
     // Each column's first slot: the slots follow the columns it reads, in
     // the order it gave them (none for a step that learns nothing).
@@ -686,7 +706,7 @@ void apply_learning(Stages &stages, const Placed &placed, const ToLearn &learnin
         [&](std::size_t index) {
             return learned_of(learn_stage, stage ? learning.at(index) : none, first_slot.at(index));
         },
-        stage ? std::optional<std::string>(learn_stage) : std::nullopt);
+        stage ? std::optional<std::string>(learn_stage) : std::nullopt, referenced);
 }
 
 /// Call a step's `to_apply` on each column it reads with references into its
@@ -694,8 +714,9 @@ void apply_learning(Stages &stages, const Placed &placed, const ToLearn &learnin
 /// @param placed The step.
 /// @param learning What it learns, by column.
 /// @param stage Its learn stage, if any.
+/// @param referenced Where to keep its answers, by column, or none.
 void try_apply(const Placed &placed, const ToLearn &learning,
-               const std::optional<LearnStage> &stage) {
+               const std::optional<LearnStage> &stage, Answers *referenced) {
     const std::string learn_stage = stage_name(placed.position, placed.name, true);
     const step::Learns none;
     std::size_t slot = 0;
@@ -704,7 +725,11 @@ void try_apply(const Placed &placed, const ToLearn &learning,
         const auto field =
             std::ranges::find(placed.schema, placed.columns.at(column), &step::Field::name);
         SQ_EXPECTS(field != placed.schema.end());
-        (void)placed.step->to_apply(*field, learned_of(learn_stage, learns, slot));
+        step::Applied applied =
+            placed.step->to_apply(*field, learned_of(learn_stage, learns, slot));
+        if (referenced != nullptr) {
+            referenced->emplace_back(field->name, std::move(applied));
+        }
         slot += learns.size();
     }
 }
@@ -810,6 +835,10 @@ struct Learner {
     bool dynamic;
     bool as_values;
     bool check;
+    /// A user's step's answers to the references in this run, by column:
+    /// what a later step of the run learned on, which its check compares
+    /// with its one answer to the real values.
+    Answers referenced;
 };
 
 /// One run as built: its statement, the steps learning in it, its passes,
@@ -832,10 +861,10 @@ class Walk {
 public:
     Walk(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
          const Runs &plan, const std::vector<Known> &known, int run, bool safe,
-         const std::vector<bool> &found)
-        : con_(&con), steps_(steps), plan_(&plan), known_(&known), found_(&found), run_(run),
-          safe_(safe), stages_(input, con.context.get()), schema_(input.schema),
-          select_(duckdb::make_uniq<duckdb::SelectNode>()) {}
+         const std::vector<bool> &found, std::vector<Answers> &answers)
+        : con_(&con), steps_(steps), plan_(&plan), known_(&known), found_(&found),
+          answers_(&answers), run_(run), safe_(safe), stages_(input, con.context.get()),
+          schema_(input.schema), select_(duckdb::make_uniq<duckdb::SelectNode>()) {}
 
     /// Build the run.
     /// @return It, built.
@@ -853,6 +882,12 @@ private:
     /// Return the step at an index.
     [[nodiscard]] const step::Step &step_at(std::size_t index) const {
         return *steps_.subspan(index, 1).front();
+    }
+
+    /// Return where a step's answers to its real values are kept: a user's
+    /// step's entry, none for a built-in step.
+    [[nodiscard]] Answers *kept(std::size_t index) const {
+        return step_at(index).built_in() ? nullptr : &answers_->at(index);
     }
 
     /// Return whether the planner made a step dynamic, or learning found it
@@ -895,7 +930,7 @@ private:
 
     /// Apply a step that learns nothing over what reaches it.
     /// @return Whether it was applied.
-    bool apply_fresh(Placed &placed);
+    bool apply_fresh(Placed &placed, std::size_t index);
 
     /// Account for a step not applied in this run: the columns it would
     /// change are not to be learned from, and those it takes away no later
@@ -910,6 +945,9 @@ private:
     const Runs *plan_;
     const std::vector<Known> *known_;
     const std::vector<bool> *found_;
+    /// Each user's step's answers to its real values, made once and used
+    /// in every run (`Answers`).
+    std::vector<Answers> *answers_;
     int run_;
     bool safe_;
     Stages stages_;
@@ -975,7 +1013,7 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
         [&](std::size_t column) {
             return detail::constants_of(shown, placed.columns.at(column), known.as_values);
         },
-        std::nullopt);
+        std::nullopt, kept(index));
     return true;
 }
 
@@ -1005,14 +1043,16 @@ bool Walk::learn(Placed &placed, std::size_t index, bool read_after) {
     }
     bool dynamic = planned_dynamic(index);
     bool applied = !dynamic;
+    Answers referenced;
+    Answers *const keep = step.built_in() ? nullptr : &referenced;
     if (!dynamic && read_after) {
         if (step.declared() == step::Kind::stable) {
-            apply_learning(stages_, placed, learning, stage);
+            apply_learning(stages_, placed, learning, stage, keep);
         } else {
             // Inspected static on the planner's columns: on the real ones its
             // to_apply may need what it learns, so it is dynamic here.
             applied = detail::unless_refused([&] {
-                          apply_learning(stages_, placed, learning, stage);
+                          apply_learning(stages_, placed, learning, stage, keep);
                           return true;
                       }).has_value();
             dynamic = !applied;
@@ -1025,7 +1065,7 @@ bool Walk::learn(Placed &placed, std::size_t index, bool read_after) {
     bool as_values = dynamic;
     if (!as_values && !read_after && !step.declared()) {
         as_values = !detail::unless_refused([&] {
-                         try_apply(placed, learning, stage);
+                         try_apply(placed, learning, stage, keep);
                          return true;
                      }).has_value();
     }
@@ -1036,20 +1076,21 @@ bool Walk::learn(Placed &placed, std::size_t index, bool read_after) {
                                .stage = std::move(stage),
                                .dynamic = dynamic,
                                .as_values = as_values,
-                               .check = !applied_all_});
+                               .check = !applied_all_,
+                               .referenced = std::move(referenced)});
     if (!applied) {
         unapplied(placed, dynamic);
     }
     return applied;
 }
 
-bool Walk::apply_fresh(Placed &placed) {
+bool Walk::apply_fresh(Placed &placed, std::size_t index) {
     const auto nothing = [](std::size_t) { return step::Learned::constants({}); };
     if (applied_all_) {
         placed.columns =
             detail::as_step(placed, [&] { return detail::inputs_in(*placed.step, schema_, true); });
         refuse_missing(placed);
-        stages_.apply(placed, nothing, std::nullopt);
+        stages_.apply(placed, nothing, std::nullopt, kept(index));
         return true;
     }
     // Past a step not applied, what reaches it is not what will: a failure
@@ -1064,7 +1105,7 @@ bool Walk::apply_fresh(Placed &placed) {
         return false;
     }
     return detail::unless_refused([&] {
-               stages_.apply(placed, nothing, std::nullopt);
+               stages_.apply(placed, nothing, std::nullopt, kept(index));
                return true;
            })
         .has_value();
@@ -1120,7 +1161,7 @@ bool Walk::place(Placed &placed, std::size_t index, bool read_after) {
         return learn_or_wait(placed, index, read_after);
     }
     if (!placed.step->learns()) {
-        if (apply_fresh(placed)) {
+        if (apply_fresh(placed, index)) {
             return true;
         }
         placed.columns.clear();
@@ -1332,17 +1373,101 @@ std::vector<Pass> take(duckdb::Connection &con, Built &built, int run, std::vect
     return passes;
 }
 
+/// Return the slots a column's values hold in a step's learn stage, in
+/// order.
+/// @param one What the step learned, its slots moved in (`take`).
+/// @param column The column.
+/// @return The slots' names.
+std::vector<std::string> held_by(const Known &one, const std::string &column) {
+    std::vector<std::string> held;
+    if (one.slots) {
+        for (std::size_t at = 0; const detail::Slot &slot : *one.slots) {
+            if (slot.column == column) {
+                held.push_back(value_slot(at));
+            }
+            ++at;
+        }
+    }
+    return held;
+}
+
+/// Compare a step's answer on one column, as its run made it with
+/// references (asked again when it made none), with its one answer to the
+/// column's real values (`detail::compare_sets`).
+/// @param learner The step, as it learned in the run.
+/// @param one What it learned.
+/// @param column The column's values, some learned.
+/// @param ran The run's answer for the column, or null.
+/// @return The comparison, the answer to the real values in it.
+detail::Comparison compared_on(const Learner &learner, const Known &one,
+                               const step::ColumnValues &column, const step::Applied *ran) {
+    const auto field = std::ranges::find(learner.placed.schema, column.column, &step::Field::name);
+    SQ_EXPECTS(field != learner.placed.schema.end());
+    std::vector<std::pair<std::string, std::string>> slots;
+    detail::StandIns constants;
+    for (const auto &[name, value] : column.values) {
+        slots.emplace_back(name, value_slot(slots.size()));
+        constants.emplace_back(value);
+    }
+    std::optional<step::Applied> given;
+    if (ran != nullptr) {
+        given = detail::as_inspected(*ran,
+                                     stage_name(learner.placed.position, learner.placed.name, true),
+                                     held_by(one, column.column));
+    }
+    return detail::compare_sets(*learner.placed.step, *field, slots, constants, false,
+                                learner.placed.step->declared().has_value(),
+                                given ? &*given : nullptr);
+}
+
+/// Check a step on one column (`dynamic_on_values`), keeping its answer to
+/// the real values when it is the same.
+/// @param learner The step, as it learned in the run.
+/// @param one What it learned.
+/// @param column The column's values.
+/// @param kept Where its answers to the real values are kept, by column.
+/// @return The comparison; `same` for a column nothing was learned on.
+detail::Compared checked_on(const Learner &learner, const Known &one,
+                            const step::ColumnValues &column, Answers &kept) {
+    // The run's answer to the references for this column, if it made one.
+    const auto ran = std::ranges::find(learner.referenced, column.column,
+                                       &std::pair<std::string, step::Applied>::first);
+    const step::Applied *made = ran != learner.referenced.end() ? &ran->second : nullptr;
+    if (column.values.empty()) {
+        // Nothing learned on it: the answer the run made is the answer to the
+        // real values.
+        if (made != nullptr) {
+            kept.emplace_back(column.column, step::copied(*made));
+        }
+        return detail::Compared::same;
+    }
+    auto compared = compared_on(learner, one, column, made);
+    if (compared.is == detail::Compared::same && compared.answer) {
+        kept.emplace_back(column.column, std::move(*compared.answer));
+    }
+    if (compared.is == detail::Compared::different && learner.placed.step->declared()) {
+        step::refuse_declared_static(learner.placed.name, learner.placed.position,
+                                     step::NeedsLearned(compared.changed, false));
+    }
+    return compared.is;
+}
+
 /// Return whether a step learned as static gives, with its real values, the
 /// answer it gave with references on every column it read (#126 G5, G7):
 /// the check the inspection, on one column with stand-ins, can only guess.
 /// A user's step declared static that differs is refused.
+/// The answer compared with the real values' is the very one the run applied
+/// to its references, when it did, so what a later step learned on is what
+/// is checked; the one answer to the real values, the same, is kept for every
+/// later use (`Answers`), never asked again (#126).
 /// @param learner The step, as it learned in the run.
 /// @param one What it learned.
+/// @param kept Where its answers to the real values are kept, by column.
 /// @return Whether it is dynamic on its real values: a different answer,
 ///     or a failure with them that references did not show.
 /// @throws core::StepError For a user's step declared static whose answer
 ///     differs, naming the step and the value.
-bool dynamic_on_values(const Learner &learner, const Known &one) {
+bool dynamic_on_values(const Learner &learner, const Known &one, Answers &kept) {
     const step::Step &step = *learner.placed.step;
     const auto declared = step.declared();
     if (learner.dynamic || learner.as_values || step.built_in() ||
@@ -1350,31 +1475,11 @@ bool dynamic_on_values(const Learner &learner, const Known &one) {
         return false;
     }
     for (const step::ColumnValues &column : one.values) {
-        if (column.values.empty()) {
-            continue;
+        // A declared step's failure is the apply's to raise, with its own
+        // words; an undeclared one's makes it dynamic.
+        if (checked_on(learner, one, column, kept) != detail::Compared::same && !declared) {
+            return true;
         }
-        const auto field =
-            std::ranges::find(learner.placed.schema, column.column, &step::Field::name);
-        SQ_EXPECTS(field != learner.placed.schema.end());
-        std::vector<std::pair<std::string, std::string>> slots;
-        detail::StandIns constants;
-        for (const auto &[name, value] : column.values) {
-            slots.emplace_back(name, value_slot(slots.size()));
-            constants.emplace_back(value);
-        }
-        const auto compared =
-            detail::compare_sets(step, *field, slots, constants, false, declared.has_value());
-        if (compared.is == detail::Compared::same) {
-            continue;
-        }
-        if (declared) {
-            if (compared.is == detail::Compared::different) {
-                step::refuse_declared_static(learner.placed.name, learner.placed.position,
-                                             step::NeedsLearned(compared.changed, false));
-            }
-            continue; // a failure is the apply's to raise, with its own words
-        }
-        return true;
     }
     return false;
 }
@@ -1385,9 +1490,11 @@ bool dynamic_on_values(const Learner &learner, const Known &one) {
 /// @param known What learning knows, the run's learners' values read.
 /// @return Its index, or nothing.
 /// @throws core::StepError For a user's step declared static that differs.
-std::optional<std::size_t> found_dynamic(const Built &built, const std::vector<Known> &known) {
+/// @param answers Each step's answers to its real values, those checked kept.
+std::optional<std::size_t> found_dynamic(const Built &built, const std::vector<Known> &known,
+                                         std::vector<Answers> &answers) {
     for (const Learner &learner : built.learners) {
-        if (dynamic_on_values(learner, known.at(learner.index))) {
+        if (dynamic_on_values(learner, known.at(learner.index), answers.at(learner.index))) {
             return learner.index;
         }
     }
@@ -1423,7 +1530,8 @@ Runs as_learned(Runs plan, const std::vector<Known> &known) {
 /// Return what a chain learned: the runs as they ran, the passes, and each
 /// step's values, what it keeps to itself dropped once it was told.
 Learning finish(const Runs &plan, std::vector<Known> known, std::vector<Pass> passes) {
-    Learning out{.runs = plan, .passes = std::move(passes), .values = {}, .kinds = {}};
+    Learning out{
+        .runs = plan, .passes = std::move(passes), .values = {}, .kinds = {}, .answers = {}};
     out.values.reserve(known.size());
     out.kinds.reserve(known.size());
     for (std::size_t index = 0; Known &one : known) {
@@ -1460,7 +1568,8 @@ learn_statement(duckdb::Connection &con, const Input &input,
     const Runs plan = planned(con, input, steps, memory);
     const std::vector<Known> known(steps.size());
     const std::vector<bool> found(steps.size(), false);
-    return Walk(con, input, steps, plan, known, 0, false, found).build().statement;
+    std::vector<Answers> answers(steps.size());
+    return Walk(con, input, steps, plan, known, 0, false, found, answers).build().statement;
 }
 
 Learning learn_chain(duckdb::Connection &con, const Input &input,
@@ -1470,15 +1579,22 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
     std::vector<Pass> passes;
     // The steps planned static that their real values showed dynamic.
     std::vector<bool> found(steps.size(), false);
+    // Each user's step's answers to its real values, made once (#126).
+    std::vector<Answers> answers(steps.size());
+    const auto forget = [&](std::size_t first) {
+        std::fill(known.begin() + static_cast<std::ptrdiff_t>(first), known.end(), Known{});
+        for (std::size_t at = first; at < answers.size(); ++at) {
+            answers.at(at).clear();
+        }
+    };
     bool safe = false;
     for (int run = 0; waiting(steps, known);) {
-        Built built = Walk(con, input, steps, plan, known, run, safe, found).build();
+        Built built = Walk(con, input, steps, plan, known, run, safe, found, answers).build();
         if (built.mismatch) {
             // A step learned past an unapplied one reads other columns once
             // the chain applies whole: it and every step after it learn
             // again, each once every step before it applies.
-            std::fill(known.begin() + static_cast<std::ptrdiff_t>(*built.mismatch), known.end(),
-                      Known{});
+            forget(*built.mismatch);
             safe = true;
             continue;
         }
@@ -1492,7 +1608,7 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
             // Only now, after the failure: the run rebuilt one step longer
             // at a time until a step's own stages fail.
             const auto failure = first_failing(con, steps.size(), [&](std::size_t last) {
-                return Walk(con, input, steps, plan, known, run, safe, found).probes(last);
+                return Walk(con, input, steps, plan, known, run, safe, found, answers).probes(last);
             });
             if (failure) {
                 refuse_failed(placed_at(steps, failure->index, failure->schema), failure->error,
@@ -1500,14 +1616,14 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
             }
             throw; // not reproduced: DuckDB's error as it was
         }
-        if (const auto first = found_dynamic(built, known)) {
+        if (const auto first = found_dynamic(built, known, answers)) {
             // Its output in this run was built from references, so it and
             // every step after it learn again, it as dynamic, in a run of
             // their own: the statement ran, so its reads stay in the passes
             // and the relearn costs a run.
             found.at(*first) = true;
             std::ranges::move(ran, std::back_inserter(passes));
-            std::fill(known.begin() + static_cast<std::ptrdiff_t>(*first), known.end(), Known{});
+            forget(*first);
             safe = true;
             ++run;
             continue;
@@ -1517,7 +1633,9 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
     }
     tell(steps, known);
     const Runs ran = as_learned(plan, known);
-    return finish(ran, std::move(known), std::move(passes));
+    Learning out = finish(ran, std::move(known), std::move(passes));
+    out.answers = std::move(answers);
+    return out;
 }
 
 } // namespace sq::compose

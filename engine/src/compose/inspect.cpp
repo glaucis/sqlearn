@@ -352,27 +352,30 @@ bool same_output(const step::Applied &first, const StandIns &first_set, const st
 
 Comparison compare_sets(const step::Step &step, const step::Field &x,
                         std::span<const std::pair<std::string, std::string>> slots,
-                        const StandIns &constants, bool one_expression, bool name) {
+                        const StandIns &constants, bool one_expression, bool name,
+                        const step::Applied *given) {
     const StandIns references(slots.size());
-    auto first = unless_failed([&] { return asked(step, x, slots, references); });
+    auto first = given != nullptr
+                     ? std::optional<step::Applied>(step::copied(*given))
+                     : unless_failed([&] { return asked(step, x, slots, references); });
     if (!first) {
-        return {.is = Compared::failed, .changed = {}};
+        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt};
     }
     if (one_expression && !std::holds_alternative<expr::Tree>(*first)) {
-        return {.is = Compared::different, .changed = {}};
+        return {.is = Compared::different, .changed = {}, .answer = std::nullopt};
     }
     if (slots.empty()) {
         // Nothing learned: no value can change its answer.
-        return {.is = Compared::same, .changed = {}};
+        return {.is = Compared::same, .changed = {}, .answer = std::move(first)};
     }
-    const auto second = unless_failed([&] { return asked(step, x, slots, constants); });
+    auto second = unless_failed([&] { return asked(step, x, slots, constants); });
     if (!second) {
-        return {.is = Compared::failed, .changed = {}};
+        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt};
     }
     if (same_output(*first, references, *second, constants)) {
-        return {.is = Compared::same, .changed = {}};
+        return {.is = Compared::same, .changed = {}, .answer = std::move(second)};
     }
-    Comparison out{.is = Compared::different, .changed = {}};
+    Comparison out{.is = Compared::different, .changed = {}, .answer = std::move(second)};
     if (!name) {
         return out;
     }
@@ -388,6 +391,62 @@ Comparison compare_sets(const step::Step &step, const step::Field &x,
             out.changed = learned;
             break;
         }
+    }
+    return out;
+}
+
+namespace {
+
+/// Return a copy of a tree, each reference to one of a learn stage's slots
+/// read as the inspection's (`"learn"."v<k>"`, k its place among the slots),
+/// its alias kept; walked with an explicit stack (ADR 0098).
+/// @param tree The tree.
+/// @param stage The learn stage.
+/// @param slots The slots, in order.
+/// @return The copy.
+expr::Tree rebased(const duckdb::ParsedExpression &tree, std::string_view stage,
+                   std::span<const std::string> slots) {
+    expr::Tree root = tree.Copy();
+    std::vector<expr::Tree *> stack{&root};
+    while (!stack.empty()) {
+        expr::Tree *node = stack.back();
+        stack.pop_back();
+        if ((*node)->GetExpressionClass() != duckdb::ExpressionClass::COLUMN_REF) {
+            duckdb::ParsedExpressionIterator::EnumerateChildren(
+                **node, [&stack](duckdb::unique_ptr<duckdb::ParsedExpression> &child) {
+                    stack.push_back(&child);
+                });
+            continue;
+        }
+        const auto &names = (*node)->Cast<duckdb::ColumnRefExpression>().ColumnNames();
+        if (names.size() != 2 || names.front().GetIdentifierName() != stage) {
+            continue;
+        }
+        const auto found = std::ranges::find(slots, names.back().GetIdentifierName());
+        if (found == slots.end()) {
+            continue;
+        }
+        auto reference = duckdb::make_uniq<duckdb::ColumnRefExpression>(
+            duckdb::Identifier(value_slot(static_cast<std::size_t>(found - slots.begin()))),
+            duckdb::Identifier(inspection_stage));
+        reference->SetAlias((*node)->GetAlias());
+        *node = std::move(reference);
+    }
+    return root;
+}
+
+} // namespace
+
+step::Applied as_inspected(const step::Applied &applied, std::string_view stage,
+                           std::span<const std::string> slots) {
+    if (const auto *one = std::get_if<expr::Tree>(&applied)) {
+        return rebased(**one, stage, slots);
+    }
+    std::vector<step::Output> out;
+    for (const step::Output &output : std::get<std::vector<step::Output>>(applied)) {
+        out.push_back({.label = output.label,
+                       .expression = rebased(*output.expression, stage, slots),
+                       .category = output.category});
     }
     return out;
 }

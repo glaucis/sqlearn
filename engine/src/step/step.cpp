@@ -12,6 +12,8 @@
 
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 
 #include <algorithm>
 #include <array>
@@ -97,6 +99,19 @@ void refuse_declared_static(std::string_view step, int position, const NeedsLear
         "a step that needs learned values to write its SQL is dynamic.",
         "remove static=True (sqlearn will then detect it), or set dynamic=True.", std::string(step),
         position);
+}
+
+Applied copied(const Applied &applied) {
+    if (const auto *one = std::get_if<expr::Tree>(&applied)) {
+        return (*one)->Copy();
+    }
+    std::vector<Output> out;
+    for (const Output &output : std::get<std::vector<Output>>(applied)) {
+        out.push_back({.label = output.label,
+                       .expression = output.expression->Copy(),
+                       .category = output.category});
+    }
+    return out;
 }
 
 void refuse_nondeterministic(std::string_view step, int position) {
