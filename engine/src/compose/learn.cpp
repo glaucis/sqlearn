@@ -403,6 +403,23 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
     return made;
 }
 
+/// Return a stage's created columns: each name before numbering and the
+/// name taken (`Stages::created`).
+/// @param named The stage's outputs.
+/// @param names Their names, in the same order.
+/// @return The created ones, in order.
+std::vector<std::pair<std::string, std::string>> created_of(const std::vector<Named> &named,
+                                                            const std::vector<std::string> &names) {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (std::size_t at = 0; at < named.size(); ++at) {
+        if (!named.at(at).label.empty() || named.at(at).category) {
+            out.emplace_back(std::format("{}_{}", named.at(at).column, named.at(at).label),
+                             names.at(at));
+        }
+    }
+    return out;
+}
+
 void Stages::refuse_in_output(const duckdb::ParsedExpression &output, const Placed &placed) {
     refuse_markers(output, placed);
     if (context_ != nullptr) {
@@ -461,8 +478,9 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
             items.push_back(std::move(output.expression));
         }
     }
-    Frame next =
-        frame_of(stage_name(placed.position, placed.name, false), output_names(named, placed));
+    std::vector<std::string> names = output_names(named, placed);
+    created_ = created_of(named, names);
+    Frame next = frame_of(stage_name(placed.position, placed.name, false), std::move(names));
     next.from = std::move(sources);
     auto node = duckdb::make_uniq<duckdb::SelectNode>();
     for (std::size_t at = 0; at < items.size(); ++at) {

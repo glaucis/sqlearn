@@ -207,14 +207,18 @@ public:
     /// @param learned_as The kind it learned as, for `apply`.
     /// @param frozen A user's step's answers frozen at learn; null for a
     ///     built-in step.
+    /// @param created The names of the columns it created at learn
+    ///     (`compose::Created`, #128).
     static BoundLearned of_step(std::string step, step::Values values,
                                 std::optional<step::Kind> learned_as = std::nullopt,
-                                std::shared_ptr<const Frozen> frozen = nullptr) {
+                                std::shared_ptr<const Frozen> frozen = nullptr,
+                                std::vector<std::string> created = {}) {
         BoundLearned learned(Kind::step);
         learned.step_ = std::move(step);
         learned.learned_as_ = learned_as;
         learned.values_ = std::make_shared<const step::Values>(std::move(values));
         learned.frozen_ = std::move(frozen);
+        learned.created_ = std::make_shared<const std::vector<std::string>>(std::move(created));
         return learned;
     }
 
@@ -237,14 +241,15 @@ public:
     BoundLearned(const BoundLearned &other)
         : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
           column_name_(other.column_name_), entries_(other.entries_), read_(other.read_),
-          learned_as_(other.learned_as_), frozen_(other.frozen_) {
+          learned_as_(other.learned_as_), frozen_(other.frozen_), created_(other.created_) {
         ++live_learned;
     }
     BoundLearned(BoundLearned &&other) noexcept
         : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
           column_(other.column_), column_name_(std::move(other.column_name_)),
           entries_(std::move(other.entries_)), read_(std::move(other.read_)),
-          learned_as_(other.learned_as_), frozen_(std::move(other.frozen_)) {
+          learned_as_(other.learned_as_), frozen_(std::move(other.frozen_)),
+          created_(std::move(other.created_)) {
         ++live_learned;
     }
     BoundLearned &operator=(const BoundLearned &) = delete;
@@ -266,6 +271,12 @@ public:
     /// Return the step's name as it learned.
     /// @return It.
     [[nodiscard]] const std::string &step_name() const { return step_; }
+
+    /// Return the names of the columns the step created at learn.
+    /// @return Them; empty when none, or not known.
+    [[nodiscard]] std::vector<std::string> created() const {
+        return created_ ? *created_ : std::vector<std::string>();
+    }
 
     /// Return a learned name's value: a dict keyed by column for a step's,
     /// the Python value for a column's, the expression (or list) inside
@@ -433,6 +444,8 @@ private:
     std::optional<step::Kind> learned_as_;
     /// A user's step's: its answers frozen at learn, for `apply`.
     std::shared_ptr<const Frozen> frozen_;
+    /// The names of the columns the step created at learn; shared by copies.
+    std::shared_ptr<const std::vector<std::string>> created_;
 };
 
 /// Return the name of a value's type, for a message.
@@ -2235,9 +2248,9 @@ public:
             any = any || users_.at(at);
             ++at;
         }
-        if (!any) {
-            return;
-        }
+        // A chain of built-in steps alone is built too, for the names of
+        // the columns each creates (#128); its steps are not frozen.
+        (void)any;
         for (std::size_t at = 0; const nb::handle one : steps) {
             auto made =
                 placed(static_cast<int>(at) + 1, [&] { return as_step(one, std::nullopt); });
@@ -2278,8 +2291,17 @@ public:
         if (chain_.empty()) {
             return;
         }
+        compose::Created created{.learned = {}, .given = &created_};
         (void)compose::apply_chain(con, input, chain_, learning.values, false, nullptr, kinds_,
-                                   &answers_);
+                                   &answers_, &created);
+    }
+
+    /// Return the names of the columns each step created, once `run`.
+    /// @return One list a step; empty when it was not run.
+    [[nodiscard]] std::vector<std::vector<std::string>> created() {
+        std::vector<std::vector<std::string>> out = std::move(created_);
+        out.resize(users_.size());
+        return out;
     }
 
     /// Return each step's frozen answers: null for a built-in step.
@@ -2322,6 +2344,7 @@ private:
     std::vector<const step::Step *> chain_;
     std::vector<std::optional<step::Kind>> kinds_;
     std::vector<compose::Answers> answers_;
+    std::vector<std::vector<std::string>> created_;
 };
 
 /// Return what each step holds as learned, read past its own attribute
@@ -2402,16 +2425,18 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     }
     refuse_if_reentered();
     auto frozen = freezing->take(learning);
+    auto created = freezing->created();
     // A failed learn changes no step: what each held is put back on any
     // failure while the values are kept, a step's own `__setattr__` raising
     // or running sqlearn among them.
     const auto previous = learned_states(steps);
     try {
         for (std::size_t at = 0; const nb::handle step : steps) {
-            nb::setattr(step, learned_attribute,
-                        nb::cast(BoundLearned::of_step(
-                            wrapped.at(at)->name(), std::move(learning.values.at(at)),
-                            learning.kinds.at(at), std::move(frozen.at(at)))));
+            nb::setattr(
+                step, learned_attribute,
+                nb::cast(BoundLearned::of_step(
+                    wrapped.at(at)->name(), std::move(learning.values.at(at)),
+                    learning.kinds.at(at), std::move(frozen.at(at)), std::move(created.at(at)))));
             ++at;
         }
         refuse_if_reentered();
@@ -2467,6 +2492,8 @@ struct Applying {
     std::shared_ptr<const Frozen> frozen;
     /// Its name, when frozen.
     std::string name;
+    /// The names of the columns it created at learn (#128).
+    std::vector<std::string> created;
 };
 
 /// Return what `apply` writes in for a step.
@@ -2480,7 +2507,8 @@ Applying applying(const nb::object &step) {
                 .values = *learned->values(),
                 .learned_as = learned->frozen()->kind,
                 .frozen = learned->frozen(),
-                .name = learned->step_name()};
+                .name = learned->step_name(),
+                .created = learned->created()};
     }
     const auto probe = as_step(step, std::nullopt);
     if (!probe->learns()) {
@@ -2494,7 +2522,8 @@ Applying applying(const nb::object &step) {
                  .values = *learned->values(),
                  .learned_as = learned->learned_as(),
                  .frozen = nullptr,
-                 .name = {}};
+                 .name = {},
+                 .created = learned->created()};
     for (const auto &column : out.values) {
         out.columns->push_back(column.column);
     }
@@ -2785,6 +2814,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     std::vector<std::unique_ptr<step::Step>> wrapped;
     std::vector<step::Values> values;
     std::vector<std::optional<step::Kind>> kinds;
+    std::vector<std::vector<std::string>> created;
     std::optional<std::vector<std::string>> first;
     wrapped.reserve(steps.size());
     values.reserve(steps.size());
@@ -2792,6 +2822,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     for (const nb::handle one : steps) {
         Applying given = applying_refusing_reentry(one, static_cast<int>(wrapped.size()) + 1);
         kinds.push_back(given.learned_as);
+        created.push_back(std::move(given.created));
         if (wrapped.empty()) {
             first = given.columns;
         }
@@ -2819,8 +2850,11 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
             refuse_missing(chain.front()->name(), *first, input.schema);
         }
         compose::Inspections &memory = session().inspections();
-        const auto statement =
-            compose::apply_chain(connection, input, chain, values, false, &memory, kinds);
+        // A column of the data taking a name a step created at learn is
+        // refused (#128).
+        compose::Created clashes{.learned = created, .given = nullptr};
+        const auto statement = compose::apply_chain(connection, input, chain, values, false,
+                                                    &memory, kinds, nullptr, &clashes);
         // A relation's query checked and printed; a file's written from the
         // tree, bound once, by its COPY. Either refused, each step's stage
         // is bound alone, the last's too, to name the step refused (ADR

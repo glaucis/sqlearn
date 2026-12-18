@@ -12,7 +12,6 @@ import duckdb
 import pytest
 
 import sqlearn as sq
-from sqlearn.errors import SqlearnError
 from tests.library._contract import (
     assert_refused,
     assert_step_by_step,
@@ -400,17 +399,13 @@ def test_data_to_apply_with_a_new_category_gives_it_no_column():
     assert out.fetchall() == [(1.0, 2.0, 0, 0)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#128: a column of the data to apply named as a step's output",
-)
-def test_data_to_apply_holding_a_column_named_as_a_steps_output_is_never_read_for_it():
+def test_data_to_apply_holding_a_column_named_as_a_steps_output_is_refused():
     """The data to apply already holds `city_oslo`, the name of a column the
-    encoder made when it learned: the later step that learned on the
-    encoder's `city_oslo` must read the encoder's column, or apply must be
-    refused naming the step; today the encoder's output is numbered
-    `city_oslo_2` and the later step reads the user's column (4, not 0),
-    silently. Waits on #128 (the answer, refuse or rename, is Tomas's)."""
+    encoder made when it learned: refused at apply, naming the encoder, its
+    position and the column (#128, the controller's ruling, Tomas's to
+    overrule). Break: let the naming rule number the encoder's output
+    `city_oslo_2`: the later step reads the data's column (4, not 0),
+    silently."""
     source = table()
     target = drifted(
         "SELECT 1.0::DOUBLE AS a, 2.0::DOUBLE AS b, 'oslo' AS city, "
@@ -418,13 +413,50 @@ def test_data_to_apply_holding_a_column_named_as_a_steps_output_is_never_read_fo
     )
     chain = [sq.encode.onehot("city"), Top(cols=["city_oslo"])]
     engine.chain_learn(chain, source)
-    try:
-        out = relation(engine.chain_apply(chain, target))
-    except SqlearnError:
-        assert_refused(lambda: engine.chain_apply(chain, target), step="onehot")
-        return
-    row = dict(zip(out.columns, out.fetchall()[0], strict=True))
-    assert row["city_oslo"] == 0.0, row
+    error = assert_refused(
+        lambda: engine.chain_apply(chain, target), step="onehot", position=1
+    )
+    assert str(error) == (
+        "the data to apply holds 'city_oslo', a column onehot (step 1) creates. "
+        "Why: onehot named its output 'city_oslo' when it learned; the data's own "
+        "column would take that name and its output would become 'city_oslo_2', "
+        "so a later step, or your code, would read the data's column in its "
+        "place. Fix: rename or drop the column 'city_oslo' of the data before "
+        "apply."
+    )
+    # The encoder alone, and a user's step, are refused alike.
+    alone = sq.encode.onehot("city").learn(source)
+    assert_refused(lambda: alone.apply(target), step="onehot", position=1)
+    labelled = type(
+        "Labelled",
+        (sq.Step,),
+        {"to_apply": lambda self, x: {"t": x * 2.0}},
+    )(cols=["a"])
+    labelled.learn(source)
+    assert_refused(
+        lambda: labelled.apply(drifted_again("SELECT 1.0::DOUBLE AS a, 7 AS a_t")),
+        step="step",
+        position=1,
+        says="'a_t'",
+    )
+
+
+def drifted_again(sql: str) -> str:
+    """Write a second table to apply to, and return its name."""
+    return make("e2", sql)
+
+
+def test_a_clash_met_at_learn_too_is_no_refusal():
+    """Data holding `city_oslo` at learn and at apply: the encoder's output
+    was `city_oslo_2` both times, so nothing changed between them and the
+    step-by-step answer stands. Break: refuse any numbered output."""
+    source = make(
+        "both",
+        "SELECT * FROM (VALUES ('oslo', 5.0::DOUBLE), ('rome', 6.0)) "
+        "v(city, city_oslo)",
+    )
+    chain = assert_step_by_step(lambda: [sq.encode.onehot("city"), Seen()], source)
+    assert "city_oslo_2" in relation(engine.chain_apply(chain, source)).columns
 
 
 def test_data_to_apply_with_a_column_widened_applies_its_tree():

@@ -250,6 +250,20 @@ struct Pass {
 /// applies the step, and the copy `apply` builds from.
 using Answers = std::vector<std::pair<std::string, step::Applied>>;
 
+/// The names of the columns each step creates (#128), as the naming rule
+/// gave them: kept from the chain built over the data learned on, so
+/// `apply` refuses data holding a column that would take one of them, which
+/// the naming rule would otherwise number the step's output away from,
+/// silently (a later step, or the user, then reads the data's column).
+struct Created {
+    /// Each step's names given at learn, in chain order; empty, or empty
+    /// for a step, to check nothing.
+    std::span<const std::vector<std::string>> learned;
+    /// Where to write each step's names given here, in chain order; none
+    /// to keep nothing.
+    std::vector<std::vector<std::string>> *given = nullptr;
+};
+
 struct Learning {
     Runs runs;
     /// Every read of the data a run made, in the order they ran. The passes of
@@ -347,6 +361,9 @@ learn_statement(duckdb::Connection &con, const Input &input,
 ///     chain order: a user's step's column found there is not asked again,
 ///     and one asked is added; on return each user's step's entry holds the
 ///     answers of the columns it applied to, in order. None asks every step.
+/// @param created The names the steps created at learn, to refuse a column
+///     of the data that takes one, and where to keep those created here
+///     (`Created`); none for neither.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
@@ -359,7 +376,7 @@ learn_statement(duckdb::Connection &con, const Input &input,
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every = false,
             Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
-            std::vector<Answers> *answers = nullptr);
+            std::vector<Answers> *answers = nullptr, Created *created = nullptr);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

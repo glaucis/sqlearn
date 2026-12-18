@@ -598,8 +598,14 @@ def test_a_suffix_names_the_kept_output():
 
 def test_a_kept_output_clashing_with_a_column_is_numbered():
     """A kept output whose name the data has is numbered; the data's column
-    keeps its name (ADR 0035, rule 1)."""
-    clip = Clip(["age"], keep=True, suffix="z").learn(ages(1, 100))
+    keeps its name (ADR 0035, rule 1). Learned on data holding it too: data
+    to apply newly holding it is refused (#128,
+    test_contract_columns.py)."""
+    clip = Clip(["age"], keep=True, suffix="z").learn(
+        engine._connection().sql(
+            "SELECT * FROM (VALUES (1, 3), (100, 3)) v(age, AGE_Z)"
+        )
+    )
     out = relation(
         clip.apply(engine._connection().sql("SELECT 500 AS age, 3 AS AGE_Z"))
     )

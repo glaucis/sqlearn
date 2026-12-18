@@ -961,6 +961,40 @@ TEST_CASE("write out of memory says the steps were applying", "[compose][apply][
     }
 }
 
+TEST_CASE("a column of the data taking a name a step created at learn is refused",
+          "[compose][apply]") {
+    // #128: the naming rule would number the step's output away from the
+    // name it had at learn, and a later step would read the data's column.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Labelled step({"x"}, {"c", "d"});
+    const std::vector<const sq::step::Step *> steps{&step};
+    const std::vector<Values> none{{}};
+    std::vector<std::vector<std::string>> given;
+    sq::compose::Created learned_on{.learned = {}, .given = &given};
+    const Input learn = sq::compose::input(con, "SELECT 1.0 AS x");
+    (void)sq::compose::apply_chain(con, learn, steps, none, false, nullptr, {}, nullptr,
+                                   &learned_on);
+    REQUIRE(given.size() == 1);
+    CHECK(given.front() == std::vector<std::string>{"x_c", "x_d"});
+
+    sq::compose::Created check{.learned = given, .given = nullptr};
+    const Input same = sq::compose::input(con, "SELECT 2.0 AS x");
+    CHECK_NOTHROW(
+        sq::compose::apply_chain(con, same, steps, none, false, nullptr, {}, nullptr, &check));
+    const Input clash = sq::compose::input(con, "SELECT 2.0 AS x, 5 AS X_D");
+    try {
+        (void)sq::compose::apply_chain(con, clash, steps, none, false, nullptr, {}, nullptr,
+                                       &check);
+        FAIL("the clash was not refused");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "labelled");
+        CHECK(error.position() == 1);
+        CHECK(std::string(error.what()) ==
+              "the data to apply holds 'x_d', a column labelled (step 1) creates.");
+    }
+}
+
 TEST_CASE("an aggregate in a step's output is refused, a window function is not",
           "[compose][apply]") {
     // #126: to_apply applies a step to each row; an aggregate there would

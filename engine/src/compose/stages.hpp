@@ -231,6 +231,19 @@ struct Named {
 /// @throws core::Error When the tree holds a marker.
 void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed);
 
+/// Keep the names of the columns a step created, and refuse one numbered
+/// away from a name it took whole at learn (`Created`, #128).
+/// @param placed The step.
+/// @param made Its created columns here: each name before numbering, and
+///     the name taken.
+/// @param created What to check and where to keep; none for neither.
+/// @param index The step's index in the chain.
+/// @throws core::StepError When a column of the data took a name the step
+///     gave at learn.
+void check_created(const Placed &placed,
+                   const std::vector<std::pair<std::string, std::string>> &made, Created *created,
+                   std::size_t index);
+
 /// Refuse an aggregate in what `to_apply` gives (#126): `to_apply` applies a
 /// step to each row, so an aggregate there is a learn in disguise, which
 /// would collapse the rows to one. A call is an aggregate when DuckDB's
@@ -640,6 +653,12 @@ public:
     /// Return the data the next step reads.
     [[nodiscard]] const Frame &frame() const { return frame_; }
 
+    /// Return the columns the last data stage's step created: each its name
+    /// before numbering (`<column>_<label>`) and the name it took.
+    [[nodiscard]] const std::vector<std::pair<std::string, std::string>> &created() const {
+        return created_;
+    }
+
     /// Return how many stages are built, to bind those added after.
     [[nodiscard]] std::size_t mark() const { return ctes_.map.size(); }
 
@@ -679,6 +698,8 @@ private:
     /// Each call `to_apply` gave, by qualified name: whether it is an
     /// aggregate (`refuse_aggregates`).
     std::unordered_map<std::string, bool> aggregates_;
+    /// The last data stage's created columns (`created`).
+    std::vector<std::pair<std::string, std::string>> created_;
 };
 
 /// Return the first column a step reads that does not reach it.
