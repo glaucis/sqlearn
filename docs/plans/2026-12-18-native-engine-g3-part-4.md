@@ -237,7 +237,7 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   `parquet_metadata`, never the statement's text), `approx=True` for the
   median (only when `sorts()`); then `"DuckDB says: {d}"`.
 
-- [ ] **Step 1: Write the failing tests** (`test_memory_steps.py`), each
+- [x] **Step 1: Write the failing tests** (`test_memory_steps.py`), each
   under `SET memory_limit` small enough to fail fast, `threads = 1`, and
   spilling off (`max_temp_directory_size = '0B'`), on a table generated in
   the test from `range` (sqlearn ships no data; size it for GitHub's slowest
@@ -247,12 +247,12 @@ name, `{p}` its position, `{d}` DuckDB's first line):
   (`sq.impute.mode`: no median line), `test_writing_a_file_out_of_memory_
   is_explained` (the applying message), `test_a_passed_connection_gets_set_
   statements` (the fixes for `sq.set_config(connection=...)`).
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Implement**; read the old `_diagnose.py` for the texts, then
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Implement**; read the old `_diagnose.py` for the texts, then
   delete it.
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: out of memory explained, the median blamed
+- [x] **Step 5: Commit** `feat: out of memory explained, the median blamed
   only when it sorts (#82)`.
 
 ### Task 4: The refusals agree with one another
@@ -264,7 +264,7 @@ refusals" and Part 1's items.
 `engine/src/bindings/settings.cpp`, `steps.cpp`, `agg.cpp` (the bool
 reading), `src/sqlearn/_steps.py`; their tests.
 
-- [ ] **Step 1: Write the failing tests**, one each:
+- [x] **Step 1: Write the failing tests**, one each:
   `test_apply_refuses_in_learns_order` (two steps declaring both kinds:
   `apply` names the first, as `learn` does);
   `test_impute_suffix_with_no_value_names_its_step` (a `StepError` with
@@ -280,17 +280,17 @@ reading), `src/sqlearn/_steps.py`; their tests.
   `learn`); `test_a_missing_column_follows_duckdbs_case_rule` (`Age` asked,
   `age` present: found, as DuckDB finds it); C++ `"default_name keeps a
   lone surrogate out"` (the surrogate branch).
-- [ ] **Step 2: Run** → fail where the code lacks it; name each in the
+- [x] **Step 2: Run** → fail where the code lacks it; name each in the
   report.
-- [ ] **Step 3: Implement**; also, no behaviour changed: `default_name` and
+- [x] **Step 3: Implement**; also, no behaviour changed: `default_name` and
   `call_of` build no C++ step a call; one `value_slot` and one `has_values`;
   `created_type` uses `article()`; the bindings' `kind_of(given)` renamed
   `type_kind`; the `.learned` table padded by code points; public
   signatures name `sqlearn` types, never `sqlearn._steps` or
   `sqlearn._native` (`tests/public_api.txt` updated).
-- [ ] **Step 4: Run** `just test local engine`, `just build local module`,
+- [x] **Step 4: Run** `just test local engine`, `just build local module`,
   `just test local python`, `just check local all` → PASS.
-- [ ] **Step 5: Commit** `fix: the refusals agree with one another (#82)`.
+- [x] **Step 5: Commit** `fix: the refusals agree with one another (#82)`.
 
 ### Task 5: The tests and small code Part 3 left
 
@@ -298,7 +298,7 @@ reading), `src/sqlearn/_steps.py`; their tests.
 `engine/tests/steps/test_onehot.cpp`, `tests/library/test_step.py`,
 `engine/src/compose/inspect.cpp`, `compose.hpp`.
 
-- [ ] **Step 1: Write the tests**, each seen failing under a deliberate
+- [x] **Step 1: Write the tests**, each seen failing under a deliberate
   breakage named in the report: the planner property checking `depends_on`
   and generating `keep`, `keeps_inputs`, `copies_inputs` and static steps
   that create columns, including a cast static step then a static step
@@ -307,13 +307,13 @@ reading), `src/sqlearn/_steps.py`; their tests.
   `static = True`, instance `dynamic = True`: dynamic); C++ `"nested lambdas
   keep their parameters and point their columns"`; C++ `"TIMESTAMPTZ and
   BLOB categories are named by DuckDB's text"`.
-- [ ] **Step 2: Implement**: an inspection started before `_reset_session`
+- [x] **Step 2: Implement**: an inspection started before `_reset_session`
   stores nothing into the new session (a session generation checked before
   the store); `Learning::passes`' comment says the passes of learning a
   mismatch discarded stay, as reads that happened.
-- [ ] **Step 3: Run** `just test local engine`, `just test local python` →
+- [x] **Step 3: Run** `just test local engine`, `just test local python` →
   PASS; the property under GitHub's slowest runner's time.
-- [ ] **Step 4: Commit** `test: the planner's property and Part 3's gaps
+- [x] **Step 4: Commit** `test: the planner's property and Part 3's gaps
   (#82)`.
 
 ### Tasks C1 to C10: the step contract under every input (#126)
