@@ -461,6 +461,22 @@ Impute::Impute(std::optional<select::Selector> cols, Fill value, bool keep,
     : cols_(std::move(cols)), value_(std::move(value)), keep_(keep), suffix_(std::move(suffix)),
       indicator_(indicator) {
     check_made(*value_);
+    check_indicator_suffix();
+}
+
+void Impute::check_indicator_suffix() const {
+    // With keep and no value the column stays unfilled under its own name
+    // beside its flag: no output takes the suffix.
+    if (!indicator_ || !keep_ || !suffix_ || !value_ || value_->is != Fill::Is::none) {
+        return;
+    }
+    throw core::UserError(
+        std::format("sq.impute got suffix='{}' with keep=True, indicator=True and no value.",
+                    *suffix_),
+        "with no value the column is kept unfilled under its own name beside its flag "
+        "<column>_missing, so no column takes the suffix.",
+        "leave suffix out, or give a value to fill with: the filled column is then "
+        "<column>_<suffix>.");
 }
 
 Impute::Impute(std::vector<std::pair<std::string, Fill>> by_column, bool keep,

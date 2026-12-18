@@ -297,6 +297,7 @@
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_inputs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_session include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_settings include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_steps include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_physical include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -341,6 +342,7 @@
 //engine/tests/compose:test_compose_includes_test_mode include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_plan include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_runs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -671,6 +673,7 @@
 //engine/src/expr:expr_includes_tree include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_inputs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_session include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_settings include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_steps include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_memory include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/memory:memory_includes_physical include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -716,6 +719,7 @@
 //engine/tests/compose:test_compose_includes_test_mode include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_passes include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_plan include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/compose:test_compose_includes_test_runs include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/compose:test_compose_includes_test_sort include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_impute include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/steps:steps_includes_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`

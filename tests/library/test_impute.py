@@ -510,6 +510,22 @@ def test_indicator_with_keep_copies_the_input():
     assert out.columns == ["age", "age_missing"]
 
 
+def test_a_suffix_on_the_indicator_alone_with_keep_is_refused():
+    """With `keep`, the indicator and no value, the column stays unfilled
+    under its own name beside its flag: no output takes the suffix, so it
+    is refused, not ignored. Break: drop the refusal: `age`, `age_missing`
+    and no `age_f`."""
+    data = people().select("age")
+    with pytest.raises(SqlearnError) as raised:
+        sq.impute(value=None, indicator=True, keep=True, suffix="f").learn(data)
+    text = str(raised.value)
+    assert text.startswith(
+        "sq.impute got suffix='f' with keep=True, indicator=True and no value."
+    )
+    assert "Why:" in text
+    assert "Fix:" in text
+
+
 def test_the_indicator_shortcut_prints_as_its_call():
     """`sq.impute.indicator` prints as itself, named `indicator`; a fill
     with the indicator prints `indicator=True`. Break: printed as the

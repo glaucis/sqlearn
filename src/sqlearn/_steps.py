@@ -96,7 +96,10 @@ class Step:
     it reads under its own name; ``copies_inputs = True`` when, with
     ``keep``, it also creates a copy of each column it reads, of that
     column's type. A declared step is trusted, and ``to_apply`` is not
-    called to find out.
+    called to find out. A step that builds SQL text or column names from
+    its learned values, or needs them as real values on some columns only,
+    should declare ``dynamic = True``: the one call that finds out is made
+    on the first column the step reads alone.
 
     Examples
     --------
@@ -620,7 +623,9 @@ class ImputeGroup(Group):
         ------
         SqlearnError
             If names and `cols` are both given, a dict and `value`, a dict
-            and `indicator`, or a value that is no fill value.
+            and `indicator`, an `indicator` that is not a bool, or a value
+            that is no fill value; at ``learn``, a `suffix` with `keep`,
+            `indicator` and no value, which names nothing.
 
         Examples
         --------
@@ -820,7 +825,8 @@ class ImputeGroup(Group):
         Raises
         ------
         SqlearnError
-            If `v` is an aggregate, or no fill value.
+            If `v` is an aggregate, or no fill value, or `indicator` is not
+            a bool.
 
         Examples
         --------

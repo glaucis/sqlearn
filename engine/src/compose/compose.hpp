@@ -148,7 +148,8 @@ struct Runs {
     /// The run that produces the chain's output, every column of it ready.
     int feed_run = 0;
     /// The number of runs: `feed_run + 1`, since the output needs every
-    /// column.
+    /// column. The planner's count, which learning raises, never lowers,
+    /// when a step learned or applied in a later run than planned.
     int count = 1;
 };
 
@@ -246,8 +247,8 @@ learn_statement(duckdb::Connection &con, const Input &input,
 /// @param values What each step learned, in chain order, as `learn_chain`
 ///     gives it.
 /// @param bind_every Bind the last step's stage too, as every other step's
-///     is: the diagnosis after DuckDB refused the statement (`apply_sql`),
-///     so the step it refuses is named. Off on the normal path, where the
+///     is: the diagnosis after DuckDB refused the statement (`apply_sql`,
+///     or `write` for a file), so the step it refuses is named. Off on the normal path, where the
 ///     statement is prepared whole once.
 /// @param memory The session's inspections, for an undeclared step's kind:
 ///     a dynamic step's `to_apply` takes its values as values, a static
