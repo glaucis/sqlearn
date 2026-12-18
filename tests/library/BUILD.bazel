@@ -48,6 +48,16 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "data": ["_contract.py"],
         },
+        # A grammar fuzzer of users' steps (#126, Hypothesis): its helpers
+        # beside it; many more chains in the full tier.
+        "test_contract_fuzz.py": {
+            "imports_sqlearn": True,
+            "slow": True,
+            "data": [
+                "_contract.py",
+                "_contract_strategies.py",
+            ],
+        },
         # The step contract's identity and memory of inspections (#126); the
         # helper beside it; its 100,000 classes in the full tier.
         "test_contract_identity.py": {
@@ -62,6 +72,16 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "slow": True,
             "data": ["_contract.py"],
+        },
+        # The step contract's metamorphic properties (#126, Hypothesis): the
+        # grammar's helpers beside it; many more chains in the full tier.
+        "test_contract_metamorphic.py": {
+            "imports_sqlearn": True,
+            "slow": True,
+            "data": [
+                "_contract.py",
+                "_contract_strategies.py",
+            ],
         },
         # The step contract's lying declarations (#126); the helper, beside
         # the tests that use it.

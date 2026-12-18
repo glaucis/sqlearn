@@ -38,6 +38,10 @@ _tables = itertools.count()
 # its child process (`finishes_within`).
 HANG_BOUND = 240
 
+# Where a hang's dump goes, set by `fresh_session` for a bound re-armed
+# inside a test (the generated tests' bound an example).
+hang_stderr: int | None = None
+
 
 def _real_stderr(config: pytest.Config) -> int | None:
     """Return a file descriptor of the real stderr, past pytest's capture:
@@ -60,7 +64,8 @@ def fresh_session(request: pytest.FixtureRequest):
     run, the reset after it included, bounded at `HANG_BOUND` seconds: past
     it every thread's traceback, the test's own frame among them, goes to
     the real stderr and the process exits."""
-    stderr = _real_stderr(request.config)
+    global hang_stderr
+    stderr = hang_stderr = _real_stderr(request.config)
     if stderr is None:
         faulthandler.dump_traceback_later(HANG_BOUND, exit=True)
     else:
