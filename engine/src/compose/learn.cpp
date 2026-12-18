@@ -1433,12 +1433,10 @@ detail::Compared checked_on(const Learner &learner, const Known &one,
     const auto ran = std::ranges::find(learner.referenced, column.column,
                                        &std::pair<std::string, step::Applied>::first);
     const step::Applied *made = ran != learner.referenced.end() ? &ran->second : nullptr;
-    if (column.values.empty()) {
+    if (column.values.empty() && made != nullptr) {
         // Nothing learned on it: the answer the run made is the answer to the
         // real values.
-        if (made != nullptr) {
-            kept.emplace_back(column.column, step::copied(*made));
-        }
+        kept.emplace_back(column.column, step::copied(*made));
         return detail::Compared::same;
     }
     auto compared = compared_on(learner, one, column, made);
@@ -1448,6 +1446,12 @@ detail::Compared checked_on(const Learner &learner, const Known &one,
     if (compared.is == detail::Compared::different && learner.placed.step->declared()) {
         step::refuse_declared_static(learner.placed.name, learner.placed.position,
                                      step::NeedsLearned(compared.changed, false));
+    }
+    if (compared.is == detail::Compared::failed && learner.placed.step->declared() &&
+        compared.failure) {
+        // A declared step's check call raised: its own error, now, naming
+        // it; never asked again by the freeze (#126).
+        detail::as_step(learner.placed, [&] { std::rethrow_exception(compared.failure); });
     }
     return compared.is;
 }

@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <new>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
@@ -790,6 +791,8 @@ struct Comparison {
     std::string changed;
     /// The answer to the constants, when they were asked and it returned.
     std::optional<step::Applied> answer;
+    /// What the failed call threw (`failed`), for a caller that raises it.
+    std::exception_ptr failure;
 };
 
 /// Ask a step's `to_apply` on a column with references to its learned

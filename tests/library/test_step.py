@@ -13,7 +13,7 @@ import gc
 import math
 import threading
 import warnings
-from typing import cast
+from typing import ClassVar, cast
 
 import _duckdb
 import duckdb
@@ -2043,7 +2043,9 @@ def test_a_static_step_drifting_on_a_later_call_never_applies_unlike_it_learned(
     """Whichever call it drifts on, the scaler after it learns on the answer
     that is applied: (-1), (1) (a shift does not move a scaled column).
     Drifting on the first call, the inspection's second ask of the same
-    references differs, and the step is refused instead.
+    references differs, and the step is refused instead; drifting on the
+    8th, the run's own answer to the references, the check finds it
+    different and the step learns again as dynamic.
     Break: keep a fresh call's answer: on the 8th or 10th call the scaler's
     centre meets the drifted tree, (99), (101), silently."""
     Drifting.calls = 0
@@ -2067,3 +2069,130 @@ def test_a_learned_step_applied_to_a_widened_column_applies_its_tree():
     con = engine._connection()
     out = relation(step.apply(con.sql("SELECT * FROM (VALUES (1.5::DOUBLE)) v(age)")))
     assert out.fetchall() == [(-1.5,)]
+
+
+class FailsOnce(sq.Step):
+    """Declared static: x - top, but its `to_apply` raises ValueError on
+    call number `bad`, and answers x - top + 100 after it."""
+
+    static = True
+    calls = 0
+
+    def __init__(self, cols=None, *, bad=0):
+        super().__init__(cols)
+        self.bad = bad
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top; raise once on call `bad`; x - top + 100 after it."""
+        type(self).calls += 1
+        if type(self).calls == self.bad:
+            raise ValueError("once")
+        if type(self).calls > self.bad:
+            return x - learned.top + 100
+        return x - learned.top
+
+
+@pytest.mark.parametrize(
+    ("bad", "scaled"), [(8, False), (9, True)], ids=["alone", "before a scaler"]
+)
+def test_a_declared_static_step_whose_check_raised_is_refused_at_learn(bad, scaled):
+    """Its one call with the real values, the check's, raised: `learn` raises
+    the step's own error, the ValueError its cause, never asking again.
+    Break: leave the failure to the freeze: a fresh call answers x - top +
+    100, kept silently ((99), (101) after the scaler, whose centre is -1)."""
+    FailsOnce.calls = 0
+    steps = [FailsOnce(["age"], bad=bad)] + ([sq.scale.standard()] if scaled else [])
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(steps, ages(1, 3))
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value).startswith(
+        "step (step 1) failed in its to_apply() with ValueError: once."
+    )
+    assert type(raised.value.__cause__) is ValueError
+    assert FailsOnce.calls == bad
+
+
+@pytest.mark.parametrize("bad", range(1, 12))
+def test_a_declared_static_step_raising_once_is_refused_or_applies_as_learned(bad):
+    """Whichever call raises, before a scaler: `learn` refuses the step, or
+    the scaler learned on what is applied, (-1), (1).
+    Break: leave a failed check to the freeze: on call 9, (99), (101)."""
+    FailsOnce.calls = 0
+    steps = [FailsOnce(["age"], bad=bad), sq.scale.standard()]
+    try:
+        engine.chain_learn(steps, ages(1, 3))
+    except StepError as refused:
+        assert refused.position == 1  # noqa: PT017
+        return
+    assert relation(engine.chain_apply(steps, ages(1, 3))).fetchall() == [
+        (-1.0,),
+        (1.0,),
+    ]
+
+
+class FloatMean(sq.Step):
+    """Declared static, yet its `to_apply` needs the real mean."""
+
+    static = True
+
+    def to_learn(self, x):
+        """Learn the mean."""
+        return {"mean": sq.agg.mean(x)}
+
+    def to_apply(self, x, learned):
+        """x - the mean as a Python float."""
+        return x - sq.fn.const(float(learned.mean))
+
+
+def test_a_declared_static_step_needing_a_real_value_is_refused_at_learn():
+    """`float(learned.mean)` cannot be built from a reference: the step is
+    refused at learn as declared static, naming the value.
+    Break: leave the failure to the freeze: a fresh call with a constant
+    raises its TypeError instead."""
+    with pytest.raises(StepError) as raised:
+        FloatMean(["age"]).learn(ages(1, 3))
+    assert str(raised.value).startswith(
+        "step (step 1) is declared static, but its to_apply() loops over "
+        "learned.mean, which is only known after learning."
+    )
+
+
+class Misspelt(sq.Step):
+    """Declared static, with a NameError in `to_apply`; keeps the text of the
+    learned value each call was given."""
+
+    static = True
+    seen: ClassVar[list[str]] = []
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Read a name that does not exist."""
+        # Its table, which reads no value by name (that would be a use).
+        type(self).seen.append(repr(learned))
+        return x - undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
+
+
+def test_a_declared_static_steps_name_error_is_its_own_error_at_learn():
+    """Its NameError reaches the caller of `learn` as the step's own error,
+    the NameError its cause, raised while its declaration is checked (it
+    raises on every call, so the planner's repeat on doubt raises it): every
+    call was given a placeholder, none the real value. A guard: it passed
+    before this fix too. Break: trust a declaration whose check raised and
+    leave the failure to the freeze: a last call given the real value, 3."""
+    Misspelt.seen.clear()
+    with pytest.raises(StepError) as raised:
+        Misspelt(["age"]).learn(ages(1, 3))
+    assert str(raised.value).startswith(
+        "step (step 1) failed in its to_apply() with NameError: name "
+        "'undefined_name' is not defined."
+    )
+    assert type(raised.value.__cause__) is NameError
+    assert Misspelt.seen
+    assert all('"learn"."v0"' in seen for seen in Misspelt.seen), Misspelt.seen

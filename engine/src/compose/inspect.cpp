@@ -227,7 +227,10 @@ Input stand_in_input(const step::Schema &schema) {
 /// letting through what stops the work and sqlearn's own bugs.
 /// @param call The call.
 /// @return What it returns, or nothing when it threw anything else.
-template <class Call> auto unless_failed(const Call &call) -> std::optional<decltype(call())> {
+/// @param failure Where to keep what it threw, when given.
+template <class Call>
+auto unless_failed(const Call &call, std::exception_ptr *failure = nullptr)
+    -> std::optional<decltype(call())> {
     try {
         return call();
     } catch (const duckdb::InterruptException &) {
@@ -239,6 +242,9 @@ template <class Call> auto unless_failed(const Call &call) -> std::optional<decl
     } catch (const core::Error &) {
         throw; // sqlearn's own bug, never read as the step's answer
     } catch (...) {
+        if (failure != nullptr) {
+            *failure = std::current_exception();
+        }
         return std::nullopt;
     }
 }
@@ -355,27 +361,29 @@ Comparison compare_sets(const step::Step &step, const step::Field &x,
                         const StandIns &constants, bool one_expression, bool name,
                         const step::Applied *given) {
     const StandIns references(slots.size());
+    std::exception_ptr failure;
     auto first = given != nullptr
                      ? std::optional<step::Applied>(step::copied(*given))
-                     : unless_failed([&] { return asked(step, x, slots, references); });
+                     : unless_failed([&] { return asked(step, x, slots, references); }, &failure);
     if (!first) {
-        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt};
+        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt, .failure = failure};
     }
     if (one_expression && !std::holds_alternative<expr::Tree>(*first)) {
-        return {.is = Compared::different, .changed = {}, .answer = std::nullopt};
+        return {.is = Compared::different, .changed = {}, .answer = std::nullopt, .failure = {}};
     }
     if (slots.empty()) {
         // Nothing learned: no value can change its answer.
-        return {.is = Compared::same, .changed = {}, .answer = std::move(first)};
+        return {.is = Compared::same, .changed = {}, .answer = std::move(first), .failure = {}};
     }
-    auto second = unless_failed([&] { return asked(step, x, slots, constants); });
+    auto second = unless_failed([&] { return asked(step, x, slots, constants); }, &failure);
     if (!second) {
-        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt};
+        return {.is = Compared::failed, .changed = {}, .answer = std::nullopt, .failure = failure};
     }
     if (same_output(*first, references, *second, constants)) {
-        return {.is = Compared::same, .changed = {}, .answer = std::move(second)};
+        return {.is = Compared::same, .changed = {}, .answer = std::move(second), .failure = {}};
     }
-    Comparison out{.is = Compared::different, .changed = {}, .answer = std::move(second)};
+    Comparison out{
+        .is = Compared::different, .changed = {}, .answer = std::move(second), .failure = {}};
     if (!name) {
         return out;
     }

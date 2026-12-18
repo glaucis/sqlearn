@@ -90,10 +90,11 @@ class Step:
 
     A step's output is fixed when it learns: ``learn`` calls ``to_apply``
     once a column with the real learned values, besides the inspection's
-    calls, and keeps the expressions it returns, the same ones the steps
-    after it learned on; ``apply`` builds from those alone, calling none of
-    the step's methods. A step changed after ``learn`` (its settings, a global
-    it reads) applies what it learned until it learns again.
+    and learning's calls with placeholders, and keeps the expressions it
+    returns, the same ones the steps after it learned on; ``apply`` builds
+    from those alone, calling none of the step's methods. A step changed
+    after ``learn`` (its settings, a global it reads) applies what it
+    learned until it learns again.
 
     A step may say instead, as an attribute of its class or, when a setting
     decides it, of the instance: ``static = True`` or ``dynamic = True``
