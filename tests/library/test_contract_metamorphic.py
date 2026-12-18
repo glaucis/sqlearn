@@ -11,9 +11,11 @@ honest and deterministic ones, mixed with sqlearn's own steps:
 4. inserting a step that returns its column unchanged changes no value;
 5. swapping two independent steps changes no value.
 
-A chain the base case refuses is held to the same refusal after the
-change. By change the examples are derandomized; the full tier draws many
-new ones.
+A chain the base case refuses is held to a refusal after the change (which
+of two faults is named first may move). By change the examples are
+derandomized; the full tier draws many new ones from a seed written to the
+real stderr first (`seeded`): replay with `SQ_HYPOTHESIS_SEED=<n>`, under
+Bazel only through `--test_env=SQ_HYPOTHESIS_SEED=<n>`.
 """
 
 from collections.abc import Callable, Sequence

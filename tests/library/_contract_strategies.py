@@ -19,7 +19,7 @@ import random
 import re
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from duckdb import sqltypes
@@ -351,17 +351,55 @@ def builtin_specs(draw: st.DrawFn) -> Spec:
     return Spec(builtin=builtin, cols=draw(st.sampled_from((None, *NUMBERS))))
 
 
-def chains(*, min_size: int = 1, max_size: int = 8) -> st.SearchStrategy[list[Spec]]:
-    """Users' steps mixed with built-in ones, users' steps twice as often;
-    half the chains clean (no step raising on a column, no garbage), so
-    more of them reach the step-by-step comparison of every value."""
+class Chain(list[Spec]):
+    """A drawn chain of `Spec`s and the mode it was drawn in: "clean" or
+    "adversarial" ("example" for one written out)."""
 
-    def of(clean: bool) -> st.SearchStrategy[list[Spec]]:
-        user = user_specs(clean=clean)
-        one = st.one_of(user, user, builtin_specs())
-        return st.lists(one, min_size=min_size, max_size=max_size)
+    mode = "example"
 
-    return st.booleans().flatmap(of)
+
+def _chain(mode: str, specs: list[Spec]) -> Chain:
+    """Return `specs` as a `Chain` of `mode`."""
+    chain = Chain(specs)
+    chain.mode = mode
+    return chain
+
+
+def valid_specs() -> st.SearchStrategy[Spec]:
+    """A user's step of the clean mode: honest, deterministic, never raising
+    and returning no garbage, every name it learns learned on every column
+    (no "per column"), over every number reaching it."""
+    honest = user_specs(lying=False, clean=True, shapes={"ticking": "shift"})
+    return honest.map(
+        lambda spec: replace(
+            spec,
+            cols=None,
+            learns="max" if spec.learns == "per column" else spec.learns,
+        )
+    )
+
+
+def chains(*, min_size: int = 1, max_size: int = 8) -> st.SearchStrategy[Chain]:
+    """The adversarial mode: users' steps from every knob mixed with built-in
+    ones, users' steps twice as often."""
+    user = user_specs()
+    one = st.one_of(user, user, builtin_specs())
+    return st.lists(one, min_size=min_size, max_size=max_size).map(
+        lambda specs: _chain("adversarial", specs)
+    )
+
+
+def clean_chains(*, min_size: int = 1, max_size: int = 8) -> st.SearchStrategy[Chain]:
+    """The clean mode: valid users' steps (`valid_specs`) and built-in steps
+    over every number, so most chains reach the step-by-step comparison of
+    every value."""
+    builtin = builtin_specs().map(
+        lambda spec: spec if spec.builtin == "onehot" else replace(spec, cols=None)
+    )
+    one = st.one_of(valid_specs(), valid_specs(), builtin)
+    return st.lists(one, min_size=min_size, max_size=max_size).map(
+        lambda specs: _chain("clean", specs)
+    )
 
 
 Row = tuple[float | None, float | None, float | None, str | None]
@@ -376,6 +414,21 @@ def rows(
     category = st.sampled_from(("x", "y", None))
     return st.lists(
         st.tuples(number, number, number, category), min_size=min_size, max_size=5
+    )
+
+
+def clean_data() -> st.SearchStrategy[list[Row]]:
+    """The clean mode's data: two to five rows of finite numbers, never
+    NULL (a column all NULL is refused by the built-in steps, and a Python
+    `float` of a learned NULL raises)."""
+    return rows(tuple(value for value in ORDINARY if value is not None), min_size=2)
+
+
+def cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
+    """Half clean (a clean chain over clean data), half adversarial (any
+    chain over group D's data)."""
+    return st.one_of(
+        st.tuples(clean_chains(), clean_data()), st.tuples(chains(), data())
     )
 
 
@@ -502,10 +555,29 @@ def alone(specs: Sequence[Spec], source: str) -> Outcome:
     )
 
 
+def kind_of_refusal(error: BaseException | None) -> str:
+    """Return what a refusal says before its Why, without the step, its
+    position, quoted names or numbers: its kind, for the statistics."""
+    what = str(error).split(" Why:")[0]
+    what = re.sub(r"^\S+ \(step \d+\) ", "", what)
+    what = re.sub(r"'[^']*'|\"[^\"]*\"|-?\d+(\.\d+)?", "_", what)
+    return what[:70]
+
+
 def said(error: BaseException | None) -> tuple[type, str]:
     """Return a refusal's type and its message with the position it names
     taken out (a step alone is step 1, the same step in a chain another)."""
     return type(error), re.sub(r" \(step \d+\)", "", str(error))
+
+
+# What a step says refusing the data that reaches it, built in or not: no
+# rows, a column all missing or holding infinity, a column gone.
+DATA_REFUSALS = (
+    "learned from no rows",
+    "every value is missing",
+    "it contains infinity",
+    "which does not reach it",
+)
 
 
 def faults(spec: Spec) -> int:
@@ -571,6 +643,13 @@ def refused_by_the_rule(
     if hand.position is not None and chain.position > hand.position:
         assert isinstance(chain.refusal, StepError), chain.refusal
         assert chain.refusal.step == engine.step_name(make_step(later)), chain.refusal
+        # The later step is at fault: a user's step with a fault of its own
+        # or a lie; any step refusing the data that reaches it.
+        assert (
+            later.lies
+            or (not later.builtin and faults(later) >= 1)
+            or any(said in str(chain.refusal) for said in DATA_REFUSALS)
+        ), (chain.refusal, later)
         cut = specs[: hand.position]
         shorter = chained(cut, source)
         assert shorter.refusal is not None, f"{hand.refusal} not refused by the chain"
@@ -615,7 +694,8 @@ def judge(specs: Sequence[Spec], source: str) -> str:
     chain = chained(specs, source)
     hand = alone(specs, source)
     if chain.refusal is not None:
-        return refused_by_the_rule(specs, source, chain, hand)
+        outcome = refused_by_the_rule(specs, source, chain, hand)
+        return f"{outcome}: {kind_of_refusal(chain.refusal)}"
     assert hand.refusal is None, (
         f"the chain answered where step by step refused: {hand.refusal}"
     )

@@ -553,7 +553,11 @@ def test_a_dynamic_step_receives_each_learned_type_as_its_python_value(name):
     Typed.given = []
     assert_step_by_step(lambda: [Typed(), Seen()], source)
     # The first two calls are the repeat's, on stand-ins, once per class
-    # and settings; every later one has the real value.
+    # and settings: Python values too, never expressions (a dynamic step
+    # takes values, spec 4.2), None for a type with no stand-in; every
+    # later one has the real value.
+    assert len(Typed.given) >= 3, Typed.given
+    assert not any(isinstance(value, duckdb.Expression) for value in Typed.given[:2])
     real = Typed.given[2:]
     assert real
     assert all(isinstance(value, python) for value in real), Typed.given
