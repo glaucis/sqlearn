@@ -4,10 +4,13 @@ runs and passes reported, and applied as one query; `learn` and `apply` of a
 step alone are a chain of one.
 """
 
+from typing import ClassVar
+
 import _duckdb
 import duckdb
 import numpy as np
 import pytest
+from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
@@ -159,7 +162,10 @@ def test_a_scaler_with_no_cols_after_onehot_scales_its_columns():
 
 class Spread(sq.Step):
     """Divide a column by its standard deviation, unless that is zero: the
-    step needs the learned value's truth, so it is dynamic."""
+    step needs the learned value's truth, so it is dynamic. It keeps what
+    each call was given."""
+
+    given: ClassVar[list[object]] = []
 
     def to_learn(self, x):
         """Learn the column's standard deviation."""
@@ -167,6 +173,7 @@ class Spread(sq.Step):
 
     def to_apply(self, x, learned):
         """Leave a constant column at zero; divide the others."""
+        type(self).given.append(learned.std)
         if learned.std == 0:
             return x - x
         return x / learned.std
@@ -174,13 +181,15 @@ class Spread(sq.Step):
 
 def test_an_undeclared_step_needing_real_values_learns_right():
     """An undeclared step testing `learned.std == 0` is inspected dynamic,
-    and its `to_apply` is then given the real values: a constant column
-    becomes zeros, another is divided by its spread (numpy's).
+    once per class and settings in a session, and its `to_apply` is then
+    given the real values, once a column: a constant column becomes zeros,
+    another is divided by its spread (numpy's).
     Break: hand it the learned values as expressions: `if` raises."""
     engine._connection().execute(
         "CREATE TABLE s AS SELECT * FROM (VALUES (1.0::DOUBLE, 5.0::DOUBLE), "
         "(3.0, 5.0), (8.0, 5.0)) v(x, y)"
     )
+    Spread.given = []
     spread = Spread()
     report = engine.chain_learn([spread], "s")
     assert report["runs"] == 2
@@ -188,6 +197,74 @@ def test_an_undeclared_step_needing_real_values_learns_right():
     x = np.array([1.0, 3.0, 8.0])
     np.testing.assert_allclose(out["x"], x / x.std(), rtol=1e-15)
     assert out["y"].tolist() == [0.0, 0.0, 0.0]
+    # Learned and applied again, by another step of the class and settings.
+    again = Spread()
+    engine.chain_learn([again], "s")
+    engine.chain_apply([again], "s")
+    placeholders = [g for g in Spread.given if isinstance(g, duckdb.Expression)]
+    values = [g for g in Spread.given if not isinstance(g, duckdb.Expression)]
+    assert len(placeholders) == 1, Spread.given
+    assert len(values) == 4, Spread.given
+    assert all(isinstance(v, float) for v in values)
+
+
+class Top(sq.Step):
+    """Declared dynamic: one 0/1 column named by the learned most common
+    value, as a dynamic step may build its names from real values."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """Flag the rows holding it, under its name."""
+        name = f"is_{learned.top}"
+        return {name: (x == sq.fn.const(str(learned.top))).cast(sqltypes.INTEGER)}
+
+
+def test_a_dynamic_steps_to_apply_gets_real_values_on_its_one_call():
+    """A dynamic step builds its names and SQL from the real values on the
+    first call: `city_is_a`, flagging the rows holding 'a'.
+    Break: give the values as expressions first: the name is
+    `city_is_'a'`, and every flag 0."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES ('b'), ('a'), ('a')) v(city)"
+    )
+    top = Top().learn(data)
+    out = relation(top.apply(data))
+    assert out.columns == ["city_is_a"]
+    assert out.fetchall() == [(0,), (1,), (1,)]
+
+
+class Failing(sq.Step):
+    """Declared dynamic, with a genuine mistake in `to_apply`; it counts its
+    calls."""
+
+    dynamic = True
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """Read a name that does not exist."""
+        type(self).calls += 1
+        return x + undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
+
+
+def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
+    """A NameError in a dynamic step's `to_apply` is raised as it is, from
+    its one call. Break: call it again with other values after a failure:
+    two calls."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
+    step = Failing().learn(data)
+    Failing.calls = 0
+    with pytest.raises(NameError):
+        step.apply(data)
+    assert Failing.calls == 1
 
 
 def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():

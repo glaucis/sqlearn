@@ -145,6 +145,45 @@ private:
     std::vector<std::string> labels_;
 };
 
+/// A step learning `v` over `x` that declares the kind it is given and
+/// keeps whether `to_apply` was handed its values as values.
+class Kinded final : public sq::step::Step {
+public:
+    explicit Kinded(sq::step::Kind kind) : kind_(kind) {}
+
+    [[nodiscard]] std::string name() const override { return "kinded"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        Learns learns;
+        learns.push_back({.name = "v", .aggregate = sq::expr::call("max", std::move(args))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        as_values_ = learned.as_values();
+        (void)x;
+        return learned["v"].Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<sq::step::Kind> declared() const override { return kind_; }
+
+    /// Return whether the last `to_apply` took its values as values.
+    [[nodiscard]] bool as_values() const { return as_values_; }
+
+private:
+    sq::step::Kind kind_;
+    mutable bool as_values_ = false;
+};
+
 /// A step learning nothing whose output is the expression it is given, as
 /// a broken step of ADR 0075 writes one: a column the data lacks, or a
 /// function DuckDB lacks.
@@ -785,6 +824,21 @@ TEST_CASE("a step's output DuckDB refuses is named once the apply query is refus
     const std::vector<const sq::step::Step *> fine{&first};
     const std::vector<Values> one{{}};
     REQUIRE(sq::compose::apply_chain(con, input, fine, one, true));
+}
+
+TEST_CASE("a dynamic step's to_apply takes its values as values, a static step's as constants",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const std::vector<Values> values{
+        {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(2.0)}}}}};
+    for (const auto kind : {sq::step::Kind::stable, sq::step::Kind::dynamic}) {
+        const Kinded step(kind);
+        const std::vector<const sq::step::Step *> steps{&step};
+        REQUIRE(sq::compose::apply_chain(con, input, steps, values));
+        CHECK(step.as_values() == (kind == sq::step::Kind::dynamic));
+    }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

@@ -83,9 +83,10 @@ class Step:
     static; outputs back, or any error (``if learned.low == 0`` cannot be
     answered before learning), means dynamic. The answer is remembered for
     the session by the step's class and settings; a step with a function
-    among its settings is asked again each time. Once learned, a
-    ``to_apply`` that fails on its values as expressions is given them as
-    Python values, so ``if learned.low == 0`` then works.
+    among its settings is asked again each time. Once learned, a dynamic
+    step's ``to_apply`` is given its learned values as Python values, so
+    ``if learned.low == 0`` works there; a static step's stay expressions,
+    each of its exact type.
 
     A step may say instead, as an attribute of its class or, when a setting
     decides it, of the instance: ``static = True`` or ``dynamic = True``
@@ -169,8 +170,8 @@ class Step:
             The column.
         learned : Learned
             The column's learned values, each an expression (a list a
-            Python list); once learned, each a Python value when the
-            expressions fail.
+            Python list); for a dynamic step, once learned, each a Python
+            value.
 
         Returns
         -------

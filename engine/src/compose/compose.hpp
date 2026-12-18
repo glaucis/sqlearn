@@ -241,6 +241,10 @@ learn_statement(duckdb::Connection &con, const Input &input,
 ///     is: the diagnosis after DuckDB refused the statement (`apply_sql`),
 ///     so the step it refuses is named. Off on the normal path, where the
 ///     statement is prepared whole once.
+/// @param memory The session's inspections, for an undeclared step's kind:
+///     a dynamic step's `to_apply` takes its values as values, a static
+///     step's as exact-typed constants (spec §4.2). None counts an
+///     undeclared step static.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
@@ -251,7 +255,8 @@ learn_statement(duckdb::Connection &con, const Input &input,
 ///     `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
-            std::span<const step::Values> values, bool bind_every = false);
+            std::span<const step::Values> values, bool bind_every = false,
+            Inspections *memory = nullptr);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

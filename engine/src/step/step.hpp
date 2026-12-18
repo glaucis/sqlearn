@@ -19,6 +19,7 @@
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <cstdint>
+#include <exception>
 #include <memory> // IWYU pragma: keep
 #include <optional>
 #include <span>
@@ -79,7 +80,7 @@ struct ColumnValues {
 using Values = std::vector<ColumnValues>;
 
 /// A column's learned values as `to_apply` sees them: each an expression,
-/// by its name.
+/// by its name; for a dynamic step, once known, each a value too.
 class Learned {
 public:
     /// Return learned values that are references into a learn stage, as a
@@ -93,10 +94,17 @@ public:
     /// Return learned values that are known, as an apply query writes them
     /// in.
     /// @param values A column's learned values.
-    /// @return Each name reading as a constant of its value's exact type; a
-    ///     LIST value is also kept as a value, for the bindings to give as a
-    ///     list.
-    [[nodiscard]] static Learned constants(const ColumnValues &values);
+    /// @param as_values Whether `to_apply` takes them as values, not
+    ///     expressions: a dynamic step's (spec §4.2), which may build its
+    ///     names and SQL from them (`if learned.std == 0`).
+    /// @return Each name reading as a constant of its value's exact type,
+    ///     each kept as a value too.
+    [[nodiscard]] static Learned constants(const ColumnValues &values, bool as_values = false);
+
+    /// Return whether `to_apply` takes the values as values (a dynamic
+    /// step's, once known), not as expressions.
+    /// @return True for values.
+    [[nodiscard]] bool as_values() const { return as_values_; }
 
     /// Return a learned value's expression.
     /// @param name The learned name.
@@ -128,6 +136,7 @@ private:
     [[nodiscard]] const Entry *find(std::string_view name) const;
 
     std::vector<Entry> entries_;
+    bool as_values_ = false;
 };
 
 /// Whether a step's output columns are known before it learns (ADR 0028,
@@ -308,6 +317,43 @@ void refuse_suffix_without_keep(std::string_view step, bool keep,
 /// @param position Its position in the chain, from 1.
 /// @throws core::StepError Always, naming the step and its position.
 [[noreturn]] void refuse_both_kinds(std::string_view step, int position);
+
+/// A step declared static whose `to_apply` needed a learned value on
+/// references (ADR 0075): thrown by the bindings, which know the name read
+/// but not the step's position; whoever calls the step turns it into a
+/// `core::StepError` naming both (`refuse_declared_static`).
+class NeedsLearned : public std::exception {
+public:
+    /// Say what it needed.
+    /// @param name The learned name read last.
+    /// @param loops Whether it looped over it (a TypeError), else used it.
+    NeedsLearned(std::string name, bool loops) : name_(std::move(name)), loops_(loops) {}
+
+    /// Return the learned name.
+    /// @return It.
+    [[nodiscard]] const std::string &name() const noexcept { return name_; }
+
+    /// Return whether it looped over the value.
+    /// @return True for a loop.
+    [[nodiscard]] bool loops() const noexcept { return loops_; }
+
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step declared static needs a learned value";
+    }
+
+private:
+    std::string name_;
+    bool loops_;
+};
+
+/// Refuse a step declared static whose `to_apply` needs a learned value
+/// (the old `_diagnose`'s message, its text kept).
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @param needs What it needed.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_declared_static(std::string_view step, int position,
+                                         const NeedsLearned &needs);
 
 /// Refuse a step's class that defines `learn` or `apply`, the actions on
 /// data, which are sqlearn's own.

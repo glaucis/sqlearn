@@ -788,7 +788,7 @@ def test_a_step_declared_static_needing_learned_values_names_them():
         engine.chain_learn(steps, people())
     assert (raised.value.step, raised.value.position) == ("step", 3)
     assert str(raised.value) == (
-        "DeclaredStaticNeedsValues is declared static, but its to_apply loops over "
+        "step (step 3) is declared static, but its to_apply loops over "
         "learned.cities, which is only known after learning. Why: a step that "
         "needs learned values to write its SQL is dynamic. Fix: remove static=True "
         "(sqlearn will then detect it), or set dynamic=True."

@@ -24,10 +24,14 @@ Each output column is a case:
   at 50 digits (1 for a spread of 0). Its value at a row near the mean is the
   difference of two near numbers, so its error counted in ULPs at the value
   says nothing of sqlearn (scikit-learn's reaches thousands too): ``ulps`` is
-  the worst absolute error in units of 2^-52, the spacing of doubles at 1.0,
-  the column having a spread of 1 (the old slice runner's measure), and
-  ``ulps_at_value`` keeps the count at the value. scikit-learn is measured
-  the same way beside it.
+  the worst absolute error in units of 2^-52, the spacing of doubles at 1.0
+  (the old slice runner's measure), and ``ulps_at_value`` keeps the count at
+  the value. The scaled values of the learned data have a spread of 1; the
+  unseen data's are drawn from the same distribution, so theirs is near 1
+  too. The measure assumes the values and their mean lie within a few tens
+  of spreads of each other, as on every dataset here: far out, a scaled
+  value's own spacing outgrows 2^-52 and the measure would blame rounding
+  no library avoids. scikit-learn is measured the same way beside it.
 - **The scaler's centre and divisor** as the chain learns them, after the
   fill, against the exact mean and standard deviation of the filled column,
   in ULPs at the bounds of the scaler alone (``validate_scale.BOUNDS``).
@@ -61,9 +65,11 @@ from validation.sqlearn.preprocessing import _encoders, validate_scale
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
 
-# Set from the first measurement (ADR 0016): the smallest power of two at or
-# above the worst difference measured, at least 1. Loosening it needs a
-# written reason here, never a quiet edit. First measured: 16 units of 2^-52
+# ADR 0016's rule: the smallest power of two at or above the first
+# measurement, at least 1. Loosening it needs a written reason here, never a
+# quiet edit. The unit is 2^-52 of absolute error on values of a spread near
+# 1, the values and their mean within a few tens of spreads (the module's
+# docstring). First measured: 16 units of 2^-52
 # on the small set applied to unseen data, its centre 0 and its divisor 1 ULP
 # from the exact ones, scikit-learn's own 16 too; 7 on the medium set, where
 # the centre is 1 ULP off. A bound of 1 at each value, the scaler's own, cannot
@@ -78,7 +84,7 @@ COMPARED_WITH = (
 )
 SCALED_NOTE = (
     "ulps is the worst absolute difference from the exact value in units of "
-    "2^-52 (the column has a spread of 1), ulps_at_value the worst ULP count "
+    "2^-52 (the values have a spread near 1), ulps_at_value the worst ULP count "
     "at a value"
 )
 

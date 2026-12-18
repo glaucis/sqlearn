@@ -54,7 +54,7 @@ constexpr std::string_view report = "please report it at https://github.com/glau
 duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con, const Input &input,
                                                         std::span<const step::Step *const> steps,
                                                         std::span<const step::Values> values,
-                                                        bool bind_every) {
+                                                        bool bind_every, Inspections *memory) {
     if (values.size() != steps.size()) {
         throw core::Error(std::format("an apply query was given values of {} steps for a chain "
                                       "of {}",
@@ -83,10 +83,15 @@ duckdb::unique_ptr<duckdb::SelectStatement> apply_chain(duckdb::Connection &con,
         const detail::Frame before = stages.frame();
         const std::size_t mark = stages.mark();
         const step::Values &learned = *own++;
+        const auto declared = step.declared();
+        const bool dynamic =
+            declared
+                ? *declared == step::Kind::dynamic
+                : memory != nullptr && kind_of(step, placed.schema, *memory) == step::Kind::dynamic;
         stages.apply(
             placed,
             [&](std::size_t column) {
-                return detail::constants_of(learned, placed.columns.at(column));
+                return detail::constants_of(learned, placed.columns.at(column), dynamic);
             },
             std::nullopt);
         if (++index < steps.size() || bind_every) {

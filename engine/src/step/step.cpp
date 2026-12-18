@@ -78,6 +78,16 @@ void refuse_both_kinds(std::string_view step, int position) {
         "declare one, or neither (sqlearn will then detect it).", std::string(step), position);
 }
 
+void refuse_declared_static(std::string_view step, int position, const NeedsLearned &needs) {
+    throw core::StepError(
+        std::format("{} (step {}) is declared static, but its to_apply {} learned.{}, which is "
+                    "only known after learning.",
+                    step, position, needs.loops() ? "loops over" : "uses", needs.name()),
+        "a step that needs learned values to write its SQL is dynamic.",
+        "remove static=True (sqlearn will then detect it), or set dynamic=True.", std::string(step),
+        position);
+}
+
 void refuse_reserved(std::string_view class_name, std::span<const std::string> defined) {
     static constexpr std::array<std::string_view, 2> reserved{"learn", "apply"};
     for (const std::string_view name : reserved) {

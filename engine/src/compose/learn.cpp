@@ -307,12 +307,12 @@ ToLearn learning_of(const Placed &placed) {
     return learning;
 }
 
-step::Learned constants_of(const step::Values &values, const std::string &column) {
+step::Learned constants_of(const step::Values &values, const std::string &column, bool as_values) {
     const auto found = std::ranges::find(values, column, &step::ColumnValues::column);
     if (found == values.end()) {
-        return step::Learned::constants({.column = column, .values = {}});
+        return step::Learned::constants({.column = column, .values = {}}, as_values);
     }
-    return step::Learned::constants(*found);
+    return step::Learned::constants(*found, as_values);
 }
 
 Stages::Stages(const Input &input, duckdb::ClientContext *context) : context_(context) {
@@ -851,7 +851,9 @@ bool Walk::apply_known(Placed &placed, std::size_t index) {
     const step::Values shown = known.slots ? drop_hidden(known.values, *known.slots) : known.values;
     stages_.apply(
         placed,
-        [&](std::size_t column) { return detail::constants_of(shown, placed.columns.at(column)); },
+        [&](std::size_t column) {
+            return detail::constants_of(shown, placed.columns.at(column), known.dynamic);
+        },
         std::nullopt);
     return true;
 }

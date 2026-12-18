@@ -183,8 +183,9 @@ datasets, values unseen at learn among them, a bound of 0; no rows are refused.
 dataset and applied to it and to unseen data: the runs and passes the chain
 reports, its scaler's centre and divisor after the fill at the scaler's bounds,
 each 0/1 column value by value at a bound of 0, and the scaled column against
-the exact answer, its worst absolute error in units of 2^-52 (the column has a
-spread of 1) within 16, scikit-learn measured beside it; a scaled value's error
+the exact answer, its worst absolute error in units of 2^-52 (the values have a
+spread near 1 and lie within a few tens of spreads of their mean) within 16,
+scikit-learn measured beside it; a scaled value's error
 counted at the value says nothing of either library near the mean, so it is kept
 only as a record. `tests/validation/test_validate_preprocessing.py` tests the
 area's rules.

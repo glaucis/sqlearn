@@ -850,43 +850,35 @@ public:
     }
 
 private:
-    /// Call `to_apply` with a column's learned values. Each is an expression
-    /// first (spec §4.2), a LIST a Python list. When the values are known and
-    /// `to_apply` fails on expressions, it needs them as values (`if
-    /// learned.std == 0`, which a dynamic step may do): it is called again
-    /// with each a Python value, and what that call raises reaches the user.
-    /// On references (while a chain learns), a step declared static that
-    /// fails after reading a learned name is refused naming it (ADR 0075),
-    /// since it needs what only learning knows. The GIL must be held.
+    /// Call `to_apply` once with a column's learned values: for a dynamic
+    /// step, once known, each a Python value (`step::Learned::as_values`),
+    /// so it may build its names and SQL from them; else each an expression
+    /// (spec §4.2), a LIST a Python list. On references (while a chain
+    /// learns), a step declared static that fails after reading a learned
+    /// name needs what only learning knows (ADR 0075): `step::NeedsLearned`
+    /// names it, for the caller to refuse with the step's position. The GIL
+    /// must be held.
     /// @param x The column.
     /// @param xs Its expression.
     /// @param learned Its learned values.
     /// @return What `to_apply` gave.
-    /// @throws core::StepError For a step declared static needing a learned
-    ///     value.
+    /// @throws step::NeedsLearned For a step declared static needing a
+    ///     learned value.
     /// @throws nanobind::python_error What `to_apply` raised.
     /// @throws core::Stop For the user's interrupt.
     [[nodiscard]] nb::object applied_with(const step::Field &x, const nb::object &xs,
                                           const step::Learned &learned) const {
-        const auto names = learned.names();
-        const bool known = !names.empty() && learned.value(names.front()) != nullptr;
+        if (learned.as_values()) {
+            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
+        }
         auto read = std::make_shared<std::string>();
         try {
             return stoppable([&] { return to_apply_(xs, inside_of(x, learned, false, read)); });
         } catch (const nb::python_error &error) {
-            if (known) {
-                return stoppable(
-                    [&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
-            }
-            if (declarations_.kind == step::Kind::stable && !read->empty()) {
-                throw core::StepError(
-                    std::format("{} is declared static, but its to_apply {} learned.{}, which is "
-                                "only known after learning.",
-                                class_, error.matches(PyExc_TypeError) ? "loops over" : "uses",
-                                *read),
-                    "a step that needs learned values to write its SQL is dynamic.",
-                    "remove static=True (sqlearn will then detect it), or set dynamic=True.", name_,
-                    0);
+            const auto names = learned.names();
+            const bool references = !names.empty() && learned.value(names.front()) == nullptr;
+            if (references && declarations_.kind == step::Kind::stable && !read->empty()) {
+                throw step::NeedsLearned(*read, error.matches(PyExc_TypeError));
             }
             throw;
         }
@@ -1793,7 +1785,9 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         if (first && !chain.empty()) {
             refuse_missing(chain.front()->name(), *first, input.schema);
         }
-        const auto statement = compose::apply_chain(connection, input, chain, values);
+        compose::Inspections &memory = session().inspections();
+        const auto statement =
+            compose::apply_chain(connection, input, chain, values, false, &memory);
         // Checked as the relation's is, so a step's error reads the same
         // whatever the output; a file is then written from the tree.
         try {
@@ -1801,7 +1795,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         } catch (const core::UserError &) {
             // Only after DuckDB refused it: each step's stage bound alone,
             // the last's too, names the step refused (ADR 0075).
-            (void)compose::apply_chain(connection, input, chain, values, true);
+            (void)compose::apply_chain(connection, input, chain, values, true, &memory);
             throw;
         }
         if (to.file) {

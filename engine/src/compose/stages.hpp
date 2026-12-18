@@ -51,6 +51,8 @@ template <class Call> auto as_step(const Placed &placed, const Call &call) -> de
         return call();
     } catch (const core::StepError &error) {
         throw core::StepError(error.what(), error.why(), error.fix(), placed.name, placed.position);
+    } catch (const step::NeedsLearned &needs) {
+        step::refuse_declared_static(placed.name, placed.position, needs);
     }
 }
 
@@ -556,8 +558,11 @@ void refuse_missing(const Placed &placed);
 /// Return a column's learned values, written in as constants.
 /// @param values What its step learned.
 /// @param column The column.
+/// @param as_values Whether `to_apply` takes them as values: a dynamic
+///     step's (`step::Learned::constants`).
 /// @return Its values; none for a column, or a step, that learned nothing.
-[[nodiscard]] step::Learned constants_of(const step::Values &values, const std::string &column);
+[[nodiscard]] step::Learned constants_of(const step::Values &values, const std::string &column,
+                                         bool as_values = false);
 
 /// Return what a step learns over the columns it reads.
 /// @param placed The step.
