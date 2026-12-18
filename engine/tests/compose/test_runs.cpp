@@ -722,9 +722,16 @@ TEST_CASE("a dynamic step's declared type is compared as a type, never as text",
     duckdb::Connection con(db);
     // DECIMAL(18,3) and DECIMAL(38,10) are two types; DOUBLE declared is
     // DOUBLE made, whatever its spelling was.
-    const Rewrite wide(
-        "x", duckdb::LogicalType::DECIMAL(18, 3),
-        {.creates = duckdb::LogicalType::DECIMAL(38, 10), .states_keeps_inputs = false});
+    const Rewrite wide("x", duckdb::LogicalType::DECIMAL(18, 3),
+                       {.creates = duckdb::LogicalType::DECIMAL(38, 10),
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = false,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const Learner centre("centre", {{"mean", mean_of}});
     const std::vector<const sq::step::Step *> steps{&wide, &centre};
     CHECK(
@@ -739,7 +746,16 @@ TEST_CASE("a dynamic step writing back a column while it says keeps_inputs is fa
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     // It says x is gone once it applies, and writes x back (#126 G4).
-    const Rewrite back("x", duckdb::LogicalType::DOUBLE, {.keeps_inputs = false});
+    const Rewrite back("x", duckdb::LogicalType::DOUBLE,
+                       {.creates = {},
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const Learner centre("centre", {{"mean", mean_of}}, std::vector<std::string>{"x"});
     const std::vector<const sq::step::Step *> steps{&back, &centre};
     CHECK(refused(con, doubles, steps) ==
@@ -761,7 +777,15 @@ TEST_CASE("a dynamic step with keeps_inputs unset may write a column back as one
     // creates, of the type it declares; centred after it, x * 1 is [1, 2,
     // 4, 9], mean 4.
     const Rewrite back("x", duckdb::LogicalType::DOUBLE,
-                       {.creates = duckdb::LogicalType::DOUBLE, .states_keeps_inputs = false});
+                       {.creates = duckdb::LogicalType::DOUBLE,
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = false,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const Learner centre("centre", {{"mean", mean_of}}, std::vector<std::string>{"x"});
     const std::vector<const sq::step::Step *> steps{&back, &centre};
     const auto [learning, statements] = learn_logged(con, doubles, steps);
@@ -770,7 +794,15 @@ TEST_CASE("a dynamic step with keeps_inputs unset may write a column back as one
 
     // Of another type than it declares, it is refused as any created column.
     const Rewrite text("x", duckdb::LogicalType::VARCHAR,
-                       {.creates = duckdb::LogicalType::DOUBLE, .states_keeps_inputs = false});
+                       {.creates = duckdb::LogicalType::DOUBLE,
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = false,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> lying{&text, &centre};
     CHECK(refused(con, doubles, lying)
               .starts_with("rewrite (step 1) made the column 'x' of type VARCHAR, but declares "
@@ -784,7 +816,16 @@ TEST_CASE("a dynamic step saying keeps_inputs is true must write each column bac
     duckdb::Connection con(db);
     const Learner centre("centre", {{"mean", mean_of}}, std::vector<std::string>{"x"});
     // Truthful: x back as DOUBLE, the centre learning in the run after.
-    const Rewrite same("x", duckdb::LogicalType::DOUBLE, {.keeps_inputs = true});
+    const Rewrite same("x", duckdb::LogicalType::DOUBLE,
+                       {.creates = {},
+                        .keeps_inputs = true,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> truthful{&same, &centre};
     const auto [learning, statements] = learn_logged(con, doubles, truthful);
     CHECK(statements == 2);
@@ -792,7 +833,16 @@ TEST_CASE("a dynamic step saying keeps_inputs is true must write each column bac
     CHECK(learned_value(learning.values.at(1), "x", "mean") == duckdb::Value::DOUBLE(4.0));
 
     // Back as another type: the planner had it of its own type.
-    const Rewrite text("x", duckdb::LogicalType::VARCHAR, {.keeps_inputs = true});
+    const Rewrite text("x", duckdb::LogicalType::VARCHAR,
+                       {.creates = {},
+                        .keeps_inputs = true,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> retyped{&text, &centre};
     CHECK(refused(con, doubles, retyped) ==
           "rewrite (step 1) declares keeps_inputs = True, but wrote the column 'x' back as "
@@ -804,7 +854,16 @@ TEST_CASE("a dynamic step saying keeps_inputs is true must write each column bac
           "columns it creates.");
 
     // Not back at all: its output is labelled, so x is gone, x_flag made.
-    const Rewrite gone("x", duckdb::LogicalType::DOUBLE, {.keeps_inputs = true, .label = "flag"});
+    const Rewrite gone("x", duckdb::LogicalType::DOUBLE,
+                       {.creates = {},
+                        .keeps_inputs = true,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "flag",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> missing{&gone, &centre};
     CHECK(refused(con, doubles, missing) ==
           "rewrite (step 1) declares keeps_inputs = True, but did not write the column 'x' "
@@ -823,9 +882,16 @@ TEST_CASE("a dynamic step saying copies_inputs must make a copy of each column i
     const Learner centre("centre", {{"mean", mean_of}});
     // Truthful: with keep, x_copy is x as DOUBLE; centred after it, its mean
     // is 4.
-    const Rewrite copy(
-        "x", duckdb::LogicalType::DOUBLE,
-        {.creates = duckdb::LogicalType::INTEGER, .keep = true, .copies_inputs = true});
+    const Rewrite copy("x", duckdb::LogicalType::DOUBLE,
+                       {.creates = duckdb::LogicalType::INTEGER,
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = true,
+                        .keep = true,
+                        .copies_inputs = true,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const Learner after("centre", {{"mean", mean_of}}, sq::select::Selector::numeric());
     const std::vector<const sq::step::Step *> truthful{&copy, &after};
     const auto [learning, statements] = learn_logged(con, doubles, truthful);
@@ -833,9 +899,16 @@ TEST_CASE("a dynamic step saying copies_inputs must make a copy of each column i
     CHECK(learned_value(learning.values.at(1), "x_copy", "mean") == duckdb::Value::DOUBLE(4.0));
 
     // Its one new column is text, the type it creates: no copy of x.
-    const Rewrite none(
-        "x", duckdb::LogicalType::VARCHAR,
-        {.creates = duckdb::LogicalType::VARCHAR, .keep = true, .copies_inputs = true});
+    const Rewrite none("x", duckdb::LogicalType::VARCHAR,
+                       {.creates = duckdb::LogicalType::VARCHAR,
+                        .keeps_inputs = false,
+                        .states_keeps_inputs = true,
+                        .keep = true,
+                        .copies_inputs = true,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> lying{&none, &centre};
     CHECK(refused(con, doubles, lying) ==
           "rewrite (step 1) declares copies_inputs = True, but made no copy of the column 'x', "
@@ -847,7 +920,15 @@ TEST_CASE("a dynamic step saying copies_inputs must make a copy of each column i
 
     // A copy it does not declare is a column of another type than it creates.
     const Rewrite hidden("x", duckdb::LogicalType::DOUBLE,
-                         {.creates = duckdb::LogicalType::INTEGER, .keep = true});
+                         {.creates = duckdb::LogicalType::INTEGER,
+                          .keeps_inputs = false,
+                          .states_keeps_inputs = true,
+                          .keep = true,
+                          .copies_inputs = false,
+                          .label = "",
+                          .kept = {},
+                          .more_on = "",
+                          .none_on = ""});
     const std::vector<const sq::step::Step *> undeclared{&hidden, &centre};
     CHECK(refused(con, doubles, undeclared) ==
           "rewrite (step 1) made the column 'x_copy' of type DOUBLE, but declares that it "
@@ -866,14 +947,31 @@ TEST_CASE("a step may say the type it writes a column back as", "[compose][runs]
     // x is DECIMAL(2,1) and comes back DOUBLE, as the imputer's numeric
     // fills do: said so, it learns, the centre on x as DOUBLE, mean 4.
     const Rewrite said("x", duckdb::LogicalType::DOUBLE,
-                       {.keeps_inputs = true, .kept = duckdb::LogicalType::DOUBLE});
+                       {.creates = {},
+                        .keeps_inputs = true,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = duckdb::LogicalType::DOUBLE,
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> truthful{&said, &centre};
     const auto [learning, statements] = learn_logged(con, cities, truthful);
     CHECK(statements == 2);
     CHECK(learned_value(learning.values.at(1), "x", "mean") == duckdb::Value::DOUBLE(4.0));
 
     // Not said: the column's own type, DECIMAL(2,1), is expected.
-    const Rewrite unsaid("x", duckdb::LogicalType::DOUBLE, {.keeps_inputs = true});
+    const Rewrite unsaid("x", duckdb::LogicalType::DOUBLE,
+                         {.creates = {},
+                          .keeps_inputs = true,
+                          .states_keeps_inputs = true,
+                          .keep = false,
+                          .copies_inputs = false,
+                          .label = "",
+                          .kept = {},
+                          .more_on = "",
+                          .none_on = ""});
     const std::vector<const sq::step::Step *> lying{&unsaid, &centre};
     CHECK(refused(con, cities, lying)
               .starts_with(
@@ -887,7 +985,15 @@ TEST_CASE("a copy is looked for among the outputs of its own column", "[compose]
     // x gives two DOUBLE outputs, y none: two DOUBLE columns made, but no
     // copy of y among y's outputs.
     const Rewrite partial(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
-                          {.keep = true, .copies_inputs = true, .more_on = "x", .none_on = "y"});
+                          {.creates = {},
+                           .keeps_inputs = false,
+                           .states_keeps_inputs = true,
+                           .keep = true,
+                           .copies_inputs = true,
+                           .label = "",
+                           .kept = {},
+                           .more_on = "x",
+                           .none_on = "y"});
     const Learner centre("centre", {{"mean", mean_of}});
     const std::vector<const sq::step::Step *> steps{&partial, &centre};
     CHECK(
@@ -905,7 +1011,15 @@ TEST_CASE("each output is the column's it comes from, two read columns side by s
     const Learner centre("centre", {{"mean", mean_of}});
     // Both written back as they were: true, so it learns; x mean 2, y 4.
     const Rewrite back(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
-                       {.keeps_inputs = true});
+                       {.creates = {},
+                        .keeps_inputs = true,
+                        .states_keeps_inputs = true,
+                        .keep = false,
+                        .copies_inputs = false,
+                        .label = "",
+                        .kept = {},
+                        .more_on = "",
+                        .none_on = ""});
     const std::vector<const sq::step::Step *> written{&back, &centre};
     const auto [learning, statements] = learn_logged(con, pair, written);
     CHECK(statements == 2);
@@ -917,6 +1031,11 @@ TEST_CASE("each output is the column's it comes from, two read columns side by s
     const Rewrite uneven(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
                          {.creates = duckdb::LogicalType::DOUBLE,
                           .keeps_inputs = true,
+                          .states_keeps_inputs = true,
+                          .keep = false,
+                          .copies_inputs = false,
+                          .label = "",
+                          .kept = {},
                           .more_on = "x",
                           .none_on = "y"});
     const std::vector<const sq::step::Step *> lying{&uneven, &centre};

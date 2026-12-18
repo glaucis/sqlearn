@@ -72,7 +72,8 @@ std::optional<Failure> attempt(duckdb::Connection &con,
     } catch (const std::bad_alloc &) {
         throw;
     } catch (const std::exception &refused) {
-        return Failure{.index = 0, .error = duckdb::ErrorData(refused), .running = false};
+        return Failure{
+            .index = 0, .error = duckdb::ErrorData(refused), .running = false, .schema = {}};
     }
     const auto result = con.Query(std::move(statement));
     if (result->HasError()) {
@@ -80,7 +81,8 @@ std::optional<Failure> attempt(duckdb::Connection &con,
             // The flag the failing task left, cleared as `run_statement` does.
             con.context->ClearInterrupt();
         }
-        return Failure{.index = 0, .error = result->GetErrorObject(), .running = true};
+        return Failure{
+            .index = 0, .error = result->GetErrorObject(), .running = true, .schema = {}};
     }
     return std::nullopt;
 }
