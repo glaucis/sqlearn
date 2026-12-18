@@ -1398,3 +1398,154 @@ def test_equal_selectors_share_an_inspection_and_others_do_not():
     engine._step_kind(Tagged(sq.cols("a, b")), ages(1))
     engine._step_kind(Tagged(sq.cols("a", "b")), ages(1))
     assert Tagged.calls == 4
+
+
+# A step is static only when two sets of stand-ins give one output (#126 G5,
+# G7): `to_apply` is asked with references to the learned values, then with
+# constants of the types `to_learn`'s aggregates bind to; the answers must be
+# one tree once the references are read as those constants.
+
+
+class TextOfTop(sq.Step):
+    """Compare the column to the text of its learned largest value: the SQL
+    holds the value's text, which only learning knows."""
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """1 where the row equals the text of the largest value, else 0."""
+        return (x == sq.fn.const(str(learned.top))).cast(sqltypes.INTEGER)
+
+
+def test_a_step_comparing_to_the_text_of_a_learned_value_is_dynamic():
+    """The text of a reference and of a constant differ, so the two answers
+    differ: dynamic, and `to_apply` gets the value itself, 'b'.
+    Break: ask `to_apply` once, with references: static, and the apply
+    compares to the constant's SQL text "'b'": every row 0."""
+    assert engine._step_kind(TextOfTop(cols="city"), people()) == "dynamic"
+    step = TextOfTop(cols="city").learn(people())
+    out = relation(step.apply(people()))
+    assert out.columns == ["age", "city"]
+    assert out.fetchall() == [(10.0, 1), (20.0, 0)]
+
+
+class PickedColumn(sq.Step):
+    """Read the column whose name the data holds: the column's name comes
+    from a learned value."""
+
+    def to_learn(self, x):
+        """Learn the name held."""
+        return {"pick": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """The column named by the learned value."""
+        return duckdb.ColumnExpression(str(learned.pick))
+
+
+def test_a_step_naming_a_column_from_a_learned_value_is_dynamic():
+    """A column named from a learned value's text is no static SQL: dynamic,
+    and it reads `age`. Break: ask once, with references: static."""
+    data = engine._connection().sql(
+        "SELECT * FROM (VALUES (10.0, 'age'), (20.0, 'age')) t(age, which)"
+    )
+    assert engine._step_kind(PickedColumn(cols="which"), data) == "dynamic"
+    step = PickedColumn(cols="which").learn(data)
+    out = relation(step.apply(data))
+    assert out.columns == ["age", "which"]
+    assert out.fetchall() == [(10.0, 10.0), (20.0, 20.0)]
+
+
+class Standardised(sq.Step):
+    """Centre and scale by the learned mean and standard deviation."""
+
+    def to_learn(self, x):
+        """Learn the mean and the population standard deviation."""
+        return {"mean": sq.agg.mean(x), "std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """(x - mean) / std."""
+        return (x - learned.mean) / learned.std
+
+
+def test_a_true_static_step_stays_static():
+    """Its SQL is the same whatever the values: static, and it applies
+    (1 - 3) / 2 and (5 - 3) / 2. Break: compare the answers before reading
+    the references as the constants: every step is dynamic."""
+    assert engine._step_kind(Standardised(["age"]), ages(1, 5)) == "static"
+    step = Standardised(["age"]).learn(ages(1, 5))
+    assert relation(step.apply(ages(1, 5))).fetchall() == [(-1.0,), (1.0,)]
+
+
+class Branching(sq.Step):
+    """Shift by the learned smallest value only when it is given a reference:
+    a step that tells a reference from a constant (G7)."""
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """x - low for a reference, x itself otherwise."""
+        if str(learned.low).startswith('"learn"'):
+            return x - learned.low
+        return x
+
+
+def test_a_step_branching_on_reference_or_constant_is_dynamic():
+    """Given a reference it shifts, given a constant it does not: the two
+    answers differ, so it is dynamic, and applies as with the value, the
+    column itself. Break: give the second set references too: static."""
+    assert engine._step_kind(Branching(["age"]), ages(1, 5)) == "dynamic"
+    step = Branching(["age"]).learn(ages(1, 5))
+    assert relation(step.apply(ages(1, 5))).fetchall() == [(1,), (5,)]
+
+
+class Shifted(sq.Step):
+    """A static step that counts its `to_apply` calls."""
+
+    calls = 0
+
+    def to_learn(self, x):
+        """Learn the smallest value."""
+        return {"low": sq.agg.min(x)}
+
+    def to_apply(self, x, learned):
+        """x - low."""
+        type(self).calls += 1
+        return x - learned.low
+
+
+def test_the_inspection_is_remembered_once_per_class_and_settings():
+    """The first inspection asks `to_apply` twice, one per set of stand-ins;
+    the same class and settings after it, not at all. Break: ask once: one
+    call; forget the answer: six."""
+    Shifted.calls = 0
+    assert engine._step_kind(Shifted(["age"]), ages(1)) == "static"
+    assert Shifted.calls == 2
+    for _ in range(2):
+        assert engine._step_kind(Shifted(["age"]), ages(1)) == "static"
+    assert Shifted.calls == 2
+
+
+class DeclaredTextOfTop(TextOfTop):
+    """TextOfTop declared static, which it is not."""
+
+    static = True
+
+
+def test_a_declared_static_step_that_lies_is_refused():
+    """A user's `static = True` is checked by the same two sets, once per
+    class and settings: its SQL differs with the value, so it is refused
+    naming the value (G5). Break: trust the declaration: it learns, and
+    the apply compares to "'b'", every row 0, silently."""
+    with pytest.raises(StepError) as raised:
+        DeclaredTextOfTop(cols="city").learn(people())
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) is declared static, but its to_apply() uses learned.top, "
+        "which is only known after learning. Why: a step that needs learned values "
+        "to write its SQL is dynamic. Fix: remove static=True (sqlearn will then "
+        "detect it), or set dynamic=True."
+    )

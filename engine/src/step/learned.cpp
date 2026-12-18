@@ -39,6 +39,29 @@ Learned Learned::references(std::string_view stage,
     return learned;
 }
 
+Learned Learned::stand_ins(std::string_view stage,
+                           std::span<const std::pair<std::string, std::string>> slots,
+                           std::span<const std::optional<duckdb::Value>> constants) {
+    Learned learned;
+    learned.entries_.reserve(slots.size());
+    auto constant = constants.begin();
+    for (const auto &[name, slot] : slots) {
+        const std::optional<duckdb::Value> &given =
+            constant != constants.end() ? *constant++ : std::optional<duckdb::Value>{};
+        if (given) {
+            learned.entries_.push_back(
+                {.name = name, .expression = expr::constant(*given), .value = given});
+        } else {
+            learned.entries_.push_back(
+                {.name = name,
+                 .expression = duckdb::make_uniq<duckdb::ColumnRefExpression>(
+                     duckdb::Identifier(slot), duckdb::Identifier(stage)),
+                 .value = std::nullopt});
+        }
+    }
+    return learned;
+}
+
 Learned Learned::constants(const ColumnValues &values, bool as_values) {
     Learned learned;
     learned.as_values_ = as_values;

@@ -10,7 +10,10 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
@@ -51,6 +54,7 @@ enum class Gives : unsigned char {
     outputs,         ///< A mapping of fixed labels: `low` and `high`.
     throws,          ///< A failure, whatever it is given.
     needs_the_value, ///< A failure when `low` is not a known value.
+    branches,        ///< The column itself for a constant `low`, minus it for a reference.
     interrupts,      ///< DuckDB's interrupt.
     stops,           ///< A stop the bindings raise for Python's KeyboardInterrupt.
     exhausts         ///< Memory running out.
@@ -87,6 +91,8 @@ public:
     [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
         ++calls_;
         seen_ = x.name;
+        const duckdb::Value *low = learned.value("low");
+        given_.push_back(low == nullptr ? std::nullopt : std::optional(low->type()));
         if (resets_ != nullptr) {
             // The session is reset while the step's own code runs.
             resets_->clear();
@@ -108,6 +114,11 @@ public:
             throw sq::core::Stop(std::make_exception_ptr(std::runtime_error("interrupted")));
         case Gives::exhausts:
             throw std::bad_alloc();
+        case Gives::branches:
+            if (learned.value("low") != nullptr) {
+                return sq::expr::column(x.name);
+            }
+            break;
         case Gives::needs_the_value:
             if (learned.value("low") == nullptr) {
                 throw std::runtime_error("low is not known yet");
@@ -126,6 +137,17 @@ public:
 
     [[nodiscard]] std::optional<std::string> identity() const override { return identity_; }
 
+    [[nodiscard]] bool built_in() const override { return !users_; }
+
+    /// Make the step a user's, as a Python step is.
+    void users() { users_ = true; }
+
+    /// Return the type of `low` each call was given: nothing for a
+    /// reference.
+    [[nodiscard]] const std::vector<std::optional<duckdb::LogicalType>> &given() const {
+        return given_;
+    }
+
     /// Return how many times `to_apply` was called.
     [[nodiscard]] std::size_t calls() const { return calls_; }
 
@@ -137,6 +159,8 @@ public:
 
 private:
     Inspections *resets_ = nullptr;
+    bool users_ = false;
+    mutable std::vector<std::optional<duckdb::LogicalType>> given_;
     Gives gives_;
     std::optional<Kind> declared_;
     std::optional<std::string> identity_;
@@ -213,6 +237,17 @@ public:
     [[nodiscard]] std::optional<std::string> identity() const override { return "choosy"; }
 };
 
+/// A database of a test's own, for the inspections' binding.
+class Connected {
+public:
+    /// Return its connection's context.
+    [[nodiscard]] duckdb::ClientContext &context() const { return *con_.context; }
+
+private:
+    duckdb::DuckDB db_{nullptr};
+    mutable duckdb::Connection con_{db_};
+};
+
 /// The columns reaching a step: `age` and `city`.
 Schema reaching() {
     return {{.name = "age", .type = duckdb::LogicalType::DOUBLE},
@@ -222,86 +257,96 @@ Schema reaching() {
 } // namespace
 
 TEST_CASE("a declared step is trusted, not inspected", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe stable(Gives::throws, Kind::stable, "probe()");
-    CHECK(kind_of(stable, reaching(), memory) == Kind::stable);
+    CHECK(kind_of(stable, reaching(), memory, connected.context()) == Kind::stable);
     CHECK(stable.calls() == 0);
     const Probe dynamic(Gives::expression, Kind::dynamic, "probe()");
-    CHECK(kind_of(dynamic, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(dynamic, reaching(), memory, connected.context()) == Kind::dynamic);
     CHECK(dynamic.calls() == 0);
 }
 
 TEST_CASE("one expression back is a static step", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe probe(Gives::expression);
-    CHECK(kind_of(probe, reaching(), memory) == Kind::stable);
-    CHECK(probe.calls() == 1);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
+    // Asked with references, then with constants of the type min(age)
+    // binds to.
+    CHECK(probe.calls() == 2);
     // The first column the step reads.
     CHECK(probe.seen() == "age");
 }
 
 TEST_CASE("a step reading no column is inspected on a column named x", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe probe(Gives::expression);
-    CHECK(kind_of(probe, {}, memory) == Kind::stable);
+    CHECK(kind_of(probe, {}, memory, connected.context()) == Kind::stable);
     CHECK(probe.seen() == "x");
 }
 
 TEST_CASE("a mapping or pairs back is a dynamic step, even with fixed names",
           "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe probe(Gives::outputs);
-    CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
 }
 
 TEST_CASE("a to_apply that throws on a placeholder is a dynamic step", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe needs(Gives::needs_the_value);
-    CHECK(kind_of(needs, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(needs, reaching(), memory, connected.context()) == Kind::dynamic);
     const Probe throws(Gives::throws);
-    CHECK(kind_of(throws, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(throws, reaching(), memory, connected.context()) == Kind::dynamic);
 }
 
 TEST_CASE("an inspection is remembered by identity", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe probe(Gives::needs_the_value, std::nullopt, "probe(cols='age')");
     for (int time = 0; time < 3; ++time) {
-        CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
+        CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
     }
     CHECK(probe.calls() == 1);
     // Another step of the same identity takes the remembered answer.
     const Probe same(Gives::expression, std::nullopt, "probe(cols='age')");
-    CHECK(kind_of(same, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(same, reaching(), memory, connected.context()) == Kind::dynamic);
     CHECK(same.calls() == 0);
     // Emptied, the memory inspects again.
     memory.clear();
-    CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
     CHECK(probe.calls() == 2);
 }
 
 TEST_CASE("an inspection started before a reset stores nothing in the new session",
           "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     Probe probe(Gives::needs_the_value, std::nullopt, "probe(cols='age')");
     probe.resets(memory);
     // The answer is right for the step, and kept from the session it came
     // from alone: the memory the reset emptied stays empty.
-    CHECK(kind_of(probe, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
     CHECK(memory.size() == 0);
     CHECK_FALSE(memory.recall("probe(cols='age')").has_value());
     // The next inspection, in the new session, is remembered.
     const Probe again(Gives::needs_the_value, std::nullopt, "probe(cols='age')");
-    CHECK(kind_of(again, reaching(), memory) == Kind::dynamic);
+    CHECK(kind_of(again, reaching(), memory, connected.context()) == Kind::dynamic);
     CHECK(memory.size() == 1);
 }
 
 TEST_CASE("a step with no identity is inspected each time", "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe probe(Gives::expression);
     for (int time = 0; time < 3; ++time) {
-        CHECK(kind_of(probe, reaching(), memory) == Kind::stable);
+        CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
     }
-    CHECK(probe.calls() == 3);
+    CHECK(probe.calls() == 6);
 }
 
 TEST_CASE("declaring both kinds is refused", "[compose][inspect]") {
@@ -327,27 +372,30 @@ TEST_CASE("declaring both kinds is refused", "[compose][inspect]") {
 
 TEST_CASE("an interrupt during an inspection stops it and is not remembered",
           "[compose][inspect]") {
+    const Connected connected;
     Inspections memory;
     const Probe interrupted(Gives::interrupts, std::nullopt, "interrupted()");
-    CHECK_THROWS_AS(kind_of(interrupted, reaching(), memory), duckdb::InterruptException);
+    CHECK_THROWS_AS(kind_of(interrupted, reaching(), memory, connected.context()),
+                    duckdb::InterruptException);
     const Probe stopped(Gives::stops, std::nullopt, "stopped()");
     try {
-        (void)kind_of(stopped, reaching(), memory);
+        (void)kind_of(stopped, reaching(), memory, connected.context());
         FAIL("kind_of did not let the stop through");
     } catch (const sq::core::Stop &stop) {
         // What the bindings stopped with is kept, to be raised again.
         CHECK_THROWS_AS(std::rethrow_exception(stop.inner()), std::runtime_error);
     }
     const Probe exhausted(Gives::exhausts, std::nullopt, "exhausted()");
-    CHECK_THROWS_AS(kind_of(exhausted, reaching(), memory), std::bad_alloc);
+    CHECK_THROWS_AS(kind_of(exhausted, reaching(), memory, connected.context()), std::bad_alloc);
     CHECK(memory.size() == 0);
     // Asked again, each is inspected again, never answered from memory.
-    CHECK_THROWS_AS(kind_of(stopped, reaching(), memory), sq::core::Stop);
+    CHECK_THROWS_AS(kind_of(stopped, reaching(), memory, connected.context()), sq::core::Stop);
     CHECK(stopped.calls() == 2);
 }
 
 TEST_CASE("a step learning finds dynamic is applied as it learned, its inspection kept",
           "[compose][inspect]") {
+    const Connected connected;
     // Nothing in its run reads it, so learning asks its to_apply on the real
     // columns, with references, and records what it found for apply; the
     // inspection's memory, keyed by class and settings, keeps its answer.
@@ -356,7 +404,7 @@ TEST_CASE("a step learning finds dynamic is applied as it learned, its inspectio
     const auto input = sq::compose::input(con, "SELECT 1.0 AS age, 'a' AS city");
     Inspections memory;
     const Choosy choosy;
-    REQUIRE(kind_of(choosy, reaching(), memory) == Kind::stable);
+    REQUIRE(kind_of(choosy, reaching(), memory, connected.context()) == Kind::stable);
     const Pass pass;
     const std::array<const sq::step::Step *, 2> steps{&pass, &choosy};
     const auto learning = sq::compose::learn_chain(con, input, steps, memory);
@@ -368,5 +416,71 @@ TEST_CASE("a step learning finds dynamic is applied as it learned, its inspectio
     const Probe plain(Gives::expression);
     const std::array<const sq::step::Step *, 1> alone{&plain};
     CHECK(sq::compose::learn_chain(con, ages, alone, memory).kinds.at(0) == Kind::stable);
-    CHECK(kind_of(choosy, reaching(), memory) == Kind::stable);
+    CHECK(kind_of(choosy, reaching(), memory, connected.context()) == Kind::stable);
+}
+
+TEST_CASE("an inspection asks with references, then constants of the learned types",
+          "[compose][inspect]") {
+    const Connected connected;
+    // min(age) over a DOUBLE binds to DOUBLE: the second set is a DOUBLE.
+    Inspections memory;
+    const Probe probe(Gives::expression);
+    REQUIRE(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
+    REQUIRE(probe.given().size() == 2);
+    CHECK_FALSE(probe.given().at(0).has_value());
+    CHECK(probe.given().at(1) == duckdb::LogicalType::DOUBLE);
+}
+
+TEST_CASE("a step whose answer changes with a constant is dynamic", "[compose][inspect]") {
+    const Connected connected;
+    // One expression each time, but not the same one (#126 G7).
+    Inspections memory;
+    const Probe probe(Gives::branches, std::nullopt, "branches()");
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    CHECK(probe.calls() == 2);
+    CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::dynamic);
+    CHECK(probe.calls() == 2);
+}
+
+TEST_CASE("a user's step declared static whose answers differ is refused naming the value",
+          "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    Probe lying(Gives::branches, Kind::stable, "lying()");
+    lying.users();
+    try {
+        (void)kind_of(lying, reaching(), memory, connected.context());
+        FAIL("kind_of trusted a declaration the two sets contradict");
+    } catch (const sq::step::NeedsLearned &needs) {
+        CHECK(needs.name() == "low");
+        CHECK_FALSE(needs.loops());
+    }
+    CHECK(memory.size() == 0);
+}
+
+TEST_CASE("a user's honest static declaration is checked once per identity", "[compose][inspect]") {
+    const Connected connected;
+    Inspections memory;
+    Probe honest(Gives::expression, Kind::stable, "honest()");
+    honest.users();
+    for (int time = 0; time < 3; ++time) {
+        CHECK(kind_of(honest, reaching(), memory, connected.context()) == Kind::stable);
+    }
+    CHECK(honest.calls() == 2);
+    // A built-in step's declaration is trusted, never checked.
+    const Probe built_in(Gives::branches, Kind::stable, "built_in()");
+    CHECK(kind_of(built_in, reaching(), memory, connected.context()) == Kind::stable);
+    CHECK(built_in.calls() == 0);
+}
+
+TEST_CASE("a user's static declaration that fails on a stand-in is left to learning",
+          "[compose][inspect]") {
+    const Connected connected;
+    // ASSUMPTION: a failure is no proven lie; the planner and learning raise
+    // it with the step's position, as before the check.
+    Inspections memory;
+    Probe failing(Gives::throws, Kind::stable, "failing()");
+    failing.users();
+    CHECK(kind_of(failing, reaching(), memory, connected.context()) == Kind::stable);
+    CHECK(memory.size() == 0);
 }

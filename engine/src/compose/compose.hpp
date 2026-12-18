@@ -18,6 +18,7 @@
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -135,19 +136,31 @@ private:
 };
 
 /// Return whether a step is static or dynamic (spec §4.2, ADR 0075, ADR
-/// 0028): its declaration when it has one, trusted; else the answer
-/// remembered for its identity; else the inspection, remembered when the step
-/// has an identity: `to_learn` on the first column it reads (a column named
-/// `x` of no type when it reads none), then `to_apply` with references in
-/// place of its learned values (`step::Learned::references`, stage `learn`,
-/// slots `v0`, `v1`, ...). One expression back is static; outputs back, or
-/// anything else thrown (caught and never shown, as a value only learning
-/// knows may be needed), is dynamic. A step declaring both kinds is refused by
+/// 0028; #126 G5, G7). A declared dynamic step, and a built-in step's
+/// declaration, are trusted. Else the answer remembered for its identity;
+/// else the inspection, remembered when the step has an identity:
+/// `to_learn` on the first column it reads (a column named `x` of no type
+/// when it reads none), then `to_apply` asked with two sets of stand-ins for
+/// its learned values: references into a learn stage (stage `learn`, slots
+/// `v0`, `v1`, ...), then typed constants of the types `to_learn`'s
+/// aggregates bind to on that column (bound, no data read). The step is
+/// static only when both answers are one expression and the same tree once
+/// the references are read as the constants (`detail::same_output`); a step
+/// learning nothing is asked once. Outputs back, different answers, anything
+/// thrown (caught and never shown, as a value only learning knows may be
+/// needed), or aggregates DuckDB does not bind, make it dynamic. A user's
+/// declared static step is checked by the same two sets once per identity:
+/// different answers are a lie, refused; a failure leaves the declaration
+/// trusted, for learning to raise. A step declaring both kinds is refused by
 /// the planner and `learn_chain`, not here.
 /// @param step The step.
 /// @param reaching The columns reaching it.
 /// @param memory The session's inspections.
+/// @param context The connection's context, to bind the aggregates' types.
 /// @return Its kind.
+/// @throws step::NeedsLearned For a user's step declared static whose two
+///     answers differ, naming the first learned value whose constant changes
+///     its answer; the caller refuses it with the step's position.
 /// @throws core::StepError From the step's `inputs`, which an inspection does
 ///     not catch.
 /// @throws duckdb::InterruptException When the connection is interrupted
@@ -156,7 +169,7 @@ private:
 ///     interrupt in Python); nothing is remembered.
 /// @throws std::bad_alloc When memory ran out; nothing is remembered.
 [[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
-                                 Inspections &memory);
+                                 Inspections &memory, duckdb::ClientContext &context);
 
 /// When one step of a chain learns, and what it reads from.
 struct StepRuns {

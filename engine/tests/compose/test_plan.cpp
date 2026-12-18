@@ -14,7 +14,11 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/helper.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/main/client_context.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/database.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -194,6 +198,17 @@ Selector named(const std::string &name) {
 
 /// The input every test plans over: `age` and `income` DOUBLE, `city` and
 /// `town` VARCHAR.
+/// A database of a test's own, for the inspections' binding.
+class Connected {
+public:
+    /// Return its connection's context.
+    [[nodiscard]] duckdb::ClientContext &context() const { return *con_.context; }
+
+private:
+    duckdb::DuckDB db_{nullptr};
+    mutable duckdb::Connection con_{db_};
+};
+
 Schema input() {
     return {{.name = "age", .type = duckdb::LogicalType::DOUBLE},
             {.name = "income", .type = duckdb::LogicalType::DOUBLE},
@@ -205,6 +220,7 @@ Schema input() {
 /// @param specs The steps' specs, in order.
 /// @return Their runs.
 Runs plan(const std::vector<Spec> &specs) {
+    const Connected connected;
     // Steps neither move nor copy: a deque keeps each where it was made.
     std::deque<Fake> steps;
     std::vector<const sq::step::Step *> chain;
@@ -213,7 +229,7 @@ Runs plan(const std::vector<Spec> &specs) {
         chain.push_back(&steps.emplace_back(spec));
     }
     Inspections memory;
-    return plan_runs(input(), chain, memory);
+    return plan_runs(input(), chain, memory, connected.context());
 }
 
 /// Return each step's learn run.
@@ -451,6 +467,7 @@ TEST_CASE("a cast column is read by a later step naming it, in the same run", "[
 
 TEST_CASE("a step whose inputs refuse the known columns is refused by the planner",
           "[compose][plan]") {
+    const Connected connected;
     class Refuses final : public sq::step::Step {
     public:
         [[nodiscard]] std::string name() const override { return "refuses"; }
@@ -475,7 +492,7 @@ TEST_CASE("a step whose inputs refuse the known columns is refused by the planne
     const std::array<const sq::step::Step *, 2> chain{&first, &refuses};
     Inspections memory;
     try {
-        (void)plan_runs(input(), chain, memory);
+        (void)plan_runs(input(), chain, memory, connected.context());
         FAIL("planned a step whose inputs refused");
     } catch (const sq::core::StepError &error) {
         CHECK(std::string(error.what()) == "cannot scale column 'city', which is VARCHAR.");
@@ -484,14 +501,16 @@ TEST_CASE("a step whose inputs refuse the known columns is refused by the planne
 }
 
 TEST_CASE("a static step's to_apply is called once a column it reads", "[compose][plan]") {
+    const Connected connected;
     const Fake step(stable(Selector::numeric()));
     const std::array<const sq::step::Step *, 1> chain{&step};
     Inspections memory;
-    (void)plan_runs(input(), chain, memory);
+    (void)plan_runs(input(), chain, memory, connected.context());
     CHECK(step.calls() == 2);
 }
 
 TEST_CASE("an undeclared user's step is planned by its inspection", "[compose][plan]") {
+    const Connected connected;
     // Outputs back make it dynamic; one expression static.
     Spec outputs = stable(named("city"));
     outputs.name = "user";
@@ -508,7 +527,7 @@ TEST_CASE("an undeclared user's step is planned by its inspection", "[compose][p
     const auto &third = steps.emplace_back(stable(std::nullopt));
     const std::array<const sq::step::Step *, 3> chain{&first, &second, &third};
     Inspections memory;
-    const auto runs = plan_runs(input(), chain, memory);
+    const auto runs = plan_runs(input(), chain, memory, connected.context());
     CHECK(runs.steps.at(0).kind == Kind::dynamic);
     CHECK(runs.steps.at(1).kind == Kind::stable);
     CHECK(learn_runs(runs) == std::vector{0, 0, 1});
@@ -518,6 +537,7 @@ TEST_CASE("an undeclared user's step is planned by its inspection", "[compose][p
 }
 
 TEST_CASE("a step declaring both kinds is refused by the planner", "[compose][plan]") {
+    const Connected connected;
     class Both final : public sq::step::Step {
     public:
         [[nodiscard]] std::string name() const override { return "both"; }
@@ -541,7 +561,7 @@ TEST_CASE("a step declaring both kinds is refused by the planner", "[compose][pl
     const std::array<const sq::step::Step *, 2> chain{&first, &both};
     Inspections memory;
     try {
-        (void)plan_runs(input(), chain, memory);
+        (void)plan_runs(input(), chain, memory, connected.context());
         FAIL("planned a step declaring both kinds");
     } catch (const sq::core::StepError &error) {
         CHECK(error.step() == "both");
@@ -687,9 +707,10 @@ struct Walk {
 /// @param ready The run its outputs are ready in.
 /// @param from The steps they come from.
 /// @param walk The chain: the columns taken away are added to it.
-/// @param next The columns after the step, added to.
-void write_dynamic_column(const Drawn &step, const Seen &column, int ready,
-                          const std::vector<int> &from, Walk &walk, std::vector<Seen> &next) {
+/// @return The columns after the step it makes of this one.
+std::vector<Seen> write_dynamic_column(const Drawn &step, const Seen &column, int ready,
+                                       const std::vector<int> &from, Walk &walk) {
+    std::vector<Seen> next;
     if (step.keeps_inputs) {
         if (!step.keep) {
             next.push_back(
@@ -707,6 +728,7 @@ void write_dynamic_column(const Drawn &step, const Seen &column, int ready,
     if (step.keep && step.copies_inputs) {
         next.push_back({.name = "", .type = column.type, .ready = ready, .from = from});
     }
+    return next;
 }
 
 /// Write a dynamic step: what it reads is taken away (kept with `keep`,
@@ -729,7 +751,8 @@ void write_dynamic(const Drawn &step, const std::vector<bool> &read, int ready,
         }
         if (read.at(c)) {
             wrote = true;
-            write_dynamic_column(step, column, ready, from, walk, next);
+            std::ranges::move(write_dynamic_column(step, column, ready, from, walk),
+                              std::back_inserter(next));
         }
     }
     if (wrote) {
@@ -744,9 +767,11 @@ void write_dynamic(const Drawn &step, const std::vector<bool> &read, int ready,
 /// @param made The name of a column the step creates: empty when not known.
 /// @param ready The run its outputs are ready in.
 /// @param from The steps they come from.
-/// @param next The columns after the step, added to.
-void write_static_column(const Drawn &step, const Seen &column, const std::string &made, int ready,
-                         const std::vector<int> &from, std::vector<Seen> &next) {
+/// @return The columns after the step it makes of this one.
+std::vector<Seen> write_static_column(const Drawn &step, const Seen &column,
+                                      const std::string &made, int ready,
+                                      const std::vector<int> &from) {
+    std::vector<Seen> next;
     const auto answer = static_cast<Answer>(step.answer);
     if (column.name.empty()) {
         next.push_back({.name = "", .type = std::nullopt, .ready = ready, .from = from});
@@ -758,6 +783,7 @@ void write_static_column(const Drawn &step, const Seen &column, const std::strin
         next.push_back(
             {.name = step.keep ? made : column.name, .type = type, .ready = ready, .from = from});
     }
+    return next;
 }
 
 /// Write a static step: each column it reads is replaced by its answer (an
@@ -780,7 +806,8 @@ void write_static(const Drawn &step, const std::vector<bool> &read, int ready,
             next.push_back(walk.columns.at(c));
         }
         if (read.at(c)) {
-            write_static_column(step, walk.columns.at(c), made, ready, from, next);
+            std::ranges::move(write_static_column(step, walk.columns.at(c), made, ready, from),
+                              std::back_inserter(next));
         }
     }
     walk.columns = std::move(next);

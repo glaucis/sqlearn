@@ -93,9 +93,9 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
         }
         const auto declared = learned_as ? learned_as : step.declared();
         const bool dynamic =
-            declared
-                ? *declared == step::Kind::dynamic
-                : memory != nullptr && kind_of(step, placed.schema, *memory) == step::Kind::dynamic;
+            declared ? *declared == step::Kind::dynamic
+                     : memory != nullptr && kind_of(step, placed.schema, *memory, *con.context) ==
+                                                step::Kind::dynamic;
         stages.apply(
             placed,
             [&](std::size_t column) {

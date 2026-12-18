@@ -9,6 +9,8 @@
 #include "compose/compose.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/main/client_context.hpp"
+
 #include <optional>
 #include <span>
 #include <string>
@@ -37,6 +39,7 @@ namespace sq::compose {
 /// @param input The columns of the chain's input.
 /// @param chain The steps, in order.
 /// @param memory The session's inspections, for an undeclared step's kind.
+/// @param context The connection's context, for the inspections' binding.
 /// @return Each step's runs, the run feeding the output, and the count.
 /// @throws core::StepError For a step declaring both kinds, from a step's
 ///     `inputs` (the known columns' types are exact, so its refusal repeats
@@ -50,7 +53,7 @@ namespace sq::compose {
 ///     interrupt in Python).
 /// @throws std::bad_alloc When memory ran out.
 [[nodiscard]] Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,
-                             Inspections &memory);
+                             Inspections &memory, duckdb::ClientContext &context);
 
 /// Refuse a dynamic step whose declarations, which `plan_runs` trusted, do
 /// not describe the columns it made (#126 G3, G4): called once its outputs

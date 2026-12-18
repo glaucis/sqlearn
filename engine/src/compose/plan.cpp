@@ -19,6 +19,7 @@
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 
@@ -230,7 +231,9 @@ public:
     /// Begin with the input's columns, each ready in run 0.
     /// @param input The input's columns.
     /// @param memory The session's inspections.
-    Planner(const step::Schema &input, Inspections &memory) : memory_(&memory) {
+    /// @param context The connection's context, for the inspections.
+    Planner(const step::Schema &input, Inspections &memory, duckdb::ClientContext &context)
+        : memory_(&memory), context_(&context) {
         const auto none = std::make_shared<const std::vector<int>>();
         columns_.reserve(input.size());
         for (const step::Field &field : input) {
@@ -321,6 +324,7 @@ private:
                                                            const Column &made);
 
     Inspections *memory_;
+    duckdb::ClientContext *context_;
     std::vector<Column> columns_;
     /// The columns dynamic steps took away: a later step whose selector
     /// could have read one depends on what took it away.
@@ -403,7 +407,7 @@ void Planner::add(const step::Step &step) {
         step::refuse_both_kinds(placed.name, placed.position);
     }
     const step::Kind kind =
-        detail::as_step(placed, [&] { return kind_of(step, placed.schema, *memory_); });
+        detail::as_step(placed, [&] { return kind_of(step, placed.schema, *memory_, *context_); });
     Names names;
     for (const Column &column : columns_) {
         if (column.name) {
@@ -750,8 +754,8 @@ bool checks_built_ins() noexcept {
 }
 
 Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,
-               Inspections &memory) {
-    Planner planner(input, memory);
+               Inspections &memory, duckdb::ClientContext &context) {
+    Planner planner(input, memory, context);
     for (const step::Step *step : chain) {
         planner.add(*step);
     }

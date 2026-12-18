@@ -91,6 +91,18 @@ public:
     [[nodiscard]] static Learned
     references(std::string_view stage, std::span<const std::pair<std::string, std::string>> slots);
 
+    /// Return stand-ins for learned values, as an inspection asks `to_apply`
+    /// with them: each a reference into a learn stage, or a constant of its
+    /// own (kept as a value too, as `constants` keeps it).
+    /// @param stage The learn stage's name.
+    /// @param slots Each learned name and the stage's column holding it.
+    /// @param constants For each slot, its constant, or nothing for a
+    ///     reference; as many as the slots.
+    /// @return Each name reading as its constant or `"<stage>"."<slot>"`.
+    [[nodiscard]] static Learned
+    stand_ins(std::string_view stage, std::span<const std::pair<std::string, std::string>> slots,
+              std::span<const std::optional<duckdb::Value>> constants);
+
     /// Return learned values that are known, as an apply query writes them
     /// in.
     /// @param values A column's learned values.

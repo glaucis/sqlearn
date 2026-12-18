@@ -2271,7 +2271,12 @@ std::string step_kind(const nb::object &step, const nb::object &data) {
             if (wrapped->declares_both_kinds()) {
                 step::refuse_both_kinds(wrapped->name(), 1);
             }
-            kind = compose::kind_of(*wrapped, input.schema, session().inspections());
+            try {
+                kind = compose::kind_of(*wrapped, input.schema, session().inspections(),
+                                        *connection.context);
+            } catch (const step::NeedsLearned &needs) {
+                step::refuse_declared_static(wrapped->name(), 1, needs);
+            }
         }
         return std::string(kind == step::Kind::stable ? "static" : "dynamic");
     });

@@ -260,10 +260,15 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
 
 - **Static or dynamic** (ADR 0074, 0075): a declaration is trusted; declaring
   both is refused; an undeclared user's step is inspected once per class and
-  settings in a session, by calling its `to_apply` with placeholders (each a
-  reference to its learned value's slot in the learn stage): one expression
-  back is static; a mapping, pairs, or anything raised is dynamic. How the
-  placeholders are made in C++ and handed to Python is the builder's.
+  settings in a session, by calling its `to_apply` with two sets of
+  placeholders: references to its learned values' slots in the learn stage,
+  then constants of the types its aggregates bind to (#126 G7, amended
+  2026-12-18). One expression back, the same tree under both once the
+  references are read as the constants, is static; a mapping, pairs,
+  different trees, or anything raised is dynamic. A user's declared static
+  step is checked by the same two sets once per class and settings, and
+  refused when they differ (#126 G5). How the placeholders are made in C++
+  and handed to Python is the builder's.
 - **Built-in steps are C++**, implementing the same contract through a C++
   interface; a Python step reaches the compositor through the bindings, which
   call its methods and bridge its expressions as G1 does (the native engine

@@ -1198,11 +1198,12 @@ Probe Walk::probes(std::size_t last) && {
 }
 
 /// Refuse every step's settings, then plan the chain.
-Runs planned(const Input &input, std::span<const step::Step *const> steps, Inspections &memory) {
+Runs planned(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
+             Inspections &memory) {
     for (std::size_t index = 0; index < steps.size(); ++index) {
         refuse_settings(placed_at(steps, index, {}));
     }
-    return plan_runs(input.schema, steps, memory);
+    return plan_runs(input.schema, steps, memory, *con.context);
 }
 
 /// Run a learn statement as a tree and return its one row.
@@ -1373,14 +1374,14 @@ expr::Tree render(const duckdb::ParsedExpression &aggregate) {
 duckdb::unique_ptr<duckdb::SelectStatement>
 learn_statement(duckdb::Connection &con, const Input &input,
                 std::span<const step::Step *const> steps, Inspections &memory) {
-    const Runs plan = planned(input, steps, memory);
+    const Runs plan = planned(con, input, steps, memory);
     const std::vector<Known> known(steps.size());
     return Walk(con, input, steps, plan, known, 0, false).build().statement;
 }
 
 Learning learn_chain(duckdb::Connection &con, const Input &input,
                      std::span<const step::Step *const> steps, Inspections &memory) {
-    const Runs plan = planned(input, steps, memory);
+    const Runs plan = planned(con, input, steps, memory);
     std::vector<Known> known(steps.size());
     std::vector<Pass> passes;
     bool safe = false;

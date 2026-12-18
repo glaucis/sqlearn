@@ -13,6 +13,8 @@
 
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
@@ -702,5 +704,61 @@ void refuse_settings(const Placed &placed);
 /// @param placed The step.
 /// @return What `to_learn` gives for each column it reads.
 [[nodiscard]] ToLearn learning_of(const Placed &placed);
+
+/// One set of stand-ins for a step's learned values while it is inspected
+/// (#126 G7): for each slot, in `to_learn`'s order, its constant, or nothing
+/// for a reference into the inspection's learn stage (`"learn"."v<k>"`).
+using StandIns = std::vector<std::optional<duckdb::Value>>;
+
+/// Return the types a step's learned values bind to on one column: its
+/// learn stage built over a stand-in of the column (no row, a typed NULL)
+/// and bound, never run, so no data is read.
+/// @param step The step.
+/// @param x The column.
+/// @param learns What `to_learn` gave for it.
+/// @param context The connection's context.
+/// @return Each slot's type, in order; nothing when DuckDB does not bind
+///     them or the step refuses the column.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's.
+[[nodiscard]] std::optional<std::vector<duckdb::LogicalType>>
+learned_types(const step::Step &step, const step::Field &x, const step::Learns &learns,
+              duckdb::ClientContext &context);
+
+/// Return a typed constant a slot, of each type given: a small integer
+/// cast to it, else a text cast to it (a date, a time, an interval, a
+/// UUID), an empty list for a LIST, else the type's NULL; distinct between
+/// slots where the type allows.
+/// @param types The types, in slot order.
+/// @return The constants.
+[[nodiscard]] StandIns typed_stand_ins(std::span<const duckdb::LogicalType> types);
+
+/// Ask a step's `to_apply` with a set of stand-ins.
+/// @param step The step.
+/// @param x The column.
+/// @param slots Each learned name and its slot.
+/// @param set The stand-ins, one a slot.
+/// @return What `to_apply` gave.
+[[nodiscard]] step::Applied asked(const step::Step &step, const step::Field &x,
+                                  std::span<const std::pair<std::string, std::string>> slots,
+                                  const StandIns &set);
+
+/// Return whether two answers of `to_apply`, each given its own set of
+/// stand-ins, are one output: each answer's references to a slot the other
+/// set holds a constant for are read as that constant, then both must be
+/// one expression or the same outputs (labels, categories, count, order),
+/// each the same tree: every node of one class, type and alias, every
+/// constant of one type and not distinct from the other, and DuckDB's own
+/// equality of what is left. Trees are walked with an explicit stack (ADR
+/// 0098), never compared as text. A tree DuckDB's equality refuses is not
+/// the same.
+/// @param first One answer.
+/// @param first_set Its stand-ins.
+/// @param second The other.
+/// @param second_set Its stand-ins, as many as the first's.
+/// @return Whether they are one output.
+[[nodiscard]] bool same_output(const step::Applied &first, const StandIns &first_set,
+                               const step::Applied &second, const StandIns &second_set);
 
 } // namespace sq::compose::detail
