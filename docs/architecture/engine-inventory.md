@@ -206,8 +206,18 @@ the groups into numbered phases; that is theirs to decide.
    quantiles by one sort, the mode, aggregates nested in levels
    (`engine/src/compose`), the scaler's `center`, `spread` and
    `feature_range`, and `sq.impute` without its indicator
-   (`engine/src/steps`), validated against scikit-learn. The other rows wait
-   for Parts 3 and 4.
+   (`engine/src/steps`), validated against scikit-learn. Part 3 built
+   (2026-12-18): the declarations and the inspection of an undeclared
+   step, the planner on a graph of columns (`compose::plan_runs`,
+   `engine/src/compose/plan.*`), learning in runs with each pass and its
+   reason reported, the private chain runner (`chain_learn`,
+   `chain_apply`), `sq.encode.onehot` and the imputer's indicator
+   (`engine/src/steps`), each validated against scikit-learn
+   (`validate_onehot`, `validate_impute`) and the three steps whole as one
+   chain against its pipeline (`validate_chain`); `_plan.py`,
+   `preprocessing/onehot.py` and `preprocessing/impute.py` deleted from
+   `old_python/`, with their runners. The other rows (`_step.py`,
+   `_compose.py`, `_diagnose.py`) wait for Part 4.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

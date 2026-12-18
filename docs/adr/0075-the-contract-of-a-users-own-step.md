@@ -10,7 +10,9 @@ qmd: {metadata: {type: adr, tags: [custom-steps, step-contract, static-dynamic, 
 
 Status: accepted (2026-11-27). Amended by [ADR 0102](0102-the-apis-names.md): a
 user's step defines `to_learn` and `to_apply`, not `learn` and `apply`, and its
-hook is `after_learn`. Written on Tomas's decision of 2026-11-27, in the docs
+hook is `after_learn`. Amended 2026-12-18 (G3 Part 3, #82): how learned
+values reach `to_apply`, the last item of the decision. Written on Tomas's
+decision of 2026-11-27, in the docs
 cleanup, to consolidate the records below: it states their rules as they stand
 and takes no new decision. Supersedes
 [ADR 0019](archived/0019-custom-steps-and-failure-feedback.md),
@@ -106,6 +108,16 @@ runs follow from them, is
   located a failure that came while DuckDB ran from the stage name in its
   error, each stage named after its step; that code is now in
   `old_python/src/sqlearn/` (`_step.py`, `_diagnose.py`, `_errors.py`).
+- **Amended 2026-12-18 (G3 Part 3, #82): how learned values reach
+  `to_apply`.** A dynamic step's `to_apply` is called once, with its learned
+  values as Python values (`if learned.std == 0` works there); a static
+  step's gets each as a constant expression of its exact type. The kind a
+  step learned as is recorded at `learn` and used at `apply`: an undeclared
+  step inspected static that learning finds needing a real value on another
+  column (the inspection reads its first column alone) is applied as it
+  learned, with values. A step that builds SQL text or names from learned
+  values, or needs them real on some columns only, should declare itself
+  dynamic.
 
 ## Consequences
 

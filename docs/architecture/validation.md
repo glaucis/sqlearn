@@ -190,7 +190,7 @@ counted at the value says nothing of either library near the mean, so it is kept
 only as a record. `tests/validation/test_validate_preprocessing.py` tests the
 area's rules.
 
-The old Python library's 24 runners are in `old_python/validation/`
+The old Python library's 21 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
 pipelines and the development data. They stay as reference for what each group's
