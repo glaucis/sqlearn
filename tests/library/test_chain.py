@@ -1001,9 +1001,86 @@ def test_a_step_whose_logic_turns_on_the_learned_value_matches_step_by_step():
     """Its stand-ins give one answer, its real value 0 another: learned as
     dynamic, the scaler after it learns on 0 and 1000, centre 500 and spread
     500, as learning each step alone gives. Break: trust the inspection: the
-    scaler learns on x - 0, centre 5."""
+    scaler learns on x - 0, centre 5. The first attempt's three reads ran
+    and stay in the report, in run 0; the relearn is run 1, the scaler's
+    learn run 2: three statements, three runs. Break: drop a relearn's
+    reads, or give the redo the same run: runs 2, three passes."""
     data = engine._connection().sql("SELECT * FROM (VALUES (0), (10)) v(age)")
     steps = [ZeroIsSpecial(), sq.scale.standard()]
+    report = engine.chain_learn(steps, data)
+    assert report == {
+        "runs": 3,
+        "passes": [
+            (0, 1, "step", "l01_step", "the learn stage"),
+            (0, 2, "standard", "l02_standard_mean", "the learn stage"),
+            (
+                0,
+                2,
+                "standard",
+                "l02_standard_var",
+                "the standard deviation's second pass",
+            ),
+            (1, 1, "step", "l01_step", "the learn stage"),
+            (2, 2, "standard", "l02_standard_mean", "the learn stage"),
+            (
+                2,
+                2,
+                "standard",
+                "l02_standard_var",
+                "the standard deviation's second pass",
+            ),
+        ],
+    }
+    out = relation(engine.chain_apply(steps, data))
+    assert out.fetchall() == [(-1.0,), (1.0,)]
+
+
+def test_two_steps_found_dynamic_relearn_once_each():
+    """Two steps the real values show dynamic, then a scaler over both: each
+    is found once and learned again once, five statements in all, and the
+    answer is learning each step alone: a * 100 and b * 100, each scaled to
+    -1 and 1. Break: forget a step found dynamic on the next relearn: it is
+    found again, without end, or the scaler learns on x - 0."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (0, 0), (10, 20)) v(a, b)")
+    steps = [ZeroIsSpecial(["a"]), ZeroIsSpecial(["b"]), sq.scale.standard()]
+    report = engine.chain_learn(steps, data)
+    var = "the standard deviation's second pass"
+    assert report == {
+        "runs": 5,
+        "passes": [
+            (0, 1, "step", "l01_step", "the learn stage"),
+            (0, 2, "step", "l02_step", "the learn stage"),
+            (0, 3, "standard", "l03_standard_mean", "the learn stage"),
+            (0, 3, "standard", "l03_standard_var", var),
+            (1, 1, "step", "l01_step", "the learn stage"),
+            (2, 2, "step", "l02_step", "the learn stage"),
+            (2, 3, "standard", "l03_standard_mean", "the learn stage"),
+            (2, 3, "standard", "l03_standard_var", var),
+            (3, 2, "step", "l02_step", "the learn stage"),
+            (4, 3, "standard", "l03_standard_mean", "the learn stage"),
+            (4, 3, "standard", "l03_standard_var", var),
+        ],
+    }
+    out = relation(engine.chain_apply(steps, data))
+    assert out.fetchall() == [(-1.0, -1.0), (1.0, 1.0)]
+
+
+class ZeroKeepsNothing(ZeroIsSpecial):
+    """ZeroIsSpecial saying it keeps none of its inputs, though it writes its
+    column back: a declaration only a dynamic step's planning trusts."""
+
+    keeps_inputs = False
+
+
+def test_a_step_found_dynamic_is_not_held_to_a_dynamic_steps_declarations():
+    """Found dynamic only when it learned, it was planned static: the
+    planner trusted none of a dynamic step's declarations for it, and after
+    its relearn every later step reads its real columns, so its
+    `keeps_inputs` is not checked (#126 G4's check is for steps planned
+    dynamic). Break: check every step dynamic as it learned: refused as a
+    keeps_inputs lie."""
+    data = engine._connection().sql("SELECT * FROM (VALUES (0), (10)) v(age)")
+    steps = [ZeroKeepsNothing(), sq.scale.standard()]
     engine.chain_learn(steps, data)
     out = relation(engine.chain_apply(steps, data))
     assert out.fetchall() == [(-1.0,), (1.0,)]

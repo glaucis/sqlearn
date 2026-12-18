@@ -1142,6 +1142,10 @@ void Walk::visit(std::size_t index, bool read_after) {
         // its columns are first known: what the planner trusted of it is
         // checked against them before any later step of the run learns on
         // them (a step learned earlier on a guess is checked after it).
+        // A step found dynamic only when it learned (`found_dynamic`) is not
+        // checked: it was planned static, so the planner trusted none of a
+        // dynamic step's declarations for it, and after its relearn every
+        // later step learns on its real columns, bound here.
         if (plan_->steps.at(index).kind == step::Kind::dynamic && known_->at(index).learned) {
             refuse_untrue(placed, schema_, stages_.frame().from);
         }
@@ -1498,14 +1502,14 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
         }
         if (const auto first = found_dynamic(built, known)) {
             // Its output in this run was built from references, so it and
-            // every step after it learn again, it as dynamic; the passes of
-            // the steps before it ran and stand.
+            // every step after it learn again, it as dynamic, in a run of
+            // their own: the statement ran, so its reads stay in the passes
+            // and the relearn costs a run.
             found.at(*first) = true;
-            std::erase_if(
-                ran, [&](const Pass &pass) { return std::cmp_greater(pass.position, *first); });
             std::ranges::move(ran, std::back_inserter(passes));
             std::fill(known.begin() + static_cast<std::ptrdiff_t>(*first), known.end(), Known{});
             safe = true;
+            ++run;
             continue;
         }
         std::ranges::move(ran, std::back_inserter(passes));

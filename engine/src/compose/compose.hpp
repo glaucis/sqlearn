@@ -196,7 +196,9 @@ struct Runs {
     int feed_run = 0;
     /// The number of runs: `feed_run + 1`, since the output needs every
     /// column. The planner's count, which learning raises, never lowers,
-    /// when a step learned or applied in a later run than planned.
+    /// when a step learned or applied in a later run than planned; a step
+    /// planned static that its real values showed dynamic learns again in a
+    /// run of its own, so each relearn costs a statement and a run.
     int count = 1;
 };
 
@@ -223,7 +225,8 @@ struct Pass {
 };
 
 /// What a chain learned: its runs as they ran (the planner's, a step
-/// deferred to a later run where the data showed its plan unsafe), every
+/// deferred to a later run where the data showed its plan unsafe, a run
+/// more for each step its real values showed dynamic), every
 /// pass of every run, and each step's values, in chain order (empty for a
 /// step that learns nothing).
 struct Learning {
@@ -231,7 +234,9 @@ struct Learning {
     /// Every read of the data a run made, in the order they ran. The passes of
     /// learning a plan the data showed unsafe, and so discarded for another,
     /// stay: they are reads that happened, and the count reports what was read,
-    /// not what the final plan would have read.
+    /// not what the final plan would have read. So do those of a run learned
+    /// again because a step's real values showed it dynamic, under that run's
+    /// number; the relearn has a number of its own.
     std::vector<Pass> passes;
     std::vector<step::Values> values;
     /// The kind each step learned as: dynamic where the data showed it so
