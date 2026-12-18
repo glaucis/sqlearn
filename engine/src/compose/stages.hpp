@@ -231,6 +231,21 @@ struct Named {
 /// @throws core::Error When the tree holds a marker.
 void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed);
 
+/// Refuse an aggregate in what `to_apply` gives (#126): `to_apply` applies a
+/// step to each row, so an aggregate there is a learn in disguise, which
+/// would collapse the rows to one. A call is an aggregate when DuckDB's
+/// catalogue says so, never by its text; a window function, or an aggregate
+/// inside one, inside a subquery or inside a lambda, is left to DuckDB.
+/// @param tree The expression.
+/// @param placed The step that gave it.
+/// @param context The connection's context, for the catalogue.
+/// @param known The calls already looked up, by qualified name.
+/// @throws core::StepError When the tree holds an aggregate.
+/// @throws duckdb::InterruptException When an interrupt is pending.
+void refuse_aggregates(const duckdb::ParsedExpression &tree, const Placed &placed,
+                       duckdb::ClientContext &context,
+                       std::unordered_map<std::string, bool> &known);
+
 /// The exact quantiles of one learn stage (ADR 0078, sort.cpp): every
 /// quantile marker `__sqlearn_quantile(x, q, method)` the stage holds learned
 /// by one sort of the present values of each distinct `x`, tagged, one window
@@ -651,9 +666,19 @@ public:
     statement(duckdb::unique_ptr<duckdb::SelectNode> select) const;
 
 private:
+    /// Refuse what an output of `to_apply` may not hold: a marker
+    /// (`refuse_markers`) or an aggregate (`refuse_aggregates`, when the
+    /// stages have a context).
+    /// @param output The output's expression.
+    /// @param placed The step that gave it.
+    void refuse_in_output(const duckdb::ParsedExpression &output, const Placed &placed);
+
     duckdb::ClientContext *context_;
     duckdb::CommonTableExpressionMap ctes_;
     Frame frame_;
+    /// Each call `to_apply` gave, by qualified name: whether it is an
+    /// aggregate (`refuse_aggregates`).
+    std::unordered_map<std::string, bool> aggregates_;
 };
 
 /// Return the first column a step reads that does not reach it.

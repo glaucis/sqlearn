@@ -28,6 +28,7 @@
 #include "duckdb/parser/literal.hpp"
 #include "duckdb/parser/parsed_data/copy_info.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
+#include "duckdb/parser/parser_options.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/sql_statement.hpp"
@@ -958,6 +959,37 @@ TEST_CASE("write out of memory says the steps were applying", "[compose][apply][
         CHECK(!failed.sorts());
         CHECK(failed.duckdb().starts_with("Out of Memory Error: "));
     }
+}
+
+TEST_CASE("an aggregate in a step's output is refused, a window function is not",
+          "[compose][apply]") {
+    // #126: to_apply applies a step to each row; an aggregate there would
+    // collapse the rows to one, silently. Found by DuckDB's catalogue.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (3.0)) t(x)");
+    const std::vector<Values> none{{}};
+    std::vector<sq::expr::Tree> args;
+    args.push_back(sq::expr::column("x"));
+    const Broken aggregate(sq::expr::call("max", std::move(args)));
+    const std::vector<const sq::step::Step *> steps{&aggregate};
+    try {
+        (void)sq::compose::apply_chain(con, input, steps, none);
+        FAIL("the aggregate was not refused");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 1);
+        CHECK(std::string(error.what()) == "broken (step 1) returns an aggregate from its "
+                                           "to_apply(), max(), which would collapse the rows "
+                                           "to one.");
+    }
+
+    auto window = sq::expr::parse("sum(x) OVER ()", duckdb::ParserOptions::Builtin());
+    const Broken windowed(std::move(window));
+    const std::vector<const sq::step::Step *> allowed{&windowed};
+    const auto statement = sq::compose::apply_chain(con, input, allowed, none);
+    REQUIRE(statement);
+    CHECK_NOTHROW(sq::compose::apply_sql(*statement, con));
 }
 
 TEST_CASE("a step's output DuckDB refuses is named once the apply query is refused",

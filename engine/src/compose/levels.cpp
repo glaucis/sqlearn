@@ -591,4 +591,58 @@ void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed) 
     }
 }
 
+void refuse_aggregates(const duckdb::ParsedExpression &tree, const Placed &placed,
+                       duckdb::ClientContext &context,
+                       std::unordered_map<std::string, bool> &known) {
+    const auto is_aggregate = [&](const duckdb::FunctionExpression &call) {
+        const auto &qualified = call.GetQualifiedName();
+        const std::string key = qualified.ToString();
+        if (const auto found = known.find(key); found != known.end()) {
+            return found->second;
+        }
+        // As Levels::aggregate: an interrupt pending is the user's, taken
+        // here, never cleared by the lookup's own transaction.
+        if (context.IsInterrupted()) {
+            context.ClearInterrupt();
+            throw duckdb::InterruptException();
+        }
+        bool found = false;
+        context.RunFunctionInTransaction([&] {
+            const auto entry = duckdb::Catalog::GetEntry(
+                context,
+                duckdb::EntryLookupInfo(duckdb::CatalogType::SCALAR_FUNCTION_ENTRY, qualified),
+                duckdb::OnEntryNotFound::RETURN_NULL);
+            found = entry && entry->type == duckdb::CatalogType::AGGREGATE_FUNCTION_ENTRY;
+        });
+        known.emplace(key, found);
+        return found;
+    };
+    std::vector<const duckdb::ParsedExpression *> stack{&tree};
+    while (!stack.empty()) {
+        const duckdb::ParsedExpression &node = *stack.back();
+        stack.pop_back();
+        const auto kind = node.GetExpressionClass();
+        if (kind == duckdb::ExpressionClass::WINDOW || kind == duckdb::ExpressionClass::SUBQUERY ||
+            kind == duckdb::ExpressionClass::LAMBDA) {
+            continue;
+        }
+        if (kind == duckdb::ExpressionClass::FUNCTION) {
+            const auto &call = node.Cast<duckdb::FunctionExpression>();
+            if (is_aggregate(call)) {
+                throw core::StepError(
+                    std::format("{} (step {}) returns an aggregate from its to_apply(), {}(), "
+                                "which would collapse the rows to one.",
+                                placed.name, placed.position, call.GetQualifiedName().ToString()),
+                    "to_apply applies the step to each row; a value computed over the whole "
+                    "column is a learned value.",
+                    "learn it in to_learn and read it from learned, as {'top': "
+                    "sq.agg.max(x)} and x - learned.top.",
+                    placed.name, placed.position);
+            }
+        }
+        duckdb::ParsedExpressionIterator::EnumerateChildren(
+            node, [&stack](const duckdb::ParsedExpression &child) { stack.push_back(&child); });
+    }
+}
+
 } // namespace sq::compose::detail

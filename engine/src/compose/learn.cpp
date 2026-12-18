@@ -403,6 +403,13 @@ std::optional<LearnStage> Stages::learn(const Placed &placed, const ToLearn &lea
     return made;
 }
 
+void Stages::refuse_in_output(const duckdb::ParsedExpression &output, const Placed &placed) {
+    refuse_markers(output, placed);
+    if (context_ != nullptr) {
+        refuse_aggregates(output, placed, *context_, aggregates_);
+    }
+}
+
 void Stages::apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
                    const std::optional<std::string> &join, Answers *answers) {
     // The answers of this stage's columns, the kept ones reused.
@@ -445,7 +452,7 @@ void Stages::apply(const Placed &placed, const std::function<step::Learned(std::
                  return step::labelled(answer(field, values), placed.name, keep,
                                        placed.step->suffix());
              })) {
-            refuse_markers(*output.expression, placed);
+            refuse_in_output(*output.expression, placed);
             named.push_back({.column = field.name,
                              .label = output.label,
                              .place = at,

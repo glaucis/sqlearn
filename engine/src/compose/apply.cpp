@@ -83,7 +83,9 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
                                  .columns = {},
                                  .schema = {}});
     }
-    detail::Stages stages(input, nullptr);
+    // The context looks up whether a call `to_apply` gave is an aggregate;
+    // nothing here learns.
+    detail::Stages stages(input, con.context.get());
     step::Schema schema = input.schema;
     auto own = values.begin();
     auto kind = kinds.begin();

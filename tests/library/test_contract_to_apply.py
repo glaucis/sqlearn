@@ -111,13 +111,11 @@ def test_to_apply_returning_no_expression_is_refused(returned):
 
 
 # Expressions DuckDB takes in a SELECT: each gives the step-by-step answer.
-# ASSUMPTION for each, pinned: `*` expands in the column's place, an
-# aggregate collapses the rows to one (a learn in disguise, as the step
-# alone does), a window function reads the rows in DuckDB's order (#116),
-# and random() draws on each read of the lazy relation.
+# ASSUMPTION for each, pinned: `*` expands in the column's place, a window
+# function reads the rows in DuckDB's order (#116), and random() draws on
+# each read of the lazy relation.
 TAKEN = {
     "a star": (lambda x, learned: duckdb.StarExpression(), ["a"]),
-    "an aggregate on every column": (lambda x, learned: sq.agg.max(x), None),
     "a window function": (lambda x, learned: SQL(f"sum({x}) OVER ()"), ["a"]),
     "another input column": (
         lambda x, learned: x + duckdb.ColumnExpression("b"),
@@ -128,8 +126,8 @@ TAKEN = {
 
 @pytest.mark.parametrize("name", list(TAKEN))
 def test_to_apply_returning_an_expression_duckdb_takes_learns_step_by_step(name):
-    """A star, an aggregate on every column, a window function, or an
-    expression reading another input column: the step-by-step answer, a
+    """A star, a window function, or an expression reading another input
+    column: the step-by-step answer, a
     later step learning on what it gives. Break: apply each column's
     expression alone, with no other column in reach: `b` is not found."""
     source = numbers()
@@ -138,17 +136,28 @@ def test_to_apply_returning_an_expression_duckdb_takes_learns_step_by_step(name)
     assert_step_by_step(lambda: [sq.scale.standard(), cls(cols=cols), Seen()], source)
 
 
-def test_to_apply_returning_an_aggregate_beside_a_plain_column_is_refused():
-    """An aggregate on `a` while `b` passes through: DuckDB refuses the
-    mix, and sqlearn names the step and its position. Break: let DuckDB's
-    binder error through."""
+@pytest.mark.parametrize(
+    ("to_apply", "cols"),
+    [
+        (lambda x, learned: sq.agg.max(x), None),
+        (lambda x, learned: sq.agg.max(x), ["a"]),
+        (lambda x, learned: x - SQL(f"avg({x})"), None),
+        (lambda x, learned: {"": x, "m": SQL(f"max({x})")}, None),
+    ],
+    ids=["on every column", "beside a plain column", "inside", "as one output"],
+)
+def test_to_apply_returning_an_aggregate_is_refused(to_apply, cols):
+    """An aggregate in `to_apply`'s answer, on every column (it would
+    collapse the rows to one), beside a plain column, inside an expression
+    or as one of several outputs: a learn in disguise, refused naming the
+    step, its position and the aggregate, whatever else the stage holds
+    (controller's ruling). A window function stays allowed. Break: let it
+    through: on every column the rows collapse to one, silently."""
     assert_refused(
-        learn_and_apply_last(
-            applying(lambda x, learned: sq.agg.max(x)), numbers(), cols=["a"]
-        ),
+        learn_and_apply_last(applying(to_apply), numbers(), cols=cols),
         step="step",
         position=2,
-        says="GROUP BY",
+        says="returns an aggregate",
     )
 
 
