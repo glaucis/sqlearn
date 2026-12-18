@@ -25,25 +25,26 @@ from hypothesis import event, given
 from hypothesis import strategies as st
 
 from tests.library._contract import (
-    assert_same_rows,
     engine,
     fresh_session,  # noqa: F401 - autouse fixture
     relation,
 )
 from tests.library._contract_strategies import (
-    CATEGORY,
+    COLUMNS,
     NUMBERS,
     ORDINARY,
     Outcome,
     Row,
     Spec,
     alone,
+    assert_same_values,
     bounded,
     builtin_specs,
     chained,
     examples,
     make_step,
     rows,
+    seeded,
     user_specs,
     write,
 )
@@ -53,16 +54,15 @@ FULL = examples(400)
 
 # Honest, deterministic users' steps that never raise: the properties are
 # about answers, so the chains are drawn to give one.
-# Each shape an honest step may not have, and the one it gets instead: not
-# deterministic, or returning no output.
-HONEST_SHAPE = {"ticking": "shift", "none": "identity", "number": "doubled"}
-_honest = user_specs(lying=False).map(
+# The shape an honest step may not have, and the one it gets instead: not
+# deterministic.
+HONEST_SHAPE = {"ticking": "shift"}
+# The shape mapped before the declaration is made true, so a static
+# declaration drawn with `ticking` stays (as `shift`).
+_honest = user_specs(lying=False, clean=True, shapes=HONEST_SHAPE).map(
+    # Learned names that follow a column's name are not renamed with it.
     lambda spec: replace(
-        spec,
-        raise_on=None,
-        # Learned names that follow a column's name are not renamed with it.
-        learns="max" if spec.learns == "per column" else spec.learns,
-        applies=HONEST_SHAPE.get(spec.applies, spec.applies),
+        spec, learns="max" if spec.learns == "per column" else spec.learns
     )
 )
 _chains = st.lists(st.one_of(_honest, _honest, builtin_specs()), min_size=1, max_size=6)
@@ -93,7 +93,8 @@ def assert_same_answer(one: Outcome, other: Outcome) -> str:
     for mine, theirs in zip(one.steps, other.steps, strict=True):
         assert learned(mine) == learned(theirs)
     assert one.columns == other.columns
-    assert_same_rows(one.rows or [], other.rows or [])
+    assert one.types == other.types
+    assert_same_values(one.rows or [], other.rows or [])
     return "answered alike"
 
 
@@ -118,9 +119,13 @@ def check_declared_kind(specs: list[Spec], table: list[Row]) -> str:
     """Property 1 on one example."""
     source = write(table)
     base = chained(specs, source)
+    declared = chained(declared_true_kinds(specs, source), source)
     if base.refusal is not None:
-        return "base refused"
-    return assert_same_answer(base, chained(declared_true_kinds(specs, source), source))
+        # Which of two faults a chain names first is not kept (Part 2's
+        # ruling, `refused_by_the_rule`): refused, at any step.
+        assert declared.refusal is not None, base.refusal
+        return "refused alike"
+    return assert_same_answer(base, declared)
 
 
 @BY_CHANGE
@@ -132,11 +137,15 @@ def test_declaring_a_steps_true_kind_changes_no_answer(specs, table):
 
 
 @pytest.mark.slow
-@FULL
-@given(_chains, _data)
-def test_declaring_a_steps_true_kind_changes_no_answer_in_many_chains(specs, table):
-    """The same, in the full tier."""
-    event(bounded(lambda: check_declared_kind(specs, table)))
+def test_declaring_a_steps_true_kind_changes_no_answer_in_many_chains():
+    """The same, in the full tier, from a seed written first."""
+
+    @FULL
+    @given(_chains, _data)
+    def each(specs, table):
+        event(bounded(lambda: check_declared_kind(specs, table)))
+
+    seeded(each)
 
 
 # 2. Splitting a chain.
@@ -155,7 +164,7 @@ def check_split(specs: list[Spec], at: int, table: list[Row]) -> str:
     relation(engine.chain_apply(first.steps, source)).create(middle)
     rest = chained(specs[at:], middle)
     assert rest.refusal is None, rest.refusal
-    split = Outcome(first.steps + rest.steps, rest.columns, rest.rows)
+    split = Outcome(first.steps + rest.steps, rest.columns, rest.rows, rest.types)
     return assert_same_answer(whole, split)
 
 
@@ -176,12 +185,16 @@ def test_splitting_a_chain_and_writing_the_middle_changes_no_learned_value(
 
 
 @pytest.mark.slow
-@FULL
-@given(_splittable, _data)
-def test_splitting_many_chains_changes_no_learned_value(split, table):
-    """The same, in the full tier."""
-    specs, at = split
-    event(bounded(lambda: check_split(specs, at, table)))
+def test_splitting_many_chains_changes_no_learned_value():
+    """The same, in the full tier, from a seed written first."""
+
+    @FULL
+    @given(_splittable, _data)
+    def each(split, table):
+        specs, at = split
+        event(bounded(lambda: check_split(specs, at, table)))
+
+    seeded(each)
 
 
 # 3. Renaming the columns.
@@ -207,7 +220,7 @@ def check_renamed(specs: list[Spec], table: list[Row]) -> str:
         replace(spec, cols=None if spec.cols is None else RENAMED[spec.cols])
         for spec in specs
     ]
-    names = [RENAMED[name] for name in (*NUMBERS, CATEGORY)]
+    names = [renamed(name) for name in COLUMNS]
     other = chained(other_specs, write(table, names))
     if base.refusal is not None:
         # Which of two faults a chain names first is not kept (Part 2's
@@ -218,7 +231,8 @@ def check_renamed(specs: list[Spec], table: list[Row]) -> str:
     for mine, theirs in zip(base.steps, other.steps, strict=True):
         assert learned(mine, renamed) == learned(theirs)
     assert [renamed(name) for name in base.columns or []] == other.columns
-    assert_same_rows(base.rows or [], other.rows or [])
+    assert base.types == other.types
+    assert_same_values(base.rows or [], other.rows or [])
     return "answered alike"
 
 
@@ -231,11 +245,15 @@ def test_renaming_the_columns_consistently_renames_the_answer(specs, table):
 
 
 @pytest.mark.slow
-@FULL
-@given(_chains, _data)
-def test_renaming_the_columns_of_many_chains_renames_the_answer(specs, table):
-    """The same, in the full tier."""
-    event(bounded(lambda: check_renamed(specs, table)))
+def test_renaming_the_columns_of_many_chains_renames_the_answer():
+    """The same, in the full tier, from a seed written first."""
+
+    @FULL
+    @given(_chains, _data)
+    def each(specs, table):
+        event(bounded(lambda: check_renamed(specs, table)))
+
+    seeded(each)
 
 
 # 4. Inserting a step that returns its column unchanged.
@@ -256,7 +274,10 @@ def check_inserted(specs: list[Spec], at: int, table: list[Row]) -> str:
         return "refused alike"
     assert longer.refusal is None, longer.refusal
     without = Outcome(
-        longer.steps[:at] + longer.steps[at + 1 :], longer.columns, longer.rows
+        longer.steps[:at] + longer.steps[at + 1 :],
+        longer.columns,
+        longer.rows,
+        longer.types,
     )
     return assert_same_answer(base, without)
 
@@ -278,12 +299,16 @@ def test_inserting_a_step_returning_its_column_unchanged_changes_no_value(
 
 
 @pytest.mark.slow
-@FULL
-@given(_insertable, _data)
-def test_inserting_an_unchanging_step_in_many_chains_changes_no_value(insert, table):
-    """The same, in the full tier."""
-    specs, at = insert
-    event(bounded(lambda: check_inserted(specs, at, table)))
+def test_inserting_an_unchanging_step_in_many_chains_changes_no_value():
+    """The same, in the full tier, from a seed written first."""
+
+    @FULL
+    @given(_insertable, _data)
+    def each(insert, table):
+        specs, at = insert
+        event(bounded(lambda: check_inserted(specs, at, table)))
+
+    seeded(each)
 
 
 # 5. Swapping two independent steps.
@@ -324,7 +349,7 @@ def check_swapped(specs: list[Spec], at: int, table: list[Row]) -> str:
         return "refused alike"
     assert swapped.refusal is None, swapped.refusal
     back = Outcome([swapped.steps[order.index(k)] for k in range(len(specs))])
-    back.columns, back.rows = swapped.columns, swapped.rows
+    back.columns, back.rows, back.types = swapped.columns, swapped.rows, swapped.types
     return assert_same_answer(base, back)
 
 
@@ -338,9 +363,13 @@ def test_swapping_two_independent_steps_changes_no_value(swap, table):
 
 
 @pytest.mark.slow
-@FULL
-@given(_swappable(), _data)
-def test_swapping_independent_steps_in_many_chains_changes_no_value(swap, table):
-    """The same, in the full tier."""
-    specs, at = swap
-    event(bounded(lambda: check_swapped(specs, at, table)))
+def test_swapping_independent_steps_in_many_chains_changes_no_value():
+    """The same, in the full tier, from a seed written first."""
+
+    @FULL
+    @given(_swappable(), _data)
+    def each(swap, table):
+        specs, at = swap
+        event(bounded(lambda: check_swapped(specs, at, table)))
+
+    seeded(each)

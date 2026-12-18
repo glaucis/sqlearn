@@ -5,9 +5,10 @@ rule by `judge` (the step-by-step answer, or a refusal naming the step and
 its position), each bounded, a failing chain shrunk to its smallest.
 
 By change the examples are derandomized: every place runs the same ones,
-and a failure replays as it is. The full tier draws new ones; Hypothesis
-prints the failing chain and a `@reproduce_failure` blob to replay it
-(`print_blob`), and `--hypothesis-seed` replays a whole run.
+and a failure replays as it is. The full tier draws new ones from a seed
+it writes to the real stderr first (`seeded`), so a run the hang bound
+ends replays with `SQ_HYPOTHESIS_SEED`; a failing example prints its chain
+and a `@reproduce_failure` blob (`print_blob`).
 """
 
 import pytest
@@ -18,10 +19,12 @@ from tests.library._contract_strategies import (
     Row,
     Spec,
     bounded,
+    chained,
     chains,
     data,
     examples,
     judge,
+    seeded,
     write,
 )
 
@@ -30,6 +33,8 @@ from tests.library._contract_strategies import (
 # 40 s on the Mac).
 BY_CHANGE = examples(200, derandomize=True)
 FULL = examples(1500)
+
+ONE_ROW: list[Row] = [(1.0, 2.0, 4.0, "x")]
 
 
 def run(specs: list[Spec], table: list[Row]) -> None:
@@ -40,27 +45,49 @@ def run(specs: list[Spec], table: list[Row]) -> None:
 @BY_CHANGE
 @given(chains(), data())
 # Each user's step's declaration once, and the cases the rulings part.
-@example([Spec(declared="static", applies="named")], [(1.0, 2.0, "x")])
-@example([Spec(declared="none", applies="ticking")], [(1.0, 2.0, "x")])
-@example(
-    [Spec(declared="dynamic", applies="ticking"), Spec(builtin="scale")],
-    [(1.0, 2.0, "x")],
-)
+@example([Spec(declared="static", applies="named")], ONE_ROW)
+@example([Spec(declared="none", applies="ticking")], ONE_ROW)
 @example(
     [Spec(declared="creates lie", applies="named", cols="a"), Spec(builtin="scale")],
-    [(1.0, 2.0, "x"), (3.0, 4.0, "y")],
+    [(1.0, 2.0, 4.0, "x"), (3.0, 4.0, 5.0, "y")],
 )
-@example([Spec(changes_after_learn=True), Spec(builtin="onehot")], [(1.0, 2.0, "x")])
+@example([Spec(changes_after_learn=True), Spec(builtin="onehot")], ONE_ROW)
 @example([Spec(builtin="onehot"), Spec(applies="named")], [])
+@example([Spec(cols="a", applies="clash")], ONE_ROW)
+@example([Spec(learns="an expression")], ONE_ROW)
+@example([Spec(learns="nothing", applies="{}")], ONE_ROW)
 def test_generated_chains_of_users_steps_end_by_the_rule(specs, table):
     """Every generated chain ends in the step-by-step answer or a refusal
     naming the step and its position."""
     run(specs, table)
 
 
+def test_a_ticking_step_declared_dynamic_is_refused_at_its_position():
+    """A step declared dynamic answering its stand-ins differently on each
+    call, after a built-in step: refused as nondeterministic, naming it at
+    its position (#126, the repeat of a declared dynamic step). Break:
+    trust `dynamic = True` unasked: it answers, frozen at its first call."""
+
+    def work() -> str:
+        refused = chained(
+            [Spec(declared="dynamic", applies="ticking"), Spec(builtin="scale")],
+            write(ONE_ROW),
+        )
+        assert refused.position == 1, refused.refusal
+        assert "gave two different answers" in str(refused.refusal)
+        return "refused"
+
+    bounded(work)
+
+
 @pytest.mark.slow
-@FULL
-@given(chains(), data())
-def test_many_generated_chains_of_users_steps_end_by_the_rule(specs, table):
-    """The same, many more chains, in the full tier."""
-    run(specs, table)
+def test_many_generated_chains_of_users_steps_end_by_the_rule():
+    """The same, many more chains, from a seed written first, in the full
+    tier."""
+
+    @FULL
+    @given(chains(), data())
+    def each(specs, table):
+        run(specs, table)
+
+    seeded(each)

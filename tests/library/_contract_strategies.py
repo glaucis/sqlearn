@@ -14,18 +14,22 @@ fresh objects.
 import faulthandler
 import itertools
 import math
+import os
+import random
+import re
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from duckdb import sqltypes
-from hypothesis import HealthCheck, settings
+from hypothesis import HealthCheck, seed, settings
 from hypothesis import strategies as st
 
 import sqlearn as sq
 from sqlearn.errors import InternalError, SqlearnError, StepError
 from tests.library import _contract as contract
-from tests.library._contract import HANG_BOUND, assert_same_rows, engine, relation
+from tests.library._contract import HANG_BOUND, engine, relation
 
 # One example's bound: past it every thread's traceback goes to stderr and
 # the process exits, so a hung example fails the target, named by its
@@ -55,9 +59,12 @@ _TICKS = itertools.count()
 # The tables written, numbered across the process.
 _TABLES = itertools.count()
 
-# The data's columns: two numbers and a category.
+# The data's columns: two numbers a step may be given, a third named as a
+# step's output over `a` labelled `b` would be (`a_b`), and a category.
 NUMBERS = ("a", "b")
+CLASHING = "a_b"
 CATEGORY = "c"
+COLUMNS = (*NUMBERS, CLASHING, CATEGORY)
 
 # Group D's edge values of a number: NULL, both zeros, NaN, both
 # infinities, a huge value and ordinary ones.
@@ -78,9 +85,13 @@ ORDINARY: tuple[float | None, ...] = (None, 0.0, -0.0, 1.5, -2.0, 3.0, 7.25)
 
 # The user's steps' shapes.
 LEARNS = ("max", "mean", "count", "two", "per column", "nothing")
-# Shapes reading a learned value, and the two that need none.
+# What a `to_learn` returns that is no mapping of names to aggregates.
+LEARNS_GARBAGE = ("None", "a list", "an expression", "an int")
+# Shapes reading a learned value, and those that need none.
 APPLIES_READING = ("shift", "python", "branch", "named", "pair", "ticking")
-APPLIES_PLAIN = ("identity", "doubled", "none", "number")
+APPLIES_PLAIN = ("identity", "doubled", "clash", "same name")
+# What a `to_apply` returns that is no output.
+APPLIES_GARBAGE = ("None", "an int", "an object", "{}")
 # How a step declares its kind: nothing, `static = True`, `dynamic = True`,
 # or a dynamic step lying about the columns it makes.
 DECLARED = ("none", "static", "dynamic", "creates lie", "keeps lie")
@@ -115,20 +126,22 @@ class Spec:
         """Whether the step declares what its columns are not."""
         return self.declared in LIES
 
-    @property
-    def frozen_nondeterministic(self) -> bool:
-        """Whether the step is not deterministic and nothing repeats a call
-        to see it: a dynamic step ticking, declared so or found so. Learn
-        keeps its first real answer (Task 5's ruling), so `apply` gives what
-        learn froze, never the step-by-step oracle's own call.
-
-        A step learning other names on other columns ("per column") raises
-        on the inspection's stand-ins, whose column is named otherwise:
-        two raises are one answer, so it is dynamic, never repeated (Task
-        4's ruling), whatever it declares.
+    def frozen_at(self, position: int) -> bool:
+        """Whether the step at `position` (from 1) is not deterministic and
+        nothing sees it, so learn keeps its first real answer (Task 5's
+        freeze; KNOWN, #134): an undeclared or static step ticking that
+        learns other names on other columns ("per column"), after the
+        first place. There the inspection may ask a stand-in column named
+        `x` (no column of a known type reaches it), on which `learned.top`
+        raises twice: one answer, so dynamic, never repeated (Task 4's
+        ruling). At the first place it sees the real column; a step
+        declared dynamic is asked on the real columns at learn (#126).
         """
-        return self.applies == "ticking" and (
-            self.declared in ("dynamic", *LIES) or self.learns == "per column"
+        return (
+            self.applies == "ticking"
+            and self.learns == "per column"
+            and self.declared in ("none", "static")
+            and position > 1
         )
 
 
@@ -172,6 +185,14 @@ class Grammar(sq.Step):
         if self.learns == "per column":
             # Other names on each column: `top` on the first number alone.
             return {"top" if str(x) == f'"{NUMBERS[0]}"' else "other": sq.agg.max(x)}
+        if self.learns == "None":
+            return None
+        if self.learns == "a list":
+            return [sq.agg.max(x)]
+        if self.learns == "an expression":
+            return sq.agg.max(x)
+        if self.learns == "an int":
+            return 5
         return {}
 
     def to_apply(self, x, learned):
@@ -181,10 +202,20 @@ class Grammar(sq.Step):
             return x
         if shape == "doubled":
             return x * 2
-        if shape == "none":
+        if shape == "clash":
+            # Over `a`, the output `a_b`: a column of the data's own name.
+            return {"b": x * 2}
+        if shape == "same name":
+            # An output named as the column itself, beside another.
+            return {"": x, "lo": x * 3}
+        if shape == "None":
             return None
-        if shape == "number":
+        if shape == "an int":
             return 5
+        if shape == "an object":
+            return object()
+        if shape == "{}":
+            return {}
         top = learned.top
         if shape == "shift":
             return x - top + sq.fn.const(self.offset)
@@ -269,27 +300,42 @@ BUILTINS = ("scale", "impute mean", "impute median", "indicator", "onehot")
 
 
 @st.composite
-def user_specs(draw: st.DrawFn, *, lying: bool = True) -> Spec:
-    """Draw a user's step from #126's knobs; with `lying` false, every
-    declaration true."""
+def user_specs(
+    draw: st.DrawFn,
+    *,
+    lying: bool = True,
+    clean: bool = False,
+    shapes: dict[str, str] | None = None,
+) -> Spec:
+    """Draw a user's step from #126's knobs.
+
+    With `lying` false every declaration is true; with `clean` it never
+    raises on a column and returns no garbage; `shapes` maps a drawn
+    `to_apply` shape to the one used, before the declaration is made true.
+    """
+    # What a step returns that is no output, once in eight draws each.
     learns = draw(st.sampled_from(LEARNS))
-    # What a step returns that is no output, once in eight draws.
-    garbage = draw(st.integers(0, 7)) == 0
-    plain = APPLIES_PLAIN[2:] if garbage else APPLIES_PLAIN[:2]
-    shapes = plain if learns == "nothing" or garbage else APPLIES_READING + plain
-    applies = draw(st.sampled_from(shapes))
+    if not clean and draw(st.integers(0, 7)) == 0:
+        learns = draw(st.sampled_from(LEARNS_GARBAGE))
+    plain = (
+        APPLIES_GARBAGE if not clean and draw(st.integers(0, 7)) == 0 else APPLIES_PLAIN
+    )
+    reads = learns not in ("nothing", *LEARNS_GARBAGE) and plain is APPLIES_PLAIN
+    applies = draw(st.sampled_from(APPLIES_READING + plain if reads else plain))
+    applies = (shapes or {}).get(applies, applies)
     # The honest declarations three times as often as the lies.
     honest = DECLARED[:3] * 2
     declared = draw(st.sampled_from(honest + LIES if lying else honest))
     if not lying and declared == "static" and applies in VALUE_DEPENDENT:
         # Honest: such a step is not static.
         declared = "none"
+    raise_on = None if clean else draw(st.sampled_from((None,) * 6 + NUMBERS))
     return Spec(
         cols=draw(st.sampled_from((None, *NUMBERS))),
         declared=declared,
         learns=learns,
         applies=applies,
-        raise_on=draw(st.sampled_from((None,) * 6 + NUMBERS)),
+        raise_on=raise_on,
         changes_after_learn=draw(st.booleans()),
         keep=draw(st.sampled_from((False, False, True))),
     )
@@ -306,22 +352,31 @@ def builtin_specs(draw: st.DrawFn) -> Spec:
 
 
 def chains(*, min_size: int = 1, max_size: int = 8) -> st.SearchStrategy[list[Spec]]:
-    """Users' steps mixed with built-in ones, users' steps twice as often."""
-    one = st.one_of(user_specs(), user_specs(), builtin_specs())
-    return st.lists(one, min_size=min_size, max_size=max_size)
+    """Users' steps mixed with built-in ones, users' steps twice as often;
+    half the chains clean (no step raising on a column, no garbage), so
+    more of them reach the step-by-step comparison of every value."""
+
+    def of(clean: bool) -> st.SearchStrategy[list[Spec]]:
+        user = user_specs(clean=clean)
+        one = st.one_of(user, user, builtin_specs())
+        return st.lists(one, min_size=min_size, max_size=max_size)
+
+    return st.booleans().flatmap(of)
 
 
-Row = tuple[float | None, float | None, str | None]
+Row = tuple[float | None, float | None, float | None, str | None]
 
 
 def rows(
     values: Sequence[float | None] = EDGES, *, min_size: int = 0
 ) -> st.SearchStrategy[list[Row]]:
-    """`min_size` to five rows of two numbers drawn from `values` and a
+    """`min_size` to five rows of three numbers drawn from `values` and a
     category."""
     number = st.sampled_from(values)
     category = st.sampled_from(("x", "y", None))
-    return st.lists(st.tuples(number, number, category), min_size=min_size, max_size=5)
+    return st.lists(
+        st.tuples(number, number, number, category), min_size=min_size, max_size=5
+    )
 
 
 def data() -> st.SearchStrategy[list[Row]]:
@@ -340,15 +395,15 @@ def _literal(value: object) -> str:
     return f"'{value}'"
 
 
-def write(data: Sequence[Row], names: Sequence[str] = (*NUMBERS, CATEGORY)) -> str:
-    """Write `data` to a new table, columns `names` (DOUBLE, DOUBLE,
+def write(data: Sequence[Row], names: Sequence[str] = COLUMNS) -> str:
+    """Write `data` to a new table, columns `names` (three DOUBLE, one
     VARCHAR), and return the table's name."""
     table = f"g_{next(_TABLES)}"
     quoted = ['"' + name.replace('"', '""') + '"' for name in names]
     con = engine._connection()
     con.execute(
-        f'CREATE TABLE "{table}" '
-        f"({quoted[0]} DOUBLE, {quoted[1]} DOUBLE, {quoted[2]} VARCHAR)"
+        f'CREATE TABLE "{table}" ({quoted[0]} DOUBLE, {quoted[1]} DOUBLE, '
+        f"{quoted[2]} DOUBLE, {quoted[3]} VARCHAR)"
     )
     for row in data:
         con.execute(f'INSERT INTO "{table}" VALUES ({", ".join(map(_literal, row))})')
@@ -367,6 +422,8 @@ class Outcome:
     steps: list[Any]
     columns: list[str] | None = None
     rows: list[tuple[object, ...]] | None = None
+    # The output's types, as DuckDB names them.
+    types: list[str] | None = None
     refusal: SqlearnError | None = None
     position: int | None = None
     # The oracle's tables reaching each step it learned.
@@ -408,7 +465,12 @@ def chained(specs: Sequence[Spec], source: str) -> Outcome:
         engine.chain_learn(steps, source)
         change_after_learn(specs, steps)
         out = relation(engine.chain_apply(steps, source))
-        return Outcome(steps, columns=out.columns, rows=out.fetchall())
+        return Outcome(
+            steps,
+            columns=out.columns,
+            rows=out.fetchall(),
+            types=list(map(str, out.types)),
+        )
     except SqlearnError as error:
         return Outcome(steps, refusal=error, position=check_refusal(error, len(steps)))
 
@@ -431,7 +493,57 @@ def alone(specs: Sequence[Spec], source: str) -> Outcome:
             return Outcome(steps, refusal=error, position=at, reaching=reaching)
         current = table
     out = engine._connection().sql(f'SELECT * FROM "{current}"')
-    return Outcome(steps, columns=out.columns, rows=out.fetchall(), reaching=reaching)
+    return Outcome(
+        steps,
+        columns=out.columns,
+        rows=out.fetchall(),
+        types=list(map(str, out.types)),
+        reaching=reaching,
+    )
+
+
+def said(error: BaseException | None) -> tuple[type, str]:
+    """Return a refusal's type and its message with the position it names
+    taken out (a step alone is step 1, the same step in a chain another)."""
+    return type(error), re.sub(r" \(step \d+\)", "", str(error))
+
+
+def faults(spec: Spec) -> int:
+    """Return how many faults of its own a user's step may have: raising on
+    a column, garbage from either method, ticking, declared static with
+    SQL depending on its values, a lie, a name learned on one column alone
+    read on all, and a value its Python cannot take (None, NaN or an
+    infinity met by `float`, `round` or a comparison)."""
+    if spec.builtin:
+        return 0
+    reads = spec.applies in APPLIES_READING
+    return sum(
+        (
+            spec.raise_on is not None,
+            spec.learns in LEARNS_GARBAGE,
+            spec.applies in APPLIES_GARBAGE,
+            spec.applies == "ticking",
+            spec.declared == "static" and spec.applies in VALUE_DEPENDENT,
+            spec.lies,
+            spec.learns == "per column" and reads,
+            spec.applies in ("python", "branch", "named"),
+        )
+    )
+
+
+def assert_alike(
+    one: BaseException | None, other: BaseException | None, spec: Spec | None = None
+) -> None:
+    """Assert two refusals the same: one type, one message but the
+    position. A user's step with two faults or more of its own (`faults`)
+    may be named for either, the same type (ASSUMPTION, for ADR 0103):
+    which one a learn meets first follows the column its inspection asks
+    (the real one, or a stand-in where no column of a known type reaches
+    it) and how often it was called."""
+    if said(one) == said(other):
+        return
+    assert spec is not None and faults(spec) >= 2, (one, other)
+    assert type(one) is type(other), (one, other)
 
 
 def refused_by_the_rule(
@@ -439,27 +551,51 @@ def refused_by_the_rule(
 ) -> str:
     """Hold a chain's refusal to the oracle's and return how they agree.
 
-    - The same position: refused alike.
+    - The same position: refused alike, the same type and message.
     - Earlier than the oracle, or where it answered: only a lie the chain
       sees and a step learned alone does not (Task 2's ruling).
     - Later than the oracle (ASSUMPTION, for ADR 0103): a chain asks every
       step's methods before its first statement reads the data, and tells
       the steps what they learned last step first (Part 2's ruling), so it
-      may name a later step's refusal first. The earlier step's fault is
-      not lost: the chain cut short at it is held to the same rule.
+      may name a later step's refusal first. It names that step by its own
+      name; and the earlier step's fault is not lost: the chain cut short
+      at it is held to the same rule. (The later refusal cannot be made
+      again by the step alone: the oracle stopped before the columns that
+      reach it.)
     """
-    if hand.refusal is not None and hand.position == chain.position:
-        return "refused alike"
     assert chain.position is not None, (chain.refusal, hand.refusal)
+    later = specs[chain.position - 1]
+    if hand.refusal is not None and hand.position == chain.position:
+        assert_alike(chain.refusal, hand.refusal, later)
+        return "refused alike"
     if hand.position is not None and chain.position > hand.position:
+        assert isinstance(chain.refusal, StepError), chain.refusal
+        assert chain.refusal.step == engine.step_name(make_step(later)), chain.refusal
         cut = specs[: hand.position]
         shorter = chained(cut, source)
         assert shorter.refusal is not None, f"{hand.refusal} not refused by the chain"
         refused_by_the_rule(cut, source, shorter, hand)
         return "a later step refused first"
-    assert specs[chain.position - 1].lies, (chain.refusal, hand.refusal)
+    assert later.lies, (chain.refusal, hand.refusal)
     assert "declares" in str(chain.refusal), chain.refusal
     return "a lie refused"
+
+
+def assert_same_values(
+    got: list[tuple[object, ...]], expected: list[tuple[object, ...]]
+) -> None:
+    """Assert two lists of rows the same value for value: NaN equal to NaN,
+    and a zero's sign kept."""
+    assert len(got) == len(expected), (got, expected)
+    for one, other in zip(got, expected, strict=True):
+        assert len(one) == len(other), (one, other)
+        for a, b in zip(one, other, strict=True):
+            if isinstance(a, float) and isinstance(b, float):
+                if math.isnan(a):
+                    assert math.isnan(b), (got, expected)
+                    continue
+                assert math.copysign(1.0, a) == math.copysign(1.0, b), (got, expected)
+            assert a == b, (got, expected)
 
 
 def judge(specs: Sequence[Spec], source: str) -> str:
@@ -471,9 +607,10 @@ def judge(specs: Sequence[Spec], source: str) -> str:
     - a lying step is refused only when a later step of its run reads its
       columns (Task 2), so the chain may refuse it where the oracle, which
       learns it alone, does not;
-    - a dynamic step that is not deterministic keeps its first real answer
-      (Task 5), so from it on the chain is held to its own learned values
-      and to giving one output on every apply, not to the oracle's.
+    - a step not deterministic that nothing sees (`Spec.frozen_at`) keeps
+      its first real answer (Task 5; KNOWN, #134), so from it on the chain
+      is held to its own learned values and to one output on every apply,
+      not to the oracle's.
     """
     chain = chained(specs, source)
     hand = alone(specs, source)
@@ -482,14 +619,13 @@ def judge(specs: Sequence[Spec], source: str) -> str:
     assert hand.refusal is None, (
         f"the chain answered where step by step refused: {hand.refusal}"
     )
-    # A step not deterministic that the inspection asks twice is never
-    # applied: it is refused (Task 4's repeat).
+    # A step not deterministic that a repeat asks twice is never applied:
+    # it is refused (Task 4's repeat; #126 for a step declared dynamic).
+    frozen = next((at for at, spec in enumerate(specs) if spec.frozen_at(at + 1)), None)
     assert not any(
-        spec.applies == "ticking" and not spec.frozen_nondeterministic for spec in specs
+        spec.applies == "ticking" and not spec.frozen_at(at + 1)
+        for at, spec in enumerate(specs)
     ), "a step answering differently on each call was not refused"
-    frozen = next(
-        (at for at, spec in enumerate(specs) if spec.frozen_nondeterministic), None
-    )
     held = len(specs) if frozen is None else frozen + 1
     for mine, theirs in zip(chain.steps[:held], hand.steps[:held], strict=True):
         assert repr(mine.learned) == repr(theirs.learned)
@@ -497,10 +633,11 @@ def judge(specs: Sequence[Spec], source: str) -> str:
         # The answer learn froze, the same on every apply.
         again = relation(engine.chain_apply(chain.steps, source))
         assert again.columns == chain.columns
-        assert_same_rows(again.fetchall(), chain.rows or [])
+        assert_same_values(again.fetchall(), chain.rows or [])
         return "frozen nondeterminism"
     assert chain.columns == hand.columns
-    assert_same_rows(chain.rows or [], hand.rows or [])
+    assert chain.types == hand.types
+    assert_same_values(chain.rows or [], hand.rows or [])
     return "step by step"
 
 
@@ -523,3 +660,24 @@ def arm(seconds: int) -> None:
         faulthandler.dump_traceback_later(seconds, exit=True)
     else:
         faulthandler.dump_traceback_later(seconds, exit=True, file=stderr)
+
+
+def run_seed() -> int:
+    """Return this run's seed, written to the real stderr first so a run
+    the hang bound ends replays: `SQ_HYPOTHESIS_SEED` when set (the replay),
+    else a new one."""
+    given = os.environ.get("SQ_HYPOTHESIS_SEED")
+    chosen = int(given) if given else random.SystemRandom().randrange(2**32)
+    line = (
+        f"the generated tests' seed: {chosen} (replay: SQ_HYPOTHESIS_SEED={chosen})\n"
+    )
+    stderr = contract.hang_stderr
+    os.write(stderr if stderr is not None else sys.stderr.fileno(), line.encode())
+    return chosen
+
+
+def seeded(test: Callable[[], None]) -> None:
+    """Run a Hypothesis test (its `@given` applied, no arguments left) from
+    this run's seed (`run_seed`), so a run ended by the hang bound, which
+    prints no failing example, replays as it ran."""
+    seed(run_seed())(test)()
