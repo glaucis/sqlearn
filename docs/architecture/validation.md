@@ -158,26 +158,36 @@ DuckDB's plain `avg` are measured beside it, the plain `avg` up to 119 ULPs
 off on `large`. `tests/validation/test_validate_agg.py` tests its rules.
 
 `validate_preprocessing` (`validation/sqlearn/preprocessing/`), the area of the
-built-in steps (G3, #82), one runner gathering each step's cases from the
-module beside it: so far `validate_scale`, `sq.scale.standard`'s centre and
-divisor learned from the numeric datasets, against the exact mean (`Fraction`)
-and the population standard deviation at 50 digits (mpmath), a spread of 0
-counted as 1, with scikit-learn's `StandardScaler` and numpy beside them. The
-bounds are the old runner's: 1 ULP for the centre, 2 for the divisor (ADR
-0078); the dataset with no rows is refused. Its centre on the median and
-divisor the interquartile range are held to exact `Fraction`s with
-scikit-learn's `RobustScaler` beside them (bounds 1 and 32). `validate_impute`
-holds `sq.impute`'s median and mean fill values to the exact median and mean
-(`Fraction`), 1 ULP each, with DuckDB alone, numpy, scikit-learn's
-`SimpleImputer` and pandas beside them, and its mode and constant value by
-value to `SimpleImputer`'s fills, its indicator alone to `MissingIndicator`'s
-flags and the mode with its indicator to `SimpleImputer(add_indicator=True)`'s
-columns, on numbers and text, a bound of 0; the median, the mean and the mode,
-with its indicator too, refuse no rows. `validate_onehot` compares
-`sq.encode.onehot`'s categories and every 0/1 value with scikit-learn's
-`OneHotEncoder(handle_unknown="ignore")` on the text datasets, values unseen at
-learn among them, a bound of 0; no rows are refused.
-`tests/validation/test_validate_preprocessing.py` tests the area's rules.
+built-in steps (G3, #82), one runner gathering each step's cases from the module
+beside it: so far `validate_scale`, `sq.scale.standard`'s centre and divisor
+learned from the numeric datasets, against the exact mean (`Fraction`) and the
+population standard deviation at 50 digits (mpmath), a spread of 0 counted as 1,
+with scikit-learn's `StandardScaler` and numpy beside them. The bounds are the
+old runner's: 1 ULP for the centre, 2 for the divisor (ADR 0078); the dataset
+with no rows is refused. Its centre on the median and divisor the interquartile
+range are held to exact `Fraction`s with scikit-learn's `RobustScaler` beside
+them (bounds 1 and 32). `validate_impute` holds `sq.impute`'s median and mean
+fill values to the exact median and mean (`Fraction`), 1 ULP each, with DuckDB
+alone, numpy, scikit-learn's `SimpleImputer` and pandas beside them, and its
+mode and constant value by value to `SimpleImputer`'s fills, its indicator alone
+to `MissingIndicator`'s flags and the mode with its indicator to
+`SimpleImputer(add_indicator=True)`'s columns, on numbers and text, a bound of
+0; the median, the mean and the mode, with its indicator too, refuse no rows.
+`validate_onehot` compares `sq.encode.onehot`'s categories and every 0/1 value
+with scikit-learn's `OneHotEncoder(handle_unknown="ignore")` on the text
+datasets, values unseen at learn among them, a bound of 0; no rows are refused.
+`validate_chain` runs the three as one chain, `sq.impute.median()`,
+`sq.scale.standard()` and `sq.encode.onehot()`, against scikit-learn's
+`Pipeline` of `ColumnTransformer`s of `SimpleImputer(strategy="median")`,
+`StandardScaler` and `OneHotEncoder(handle_unknown="ignore")`, learned on each
+dataset and applied to it and to unseen data: the runs and passes the chain
+reports, its scaler's centre and divisor after the fill at the scaler's bounds,
+each 0/1 column value by value at a bound of 0, and the scaled column against
+the exact answer, its worst absolute error in units of 2^-52 (the column has a
+spread of 1) within 16, scikit-learn measured beside it; a scaled value's error
+counted at the value says nothing of either library near the mean, so it is kept
+only as a record. `tests/validation/test_validate_preprocessing.py` tests the
+area's rules.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

@@ -145,6 +145,37 @@ private:
     std::vector<std::string> labels_;
 };
 
+/// A step learning nothing whose output is the expression it is given, as
+/// a broken step of ADR 0075 writes one: a column the data lacks, or a
+/// function DuckDB lacks.
+class Broken final : public sq::step::Step {
+public:
+    explicit Broken(sq::expr::Tree output) : output_(std::move(output)) {}
+
+    [[nodiscard]] std::string name() const override { return "broken"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return output_->Copy();
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+private:
+    sq::expr::Tree output_;
+};
+
 /// A step learning nothing that adds one to each column it reads, with the
 /// `keep` and `suffix` it is given.
 class Kept final : public sq::step::Step {
@@ -701,6 +732,59 @@ TEST_CASE("write refuses a folder that does not exist, naming the path", "[compo
         CHECK(message.starts_with(std::format("DuckDB could not write the file '{}'.", path)));
         CHECK(message.contains("Fix: "));
     }
+}
+
+TEST_CASE("a step's output DuckDB refuses is named once the apply query is refused",
+          "[compose][apply]") {
+    // The apply query is prepared whole; only after DuckDB refuses it is each
+    // step's stage bound alone, the last included, to name the step.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x, 'a' AS city");
+    const Kept first({"x"}, false, std::nullopt);
+    std::vector<sq::expr::Tree> args;
+    args.push_back(sq::expr::column("x"));
+    const Broken function(sq::expr::call("no_such_function", std::move(args)));
+    const Broken column(sq::expr::column("no_such_column"));
+    const std::vector<Values> none{{}, {}};
+
+    const std::vector<const sq::step::Step *> calls{&first, &function};
+    const auto statement = sq::compose::apply_chain(con, input, calls, none);
+    REQUIRE(statement);
+    REQUIRE_THROWS_AS(sq::compose::apply_sql(*statement, con), sq::core::UserError);
+    try {
+        (void)sq::compose::apply_chain(con, input, calls, none, true);
+        FAIL("the refused step was not named");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 2);
+        CHECK(std::string(error.what()) == "broken (step 2) builds SQL that DuckDB refuses.");
+        CHECK(error.why().starts_with(
+            "Catalog Error: Scalar Function with name no_such_function does not exist!"));
+        CHECK(error.fix() ==
+              "check that the step's to_learn and to_apply suit the columns it is given.");
+    }
+
+    const std::vector<const sq::step::Step *> reads{&column, &first};
+    try {
+        (void)sq::compose::apply_chain(con, input, reads, none);
+        FAIL("the missing column was not named");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 1);
+        CHECK(std::string(error.what()) ==
+              "broken (step 1) reads column 'no_such_column', which is not in the data "
+              "reaching it.");
+        CHECK(error.why() == "DuckDB says: Binder Error: Referenced column \"no_such_column\" "
+                             "not found in FROM clause!");
+        CHECK(error.fix() == "read only columns that reach the step, or add an earlier step that "
+                             "makes the column.");
+    }
+
+    // A chain DuckDB takes is bound whole as before: nothing to name.
+    const std::vector<const sq::step::Step *> fine{&first};
+    const std::vector<Values> one{{}};
+    REQUIRE(sq::compose::apply_chain(con, input, fine, one, true));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

@@ -18,6 +18,7 @@ import sqlearn as sq
 from validation import _cases
 from validation.sqlearn.preprocessing import (
     _encoders,
+    validate_chain,
     validate_impute,
     validate_onehot,
     validate_preprocessing,
@@ -247,3 +248,75 @@ def test_a_wrong_indicator_fails_the_encoders_indicators_and_no_other(monkeypatc
     }
     compared = {d for d in LABELS if d not in ("nan", "empty")} | {"blank", "unseen"}
     assert failed == {("indicators", d) for d in compared}
+
+
+def test_the_chain_is_a_case_on_every_dataset_and_none_fails(sqlearn_cases):
+    """The chain impute, scale, one-hot reports its two runs and five
+    passes, keeps its scaler's values at the scaler's bounds, and matches
+    the exact scaled values and scikit-learn's 0/1 columns on every dataset,
+    learned data and unseen alike; no rows is refused.
+    Break: the chain's runner leaves out unseen data: those cases go."""
+    chain = [c for c in sqlearn_cases if c["step"] == "chain"]
+    datasets = {d for d in NUMBERS if d != "empty"}
+    seen = {(c["dataset"], c["formula"]) for c in chain}
+    for dataset in datasets:
+        number = "select" if dataset == "reserved" else "x"
+        for formula in (
+            "runs and passes",
+            "center after the fill",
+            "scale after the fill",
+            f"{number} scaled",
+            f"{number} scaled, unseen",
+        ):
+            assert (dataset, formula) in seen, (dataset, formula)
+        indicators = [
+            c for c in chain if c["dataset"] == dataset and c["type"] == "INTEGER"
+        ]
+        assert any(c["formula"].endswith(", unseen") for c in indicators), dataset
+        assert all(c["bound_ulps"] == 0 for c in indicators), dataset
+    empty = [c for c in chain if c["dataset"] == "empty"]
+    assert [c["result"] for c in empty] == ["pass"]
+    assert empty[0]["note"].startswith("refused, as specified: StepError")
+    bounds = {c["formula"]: c["bound_ulps"] for c in chain if c["dataset"] == "small"}
+    assert bounds["center after the fill"] == 1
+    assert bounds["scale after the fill"] == 2
+    assert bounds["x scaled"] == validate_chain.BOUND
+    assert [c for c in chain if c["result"] == "fail"] == []
+
+
+def test_a_wrong_scaled_value_fails_the_chains_scaled_cases_and_no_other(
+    monkeypatch,
+):
+    """Each scaled value nudged by 1e-12 fails the chain's scaled cases on
+    every dataset with rows, and nothing else.
+    Break: the scaled case compares sqlearn with itself: nothing fails."""
+    real = validate_chain.sqlearn_side
+
+    def nudged(
+        columns: dict[str, tuple[object, ...]],
+        kinds: dict[str, str],
+        applied: list[dict[str, tuple[object, ...]]],
+    ) -> tuple[list[sq.Step], dict[str, object], list[pd.DataFrame]]:
+        """The real chain, its scaled column moved by 1e-12."""
+        steps, report, outs = real(columns, kinds, applied)
+        for frame in outs:
+            number = next(k for k, v in kinds.items() if v == "DOUBLE")
+            frame[number] = frame[number] + 1e-12
+        return steps, report, outs
+
+    monkeypatch.setattr(validate_chain, "sqlearn_side", nudged)
+    failed = {
+        (c["dataset"], c["formula"])
+        for c in validate_chain.cases()
+        if c["result"] == "fail"
+    }
+    expected = set()
+    for dataset in NUMBERS:
+        if dataset == "empty":
+            continue
+        number = "select" if dataset == "reserved" else "x"
+        expected |= {
+            (dataset, f"{number} scaled"),
+            (dataset, f"{number} scaled, unseen"),
+        }
+    assert failed == expected

@@ -2,7 +2,7 @@
 type: adr
 tags: [pipeline, static-dynamic-steps, planner, learning, sql, runs, duckdb]
 summary: "Consolidates earlier ADRs into one record on how a pipeline learns: steps are static or dynamic, the planner places each step in the earliest run its column inputs allow, and steps with no columns work on every column."
-related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0026-a-step-without-cols-works-on-every-column.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0020-column-selectors.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/architecture/overview.md, old_python/src/sqlearn/_plan.py, old_python/src/sqlearn/_compose.py]
+related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0026-a-step-without-cols-works-on-every-column.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0020-column-selectors.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/architecture/overview.md, old_python/src/sqlearn/_compose.py]
 mdindex: [type=0fc814, tags=eb1bd9, related=32e174, qmd=ab651d, summary=0e13b3]
 qmd: {metadata: {type: adr, tags: [pipeline, static-dynamic-steps, planner, learning, sql, runs, duckdb], archived: false}}
 ---
@@ -97,8 +97,9 @@ classed static or dynamic is
   learning stages to DuckDB's default or marked them `MATERIALIZED` (never
   `NOT MATERIALIZED`, never chained lazy relation objects, whose cost doubled
   with each step), and wrote steps' SQL with `duckdb.FunctionExpression` and
-  the other expression objects; its planner and compositor are now in
-  `old_python/src/sqlearn/` (`_plan.py`, `_compose.py`).
+  the other expression objects; its compositor is now in
+  `old_python/src/sqlearn/_compose.py`, its planner (`_plan.py`) deleted
+  once G3 rebuilt it in C++ (`engine/src/compose/plan.*`).
 
 ## Consequences
 

@@ -722,3 +722,118 @@ def test_a_setting_kept_under_another_name_leaves_no_identity():
     assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
     assert engine._step_kind(Encoder(["age"], mode="onehot"), ages(1)) == "dynamic"
     assert Encoder.calls == 3
+
+
+# ADR 0075's deliberately broken steps, each with the exact message it gets
+# (the old Python's tests/src/sqlearn/broken_steps.py, renamed by ADR 0102).
+
+
+def people() -> duckdb.DuckDBPyRelation:
+    """Return a relation of two people: an age and a city each."""
+    con: duckdb.DuckDBPyConnection = engine._connection()
+    relation = con.sql("SELECT * FROM (VALUES (10.0, 'b'), (20.0, 'a')) t(age, city)")
+    assert relation is not None
+    return relation
+
+
+class NeedsValues(sq.Step):
+    """A step whose `to_apply` loops over a learned list to build its pairs:
+    dynamic."""
+
+    def to_learn(self, x):
+        """Learn the distinct values."""
+        return {"cities": sq.agg.distinct(x)}
+
+    def to_apply(self, x, learned):
+        """One 0/1 column per learned city, as (label, expression) pairs."""
+        return [
+            (c, (x == sq.fn.const(c)).cast(sqltypes.INTEGER)) for c in learned.cities
+        ]
+
+
+class DeclaredStaticNeedsValues(NeedsValues):
+    """NeedsValues declared static, which it is not."""
+
+    static = True
+
+
+class BadSql(sq.Step):
+    """Applies a function DuckDB does not have."""
+
+    def to_apply(self, x, learned):
+        """Call a function that does not exist."""
+        return duckdb.FunctionExpression("no_such_function", x)
+
+
+class MissingColumn(sq.Step):
+    """Applies an expression over a column the data does not have."""
+
+    def to_apply(self, x, learned):
+        """Read a column that is not there."""
+        return duckdb.ColumnExpression("no_such_column")
+
+
+BAD_SQL_FIX = (
+    " Fix: check that the step's to_learn and to_apply suit the columns it is given."
+)
+
+
+def test_a_step_declared_static_needing_learned_values_names_them():
+    """A step declared static whose `to_apply` loops over `learned.cities`
+    to build its pairs is refused while learning, naming the value and the
+    fix. Break: trust the declaration: DuckDB's TypeError reaches the user
+    with no step named."""
+    steps = [sq.Step(), sq.Step(), DeclaredStaticNeedsValues(cols="city")]
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(steps, people())
+    assert (raised.value.step, raised.value.position) == ("step", 3)
+    assert str(raised.value) == (
+        "DeclaredStaticNeedsValues is declared static, but its to_apply loops over "
+        "learned.cities, which is only known after learning. Why: a step that "
+        "needs learned values to write its SQL is dynamic. Fix: remove static=True "
+        "(sqlearn will then detect it), or set dynamic=True."
+    )
+    # Undeclared, the same step is inspected dynamic and learns right.
+    step = NeedsValues(cols="city").learn(people())
+    out = relation(step.apply(people()))
+    assert out.columns == ["age", "city_a", "city_b"]
+    assert out.fetchall() == [(10.0, 0, 1), (20.0, 1, 0)]
+
+
+@pytest.mark.parametrize("learning", [False, True])
+def test_to_apply_returning_sql_duckdb_refuses_names_the_step(learning):
+    """A function DuckDB lacks is traced to the step that called it, last
+    in the chain when applied, or before a step that learns from it.
+    Break: leave the apply query's refusal unlocated: no step is named."""
+
+    def run() -> None:
+        """Learn the step before a scaler, or apply it after a step."""
+        if learning:
+            engine.chain_learn([BadSql(cols="age"), sq.scale.standard()], people())
+        else:
+            engine.chain_apply([sq.Step(), BadSql(cols="age")], people())
+
+    with pytest.raises(StepError) as raised:
+        run()
+    position = 1 if learning else 2
+    assert (raised.value.step, raised.value.position) == ("step", position)
+    message = str(raised.value)
+    assert message.startswith(
+        f"step (step {position}) builds SQL that DuckDB refuses. Why: Catalog "
+        "Error: Scalar Function with name no_such_function does not exist!"
+    )
+    assert message.endswith(BAD_SQL_FIX)
+
+
+def test_a_step_reading_a_missing_column_names_column_and_step():
+    """A column the data lacks is named, with the step that reads it.
+    Break: report it as any SQL DuckDB refuses: the column is not named."""
+    with pytest.raises(StepError) as raised:
+        MissingColumn(cols="age").apply(people())
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value) == (
+        "step (step 1) reads column 'no_such_column', which is not in the data "
+        "reaching it. Why: DuckDB says: Binder Error: Referenced column "
+        '"no_such_column" not found in FROM clause! Fix: read only columns that '
+        "reach the step, or add an earlier step that makes the column."
+    )

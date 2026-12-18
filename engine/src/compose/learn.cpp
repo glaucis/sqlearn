@@ -488,9 +488,27 @@ step::Schema Stages::bind(duckdb::Connection &con, const Frame &before, const st
         if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        throw core::StepError(std::format("{} (step {}) gives an output DuckDB refuses.",
+        // DuckDB names a column it cannot find in the error's own facts, not
+        // only in its text (BinderException::ColumnNotFound).
+        const auto &facts = error.ExtraInfo();
+        const auto subtype = facts.find("error_subtype");
+        const auto column = facts.find("name");
+        if (subtype != facts.end() && subtype->second == "COLUMN_NOT_FOUND" &&
+            column != facts.end()) {
+            const std::string &message = error.Message();
+            throw core::StepError(
+                std::format("{} (step {}) reads column '{}', which is not in the data reaching it.",
+                            placed.name, placed.position, column->second),
+                std::format("DuckDB says: {}", message.substr(0, message.find('\n'))),
+                "read only columns that reach the step, or add an earlier step that makes the "
+                "column.",
+                placed.name, placed.position);
+        }
+        throw core::StepError(std::format("{} (step {}) builds SQL that DuckDB refuses.",
                                           placed.name, placed.position),
-                              error.Message(), "check the expressions its to_apply returns.",
+                              error.Message(),
+                              "check that the step's to_learn and to_apply suit the columns it "
+                              "is given.",
                               placed.name, placed.position);
     }
     const auto &types = bound.types;

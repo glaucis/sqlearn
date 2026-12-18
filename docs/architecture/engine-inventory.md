@@ -59,7 +59,7 @@ confirms is its §5.3.
 | `_inputs.py` | 4 | G2: reading an input into a relation and its data key (a sign first, the hash only in doubt: ADR 0101) | Data frames handed to DuckDB | `_config.py`, `_errors.py`, `_expr.py`, `_selectors.py` | Not profiled |
 | `_step.py` | 4 | G3: the step contract the C++ steps implement | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
 | `_compose.py` | 4 | G3: the compositor, the one place SQL is rendered (ADR 0015), with the quantiles' sort (`_quantile_ctes`) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
-| `_plan.py` | 4 | G3: the run planner | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
+| `_plan.py` | 4 | Deleted: built in G3 Part 3 (`compose::plan_runs` on a graph of columns, `engine/src/compose/plan.*`; the runs and passes asserted in `tests/library/test_chain.py` and validated whole by `validate_chain`) | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
 | `_diagnose.py` | 4 | G3: the diagnosis of a failed run | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
 | `_output.py` | 4 | G3: the output kinds and writing to files | The relation or data frame handed back | `_compose.py`, `_config.py`, `_errors.py` | Not profiled |
 | `out.py` | 4 | G3: none, it re-exports | All of it: `sq.out`'s names | `_output.py` | Not profiled |

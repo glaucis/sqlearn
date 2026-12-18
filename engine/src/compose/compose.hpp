@@ -237,17 +237,21 @@ learn_statement(duckdb::Connection &con, const Input &input,
 /// @param steps The steps, in order.
 /// @param values What each step learned, in chain order, as `learn_chain`
 ///     gives it.
+/// @param bind_every Bind the last step's stage too, as every other step's
+///     is: the diagnosis after DuckDB refused the statement (`apply_sql`),
+///     so the step it refuses is named. Off on the normal path, where the
+///     statement is prepared whole once.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
 ///     reads that does not reach it, a step declaring both kinds or a suffix
 ///     without keep, naming the step and its position; when DuckDB refuses a
-///     step's output.
+///     step's output, naming the column it lacks when it lacks one.
 /// @throws core::Error For values not one entry a step, or a marker in what
 ///     `to_apply` gives (a bug).
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
-            std::span<const step::Values> values);
+            std::span<const step::Values> values, bool bind_every = false);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection

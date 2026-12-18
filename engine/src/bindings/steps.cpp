@@ -163,24 +163,28 @@ public:
     /// Return one column's learned values as `to_apply` reads them.
     /// @param column The column's name, for printing.
     /// @param entries Each learned name and its Python object.
+    /// @param read Where to write the last name read, for a diagnosis; none
+    ///     when none is wanted.
     /// @return Them.
     static BoundLearned inside(std::string column,
-                               std::vector<std::pair<std::string, nb::object>> entries) {
+                               std::vector<std::pair<std::string, nb::object>> entries,
+                               std::shared_ptr<std::string> read) {
         BoundLearned learned(Kind::inside);
         learned.column_name_ = std::move(column);
         learned.entries_ = std::move(entries);
+        learned.read_ = std::move(read);
         return learned;
     }
 
     BoundLearned(const BoundLearned &other)
         : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
-          column_name_(other.column_name_), entries_(other.entries_) {
+          column_name_(other.column_name_), entries_(other.entries_), read_(other.read_) {
         ++live_learned;
     }
     BoundLearned(BoundLearned &&other) noexcept
         : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
           column_(other.column_), column_name_(std::move(other.column_name_)),
-          entries_(std::move(other.entries_)) {
+          entries_(std::move(other.entries_)), read_(std::move(other.read_)) {
         ++live_learned;
     }
     BoundLearned &operator=(const BoundLearned &) = delete;
@@ -212,6 +216,9 @@ public:
             break;
         case Kind::inside:
             if (const nb::object *object = find_entry(name)) {
+                if (read_) {
+                    *read_ = name;
+                }
                 return *object;
             }
             break;
@@ -348,6 +355,8 @@ private:
     std::size_t column_ = 0;
     std::string column_name_;
     std::vector<Entry> entries_;
+    /// Inside `to_apply`, where the last name read is written, when asked.
+    std::shared_ptr<std::string> read_;
 };
 
 /// Say whether a value is an instance of `collections.abc.Mapping`.
@@ -773,7 +782,7 @@ public:
             return from_python(xs);
         }
         const nb::object given =
-            stoppable([&] { return two_ ? to_apply_(xs, inside_of(x, learned)) : to_apply_(xs); });
+            two_ ? applied_with(x, xs, learned) : stoppable([&] { return to_apply_(xs); });
         const nb::object type = expression_type();
         if (is_expression(given, type)) {
             return from_python(given);
@@ -841,22 +850,68 @@ public:
     }
 
 private:
+    /// Call `to_apply` with a column's learned values. Each is an expression
+    /// first (spec §4.2), a LIST a Python list. When the values are known and
+    /// `to_apply` fails on expressions, it needs them as values (`if
+    /// learned.std == 0`, which a dynamic step may do): it is called again
+    /// with each a Python value, and what that call raises reaches the user.
+    /// On references (while a chain learns), a step declared static that
+    /// fails after reading a learned name is refused naming it (ADR 0075),
+    /// since it needs what only learning knows. The GIL must be held.
+    /// @param x The column.
+    /// @param xs Its expression.
+    /// @param learned Its learned values.
+    /// @return What `to_apply` gave.
+    /// @throws core::StepError For a step declared static needing a learned
+    ///     value.
+    /// @throws nanobind::python_error What `to_apply` raised.
+    /// @throws core::Stop For the user's interrupt.
+    [[nodiscard]] nb::object applied_with(const step::Field &x, const nb::object &xs,
+                                          const step::Learned &learned) const {
+        const auto names = learned.names();
+        const bool known = !names.empty() && learned.value(names.front()) != nullptr;
+        auto read = std::make_shared<std::string>();
+        try {
+            return stoppable([&] { return to_apply_(xs, inside_of(x, learned, false, read)); });
+        } catch (const nb::python_error &error) {
+            if (known) {
+                return stoppable(
+                    [&] { return to_apply_(xs, inside_of(x, learned, true, nullptr)); });
+            }
+            if (declarations_.kind == step::Kind::stable && !read->empty()) {
+                throw core::StepError(
+                    std::format("{} is declared static, but its to_apply {} learned.{}, which is "
+                                "only known after learning.",
+                                class_, error.matches(PyExc_TypeError) ? "loops over" : "uses",
+                                *read),
+                    "a step that needs learned values to write its SQL is dynamic.",
+                    "remove static=True (sqlearn will then detect it), or set dynamic=True.", name_,
+                    0);
+            }
+            throw;
+        }
+    }
+
     /// Return one column's learned values as `to_apply` reads them: each an
-    /// expression, a LIST a Python list. The GIL must be held.
+    /// expression, a LIST a Python list; or, as values, each known one a
+    /// Python value. The GIL must be held.
     /// @param x The column.
     /// @param learned Its learned values.
+    /// @param values Give each known value as a Python value.
+    /// @param read Where to write the last name read; none for none.
     /// @return A `Learned`.
-    [[nodiscard]] static nb::object inside_of(const step::Field &x, const step::Learned &learned) {
+    [[nodiscard]] static nb::object inside_of(const step::Field &x, const step::Learned &learned,
+                                              bool values, std::shared_ptr<std::string> read) {
         std::vector<std::pair<std::string, nb::object>> entries;
         for (const auto &name : learned.names()) {
             const duckdb::Value *value = learned.value(name);
-            if (value != nullptr && value->type().id() == duckdb::LogicalTypeId::LIST) {
+            if (value != nullptr && (values || value->type().id() == duckdb::LogicalTypeId::LIST)) {
                 entries.emplace_back(name, python_value(*value));
             } else {
                 entries.emplace_back(name, to_python(learned[name]));
             }
         }
-        return nb::cast(BoundLearned::inside(x.name, std::move(entries)));
+        return nb::cast(BoundLearned::inside(x.name, std::move(entries), std::move(read)));
     }
 
     /// Return `duckdb.ColumnExpression` of a column. The GIL must be held.
@@ -1741,7 +1796,14 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         const auto statement = compose::apply_chain(connection, input, chain, values);
         // Checked as the relation's is, so a step's error reads the same
         // whatever the output; a file is then written from the tree.
-        text = compose::apply_sql(*statement, connection);
+        try {
+            text = compose::apply_sql(*statement, connection);
+        } catch (const core::UserError &) {
+            // Only after DuckDB refused it: each step's stage bound alone,
+            // the last's too, names the step refused (ADR 0075).
+            (void)compose::apply_chain(connection, input, chain, values, true);
+            throw;
+        }
         if (to.file) {
             compose::write(connection, *statement, to.file->path, to.file->format);
         }

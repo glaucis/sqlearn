@@ -83,7 +83,9 @@ class Step:
     static; outputs back, or any error (``if learned.low == 0`` cannot be
     answered before learning), means dynamic. The answer is remembered for
     the session by the step's class and settings; a step with a function
-    among its settings is asked again each time.
+    among its settings is asked again each time. Once learned, a
+    ``to_apply`` that fails on its values as expressions is given them as
+    Python values, so ``if learned.low == 0`` then works.
 
     A step may say instead, as an attribute of its class or, when a setting
     decides it, of the instance: ``static = True`` or ``dynamic = True``
@@ -166,7 +168,9 @@ class Step:
         x : duckdb.Expression
             The column.
         learned : Learned
-            The column's learned values, each an expression.
+            The column's learned values, each an expression (a list a
+            Python list); once learned, each a Python value when the
+            expressions fail.
 
         Returns
         -------

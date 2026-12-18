@@ -6,6 +6,7 @@ step alone are a chain of one.
 
 import _duckdb
 import duckdb
+import numpy as np
 import pytest
 
 import sqlearn as sq
@@ -116,3 +117,114 @@ def test_learning_a_step_alone_still_runs_one_query():
             messages
         )
         assert len(others) <= 1, messages
+
+
+def cities() -> str:
+    """Write a table of a number and a city with a missing value, and return
+    its name."""
+    engine._connection().execute(
+        "CREATE TABLE c AS SELECT * FROM (VALUES (1.0::DOUBLE, 'oslo'), "
+        "(4.0, 'rome'), (2.0, NULL), (9.0, 'oslo')) v(x, city)"
+    )
+    return "c"
+
+
+def test_a_scaler_with_no_cols_after_onehot_scales_its_columns():
+    """A scaler with no `cols` after a one-hot reads every column reaching
+    it, the 0/1 columns included: it waits for the encoder's run, two runs,
+    and scales each created column by its own mean and spread (numpy's).
+    Break: the scaler learns in run 0 on the columns known before: the
+    created columns pass through unscaled."""
+    source = cities()
+    onehot, scaler = sq.encode.onehot("city"), sq.scale.standard()
+    report = engine.chain_learn([onehot, scaler], source)
+    assert report["runs"] == 2
+    assert [p[:3] for p in report["passes"]] == [
+        (0, 1, "onehot"),
+        (1, 2, "standard"),
+        (1, 2, "standard"),
+    ]
+    out = engine.chain_apply([onehot, scaler], source, "numpy")
+    assert list(out) == ["x", "city_oslo", "city_rome", "city_NULL"]
+    raw = {
+        "x": np.array([1.0, 4.0, 2.0, 9.0]),
+        "city_oslo": np.array([1.0, 0.0, 0.0, 1.0]),
+        "city_rome": np.array([0.0, 1.0, 0.0, 0.0]),
+        "city_NULL": np.array([0.0, 0.0, 1.0, 0.0]),
+    }
+    for name, values in raw.items():
+        expected = (values - values.mean()) / values.std()
+        np.testing.assert_allclose(out[name], expected, rtol=1e-15, atol=1e-15)
+
+
+class Spread(sq.Step):
+    """Divide a column by its standard deviation, unless that is zero: the
+    step needs the learned value's truth, so it is dynamic."""
+
+    def to_learn(self, x):
+        """Learn the column's standard deviation."""
+        return {"std": sq.agg.std(x)}
+
+    def to_apply(self, x, learned):
+        """Leave a constant column at zero; divide the others."""
+        if learned.std == 0:
+            return x - x
+        return x / learned.std
+
+
+def test_an_undeclared_step_needing_real_values_learns_right():
+    """An undeclared step testing `learned.std == 0` is inspected dynamic,
+    and its `to_apply` is then given the real values: a constant column
+    becomes zeros, another is divided by its spread (numpy's).
+    Break: hand it the learned values as expressions: `if` raises."""
+    engine._connection().execute(
+        "CREATE TABLE s AS SELECT * FROM (VALUES (1.0::DOUBLE, 5.0::DOUBLE), "
+        "(3.0, 5.0), (8.0, 5.0)) v(x, y)"
+    )
+    spread = Spread()
+    report = engine.chain_learn([spread], "s")
+    assert report["runs"] == 2
+    out = engine.chain_apply([spread], "s", "numpy")
+    x = np.array([1.0, 3.0, 8.0])
+    np.testing.assert_allclose(out["x"], x / x.std(), rtol=1e-15)
+    assert out["y"].tolist() == [0.0, 0.0, 0.0]
+
+
+def test_an_indicator_keeps_its_input_so_a_later_encoder_waits_for_the_fill():
+    """The imputer with its indicator is dynamic and keeps each column it
+    reads (keeps_inputs): a one-hot of the text columns after it knows the
+    filled city is still text, so it waits for the fill and learns once,
+    in run 1, no NULL category among the cities.
+    Break: turn keeps_inputs off: the planner takes the city for gone, the
+    encoder first learns in run 0 on the name alone, then again in run 1."""
+    engine._connection().execute(
+        "CREATE TABLE p AS SELECT * FROM (VALUES (1.0::DOUBLE, 'oslo', 'ann'), "
+        "(4.0, 'rome', 'bob'), (2.0, NULL, 'ann'), (9.0, 'oslo', 'cy')) "
+        "v(x, city, name)"
+    )
+    imputer = sq.impute.mode("city", indicator=True)
+    onehot = sq.encode.onehot(cols=sq.cols.string())
+    report = engine.chain_learn([imputer, onehot], "p")
+    assert report == {
+        "runs": 3,
+        "passes": [
+            (0, 1, "mode", "l01_mode", "the learn stage"),
+            (0, 1, "mode", "l01_mode_mode", "the mode's counts"),
+            (1, 2, "onehot", "l02_onehot", "the learn stage"),
+        ],
+    }
+    assert onehot.learned.categories == {
+        "city": ["oslo", "rome"],
+        "name": ["ann", "bob", "cy"],
+    }
+    out = relation(engine.chain_apply([imputer, onehot], "p"))
+    assert out.columns == [
+        "x",
+        "city_oslo",
+        "city_rome",
+        "city_missing",
+        "name_ann",
+        "name_bob",
+        "name_cy",
+    ]
+    assert out.fetchall()[2] == (2.0, 1, 0, 1, 1, 0, 0)
