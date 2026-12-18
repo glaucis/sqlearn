@@ -78,8 +78,9 @@ def test_a_class_defined_again_under_its_name_is_inspected_again():
 
 def test_two_classes_of_one_qualified_name_in_two_modules_are_two_identities():
     """`one.Cell` and `two.Cell`, made in two modules: each its own kind.
-    Break: key by the qualified name without the module and the class's
-    number: the second recalls the first."""
+    The module and the class's creation number each separate them; the
+    number alone would. Break: key by the qualified name alone, without the
+    module or the number: the second recalls the first."""
     one = types.ModuleType("one")
     two = types.ModuleType("two")
     first, second = cell("one", one.__name__), cell("two", two.__name__)

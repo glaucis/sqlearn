@@ -56,8 +56,8 @@ sq_pytest_files(
             "data": ["_contract.py"],
         },
         # The step contract's interrupts, threads and resources (#126); the
-        # helper beside it; its Ctrl-C during a statement, strict xfails on
-        # #130 bounded at 10 s each, in the full tier.
+        # helper beside it; its Ctrl-C during a statement, a child bounded at
+        # 10 s each, in the full tier.
         "test_contract_interrupts.py": {
             "imports_sqlearn": True,
             "slow": True,

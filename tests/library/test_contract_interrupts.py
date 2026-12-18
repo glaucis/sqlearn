@@ -168,10 +168,7 @@ def test_an_interrupt_at_each_point_of_a_learn_is_raised_as_raised(point, error)
     if point == "the second run":
         assert Dropped.applied > 0
     for step in chain:
-        if not isinstance(step, Stopping) or step.where != "after_learn":
-            assert_refused(
-                lambda step=step: step.apply(source), says="has not learned yet"
-            )
+        assert_refused(lambda step=step: step.apply(source), says="has not learned yet")
     assert_step_by_step(lambda: [Dropped(["a"]), Top(["a"])], source)
 
 
