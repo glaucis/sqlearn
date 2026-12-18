@@ -172,6 +172,10 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   learned: its `to_apply` is called once, with its learned values as Python
   values, and a step reading its output waits for the next run. Whatever
   cannot be shown static is dynamic.
+- **Frozen at learn:** a user's step, once learned, keeps the expressions its
+  `to_apply` gave with the real values while `learn` finished; `apply` builds
+  from them and calls no code of the user's, so a step's output is fixed at
+  learn time (#126).
 - **Declaration:** what a step says of itself, as an attribute of its class or
   instance: `static` or `dynamic` (both refused), `creates` (the type of the
   columns a dynamic step creates), `keeps_inputs` and `copies_inputs`. A

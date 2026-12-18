@@ -88,6 +88,12 @@ class Step:
     ``if learned.low == 0`` works there; a static step's stay expressions,
     each of its exact type.
 
+    A step's output is fixed when it learns: ``learn`` calls ``to_apply``
+    once a column with the learned values and keeps the expressions it
+    returns, and ``apply`` builds from those alone, calling none of the
+    step's methods. A step changed after ``learn`` (its settings, a global
+    it reads) applies what it learned until it learns again.
+
     A step may say instead, as an attribute of its class or, when a setting
     decides it, of the instance: ``static = True`` or ``dynamic = True``
     (declaring both is refused); ``creates``, the type of the columns a
@@ -253,7 +259,9 @@ class Step:
     def apply(self, data: object, out: object = None) -> object:
         """Apply what the step learned to data.
 
-        Columns the step does not touch pass through, in their order.
+        Columns the step does not touch pass through, in their order. A
+        learned step applies the expressions its ``to_apply`` gave when it
+        learned; none of its methods is called.
 
         Parameters
         ----------

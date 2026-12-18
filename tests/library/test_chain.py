@@ -268,14 +268,14 @@ class Failing(sq.Step):
 
 
 def test_a_mistake_in_to_apply_reaches_the_user_from_one_call():
-    """A NameError in a dynamic step's `to_apply` reaches the user as the
-    step's error, the NameError its cause, from its one call. Break: call it
-    again with other values after a failure: two calls."""
+    """A NameError in a dynamic step's `to_apply` reaches the caller of
+    `learn` as the step's error, the NameError its cause, from its one call,
+    when learn freezes its answer. Break: call it again with other values
+    after a failure: two calls."""
     data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
-    step = Failing().learn(data)
     Failing.calls = 0
     with pytest.raises(StepError) as raised:
-        step.apply(data)
+        Failing().learn(data)
     assert type(raised.value.__cause__) is NameError
     assert Failing.calls == 1
 
@@ -332,18 +332,17 @@ class Mistaken(sq.Step):
         return x + undefined_name  # noqa: F821  # ty: ignore[unresolved-reference]
 
 
-def test_an_undeclared_steps_mistake_is_called_once_to_inspect_and_once_to_apply():
+def test_an_undeclared_steps_mistake_is_called_twice_to_inspect_and_once_to_freeze():
     """The inspection calls `to_apply` and, as it raised (a doubt), once
     more to see it raise again, so it is dynamic, not refused; learning a
-    dynamic step does not apply it; `apply` calls it once, with the real
-    values, and its NameError reaches the user. Break: skip the repeat on a
-    failure: two calls in all; retry every failed call: four."""
+    dynamic step does not apply it; freezing its answer at the end of
+    `learn` calls it once, with the real values, and its NameError reaches
+    the user. Break: skip the repeat on a failure: two calls in all; retry
+    every failed call: four."""
     data = engine._connection().sql("SELECT * FROM (VALUES (1), (2)) v(n)")
     Mistaken.calls = 0
-    step = Mistaken().learn(data)
-    assert Mistaken.calls == 2
     with pytest.raises(StepError) as raised:
-        step.apply(data)
+        Mistaken().learn(data)
     assert str(raised.value).startswith(
         "step (step 1) failed in its to_apply() with NameError: name "
         "'undefined_name' is not defined."
@@ -1136,3 +1135,57 @@ def test_a_step_learning_from_another_column_is_static():
     engine.chain_learn([step], data)
     out = relation(engine.chain_apply([step], data))
     assert out.fetchall() == [(-3.0, 3), (-2.0, 4)]
+
+
+class Centred(sq.Step):
+    """Static: the column less its mean."""
+
+    def to_learn(self, x):
+        """Learn the mean."""
+        return {"mean": sq.agg.mean(x)}
+
+    def to_apply(self, x, learned):
+        """x - mean."""
+        return x - learned.mean
+
+
+class Below(sq.Step):
+    """Declared dynamic: a 0/1 column named by the learned largest value,
+    1.0 below it."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """`below_<top rounded>`: whether the row is below the top."""
+        below = (x < sq.fn.const(learned.top)).cast(sqltypes.DOUBLE)
+        return {f"below_{round(learned.top)}": below}
+
+
+def test_a_mixed_chain_gives_the_step_by_step_answer():
+    """Users' and built-in steps mixed, a user's static and dynamic step
+    each between built-ins: the chain, its user steps frozen at learn,
+    learns and applies what each step learns alone on the previous one's
+    output written to a table. Break: freeze every step as static: the
+    dynamic step's `to_apply` gets an expression for its top, and
+    `sq.fn.const` refuses it."""
+    source = table()
+
+    def fresh():
+        return [sq.impute.median(), Centred(), Below(), sq.scale.standard()]
+
+    chain = fresh()
+    engine.chain_learn(chain, source)
+    alone, expected = by_hand(fresh(), source)
+    assert chain[1].learned.mean == alone[1].learned.mean
+    assert chain[2].learned.top == alone[2].learned.top
+    assert chain[3].learned.center == alone[3].learned.center
+    assert chain[3].learned.scale == alone[3].learned.scale
+    out = relation(engine.chain_apply(chain, source))
+    assert out.columns == expected.columns == ["x_below_4", "y_below_5"]
+    np.testing.assert_allclose(
+        np.array(out.fetchall()), np.array(expected.fetchall()), rtol=0, atol=0
+    )

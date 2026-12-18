@@ -104,8 +104,9 @@ void refuse_nondeterministic(std::string_view step, int position) {
         std::format("{} (step {}) gave two different answers from its to_apply() to the same "
                     "learned values.",
                     step, position),
-        "sqlearn calls to_apply more than once (to inspect the step, to learn and to apply), so "
-        "its answer may depend only on the column, the learned values and the step's settings.",
+        "sqlearn calls to_apply more than once while it learns (to inspect the step and to learn "
+        "it), then keeps the answer it gives with the real values for apply, so its answer may "
+        "depend only on the column, the learned values and the step's settings.",
         "build to_apply's answer from x, learned and the settings alone, keeping counters, random "
         "draws and the clock out of it; randomness the data needs belongs in the SQL it returns "
         "(DuckDB's random()).",

@@ -403,14 +403,13 @@ def test_a_step_whose_to_learn_raises_is_named():
 
 
 def test_a_step_whose_to_apply_raises_is_named():
-    """A `to_apply` that raises while the step applies is named with its
-    position, the method and the error; the error raised is its cause.
-    Break: let the Python error through: no step is named."""
+    """A `to_apply` that raises when `learn` freezes the step's answers is
+    named with its position, the method and the error; the error raised is
+    its cause. Break: let the Python error through: no step is named."""
     flaky = Flaky(["age"])
-    engine.chain_learn([sq.Step(), flaky], ages(1, 100))
     flaky.failing = "to_apply"
     with pytest.raises(StepError) as raised:
-        engine.chain_apply([sq.Step(), flaky], ages(500), None)
+        engine.chain_learn([sq.Step(), flaky], ages(1, 100))
     assert (raised.value.step, raised.value.position) == ("clip", 2)
     assert str(raised.value) == (
         "clip (step 2) failed in its to_apply() with RefusalError: to_apply says no."
@@ -420,18 +419,18 @@ def test_a_step_whose_to_apply_raises_is_named():
 
 
 def test_to_apply_raising_reaches_the_caller():
-    """What `to_apply` raises reaches the caller as the step's error, and
-    the step applies again afterwards: no lock is left held.
-    Break: the bindings drop the cause: the user's own error is lost."""
+    """What `to_apply` raises reaches the caller of `learn` as the step's
+    error, and the step learns and applies again afterwards: no lock is left
+    held. Break: the bindings drop the cause: the user's own error is lost."""
     flaky = Flaky(["age"])
-    flaky.learn(ages(1, 100))
     flaky.failing = "to_apply"
     with pytest.raises(StepError) as raised:
-        flaky.apply(ages(500))
+        flaky.learn(ages(1, 100))
     assert isinstance(raised.value.__cause__, RefusalError)
     flaky.failing = ""
 
     def apply_again() -> None:
+        flaky.learn(ages(1, 100))
         assert relation(flaky.apply(ages(500))).fetchall() == [(100,)]
 
     in_another_thread(apply_again)
@@ -1236,15 +1235,14 @@ def test_a_name_taken_away_by_minus_that_is_absent_changes_nothing():
 
 def test_a_name_missing_after_a_dynamic_step_is_refused_not_dropped():
     """A step that learns nothing, placed after a dynamic step, with a name
-    that never appears is refused naming it when the chain applies, not
-    applied to nothing. Break: the chain's walk past an unapplied step lists
-    no unmatched name."""
+    that never appears is refused naming it when `learn` freezes the chain
+    as it applies, not applied to nothing. Break: the chain's walk past an
+    unapplied step lists no unmatched name."""
     holes = engine._connection().sql("SELECT * FROM (VALUES (1.0), (NULL)) v(age)")
-    imputer = sq.impute(indicator=True).learn(holes)
+    imputer = sq.impute(indicator=True)
     doubling = sq.Step(["gone"], to_apply=lambda x: x * 2)
-    engine.chain_learn([imputer, doubling], holes)
     with pytest.raises(StepError) as raised:
-        engine.chain_apply([imputer, doubling], holes, None)
+        engine.chain_learn([imputer, doubling], holes)
     assert raised.value.position == 2
     assert "'gone', which does not reach it" in str(raised.value)
 
@@ -1639,9 +1637,10 @@ class Alternating(sq.Step):
 
 NONDETERMINISTIC = (
     "step (step 1) gave two different answers from its to_apply() to the same "
-    "learned values. Why: sqlearn calls to_apply more than once (to inspect the "
-    "step, to learn and to apply), so its answer may depend only on the column, "
-    "the learned values and the step's settings. Fix: build to_apply's answer "
+    "learned values. Why: sqlearn calls to_apply more than once while it learns "
+    "(to inspect the step and to learn it), then keeps the answer it gives with "
+    "the real values for apply, so its answer may depend only on the column, the "
+    "learned values and the step's settings. Fix: build to_apply's answer "
     "from x, learned and the settings alone, keeping counters, random draws and "
     "the clock out of it; randomness the data needs belongs in the SQL it "
     "returns (DuckDB's random())."
@@ -1766,3 +1765,209 @@ def test_a_branch_on_an_infinity_read_through_value_is_not_seen():
     assert engine._step_kind(InfiniteTop(["age"]), ages(1, 5)) == "static"
     step = InfiniteTop(["age"]).learn(ages(1, 5))
     assert relation(step.apply(ages(1, 5))).fetchall() == [(-4,), (0,)]
+
+
+# Frozen at learn (#126, Tomas's item of 2026-12-18): a user's step's
+# `to_apply` is called during `learn` with the real values, and `apply`
+# builds from the expressions it gave then, calling no code of the user's.
+
+SHIFT = {"by": 1}
+
+
+class GlobalShift(sq.Step):
+    """Static: the column plus its learned largest value times a shift read
+    from a global when `to_apply` runs."""
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x + top * the global shift."""
+        return x + learned.top * sq.fn.const(SHIFT["by"])
+
+
+class Counting(sq.Step):
+    """Static: the column plus a setting the user changes after `learn`."""
+
+    def __init__(self, cols=None, *, by=1):
+        super().__init__(cols)
+        self.by = by
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x + top * by."""
+        return x + learned.top * sq.fn.const(self.by)
+
+
+class Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self):
+        self.day = datetime.date(2026, 1, 1)
+
+
+CLOCK = Clock()
+
+
+class Dated(sq.Step):
+    """Dynamic: one output named by the learned largest value and the
+    clock's day, as a dynamic step may build its names from both."""
+
+    dynamic = True
+
+    def to_learn(self, x):
+        """Learn the largest value."""
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """`<column>_<top>_<day>`: the column minus the top."""
+        return {f"{learned.top}_{CLOCK.day.day}": x - sq.fn.const(learned.top)}
+
+
+def change_shift():
+    """Move the global shift."""
+    SHIFT["by"] = 100
+
+
+def change_setting(step):
+    """Count the step's own setting up."""
+    step.by += 99
+
+
+def move_clock():
+    """Move the clock a day on."""
+    CLOCK.day = datetime.date(2026, 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("make", "change", "columns", "rows"),
+    [
+        (GlobalShift, lambda step: change_shift(), ["age"], [(4,), (13,)]),
+        (Counting, change_setting, ["age"], [(4,), (13,)]),
+        (Dated, lambda step: move_clock(), ["age_3_1"], [(-2,), (7,)]),
+    ],
+    ids=["a global", "its own setting", "the clock"],
+)
+def test_a_step_changing_after_learn_applies_what_it_learned(
+    make, change, columns, rows
+):
+    """Learned on (1), (3), each step's output is fixed then: a global, its
+    own setting or the clock changed before `apply` changes nothing.
+    Break: call `to_apply` again at `apply`: the shift is 100 (`age` + 300),
+    the column named `age_3_2`."""
+    SHIFT["by"] = 1
+    CLOCK.day = datetime.date(2026, 1, 1)
+    try:
+        step = make(["age"]).learn(ages(1, 3))
+        change(step)
+        out = relation(step.apply(ages(1, 10)))
+        assert out.columns == columns
+        assert out.fetchall() == rows
+    finally:
+        SHIFT["by"] = 1
+        CLOCK.day = datetime.date(2026, 1, 1)
+
+
+class Watched(sq.Step):
+    """Counts every call of its `to_learn` and `to_apply`; static or
+    dynamic by its `outputs` setting."""
+
+    calls = 0
+
+    def __init__(self, cols=None, *, outputs=False):
+        super().__init__(cols)
+        self.outputs = outputs
+
+    def to_learn(self, x):
+        """Learn the largest value, counted."""
+        type(self).calls += 1
+        return {"top": sq.agg.max(x)}
+
+    def to_apply(self, x, learned):
+        """x - top, or the outputs `low` and `high`, counted."""
+        type(self).calls += 1
+        if self.outputs:
+            return {"low": x - learned.top, "high": x + learned.top}
+        return x - learned.top
+
+
+class WatchedNothing(sq.Step):
+    """Learns nothing; counts its `to_apply` calls."""
+
+    calls = 0
+
+    def to_apply(self, x, learned):
+        """x + 1, counted."""
+        type(self).calls += 1
+        return x + 1
+
+
+def test_apply_calls_no_user_code(tmp_path):
+    """Once learned, a chain of a static, a dynamic and a step that learns
+    nothing applies with no call of theirs, to a relation, a frame and a
+    file. Break: call `to_apply` at `apply`: three calls an apply."""
+    steps = [
+        Watched(["age"], outputs=True),
+        Watched(["age_high"]),
+        WatchedNothing(["age_low"]),
+    ]
+    engine.chain_learn(steps, ages(1, 3))
+    Watched.calls = WatchedNothing.calls = 0
+    rel = relation(engine.chain_apply(steps, ages(2, 4)))
+    frame = engine.chain_apply(steps, ages(2, 4), "pandas")
+    path = engine.chain_apply(
+        steps, ages(2, 4), sq.out.parquet(tmp_path / "frozen.parquet")
+    )
+    assert Watched.calls == WatchedNothing.calls == 0
+    # age_low = age - 3 + 1, age_high = age + 3 - 6.
+    expected = [(0, -1), (2, 1)]
+    assert rel.columns == ["age_low", "age_high"]
+    assert rel.fetchall() == expected
+    assert list(frame.itertuples(index=False, name=None)) == expected
+    con = engine._connection()
+    assert con.sql(f"SELECT * FROM '{path}'").fetchall() == expected
+    assert Watched.calls == WatchedNothing.calls == 0
+
+
+def test_a_learned_step_applied_to_a_retyped_column_is_refused_naming_it():
+    """Learned on integers, `x - top` applied to text does not bind: the
+    step is refused, named at its position, never built again for the new
+    type. Break: let DuckDB's binder error through: no step is named."""
+    step = Watched(["age"]).learn(ages(1, 3))
+    with pytest.raises(StepError) as raised:
+        step.apply(
+            engine._connection().sql("SELECT * FROM (VALUES ('a'), ('b')) v(age)")
+        )
+    assert (raised.value.step, raised.value.position) == ("step", 1)
+    assert str(raised.value).startswith("step (step 1) ")
+
+
+def test_a_copy_of_a_learned_step_applies_what_it_learned():
+    """`copy.copy` of a learned step shares its frozen answers, which nothing
+    changes: the copy applies what the original learned, with no call of the
+    user's, after the original's setting changed. Break: copy the step's
+    Python state only and rebuild at `apply`: the shift is 100."""
+    step = Counting(["age"]).learn(ages(1, 3))
+    twin = cast(Counting, copy.copy(step))
+    change_setting(step)
+    twin.by = 7
+    assert relation(twin.apply(ages(1, 10))).fetchall() == [(4,), (13,)]
+    assert relation(step.apply(ages(1, 10))).fetchall() == [(4,), (13,)]
+
+
+def test_a_learned_step_that_learns_nothing_applies_to_the_columns_it_was_frozen_on():
+    """A step that learns nothing, once learned, is frozen on the columns it
+    was applied to then: a column the data to apply adds is passed through,
+    not given to `to_apply`. Break: resolve `cols` again at `apply`: `b` is
+    incremented too.
+    ASSUMPTION: freezing covers a step that learns nothing (for ADR 0103);
+    one never learned still calls `to_apply` at `apply`."""
+    con = engine._connection()
+    step = WatchedNothing().learn(con.sql("SELECT 1 AS a"))
+    out = relation(step.apply(con.sql("SELECT 1 AS a, 5 AS b")))
+    assert out.columns == ["a", "b"]
+    assert out.fetchall() == [(2, 5)]

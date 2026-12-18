@@ -22,7 +22,8 @@
 #include "compose/compose.hpp"
 #include "compose/diagnose.hpp"
 #include "compose/plan.hpp"
-#include "core/expects.hpp"
+#include "core/error.hpp"
+#include "expr/tree.hpp"
 #include "group/group.hpp"
 #include "memory/memory.hpp"
 #include "select/select.hpp"
@@ -46,6 +47,7 @@
 #include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parallel/task_scheduler.hpp"
+#include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/python_objects.hpp"
 
@@ -72,6 +74,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace nb = nanobind;
@@ -162,6 +165,42 @@ std::string table(const std::vector<std::vector<std::string>> &rows) {
     return out;
 }
 
+/// Return a deep copy of what `to_apply` gave.
+/// @param applied One expression or outputs.
+/// @return The same, every tree copied.
+step::Applied copied(const step::Applied &applied) {
+    if (const auto *one = std::get_if<expr::Tree>(&applied)) {
+        return (*one)->Copy();
+    }
+    std::vector<step::Output> out;
+    for (const step::Output &output : std::get<std::vector<step::Output>>(applied)) {
+        out.push_back({.label = output.label,
+                       .expression = output.expression->Copy(),
+                       .category = output.category});
+    }
+    return out;
+}
+
+/// A user's step frozen at learn (#126): what its `to_apply` gave on each
+/// column it was applied to while `learn` finished, called with the real
+/// values, and the settings that place those outputs. `apply` builds from
+/// these trees alone, so it calls no code of the user's and a step changed
+/// after `learn` (a global, its own setting, the clock) applies what it
+/// learned. Immutable once made, so shared by copies of the step; pure C++,
+/// so dropped anywhere.
+struct Frozen {
+    /// The columns it reads when it applies: those it learned on, or, for
+    /// a step that learns nothing, those it was applied to.
+    std::vector<std::string> columns;
+    /// Each column's answer, by column, in the order given.
+    std::vector<std::pair<std::string, step::Applied>> applied;
+    /// The kind it learned as: how `apply` writes its values in.
+    step::Kind kind = step::Kind::stable;
+    bool learns = false;
+    bool keep = false;
+    std::optional<std::string> suffix;
+};
+
 /// A step's learned values as Python reads them: by name over every column
 /// (`learned.center`, a dict keyed by column) and by column
 /// (`learned["age"]`, whose names give Python values) outside a step; inside
@@ -183,12 +222,17 @@ public:
     /// @param step The step's name, for printing.
     /// @param values What it learned, by column.
     /// @return Them.
+    /// @param learned_as The kind it learned as, for `apply`.
+    /// @param frozen A user's step's answers frozen at learn; null for a
+    ///     built-in step.
     static BoundLearned of_step(std::string step, step::Values values,
-                                std::optional<step::Kind> learned_as = std::nullopt) {
+                                std::optional<step::Kind> learned_as = std::nullopt,
+                                std::shared_ptr<const Frozen> frozen = nullptr) {
         BoundLearned learned(Kind::step);
         learned.step_ = std::move(step);
         learned.learned_as_ = learned_as;
         learned.values_ = std::make_shared<const step::Values>(std::move(values));
+        learned.frozen_ = std::move(frozen);
         return learned;
     }
 
@@ -211,14 +255,14 @@ public:
     BoundLearned(const BoundLearned &other)
         : kind_(other.kind_), step_(other.step_), values_(other.values_), column_(other.column_),
           column_name_(other.column_name_), entries_(other.entries_), read_(other.read_),
-          learned_as_(other.learned_as_) {
+          learned_as_(other.learned_as_), frozen_(other.frozen_) {
         ++live_learned;
     }
     BoundLearned(BoundLearned &&other) noexcept
         : kind_(other.kind_), step_(std::move(other.step_)), values_(std::move(other.values_)),
           column_(other.column_), column_name_(std::move(other.column_name_)),
           entries_(std::move(other.entries_)), read_(std::move(other.read_)),
-          learned_as_(other.learned_as_) {
+          learned_as_(other.learned_as_), frozen_(std::move(other.frozen_)) {
         ++live_learned;
     }
     BoundLearned &operator=(const BoundLearned &) = delete;
@@ -232,6 +276,14 @@ public:
     /// Return the kind the step learned as, for `apply` (`Learning::kinds`).
     /// @return It; none when not known.
     [[nodiscard]] std::optional<step::Kind> learned_as() const { return learned_as_; }
+
+    /// Return a user's step's answers frozen at learn, for `apply`.
+    /// @return Them; null for a built-in step, or one learned no answer.
+    [[nodiscard]] const std::shared_ptr<const Frozen> &frozen() const { return frozen_; }
+
+    /// Return the step's name as it learned.
+    /// @return It.
+    [[nodiscard]] const std::string &step_name() const { return step_; }
 
     /// Return a learned name's value: a dict keyed by column for a step's,
     /// the Python value for a column's, the expression (or list) inside
@@ -397,6 +449,8 @@ private:
     std::shared_ptr<std::string> read_;
     /// A step's: the kind it learned as, for `apply`.
     std::optional<step::Kind> learned_as_;
+    /// A user's step's: its answers frozen at learn, for `apply`.
+    std::shared_ptr<const Frozen> frozen_;
 };
 
 /// Return the name of a value's type, for a message.
@@ -1274,6 +1328,28 @@ private:
     std::unique_ptr<step::Step> inner_;
 };
 
+/// Return the columns a step learned on as the data holds them: in the
+/// data's order, then any the data lacks, so the compositor refuses them,
+/// naming the step.
+/// @param columns The columns it learned on.
+/// @param schema The data's columns.
+/// @return Them.
+std::vector<std::string> learned_on(const std::vector<std::string> &columns,
+                                    const step::Schema &schema) {
+    std::vector<std::string> out;
+    for (const auto &field : schema) {
+        if (std::ranges::find(columns, field.name) != columns.end()) {
+            out.push_back(field.name);
+        }
+    }
+    for (const auto &column : columns) {
+        if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
+            out.push_back(column);
+        }
+    }
+    return out;
+}
+
 /// A step applied to the columns it learned on: `inputs` gives those the data
 /// holds, in the data's order, and every other method is the step's own.
 class LearnedOn final : public Forwarding {
@@ -1292,18 +1368,7 @@ public:
     /// The columns it learned on, in the data's order, then any the data
     /// lacks, so the compositor refuses them, naming the step.
     [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
-        std::vector<std::string> out;
-        for (const auto &field : schema) {
-            if (std::ranges::find(columns_, field.name) != columns_.end()) {
-                out.push_back(field.name);
-            }
-        }
-        for (const auto &column : columns_) {
-            if (std::ranges::find(schema, column, &step::Field::name) == schema.end()) {
-                out.push_back(column);
-            }
-        }
-        return out;
+        return learned_on(columns_, schema);
     }
 
     /// The columns it learned on, by name: those it reads.
@@ -1313,6 +1378,106 @@ public:
 
 private:
     std::vector<std::string> columns_;
+};
+
+/// A user's step as `apply` sees it once learned (#126): built from what
+/// it gave when `learn` finished (`Frozen`), never from the Python object,
+/// so `apply` calls no code of the user's. Its outputs are the trees kept,
+/// bound against the data given: a column retyped or missing is refused by
+/// the compositor, naming the step, and a tree is never decided again.
+class FrozenStep final : public step::Step {
+public:
+    /// Rebuild a step from its frozen answers.
+    /// @param name Its name.
+    /// @param frozen What it gave at learn.
+    FrozenStep(std::string name, std::shared_ptr<const Frozen> frozen)
+        : name_(std::move(name)), frozen_(std::move(frozen)) {}
+    FrozenStep(const FrozenStep &) = delete;
+    FrozenStep(FrozenStep &&) = delete;
+    FrozenStep &operator=(const FrozenStep &) = delete;
+    FrozenStep &operator=(FrozenStep &&) = delete;
+    ~FrozenStep() override = default;
+
+    [[nodiscard]] std::string name() const override { return name_; }
+
+    /// The columns it was frozen on, as `LearnedOn` gives them.
+    [[nodiscard]] std::vector<std::string> inputs(const step::Schema &schema) const override {
+        return learned_on(frozen_->columns, schema);
+    }
+
+    /// Never asked: a frozen step only applies.
+    [[nodiscard]] step::Learns to_learn(const step::Field &x) const override {
+        throw core::Error(std::format("the step frozen at learn was asked to learn '{}'", x.name),
+                          "apply builds from what it gave when learn finished",
+                          core::report_line());
+    }
+
+    /// A copy of the tree kept for the column, found as DuckDB finds a
+    /// column, whatever its case; the learned values given are not read.
+    [[nodiscard]] step::Applied to_apply(const step::Field &x,
+                                         const step::Learned &learned) const override {
+        (void)learned;
+        const duckdb::Identifier asked(x.name);
+        for (const auto &[column, applied] : frozen_->applied) {
+            if (asked == duckdb::Identifier(column)) {
+                return copied(applied);
+            }
+        }
+        throw core::Error(std::format("the step frozen at learn kept no answer for '{}'", x.name),
+                          "learn keeps one for each column it applies the step to",
+                          core::report_line());
+    }
+
+    [[nodiscard]] bool learns() const override { return frozen_->learns; }
+
+    [[nodiscard]] bool keep() const override { return frozen_->keep; }
+
+    [[nodiscard]] std::optional<std::string> suffix() const override { return frozen_->suffix; }
+
+    /// The kind it learned as, so `apply` inspects nothing.
+    [[nodiscard]] std::optional<step::Kind> declared() const override { return frozen_->kind; }
+
+    [[nodiscard]] std::optional<select::Selector> cols() const override {
+        return select::Selector::cols(frozen_->columns);
+    }
+
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
+
+private:
+    std::string name_;
+    std::shared_ptr<const Frozen> frozen_;
+};
+
+/// A user's step while `learn` finishes: every method its own, and each
+/// answer of `to_apply` kept, a copy, by column, for `Frozen`.
+class Recording final : public Forwarding {
+public:
+    /// Record a step's answers.
+    /// @param inner The step, as `apply` wraps it.
+    explicit Recording(std::unique_ptr<step::Step> inner) : Forwarding(std::move(inner)) {}
+    Recording(const Recording &) = delete;
+    Recording(Recording &&) = delete;
+    Recording &operator=(const Recording &) = delete;
+    Recording &operator=(Recording &&) = delete;
+    ~Recording() override = default;
+
+    [[nodiscard]] step::Applied to_apply(const step::Field &x,
+                                         const step::Learned &learned) const override {
+        step::Applied applied = Forwarding::to_apply(x, learned);
+        kept_.emplace_back(x.name, copied(applied));
+        return applied;
+    }
+
+    /// Return the answers kept, by column, in the order given.
+    /// @return Them, moved out.
+    [[nodiscard]] std::vector<std::pair<std::string, step::Applied>> take() {
+        return std::move(kept_);
+    }
+
+private:
+    /// The answers so far: a record of the calls, not the step's state.
+    mutable std::vector<std::pair<std::string, step::Applied>> kept_;
 };
 
 /// The engine's own step, built from a Python step's settings: every method
@@ -1776,6 +1941,112 @@ std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
     return out;
 }
 
+/// A learned chain's users' steps being frozen (#126): the chain built as
+/// `apply` builds it, each user's step's `to_apply` called once a column
+/// with the real values, and its answers kept (`Frozen`). Bound stage by
+/// stage as `apply` binds, never run, so no data is read; a step's failure
+/// there is learn's. Built-in steps are not frozen: their C++ `to_apply` runs
+/// no user code and gives one answer to one set of values. Made and dropped
+/// with the GIL held.
+class Freezing {
+public:
+    /// Wrap the steps as `apply` wraps them, each user's step recorded.
+    /// The GIL must be held.
+    /// @param steps The steps, in order.
+    /// @param learning What the chain learned.
+    Freezing(const nb::list &steps, const compose::Learning &learning)
+        : recorders_(steps.size(), nullptr), kinds_(learning.kinds) {
+        bool users = false;
+        for (const nb::handle one : steps) {
+            users = users || !native_kind(one);
+        }
+        if (!users) {
+            return;
+        }
+        for (std::size_t at = 0; const nb::handle one : steps) {
+            // A step that learns reads the columns it learned on.
+            std::optional<std::vector<std::string>> columns;
+            if (as_step(one, std::nullopt)->learns()) {
+                columns.emplace();
+                for (const auto &column : learning.values.at(at)) {
+                    columns->push_back(column.column);
+                }
+            }
+            auto made = as_step(one, std::move(columns));
+            if (!native_kind(one)) {
+                auto recording = std::make_unique<Recording>(std::move(made));
+                recorders_.at(at) = recording.get();
+                made = std::move(recording);
+            }
+            chain_.push_back(made.get());
+            wrapped_.push_back(std::move(made));
+            ++at;
+        }
+        // A step that learned nothing has no kind: its values are none, so
+        // how they are written in changes nothing, and nothing is inspected.
+        for (auto &kind : kinds_) {
+            kind = kind.value_or(step::Kind::stable);
+        }
+    }
+    Freezing(const Freezing &) = delete;
+    Freezing(Freezing &&) = delete;
+    Freezing &operator=(const Freezing &) = delete;
+    Freezing &operator=(Freezing &&) = delete;
+    ~Freezing() = default;
+
+    /// Build the chain as `apply` does, calling each step's `to_apply`
+    /// with its real values; nothing when every step is built in. The GIL
+    /// released, the connection's lock held: each user's method takes the
+    /// GIL back for its call.
+    /// @param con The connection.
+    /// @param input The chain's input, as learn read it.
+    /// @param learning What the chain learned.
+    void run(duckdb::Connection &con, const compose::Input &input,
+             const compose::Learning &learning) {
+        if (chain_.empty()) {
+            return;
+        }
+        (void)compose::apply_chain(con, input, chain_, learning.values, false, nullptr, kinds_);
+    }
+
+    /// Return each step's frozen answers: null for a built-in step.
+    /// @param learning What the chain learned.
+    /// @return One a step.
+    [[nodiscard]] std::vector<std::shared_ptr<const Frozen>>
+    take(const compose::Learning &learning) {
+        std::vector<std::shared_ptr<const Frozen>> out(recorders_.size());
+        for (std::size_t at = 0; at < recorders_.size(); ++at) {
+            Recording *recording = recorders_.at(at);
+            if (recording == nullptr) {
+                continue;
+            }
+            Frozen made{.columns = {},
+                        .applied = recording->take(),
+                        .kind = kinds_.at(at).value_or(step::Kind::stable),
+                        .learns = recording->learns(),
+                        .keep = recording->keep(),
+                        .suffix = recording->suffix()};
+            if (made.learns) {
+                for (const auto &column : learning.values.at(at)) {
+                    made.columns.push_back(column.column);
+                }
+            } else {
+                for (const auto &[column, applied] : made.applied) {
+                    made.columns.push_back(column);
+                }
+            }
+            out.at(at) = std::make_shared<const Frozen>(std::move(made));
+        }
+        return out;
+    }
+
+private:
+    std::vector<std::unique_ptr<step::Step>> wrapped_;
+    std::vector<const step::Step *> chain_;
+    std::vector<Recording *> recorders_;
+    std::vector<std::optional<step::Kind>> kinds_;
+};
+
 /// Learn a chain of steps from data, in as few runs as the planner allows,
 /// and keep what each learned on it.
 /// @param steps The steps, in order.
@@ -1793,6 +2064,8 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     const auto read = read_data(data, true);
     const auto con = session().connection();
     compose::Learning learning;
+    // Dropped after the connection's lock, with the GIL held.
+    std::optional<Freezing> freezing;
     try {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         auto &connection = con->con.GetConnection();
@@ -1801,15 +2074,22 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
         const nb::gil_scoped_release release;
         const auto input = compose::input(connection, read.sql);
         learning = compose::learn_chain(connection, input, chain, session().inspections());
+        // Each user's step frozen on the input learn read, bound once.
+        {
+            const nb::gil_scoped_acquire acquire;
+            freezing.emplace(steps, learning);
+        }
+        freezing->run(connection, input, learning);
     } catch (const compose::OutOfMemory &failed) {
         // The GIL held again and the connection's lock let go.
         refuse_out_of_memory(failed, chain, con, read.sql);
     }
+    auto frozen = freezing->take(learning);
     for (std::size_t at = 0; const nb::handle step : steps) {
         nb::setattr(step, learned_attribute,
-                    nb::cast(BoundLearned::of_step(wrapped.at(at)->name(),
-                                                   std::move(learning.values.at(at)),
-                                                   learning.kinds.at(at))));
+                    nb::cast(BoundLearned::of_step(
+                        wrapped.at(at)->name(), std::move(learning.values.at(at)),
+                        learning.kinds.at(at), std::move(frozen.at(at)))));
         ++at;
     }
     return learning;
@@ -1856,6 +2136,10 @@ struct Applying {
     step::Values values;
     /// The kind the step learned as; none for one that learns nothing.
     std::optional<step::Kind> learned_as;
+    /// A user's step's answers frozen at learn; null otherwise.
+    std::shared_ptr<const Frozen> frozen;
+    /// Its name, when frozen.
+    std::string name;
 };
 
 /// Return what `apply` writes in for a step.
@@ -1863,6 +2147,14 @@ struct Applying {
 /// @return Its columns and values.
 /// @throws core::StepError When the step learns and has not learned.
 Applying applying(const nb::object &step) {
+    if (const BoundLearned *learned = learned_of(step); learned != nullptr && learned->frozen()) {
+        // Frozen at learn: nothing of the Python object is read again.
+        return {.columns = learned->frozen()->columns,
+                .values = *learned->values(),
+                .learned_as = learned->frozen()->kind,
+                .frozen = learned->frozen(),
+                .name = learned->step_name()};
+    }
     const auto probe = as_step(step, std::nullopt);
     if (!probe->learns()) {
         return {};
@@ -1873,11 +2165,26 @@ Applying applying(const nb::object &step) {
     }
     Applying out{.columns = std::vector<std::string>(),
                  .values = *learned->values(),
-                 .learned_as = learned->learned_as()};
+                 .learned_as = learned->learned_as(),
+                 .frozen = nullptr,
+                 .name = {}};
     for (const auto &column : out.values) {
         out.columns->push_back(column.column);
     }
     return out;
+}
+
+/// Return a step as `apply` sees it: a user's step frozen at learn rebuilt
+/// from its answers alone, any other wrapped as `as_step` wraps it. Made
+/// and dropped with the GIL held.
+/// @param step The step.
+/// @param given What `applying` gave for it; its columns and answers moved.
+/// @return The step.
+std::unique_ptr<step::Step> applied_step(nb::handle step, Applying &given) {
+    if (given.frozen) {
+        return std::make_unique<FrozenStep>(std::move(given.name), std::move(given.frozen));
+    }
+    return as_step(step, std::move(given.columns));
 }
 
 /// Refuse data to apply that lacks a column the step learned on.
@@ -2119,13 +2426,13 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     values.reserve(steps.size());
     kinds.reserve(steps.size());
     for (const nb::handle one : steps) {
-        auto [columns, learned, learned_as] = applying(nb::borrow<nb::object>(one));
-        kinds.push_back(learned_as);
+        Applying given = applying(nb::borrow<nb::object>(one));
+        kinds.push_back(given.learned_as);
         if (wrapped.empty()) {
-            first = columns;
+            first = given.columns;
         }
-        wrapped.push_back(as_step(one, std::move(columns)));
-        values.push_back(std::move(learned));
+        wrapped.push_back(applied_step(one, given));
+        values.push_back(std::move(given.values));
     }
     std::vector<const step::Step *> chain;
     chain.reserve(wrapped.size());

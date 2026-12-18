@@ -236,11 +236,24 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
   learned kind is recorded at `learn` and used at `apply`, so an undeclared
   step inspected static that learning finds dynamic on another column is
   applied as it learned (ADR 0075's amendment).
+  **Amended 2026-12-18 (#126, Tomas's item: frozen at learn):** a user's
+  Python step's `to_apply` is called during `learn`, once a column, with the
+  real values (as values for a dynamic step, as exact-typed constants for a
+  static one), and the expressions it gave are kept with what it learned.
+  `apply` builds from the kept trees and calls no code of the user's: a step
+  changed after `learn` (a global, its own setting, the clock) applies what
+  it learned, and a column retyped or missing at `apply` is refused by the
+  binding, naming the step; a kept tree is never decided again. A step that
+  learns nothing is frozen too once learned, on the columns it was applied
+  to; one never learned still calls `to_apply` at `apply`. sqlearn's own
+  steps keep calling their C++ `to_apply` at `apply`. A step's output is
+  fixed at learn time (a ruling for ADR 0103).
 - **Refusals of learned values happen at `learn`** (ADR 0030; scikit-learn
   refuses at fit too): after the learn query, a built-in step checks its
   values in C++ (infinity, an all-missing column), so `learn` fails, not a
-  later `apply`; a user's step checks in `after_learn`. `learn` does not build
-  the apply query.
+  later `apply`; a user's step checks in `after_learn`. `learn` builds the
+  apply query's stages only to freeze a user's step's answers (bound, never
+  run), so a `to_apply` that raises with the real values fails `learn`.
 - **The rest of the contract keeps its meaning**: `cols` (a selector, a name or
   a list; none means every column reaching the step, ADR 0074), `keep`,
   `suffix`; the declarations `static`, `dynamic`, `creates`, `keeps_inputs`,
