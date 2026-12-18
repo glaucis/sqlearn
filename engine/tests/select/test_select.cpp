@@ -176,11 +176,16 @@ TEST_CASE("every name written in a rule must match a column, but one only taken 
     CHECK((gone | Selector::numeric()).unmatched(columns) == names);
     CHECK((Selector::numeric() | gone).unmatched(columns) == names);
     CHECK((gone & Selector::numeric()).unmatched(columns) == names);
-    CHECK((~gone).unmatched(columns) == names);
+    CHECK((~~gone).unmatched(columns) == names);
+    CHECK((Selector::numeric() - (Selector::numeric() - gone)).unmatched(columns) == names);
     CHECK((gone - Selector::numeric()).unmatched(columns) == names);
     // ASSUMPTION: a name only excluded with `-` and absent changes nothing, so
     // it is not listed (a ruling for ADR 0103).
     CHECK((Selector::numeric() - gone).unmatched(columns).empty());
+    // ASSUMPTION: the same under `~`: `~cols("gone")` on data without `gone`
+    // selects everything, as before (a ruling for ADR 0103).
+    CHECK((~gone).unmatched(columns).empty());
+    CHECK((Selector::numeric() & ~gone).unmatched(columns).empty());
     // A shared node is walked once: `s | s`, doubled, lists its name once.
     constexpr int doublings = 40;
     auto doubled = gone;

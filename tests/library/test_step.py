@@ -1176,7 +1176,7 @@ def test_a_name_written_in_a_selector_must_match_a_column():
         sq.cols("gone") | sq.cols.numeric(),
         sq.cols.numeric() | sq.cols("gone"),
         sq.cols("gone") & sq.cols.numeric(),
-        ~sq.cols("gone"),
+        ~~sq.cols("gone"),
     ):
         with pytest.raises(StepError) as raised:
             Clip(rule).learn(data)
@@ -1197,6 +1197,10 @@ def test_a_name_taken_away_by_minus_that_is_absent_changes_nothing():
     data = named("age", 1, 2)
     learned = Clip(sq.cols.numeric() - sq.cols("gone")).learn(data)
     assert learned.learned.low == {"age": 1}
+    # ASSUMPTION: the same under `~`: `~cols("gone")` on data without `gone`
+    # selects every column, as before (a ruling for ADR 0103).
+    kept = Clip(~sq.cols("gone")).learn(data)
+    assert kept.learned.low == {"age": 1}
     # The name on the left of `-` is still written to match.
     with pytest.raises(StepError, match="'gone', which does not reach it"):
         Clip(sq.cols("gone") - sq.cols("age")).learn(data)

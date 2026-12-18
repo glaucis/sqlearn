@@ -89,7 +89,8 @@ public:
 
     /// Return the names written in the rule that match no column, exactly or
     /// by DuckDB's case rule: every name of every `cols` in it, but those
-    /// only taken away with `-`, which change nothing when absent. A rule of
+    /// only excluded (on the right of `-`, or under `~`, an even number of
+    /// them putting a name back), which change nothing when absent. A rule of
     /// types alone writes none.
     /// @param schema The columns, in order.
     /// @return The names, in the order met.

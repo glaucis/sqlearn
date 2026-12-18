@@ -17,6 +17,7 @@
 #include <functional> // IWYU pragma: keep
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -442,29 +443,32 @@ std::optional<std::string> column_named(const std::string &name, const Schema &s
     return std::move(found.front());
 }
 
-/// Return the names written in a rule that must match a column: every `cols`
-/// leaf's, but those only taken away by `-` (a name excluded that is absent
-/// changes nothing). Walked with a stack of its own, each shared node once.
+/// Return the names written in a rule, each with whether it is excluded: under
+/// an odd number of `-` right sides and `~`, so a name written there that the
+/// data lacks changes nothing. Walked with a stack of its own, each shared
+/// node once for each way it is reached.
 /// @param root The rule's root.
-/// @return The names, in the order met.
-std::vector<std::string> written_names(const Node &root) {
-    std::vector<std::string> out;
-    std::unordered_set<const Node *> seen;
-    std::vector<const Node *> stack{&root};
+/// @return Each name and whether it is excluded, in the order met.
+std::vector<std::pair<std::string, bool>> written_names(const Node &root) {
+    std::vector<std::pair<std::string, bool>> out;
+    std::set<std::pair<const Node *, bool>> seen;
+    std::vector<std::pair<const Node *, bool>> stack{{&root, false}};
     while (!stack.empty()) {
-        const Node *node = stack.back();
+        const auto [node, excluded] = stack.back();
         stack.pop_back();
-        if (!seen.insert(node).second) {
+        if (!seen.emplace(node, excluded).second) {
             continue;
         }
         if (node->op == Op::cols) {
-            out.insert(out.end(), node->names.begin(), node->names.end());
+            for (const std::string &name : node->names) {
+                out.emplace_back(name, excluded);
+            }
         }
-        if (node->op != Op::except && node->right) {
-            stack.push_back(node->right.get());
+        if (node->right) {
+            stack.emplace_back(node->right.get(), excluded != (node->op == Op::except));
         }
         if (node->left) {
-            stack.push_back(node->left.get());
+            stack.emplace_back(node->left.get(), excluded != (node->op == Op::negation));
         }
     }
     return out;
@@ -493,8 +497,9 @@ std::vector<std::unordered_set<std::string>> named_columns(const Plan &plan, con
 
 std::vector<std::string> Selector::unmatched(const Schema &schema) const {
     std::vector<std::string> out;
-    for (std::string &name : written_names(*node_)) {
-        if (columns_for(name, schema).empty()) {
+    for (auto &[name, excluded] : written_names(*node_)) {
+        // A name only excluded, absent, changes nothing.
+        if (!excluded && columns_for(name, schema).empty()) {
             out.push_back(std::move(name));
         }
     }
@@ -504,7 +509,8 @@ std::vector<std::string> Selector::unmatched(const Schema &schema) const {
 std::vector<std::pair<std::string, std::vector<std::string>>>
 Selector::ambiguous(const Schema &schema) const {
     std::vector<std::pair<std::string, std::vector<std::string>>> out;
-    for (std::string &name : written_names(*node_)) {
+    for (auto &[name, excluded] : written_names(*node_)) {
+        (void)excluded;
         auto found = columns_for(name, schema);
         if (found.size() > 1) {
             out.emplace_back(std::move(name), std::move(found));
