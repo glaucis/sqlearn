@@ -17,7 +17,7 @@ from duckdb import sqltypes
 
 import sqlearn as sq
 from sqlearn import _native
-from sqlearn.errors import SqlearnError, StepError
+from sqlearn.errors import SqlearnError, SqlearnWarning, StepError
 
 # load binds no private name into sqlearn._native: ask the module.
 engine = _native.load(_duckdb.__file__)
@@ -526,7 +526,10 @@ def test_a_chain_past_max_expression_depth_is_refused_at_learn_naming_the_step()
         sq.set_config(connection=con)
         fits = [Plus(["a"]) for _ in range(96)]
         engine.chain_learn(fits, "d")
-        assert relation(engine.chain_apply(fits, "d")).fetchall() == [(97.0,)]
+        # 99 levels: past what a 1 MiB thread reads, warned of.
+        with pytest.warns(SqlearnWarning, match="1 MiB stack"):
+            applied = relation(engine.chain_apply(fits, "d"))
+        assert applied.fetchall() == [(97.0,)]
         with pytest.raises(StepError) as raised:
             engine.chain_learn([*[Plus(["a"]) for _ in range(96)], Plus(["a"])], "d")
         assert (raised.value.step, raised.value.position) == ("step", 97)

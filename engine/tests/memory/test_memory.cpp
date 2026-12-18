@@ -153,11 +153,20 @@ std::optional<std::size_t> left_below_a_large_frame() {
 
 } // namespace
 
-TEST_CASE("the stack left is known, and less in a deeper frame by what it holds", "[memory]") {
-    const std::size_t here = stack_left().value_or(0);
-    // Any thread of any place has more than 16 KiB and less than 1 TiB.
+TEST_CASE("the stack left is known on a thread of a known stack, and less in a deeper frame",
+          "[memory]") {
+    // A thread of a stack of its own: every place says what is left there
+    // (a program's main thread may not, such as Linux's under Bazel's
+    // sandbox, where /proc/self/maps is not the process's).
+    std::size_t here = 0;
+    std::size_t deeper = 0;
+    const auto reached = sq::memory::deepest_on_a_stack(std::size_t{1} << 20U, [&] {
+        here = stack_left().value_or(0);
+        deeper = left_below_a_large_frame().value_or(here);
+    });
+    REQUIRE(reached.has_value());
     CHECK(here > std::size_t{16} * 1024U);
-    CHECK(here < (std::size_t{1} << 40U));
-    const std::size_t deeper = left_below_a_large_frame().value_or(here);
+    CHECK(here <= std::size_t{1} << 20U);
     CHECK(deeper + large_frame <= here);
+    CHECK(reached.value_or(0) >= large_frame);
 }

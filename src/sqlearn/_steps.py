@@ -300,7 +300,7 @@ class Step:
         Warns
         -----
         SqlearnWarning
-            When the relation handed back is so deep (a chain of about 125
+            When the relation handed back is so deep (a chain of about 100
             steps) that a thread of a 1 MiB stack reading it could overflow
             its stack in DuckDB's binder.
 

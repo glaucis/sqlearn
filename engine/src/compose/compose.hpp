@@ -394,19 +394,29 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // them on each place):
 //
 //   place, build                   a level    fixed
-//   macOS arm64, release           3,232 B    13.5 KB static steps' learn;
+//   macOS arm64, release (C++)     3,232 B    the apply statement's bind,
+//                                             about 10 KB
+//   macOS arm64, dev (Python)      3,232 B    13.5 KB static steps' learn;
 //                                             264 to 335 KB a learn of
-//                                             steps learning in a row (about
-//                                             0.8 to 1.1 KB a level); 208 to
-//                                             270 KB a lazy relation's read
-//                                             (DuckDB's execution)
+//                                             steps learning in a row (0.8
+//                                             to 1.1 KB a level); 208 to 270
+//                                             KB a lazy relation's read
+//                                             (DuckDB's execution); the
+//                                             read 3,458 B a step at 30 and
+//                                             90 steps
 //   macOS arm64, AddressSanitizer  13,344 B   38 KB the apply statement's
-//                                             bind (C++ alone)
-//   Linux arm64, release           see #132
+//   (C++)                                     bind
+//   Linux arm64, release (C++)     3,344 B    the apply statement's bind
+//   Linux arm64, dev (Python)      3,344 B    21 KB static steps' learn;
+//                                             407 KB a learn of steps
+//                                             learning in a row (2.3 KB a
+//                                             step, 0.8 a level); 248 KB a
+//                                             lazy relation's read
 //   Windows, release               see #132
 //
-// The constants: the largest cost a level measured times about 1.5, and a
-// reserve above the largest fixed cost measured; AddressSanitizer's own, its
+// The constants: the largest cost a level measured (3,458 B) times about
+// 1.55 (5.25 KiB), and a reserve about 1.25 times the largest fixed cost measured (407
+// KB); AddressSanitizer's own, its
 // frames about 4.1 times larger, found by the compiler's own feature test,
 // not a flag (only the C++ tests run sanitized: a constant covering both
 // would refuse a 1 MiB thread's chain past 35 levels in release).
@@ -421,12 +431,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 /// The stack a level of a chain takes to bind, with room.
 inline constexpr std::size_t stack_per_level = std::size_t{20} * 1024U;
 /// The stack kept beside the levels.
-inline constexpr std::size_t stack_reserve = std::size_t{1536} * 1024U;
+inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
 #else
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{5} * 1024U;
+inline constexpr std::size_t stack_per_level = std::size_t{5376};
 /// The stack kept beside the levels.
-inline constexpr std::size_t stack_reserve = std::size_t{384} * 1024U;
+inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif
 
 /// The depth of a statement a thread of a 1 MiB stack binds, its read
