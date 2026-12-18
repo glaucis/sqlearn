@@ -6,6 +6,7 @@
 /// `repr` as text only when a message needs it; every rule is C++'s.
 #include "group/group.hpp"
 #include "bindings/guard.hpp"
+#include "bindings/names.hpp"
 #include "core/error.hpp"
 
 #include <nanobind/nanobind.h>
