@@ -1545,6 +1545,34 @@ std::unique_ptr<step::Step> as_step(nb::handle object,
     return out;
 }
 
+/// Call `work`, placing a `StepError` that names no position (raised while
+/// a step is wrapped, as its declarations are read) at the step's position
+/// in the chain, its text saying it, what it carries nested kept (#126).
+/// @param position The step's position, from 1.
+/// @param work The work.
+/// @return What `work` returns.
+/// @throws core::StepError Naming the step and `position`.
+template <class Work> auto placed(int position, const Work &work) -> decltype(work()) {
+    try {
+        return work();
+    } catch (const core::StepError &error) {
+        if (error.position() != 0) {
+            throw;
+        }
+        core::StepError again(std::format("{} (step {}): {}", error.step(), position, error.what()),
+                              error.why(), error.fix(), error.step(), position);
+        const auto *nested = dynamic_cast<const std::nested_exception *>(&error);
+        if (nested == nullptr || nested->nested_ptr() == nullptr) {
+            throw again;
+        }
+        try {
+            std::rethrow_exception(nested->nested_ptr());
+        } catch (...) {
+            std::throw_with_nested(std::move(again));
+        }
+    }
+}
+
 /// The lock every `learn` and `apply` holds from its read to its last call
 /// on the session's connection: duckdb-python refuses a connection used by
 /// two threads at once instead of waiting, so sqlearn's own runs wait for
@@ -2039,8 +2067,8 @@ void refuse_repeated(const nb::list &steps, bool learning) {
 std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
     std::vector<std::unique_ptr<step::Step>> out;
     out.reserve(steps.size());
-    for (const nb::handle one : steps) {
-        out.push_back(as_step(one, std::nullopt));
+    for (int at = 1; const nb::handle one : steps) {
+        out.push_back(placed(at++, [&] { return as_step(one, std::nullopt); }));
     }
     return out;
 }
@@ -2074,7 +2102,8 @@ public:
             return;
         }
         for (std::size_t at = 0; const nb::handle one : steps) {
-            auto made = as_step(one, std::nullopt);
+            auto made =
+                placed(static_cast<int>(at) + 1, [&] { return as_step(one, std::nullopt); });
             if (made->learns()) {
                 // A step that learns reads the columns it learned on.
                 std::vector<std::string> columns;
@@ -2574,7 +2603,10 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
 /// @param position Its position, from 1.
 /// @return What `applying` returns.
 Applying applying_refusing_reentry(nb::handle step, int position) {
-    return refusing_reentry(step, position, [&] { return applying(nb::borrow<nb::object>(step)); });
+    return placed(position, [&] {
+        return refusing_reentry(step, position,
+                                [&] { return applying(nb::borrow<nb::object>(step)); });
+    });
 }
 
 /// Look for the step that failed while a frame or array was handed over, by
@@ -2626,7 +2658,8 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
         if (wrapped.empty()) {
             first = given.columns;
         }
-        wrapped.push_back(applied_step(one, given));
+        wrapped.push_back(
+            placed(static_cast<int>(wrapped.size()) + 1, [&] { return applied_step(one, given); }));
         values.push_back(std::move(given.values));
     }
     std::vector<const step::Step *> chain;
@@ -2785,7 +2818,9 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
 std::string step_kind(const nb::object &step, const nb::object &data) {
     return guarded([&] {
         const RunLock run;
-        const auto wrapped = refusing_reentry(step, 1, [&] { return as_step(step, std::nullopt); });
+        const auto wrapped = placed(1, [&] {
+            return refusing_reentry(step, 1, [&] { return as_step(step, std::nullopt); });
+        });
         const auto read = read_data(data, false);
         const auto con = session().connection();
         step::Kind kind = step::Kind::stable;

@@ -697,12 +697,14 @@ def test_a_default_name_that_is_not_a_str_is_refused_naming_the_class():
     with pytest.raises(StepError) as raised:
         Numbered(to_apply=lambda x: x).apply(ages(1))
     assert str(raised.value) == (
-        "Numbered.default_name returned an int, not a str. Why: a step's name "
-        "labels the output keep adds and names the step in its errors. Fix: "
-        'return a str, such as "clip".'
+        "Numbered (step 1): Numbered.default_name returned an int, not a str. "
+        "Why: a step's name labels the output keep adds and names the step in "
+        'its errors. Fix: return a str, such as "clip".'
     )
     assert raised.value.step == "Numbered"
-    assert raised.value.position == 0
+    # A step alone is a chain of one, at 1 (#126: every refusal names the
+    # step's position).
+    assert raised.value.position == 1
 
 
 def test_a_default_name_that_raises_passes_its_error_through():
@@ -1103,10 +1105,10 @@ def test_default_name_keeps_a_lone_surrogate_out():
     with pytest.raises(StepError) as raised:
         Broken(to_apply=lambda x: x).apply(ages(1))
     assert str(raised.value).startswith(
-        "Broken.default_name returned text UTF-8 cannot hold. Why: "
+        "Broken (step 1): Broken.default_name returned text UTF-8 cannot hold. Why: "
     )
     assert raised.value.step == "Broken"
-    assert raised.value.position == 0
+    assert raised.value.position == 1
 
 
 def test_keep_is_refused_unless_a_bool():

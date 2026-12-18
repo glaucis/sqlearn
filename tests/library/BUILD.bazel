@@ -26,6 +26,12 @@ sq_pytest_files(
         "test_chain.py": {"imports_sqlearn": True},
         # The session crosses the engine's binding: sqlearn is imported.
         "test_config.py": {"imports_sqlearn": True},
+        # The step contract's declarations under every input (#126); the
+        # helper, beside the tests that use it.
+        "test_contract_declarations.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The step contract's `to_learn` under every input (#126); the
         # helper, beside the tests that use it.
         "test_contract_to_learn.py": {

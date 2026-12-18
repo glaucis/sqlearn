@@ -6,6 +6,7 @@ answer (`assert_step_by_step`), a refusal naming the step and its position
 (`assert_refused`), or the user's own interrupt.
 """
 
+import itertools
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -22,6 +23,9 @@ from sqlearn.errors import InternalError, SqlearnError, StepError
 engine = _native.load(_duckdb.__file__)
 
 Row = tuple[object, ...]
+
+# The tables the oracle writes, numbered across a test.
+_tables = itertools.count()
 
 
 @pytest.fixture(autouse=True)
@@ -50,10 +54,11 @@ def by_hand(steps: list[Any], source: str) -> tuple[list[Any], duckdb.DuckDBPyRe
     table; return the steps learned and the last output (Part 3's
     differential oracle)."""
     learned, current = [], source
-    for at, step in enumerate(steps):
+    for step in steps:
         learned.append(step.learn(current))
-        relation(step.apply(current)).create(f"hand_{at}")
-        current = f"hand_{at}"
+        name = f"hand_{next(_tables)}"
+        relation(step.apply(current)).create(name)
+        current = name
     return learned, engine._connection().sql(f'SELECT * FROM "{current}"')
 
 
