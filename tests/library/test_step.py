@@ -12,6 +12,7 @@ import datetime
 import decimal
 import gc
 import math
+import signal
 import threading
 import warnings
 from typing import ClassVar, cast
@@ -913,6 +914,69 @@ def test_an_interrupt_during_an_inspection_reaches_the_user():
         with pytest.raises(KeyboardInterrupt):
             engine._step_kind(Interrupted(["age"]), ages(1))
     assert Interrupted.calls == 2
+
+
+class Signalled(sq.Step):
+    """Learns the top of `signalled(x)`, a Python function DuckDB runs in
+    the learn statement, whose first call sends this process a real SIGINT,
+    as a Ctrl-C does."""
+
+    def to_learn(self, x):
+        """The largest value through the function."""
+        return {"top": sq.agg.max(duckdb.FunctionExpression("signalled", x))}
+
+    def to_apply(self, x, learned):
+        """The column less its top."""
+        return x - learned.top
+
+
+def signalling() -> list[int]:
+    """Register `signalled(x)` on sqlearn's connection: its first call
+    raises SIGINT. Return the list its calls are counted in."""
+    calls: list[int] = []
+
+    def signalled(value: float) -> float:
+        calls.append(1)
+        if len(calls) == 1:
+            signal.raise_signal(signal.SIGINT)
+        return value
+
+    engine._connection().create_function("signalled", signalled, ["DOUBLE"], "DOUBLE")
+    return calls
+
+
+def test_a_ctrl_c_while_duckdb_runs_a_learn_raises_keyboardinterrupt():
+    """A real SIGINT while DuckDB runs the learn statement (sent from a
+    Python function DuckDB runs) reaches the caller as KeyboardInterrupt,
+    whatever DuckDB's error says, the step left unlearned, and the session
+    learns after. Break: no watcher: the SIGINT is DuckDB's InvalidInput
+    error, refused as the step failing while running."""
+    signalling()
+    step = Signalled(["age"])
+    with pytest.raises(KeyboardInterrupt):
+        engine.chain_learn([sq.scale.standard(), step], ages(1, 5))
+    with pytest.raises(StepError, match="has not learned yet"):
+        step.apply(ages(1, 2))
+    assert relation(Clip(["age"]).learn(ages(1, 5)).apply(ages(1, 9))).fetchall() == [
+        (1,),
+        (5,),
+    ]
+
+
+def test_a_users_own_sigint_handler_is_kept_while_sqlearn_learns():
+    """With a SIGINT handler of the user's own, a SIGINT during a learn is
+    the handler's: it runs, nothing interrupts DuckDB, and the learn ends
+    with its values. Break: watch whatever Python's handler: DuckDB is
+    interrupted and the learn refused."""
+    signalling()
+    called: list[int] = []
+    before = signal.signal(signal.SIGINT, lambda number, frame: called.append(number))
+    try:
+        step = Signalled(["age"]).learn(ages(1, 5))
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert called == [signal.SIGINT]
+    assert step.learned.top == {"age": 5}
 
 
 class Encoder(sq.Step):

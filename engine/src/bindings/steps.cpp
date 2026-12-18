@@ -19,6 +19,7 @@
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
 #include "bindings/settings.hpp"
+#include "bindings/sigint.hpp"
 #include "compose/compose.hpp"
 #include "compose/diagnose.hpp"
 #include "compose/plan.hpp"
@@ -2420,6 +2421,27 @@ void put_back(const nb::list &steps, const std::vector<nb::object> &previous) {
     }
 }
 
+/// Run `work`, a run of sqlearn's statements: when a Ctrl-C came while it
+/// ran and it failed, raise the user's interrupt in place of its failure,
+/// whatever DuckDB's error says; the user's interrupt raised by a step's
+/// own code passes unchanged (#126, #130). The GIL must be held on return.
+/// @param watch The run's watcher.
+/// @param work The run.
+/// @return What `work` returns.
+template <class Work>
+auto watching(const InterruptWatch &watch, const Work &work) -> decltype(work()) {
+    try {
+        return work();
+    } catch (const core::Stop &) {
+        throw;
+    } catch (...) {
+        if (watch.tripped()) {
+            watch.raise();
+        }
+        throw;
+    }
+}
+
 /// Learn a chain of steps from data, in as few runs as the planner allows,
 /// and keep what each learned on it.
 /// @param steps The steps, in order.
@@ -2436,31 +2458,44 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
     }
     const auto read = read_data(data, true);
     const auto con = session().connection();
+    // A Ctrl-C while DuckDB runs is the user's interrupt, whatever DuckDB's
+    // error then says (#126, #130).
+    const InterruptWatch watch(*con->con.GetConnection().context);
     compose::Learning learning;
     // Dropped after the connection's lock, with the GIL held.
     std::optional<Freezing> freezing;
-    try {
-        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        auto &connection = con->con.GetConnection();
-        const RunConnection marked(*con);
-        // DuckDB binds, plans and runs each run's statement; the steps' own
-        // methods take the GIL back for their calls.
-        const nb::gil_scoped_release release;
-        const auto input = compose::input(connection, read.sql);
-        learning = compose::learn_chain(connection, input, chain, session().inspections());
-        // Each user's step frozen on the input learn read, bound once.
-        {
-            const nb::gil_scoped_acquire acquire;
-            freezing.emplace(steps, learning);
+    watching(watch, [&] {
+        try {
+            const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+            auto &connection = con->con.GetConnection();
+            const RunConnection marked(*con);
+            // DuckDB binds, plans and runs each run's statement; the steps'
+            // own methods take the GIL back for their calls.
+            const nb::gil_scoped_release release;
+            const auto input = compose::input(connection, read.sql);
+            learning = compose::learn_chain(connection, input, chain, session().inspections());
+            // Each user's step frozen on the input learn read, bound once.
+            {
+                const nb::gil_scoped_acquire acquire;
+                freezing.emplace(steps, learning);
+            }
+            freezing->run(connection, input, learning);
+        } catch (const compose::OutOfMemory &failed) {
+            // The GIL held again and the connection's lock let go.
+            refuse_out_of_memory(failed, chain, con, read.sql);
+        } catch (const Reentered &reentered) {
+            refuse_reentered(reentered, steps);
         }
-        freezing->run(connection, input, learning);
-    } catch (const compose::OutOfMemory &failed) {
-        // The GIL held again and the connection's lock let go.
-        refuse_out_of_memory(failed, chain, con, read.sql);
-    } catch (const Reentered &reentered) {
-        refuse_reentered(reentered, steps);
+    });
+    if (watch.tripped()) {
+        // A Ctrl-C after the last statement: no value is kept.
+        watch.raise();
     }
     refuse_if_reentered();
+    if (!freezing) {
+        throw core::Error("a learn ended with no chain frozen",
+                          "the run either freezes its chain or throws", core::report_line());
+    }
     auto frozen = freezing->take(learning);
     auto created = freezing->created();
     // A failed learn changes no step: what each held is put back on any
@@ -2837,6 +2872,93 @@ void diagnose_handed_over(const std::vector<const step::Step *> &chain,
                             true);
 }
 
+/// What `apply` gathered before it runs: each step as the compositor sees
+/// it, what each learned, the kind each learned as, the names each created,
+/// and the columns the first learned on.
+struct Gathered {
+    std::vector<const step::Step *> chain;
+    std::vector<step::Values> values;
+    std::vector<std::optional<step::Kind>> kinds;
+    std::vector<compose::CreatedNames> created;
+    std::optional<std::vector<std::string>> first;
+};
+
+/// Run what `apply_steps` gathered: the apply query checked and printed, a
+/// file written, or a frame handed over, each refused naming the step.
+/// @param to Where it goes.
+/// @param gathered The chain and what it learned.
+/// @param read The data.
+/// @param con The session's connection.
+/// @return The relation, its conversion, or the path written.
+nb::object run_applied(const Destination &to, const Gathered &gathered, const Read &read,
+                       const std::shared_ptr<duckdb::DuckDBPyConnection> &con) {
+    std::string text;
+    try {
+        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+        auto &connection = con->con.GetConnection();
+        const RunConnection marked(*con);
+        // DuckDB binds the apply query and prints it; the steps' own methods
+        // take the GIL back for their calls.
+        const nb::gil_scoped_release release;
+        const auto input = compose::input(connection, read.sql);
+        if (gathered.first && !gathered.chain.empty()) {
+            refuse_missing(gathered.chain.front()->name(), *gathered.first, input.schema);
+        }
+        compose::Inspections &memory = session().inspections();
+        // Each step's created outputs keep the names they took at learn, and
+        // data holding a column of one of them is refused (#128).
+        compose::Created clashes{.learned = gathered.created, .given = nullptr};
+        const auto statement =
+            compose::apply_chain(connection, input, gathered.chain, gathered.values, false, &memory,
+                                 gathered.kinds, nullptr, &clashes);
+        // A relation's query checked and printed; a file's written from the
+        // tree, bound once, by its COPY. Either refused, each step's stage
+        // is bound alone, the last's too, to name the step refused (ADR
+        // 0075), so a step's error reads the same whatever the output; a
+        // file's write also runs the chain, so a failure while it runs is
+        // diagnosed by running the chain cut short, while a relation stays
+        // lazy. A file whose steps all bind and run failed as a file.
+        try {
+            if (to.file) {
+                compose::write(connection, *statement, to.file->path, to.file->format);
+            } else {
+                text = compose::apply_sql(*statement, connection);
+            }
+        } catch (const compose::Refused &) {
+            compose::diagnose_apply(connection, input, gathered.chain, gathered.values, &memory,
+                                    gathered.kinds, to.file.has_value());
+            throw;
+        }
+    } catch (const compose::OutOfMemory &failed) {
+        refuse_out_of_memory(failed, gathered.chain, con, read.sql);
+    }
+    refuse_if_reentered();
+    if (to.file) {
+        return nb::object(py_str(to.file->path));
+    }
+    nb::object relation = nb::cast(con).attr("sql")(py_str(text));
+    // The relation reads what the source registered: the source lives as
+    // long as the relation does (the old `_hold`).
+    (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
+                                                           read.source);
+    if (to.kind == Kind::relation) {
+        return relation;
+    }
+    // A frame or array handed over runs the chain here, in DuckDB's
+    // conversion: a failure of DuckDB's while it runs is diagnosed as a
+    // file's is.
+    try {
+        return hand_over(relation, to);
+    } catch (const nb::python_error &error) {
+        refuse_handed_over_out_of_memory(error, gathered.chain, con, read.sql);
+        if (!diagnosable(error)) {
+            throw;
+        }
+        diagnose_handed_over(gathered.chain, gathered.values, gathered.kinds, con, read.sql);
+        throw;
+    }
+}
+
 /// Apply a chain of steps to data, handed back in the form `out=` names: the
 /// lazy relation of the apply query, every step's learned values written in,
 /// DuckDB's conversion of it, or the path of the file DuckDB wrote it to.
@@ -2868,77 +2990,21 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
             placed(static_cast<int>(wrapped.size()) + 1, [&] { return applied_step(one, given); }));
         values.push_back(std::move(given.values));
     }
-    std::vector<const step::Step *> chain;
-    chain.reserve(wrapped.size());
+    Gathered gathered{.chain = {},
+                      .values = std::move(values),
+                      .kinds = std::move(kinds),
+                      .created = std::move(created),
+                      .first = std::move(first)};
+    gathered.chain.reserve(wrapped.size());
     for (const auto &one : wrapped) {
-        chain.push_back(one.get());
+        gathered.chain.push_back(one.get());
     }
     const auto read = read_data(data, false);
     const auto con = session().connection();
-    std::string text;
-    try {
-        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        auto &connection = con->con.GetConnection();
-        const RunConnection marked(*con);
-        // DuckDB binds the apply query and prints it; the steps' own methods
-        // take the GIL back for their calls.
-        const nb::gil_scoped_release release;
-        const auto input = compose::input(connection, read.sql);
-        if (first && !chain.empty()) {
-            refuse_missing(chain.front()->name(), *first, input.schema);
-        }
-        compose::Inspections &memory = session().inspections();
-        // Each step's created outputs keep the names they took at learn, and
-        // data holding a column of one of them is refused (#128).
-        compose::Created clashes{.learned = created, .given = nullptr};
-        const auto statement = compose::apply_chain(connection, input, chain, values, false,
-                                                    &memory, kinds, nullptr, &clashes);
-        // A relation's query checked and printed; a file's written from the
-        // tree, bound once, by its COPY. Either refused, each step's stage
-        // is bound alone, the last's too, to name the step refused (ADR
-        // 0075), so a step's error reads the same whatever the output; a
-        // file's write also runs the chain, so a failure while it runs is
-        // diagnosed by running the chain cut short, while a relation stays
-        // lazy. A file whose steps all bind and run failed as a file.
-        try {
-            if (to.file) {
-                compose::write(connection, *statement, to.file->path, to.file->format);
-            } else {
-                text = compose::apply_sql(*statement, connection);
-            }
-        } catch (const compose::Refused &) {
-            compose::diagnose_apply(connection, input, chain, values, &memory, kinds,
-                                    to.file.has_value());
-            throw;
-        }
-    } catch (const compose::OutOfMemory &failed) {
-        refuse_out_of_memory(failed, chain, con, read.sql);
-    }
-    refuse_if_reentered();
-    if (to.file) {
-        return nb::object(py_str(to.file->path));
-    }
-    nb::object relation = nb::cast(con).attr("sql")(py_str(text));
-    // The relation reads what the source registered: the source lives as
-    // long as the relation does (the old `_hold`).
-    (void)nb::module_::import_("weakref").attr("finalize")(relation, nb::cpp_function(&hold),
-                                                           read.source);
-    if (to.kind == Kind::relation) {
-        return relation;
-    }
-    // A frame or array handed over runs the chain here, in DuckDB's
-    // conversion: a failure of DuckDB's while it runs is diagnosed as a
-    // file's is.
-    try {
-        return hand_over(relation, to);
-    } catch (const nb::python_error &error) {
-        refuse_handed_over_out_of_memory(error, chain, con, read.sql);
-        if (!diagnosable(error)) {
-            throw;
-        }
-        diagnose_handed_over(chain, values, kinds, con, read.sql);
-        throw;
-    }
+    // A Ctrl-C while DuckDB binds, writes or hands over is the user's
+    // interrupt, whatever DuckDB's error then says (#126, #130).
+    const InterruptWatch watch(*con->con.GetConnection().context);
+    return watching(watch, [&] { return run_applied(to, gathered, read, con); });
 }
 
 /// Apply a chain of steps (`apply_steps`), a step's method that ran sqlearn

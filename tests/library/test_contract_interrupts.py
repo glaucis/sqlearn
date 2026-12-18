@@ -8,7 +8,6 @@ interrupt (#126's rule).
 """
 
 import re
-import subprocess
 import threading
 from pathlib import Path
 from typing import ClassVar
@@ -287,12 +286,14 @@ class Calling(Top):
         return {"top": sq.agg.max(duckdb.FunctionExpression("stop", x))}
 
 
-def test_an_interrupt_inside_a_python_function_duckdb_runs_is_duckdbs_error():
-    """A KeyboardInterrupt raised inside a Python function DuckDB runs in a
-    learn statement: DuckDB itself turns it into its own error, and the
-    learn is refused naming the step running. ASSUMPTION (for ADR 0103):
-    the interrupt is DuckDB's to keep; sqlearn sees only DuckDB's error, as
-    plain duckdb-python does. Break: the refusal names no step."""
+def test_an_interrupt_raised_by_hand_inside_a_python_function_is_duckdbs_error():
+    """A KeyboardInterrupt raised by hand (no signal) inside a Python
+    function DuckDB runs in a learn statement: duckdb-python itself turns it
+    into DuckDB's InvalidInput error, its type only in the text, and the
+    learn is refused naming the step running. KNOWN (#133, an upstream
+    change to duckdb-python): #126's rule 3 does not hold here. A real
+    SIGINT there is the user's interrupt (sqlearn's watcher, pinned in
+    `test_step.py`). Break: the refusal names no step."""
 
     def stop(value: float) -> float:
         raise KeyboardInterrupt
@@ -309,9 +310,10 @@ def test_an_interrupt_inside_a_python_function_duckdb_runs_is_duckdbs_error():
 
 # A learn and a file written over 100,000,000,000 rows on one thread, each
 # reading the data once and spilling nothing: far past the bound on any
-# machine, so only a stopped statement ends in time.
+# machine, so only a stopped statement ends in time. The Ctrl-C is a real
+# SIGINT, sent a second in from another thread.
 CTRL_C = """
-import _thread
+import signal
 import threading
 
 con.execute("SET threads = 1")
@@ -326,28 +328,30 @@ work = (
     if WRITE
     else (lambda: imputer.learn("big"))
 )
-threading.Timer(1.0, _thread.interrupt_main).start()
+threading.Timer(1.0, signal.raise_signal, args=(signal.SIGINT,)).start()
 try:
     work()
 except KeyboardInterrupt:
     pass
 else:
     raise AssertionError("not interrupted")
+if WRITE:
+    import os
+
+    assert not os.path.exists(PATH), "a partial file was left"
+    imputer.apply("small", out=sq.out.parquet(PATH))
+    assert os.path.exists(PATH)
 """
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    raises=subprocess.TimeoutExpired,
-    reason="#130: a Ctrl-C stops nothing until DuckDB's statement ends",
-)
 @pytest.mark.parametrize("write", [False, True], ids=["learn", "file written"])
 def test_a_ctrl_c_during_a_learn_stops_it_within_seconds(write, tmp_path: Path):
-    """A Ctrl-C one second into a learn (or a file written) whose statement
-    would run for minutes raises KeyboardInterrupt within 10 s, in a child
-    process. Waits on #130: today it is raised only when the statement
-    ends."""
+    """A Ctrl-C (a real SIGINT) one second into a learn or a file written
+    whose statement would run for minutes raises KeyboardInterrupt within
+    10 s, in a child process; an interrupted write leaves no file, and the
+    session writes it after. Break: no SIGINT watcher (#130): the statement
+    runs to its end."""
     path = tmp_path / "big.parquet"
     finishes_within(f"WRITE = {write}\nPATH = {str(path)!r}\n" + CTRL_C, 10)
 
