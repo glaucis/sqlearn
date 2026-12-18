@@ -408,30 +408,66 @@ std::string lowered(std::string_view name) {
     return out;
 }
 
-/// Return the columns a name given to `cols` chooses: the one it names
+/// Return the columns a name given to `cols` may mean: the one it names
+/// exactly, else every column it matches by DuckDB's case rule.
+/// @param name The name.
+/// @param schema The columns.
+/// @return One column when named exactly, else those matching by case.
+std::vector<std::string> columns_for(const std::string &name, const Schema &schema) {
+    if (std::ranges::find(schema, name, &Schema::value_type::first) != schema.end()) {
+        return {name};
+    }
+    const std::string wanted = lowered(name);
+    std::vector<std::string> found;
+    for (const auto &[column, type] : schema) {
+        (void)type;
+        if (lowered(column) == wanted) {
+            found.push_back(column);
+        }
+    }
+    return found;
+}
+
+/// Return the column a name given to `cols` chooses: the one it names
 /// exactly, else the one column it matches by DuckDB's case rule when
 /// exactly one does.
 /// @param name The name.
 /// @param schema The columns.
 /// @return The column's name in the schema, or nothing.
 std::optional<std::string> column_named(const std::string &name, const Schema &schema) {
-    const auto exact = std::ranges::find(schema, name, &Schema::value_type::first);
-    if (exact != schema.end()) {
-        return name;
+    auto found = columns_for(name, schema);
+    if (found.size() != 1) {
+        return std::nullopt; // none, or more than one: ambiguous
     }
-    const std::string wanted = lowered(name);
-    std::optional<std::string> found;
-    for (const auto &[column, type] : schema) {
-        (void)type;
-        if (lowered(column) != wanted) {
+    return std::move(found.front());
+}
+
+/// Return the names written in a rule that must match a column: every `cols`
+/// leaf's, but those only taken away by `-` (a name excluded that is absent
+/// changes nothing). Walked with a stack of its own, each shared node once.
+/// @param root The rule's root.
+/// @return The names, in the order met.
+std::vector<std::string> written_names(const Node &root) {
+    std::vector<std::string> out;
+    std::unordered_set<const Node *> seen;
+    std::vector<const Node *> stack{&root};
+    while (!stack.empty()) {
+        const Node *node = stack.back();
+        stack.pop_back();
+        if (!seen.insert(node).second) {
             continue;
         }
-        if (found) {
-            return std::nullopt; // more than one: the name is ambiguous
+        if (node->op == Op::cols) {
+            out.insert(out.end(), node->names.begin(), node->names.end());
         }
-        found = column;
+        if (node->op != Op::except && node->right) {
+            stack.push_back(node->right.get());
+        }
+        if (node->left) {
+            stack.push_back(node->left.get());
+        }
     }
-    return found;
+    return out;
 }
 
 /// Return the columns each `cols` node of a plan chooses in a schema.
@@ -457,12 +493,21 @@ std::vector<std::unordered_set<std::string>> named_columns(const Plan &plan, con
 
 std::vector<std::string> Selector::unmatched(const Schema &schema) const {
     std::vector<std::string> out;
-    if (node_->op != Op::cols) {
-        return out;
+    for (std::string &name : written_names(*node_)) {
+        if (columns_for(name, schema).empty()) {
+            out.push_back(std::move(name));
+        }
     }
-    for (const std::string &name : node_->names) {
-        if (!column_named(name, schema)) {
-            out.push_back(name);
+    return out;
+}
+
+std::vector<std::pair<std::string, std::vector<std::string>>>
+Selector::ambiguous(const Schema &schema) const {
+    std::vector<std::pair<std::string, std::vector<std::string>>> out;
+    for (std::string &name : written_names(*node_)) {
+        auto found = columns_for(name, schema);
+        if (found.size() > 1) {
+            out.emplace_back(std::move(name), std::move(found));
         }
     }
     return out;

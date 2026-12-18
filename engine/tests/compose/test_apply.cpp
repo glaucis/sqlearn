@@ -8,6 +8,7 @@
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "select/select.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enums/cte_materialize.hpp"
@@ -613,6 +614,67 @@ TEST_CASE("a step reads a column whatever the case it names it in, under the dat
     const Kept absent({"gone"}, false, std::nullopt);
     const std::vector<const sq::step::Step *> missing{&absent};
     CHECK_THROWS_AS(sq::compose::apply_chain(con, input, missing, none), sq::core::StepError);
+}
+
+/// A step choosing columns by the names written in a selector.
+class Choosing final : public sq::step::Step {
+public:
+    explicit Choosing(sq::select::Selector cols) : cols_(std::move(cols)) {}
+
+    [[nodiscard]] std::string name() const override { return "choosing"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return cols_.resolve(sq::step::selectable(schema));
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override { return cols_; }
+
+private:
+    sq::select::Selector cols_;
+};
+
+TEST_CASE("a name matching two columns by case alone is refused as ambiguous, one written in a "
+          "rule that matches none is refused as missing",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // A schema given directly: DuckDB renames such twins in a relation.
+    Input input = sq::compose::input(con, "SELECT 1 AS age, 2 AS other");
+    input.schema = {{.name = "age", .type = duckdb::LogicalType::INTEGER},
+                    {.name = "Age", .type = duckdb::LogicalType::INTEGER}};
+    const Choosing twins(sq::select::Selector::cols({"AGE"}));
+    const std::vector<const sq::step::Step *> ambiguous{&twins};
+    const std::vector<Values> none{{}};
+    try {
+        (void)sq::compose::apply_chain(con, input, ambiguous, none);
+        FAIL("apply did not refuse an ambiguous name");
+    } catch (const sq::core::StepError &error) {
+        CHECK(error.message() ==
+              "choosing reads the column 'AGE', which matches more than one column by case: "
+              "'age', 'Age'. Why: DuckDB finds a column whatever the case, and cannot tell which "
+              "of these is meant. Fix: write the name exactly, as one of them.");
+        CHECK(error.step() == "choosing");
+        CHECK(error.position() == 1);
+    }
+    // Exactly named, it is read; a name inside a rule that matches none is refused.
+    const Choosing exact(sq::select::Selector::cols({"Age"}));
+    const std::vector<const sq::step::Step *> fine{&exact};
+    CHECK_NOTHROW(sq::compose::apply_chain(con, input, fine, none));
+    const Choosing missing(sq::select::Selector::cols({"gone"}) | sq::select::Selector::numeric());
+    const std::vector<const sq::step::Step *> absent{&missing};
+    CHECK_THROWS_AS(sq::compose::apply_chain(con, input, absent, none), sq::core::StepError);
 }
 
 TEST_CASE("apply refuses in learn's order: every step's settings before any column",

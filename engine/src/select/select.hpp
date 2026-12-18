@@ -87,11 +87,20 @@ public:
     /// @return The chosen names.
     [[nodiscard]] std::vector<std::string> resolve(const Schema &schema) const;
 
-    /// Return the names of a selector of names alone that match no column,
-    /// exactly or by DuckDB's case rule with exactly one column.
+    /// Return the names written in the rule that match no column, exactly or
+    /// by DuckDB's case rule: every name of every `cols` in it, but those
+    /// only taken away with `-`, which change nothing when absent. A rule of
+    /// types alone writes none.
     /// @param schema The columns, in order.
-    /// @return The names given, in the order given; none for any other rule.
+    /// @return The names, in the order met.
     [[nodiscard]] std::vector<std::string> unmatched(const Schema &schema) const;
+
+    /// Return the names written in the rule that match no column exactly and
+    /// more than one by case alone, each with the columns it matches.
+    /// @param schema The columns, in order.
+    /// @return Each such name and its columns.
+    [[nodiscard]] std::vector<std::pair<std::string, std::vector<std::string>>>
+    ambiguous(const Schema &schema) const;
 
     /// Return the names a selector of names alone lists (`cols('a', 'b')`),
     /// so a planner can tell whether a name it asks is not known yet.

@@ -1164,3 +1164,54 @@ def test_a_name_in_cols_matching_no_column_is_refused_naming_the_step():
         double.apply(named("age", 4))
     assert (raised.value.step, raised.value.position) == ("step", 1)
     assert "'gone', which does not reach it" in str(raised.value)
+
+
+def test_a_name_written_in_a_selector_must_match_a_column():
+    """A name written in `cols`, alone or inside `|` or `&`, must match a
+    column, or the step is refused naming it; only a type selector may match
+    nothing. Break: a name inside a combination is dropped: the step learns
+    on the numeric columns and says nothing."""
+    data = named("age", 1, 2)
+    for rule in (
+        sq.cols("gone") | sq.cols.numeric(),
+        sq.cols.numeric() | sq.cols("gone"),
+        sq.cols("gone") & sq.cols.numeric(),
+        ~sq.cols("gone"),
+    ):
+        with pytest.raises(StepError) as raised:
+            Clip(rule).learn(data)
+        assert (raised.value.step, raised.value.position) == ("clip", 1)
+        assert "'gone', which does not reach it" in str(raised.value)
+    learned = Clip(sq.cols.numeric() | sq.cols("age")).learn(data)
+    assert learned.learned.low == {"age": 1}
+    # A type selector that picks nothing stays silent, as before.
+    none = Clip(sq.cols.string()).learn(data)
+    assert repr(none.learned) == "clip learns nothing."
+
+
+def test_a_name_taken_away_by_minus_that_is_absent_changes_nothing():
+    """A name only excluded with `-`, absent from the data, changes nothing.
+    ASSUMPTION: this is silent, for ADR 0103: excluding a column the data does
+    not have excludes nothing, and refusing it would stop a rule written for
+    data that sometimes lacks the column. Break: refused as missing."""
+    data = named("age", 1, 2)
+    learned = Clip(sq.cols.numeric() - sq.cols("gone")).learn(data)
+    assert learned.learned.low == {"age": 1}
+    # The name on the left of `-` is still written to match.
+    with pytest.raises(StepError, match="'gone', which does not reach it"):
+        Clip(sq.cols("gone") - sq.cols("age")).learn(data)
+
+
+def test_a_name_missing_after_a_dynamic_step_is_refused_not_dropped():
+    """A step that learns nothing, placed after a dynamic step, with a name
+    that never appears is refused naming it when the chain applies, not
+    applied to nothing. Break: the chain's walk past an unapplied step lists
+    no unmatched name."""
+    holes = engine._connection().sql("SELECT * FROM (VALUES (1.0), (NULL)) v(age)")
+    imputer = sq.impute(indicator=True).learn(holes)
+    doubling = sq.Step(["gone"], to_apply=lambda x: x * 2)
+    engine.chain_learn([imputer, doubling], holes)
+    with pytest.raises(StepError) as raised:
+        engine.chain_apply([imputer, doubling], holes, None)
+    assert raised.value.position == 2
+    assert "'gone', which does not reach it" in str(raised.value)

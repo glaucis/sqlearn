@@ -549,24 +549,51 @@ std::string value_slot(std::size_t slot) {
     return std::format("v{}", slot);
 }
 
+namespace {
+
+/// Refuse the first name a step's `cols` writes that matches more than one
+/// column by case alone.
+/// @param step The step.
+/// @param schema The columns reaching it.
+/// @throws core::StepError Naming the name and the columns it matches.
+void refuse_ambiguous(const step::Step &step, const select::Schema &schema) {
+    const auto cols = step.cols();
+    if (!cols) {
+        return;
+    }
+    for (const auto &[name, matching] : cols->ambiguous(schema)) {
+        std::string shown;
+        for (const std::string &column : matching) {
+            shown += (shown.empty() ? "'" : ", '") + column + "'";
+        }
+        throw core::StepError(
+            std::format("{} reads the column '{}', which matches more than one column by case: "
+                        "{}.",
+                        step.name(), name, shown),
+            "DuckDB finds a column whatever the case, and cannot tell which of these is meant.",
+            "write the name exactly, as one of them.", step.name(), 0);
+    }
+}
+
+} // namespace
+
 std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema,
                                    bool unmatched) {
     std::vector<std::string> columns;
     for (const std::string &column : step.inputs(schema)) {
-        if (std::ranges::find(schema, column, &step::Field::name) != schema.end()) {
-            columns.push_back(column);
-            continue;
-        }
         // As DuckDB finds a column: whatever the case it is asked in, under
         // the data's own spelling.
         const duckdb::Identifier asked(column);
         const auto found = std::ranges::find_if(
             schema, [&](const step::Field &field) { return asked == field.name; });
-        columns.push_back(found != schema.end() ? found->name : column);
+        const bool exact = std::ranges::find(schema, column, &step::Field::name) != schema.end();
+        columns.push_back(!exact && found != schema.end() ? found->name : column);
     }
     if (unmatched) {
         if (const auto cols = step.cols()) {
-            const auto names = cols->unmatched(step::selectable(schema));
+            const auto typed = step::selectable(schema);
+            refuse_ambiguous(step, typed);
+            const auto names = cols->unmatched(typed);
             columns.insert(columns.end(), names.begin(), names.end());
         }
     }
@@ -1018,7 +1045,8 @@ bool Walk::apply_fresh(Placed &placed) {
     }
     // Past a step not applied, what reaches it is not what will: a failure
     // here is the data's of this run, and the step waits.
-    auto columns = detail::unless_refused([&] { return detail::inputs_in(*placed.step, schema_); });
+    auto columns =
+        detail::unless_refused([&] { return detail::inputs_in(*placed.step, schema_, true); });
     if (!columns) {
         return false;
     }

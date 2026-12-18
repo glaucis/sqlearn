@@ -159,12 +159,50 @@ TEST_CASE("a name in cols is found as DuckDB finds a column", "[select]") {
     // Exact beats case: `a` and `A` both present, each name finds its own.
     const Schema both{{"a", ty("INTEGER")}, {"A", ty("INTEGER")}};
     CHECK(Selector::cols({"A"}).resolve(both) == std::vector<std::string>{"A"});
-    // Two columns match by case alone, neither exactly: ambiguous, so unmatched.
+    // Two columns match by case alone, neither exactly: ambiguous, so chosen
+    // by no one (it is refused apart, as ambiguous, not as unmatched).
     const Schema twins{{"aB", ty("INTEGER")}, {"Ab", ty("INTEGER")}};
     CHECK(Selector::cols({"AB"}).resolve(twins).empty());
-    CHECK(Selector::cols({"AB"}).unmatched(twins) == std::vector<std::string>{"AB"});
+    CHECK(Selector::cols({"AB"}).unmatched(twins).empty());
+    CHECK(Selector::cols({"AB"}).ambiguous(twins).size() == 1);
     // Other rules list nothing unmatched.
     CHECK(Selector::numeric().unmatched(columns).empty());
+}
+
+TEST_CASE("every name written in a rule must match a column, but one only taken away", "[select]") {
+    const Schema columns{{"age", ty("INTEGER")}, {"City", ty("VARCHAR")}};
+    const auto gone = Selector::cols({"gone"});
+    const auto names = std::vector<std::string>{"gone"};
+    CHECK((gone | Selector::numeric()).unmatched(columns) == names);
+    CHECK((Selector::numeric() | gone).unmatched(columns) == names);
+    CHECK((gone & Selector::numeric()).unmatched(columns) == names);
+    CHECK((~gone).unmatched(columns) == names);
+    CHECK((gone - Selector::numeric()).unmatched(columns) == names);
+    // ASSUMPTION: a name only excluded with `-` and absent changes nothing, so
+    // it is not listed (a ruling for ADR 0103).
+    CHECK((Selector::numeric() - gone).unmatched(columns).empty());
+    // A shared node is walked once: `s | s`, doubled, lists its name once.
+    constexpr int doublings = 40;
+    auto doubled = gone;
+    for (int times = 0; times < doublings; ++times) {
+        doubled = doubled | doubled;
+    }
+    CHECK(doubled.unmatched(columns) == names);
+    // Type rules write no name.
+    CHECK((Selector::numeric() | Selector::string()).unmatched(columns).empty());
+}
+
+TEST_CASE("a name matching two columns by case alone is ambiguous", "[select]") {
+    const Schema twins{{"age", ty("INTEGER")}, {"Age", ty("INTEGER")}};
+    const auto found = Selector::cols({"AGE"}).ambiguous(twins);
+    REQUIRE(found.size() == 1);
+    CHECK(found.front().first == "AGE");
+    CHECK(found.front().second == std::vector<std::string>{"age", "Age"});
+    CHECK(Selector::cols({"AGE"}).unmatched(twins).empty());
+    CHECK(Selector::cols({"AGE"}).resolve(twins).empty());
+    // Exactly named, it is not ambiguous.
+    CHECK(Selector::cols({"Age"}).ambiguous(twins).empty());
+    CHECK((Selector::numeric() | Selector::cols({"AGE"})).ambiguous(twins).size() == 1);
 }
 
 TEST_CASE("selectors resolve in schema order", "[select]") {
