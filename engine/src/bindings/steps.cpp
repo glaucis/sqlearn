@@ -557,8 +557,10 @@ bool keyed_by_repr(nb::handle value) {
 /// @param cls The class.
 /// @return `<module>.<qualname>#<number>`, no number for `sq.Step` itself.
 std::string class_key(nb::handle cls) {
-    std::string out = printable(nb::str(cls.attr("__module__"))) + "." +
-                      printable(nb::str(cls.attr("__qualname__")));
+    const nb::object module_name = cls.attr("__module__");
+    const nb::object qualified_name = cls.attr("__qualname__");
+    std::string out = printable(nb::str(nb::handle(module_name))) + "." +
+                      printable(nb::str(nb::handle(qualified_name)));
     const nb::object own = cls.attr("__dict__");
     if (nb::cast<bool>(own.attr("__contains__")(identity_attribute))) {
         // str() of the number, as a handle: nb::str of an object takes it as
@@ -622,7 +624,8 @@ std::optional<std::string> identity_of(nb::handle object) {
                 return std::nullopt;
             }
             out += std::exchange(separator, ", ");
-            out += printable(nb::str(one.attr("name"))) + "=" + repr_text(*value);
+            const nb::object parameter_name = one.attr("name");
+            out += printable(nb::str(nb::handle(parameter_name))) + "=" + repr_text(*value);
         }
         return out + ')';
     } catch (nb::python_error &error) {
