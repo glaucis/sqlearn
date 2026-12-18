@@ -355,6 +355,13 @@ core::StepError reentered_error(std::string step, int position, std::string_view
             std::move(step), position};
 }
 
+core::StepError reentered_reading_error(std::string step, int position) {
+    auto what = std::format("{} (step {}) ran sqlearn while sqlearn read it: {}", step, position,
+                            reentered_rule);
+    return {std::move(what), std::string(reentered_why), std::string(reentered_fix),
+            std::move(step), position};
+}
+
 void refuse_if_reentered() {
     if (std::exchange(run_state().refused, false)) {
         throw core::UserError(

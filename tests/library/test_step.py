@@ -6,6 +6,7 @@ Each step here is a user's own, in Python; its `to_learn` and `to_apply`
 are called by the engine through the bindings, which build the SQL in C++.
 """
 
+import contextlib
 import copy
 import datetime
 import decimal
@@ -2356,14 +2357,17 @@ def test_a_query_on_the_users_own_connection_is_refused():
     of it, a connection of its own, runs. Break: mark only sqlearn's own
     connection as running."""
     con = duckdb.connect()
-    sq.set_config(connection=con)
-    data = con.sql("SELECT * FROM (VALUES (1), (100)) v(age)")
-    nesting = Nesting(["age"], nested=lambda: con.sql("SELECT 1").fetchall())
-    refused_nesting(bounded(lambda: nesting.learn(data)), "to_learn")
-    cursor = con.cursor()
-    own = Nesting(["age"], nested=lambda: cursor.sql("SELECT 1").fetchall())
-    assert bounded(lambda: own.learn(data)) is None
-    con.close()
+    try:
+        sq.set_config(connection=con)
+        data = con.sql("SELECT * FROM (VALUES (1), (100)) v(age)")
+        nesting = Nesting(["age"], nested=lambda: con.sql("SELECT 1").fetchall())
+        refused_nesting(bounded(lambda: nesting.learn(data)), "to_learn")
+        cursor = con.cursor()
+        own = Nesting(["age"], nested=lambda: cursor.sql("SELECT 1").fetchall())
+        assert bounded(lambda: own.learn(data)) is None
+    finally:
+        sq.set_config(connection=None)
+        con.close()
 
 
 def test_a_step_learning_nothing_running_sqlearn_at_apply_is_refused():
@@ -2417,10 +2421,13 @@ class Peeking(Clip):
 
     armed = False
     swallow = False
+    trigger = "_sqlearn_learned"
 
     def __getattribute__(self, name):
-        """Run `nested` when armed, then read the attribute."""
-        if name == "_sqlearn_learned" and object.__getattribute__(self, "armed"):
+        """Run `nested` when armed and `trigger` is read, then read it."""
+        if name == object.__getattribute__(self, "trigger") and object.__getattribute__(
+            self, "armed"
+        ):
             try:
                 engine.read(ages(1, 2))
             except SqlearnError:
@@ -2440,7 +2447,53 @@ def test_an_attribute_read_running_sqlearn_at_apply_is_refused(swallow):
     peeking.learn(ages(1, 5))
     peeking.armed = True
     peeking.swallow = swallow
-    raised = bounded(lambda: peeking.apply(ages(1, 2)))
+    raised = bounded(lambda: engine.chain_apply([sq.Step(), peeking], ages(1, 2)))
+    assert isinstance(raised, StepError), repr(raised)
+    assert str(raised) == (
+        "clip (step 2) ran sqlearn while sqlearn read it: "
+        + REENTERED
+        + REENTERED_WHY_FIX
+    )
+    assert (raised.step, raised.position) == ("clip", 2)
+
+
+def test_an_attribute_read_running_sqlearn_in_step_kind_is_named():
+    """The inspection's hook reads the step too: a nested run there names the
+    step at position 1. Break: keep the unnamed form."""
+    peeking = Peeking(["age"])
+    peeking.trigger = "to_learn"
+    peeking.armed = True
+    raised = bounded(lambda: engine._step_kind(peeking, ages(1, 2)))
+    assert isinstance(raised, StepError), repr(raised)
+    assert str(raised) == (
+        "clip (step 1) ran sqlearn while sqlearn read it: "
+        + REENTERED
+        + REENTERED_WHY_FIX
+    )
+
+
+class Setting(Clip):
+    """A Clip whose `__setattr__`, once `armed`, reads data through sqlearn
+    and swallows the refusal: user code that runs while `learn` keeps what
+    the step learned on it."""
+
+    armed = False
+
+    def __setattr__(self, name, value):
+        """Run sqlearn when armed, swallowing its refusal, then set."""
+        if name == "_sqlearn_learned" and self.armed:
+            with contextlib.suppress(SqlearnError):
+                engine.read(ages(1, 2))
+        object.__setattr__(self, name, value)
+
+
+def test_a_setattr_running_sqlearn_while_learn_keeps_values_is_refused():
+    """Learn keeps what each step learned on it last: a step's `__setattr__`
+    running sqlearn then is refused even when it swallowed the refusal.
+    Break: check for refusals before the values are kept: learn succeeds."""
+    setting = Setting(["age"])
+    setting.armed = True
+    raised = bounded(lambda: setting.learn(ages(1, 5)))
     assert isinstance(raised, SqlearnError), repr(raised)
     assert str(raised) == (
         "sqlearn was called from a step while sqlearn ran it: "

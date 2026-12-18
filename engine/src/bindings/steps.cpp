@@ -671,13 +671,17 @@ std::optional<std::string> plain_leaf(nb::handle value, const PlainTypes &types)
     }
     if (exactly(value, types.decimal) || exactly(value, types.date) ||
         exactly(value, types.timedelta)) {
-        return printable(nb::str(value.type().attr("__name__"))) + ":" + repr_text(value);
+        // Bound first: MSVC converts no attribute accessor to a str.
+        const nb::object type_name = value.type().attr("__name__");
+        return printable(nb::str(nb::handle(type_name))) + ":" + repr_text(value);
     }
     if (exactly(value, types.datetime) || exactly(value, types.time)) {
         if (!plain_zone(value, types)) {
             return std::nullopt;
         }
-        return printable(nb::str(value.type().attr("__name__"))) + ":" + repr_text(value);
+        // Bound first: MSVC converts no attribute accessor to a str.
+        const nb::object type_name = value.type().attr("__name__");
+        return printable(nb::str(nb::handle(type_name))) + ":" + repr_text(value);
     }
     if (is_exact_selector(value)) {
         return "Selector:" + repr_text(value);
@@ -1544,11 +1548,11 @@ std::unique_ptr<step::Step> as_step(nb::handle object,
 /// The lock every `learn` and `apply` holds from its read to its last call
 /// on the session's connection: duckdb-python refuses a connection used by
 /// two threads at once instead of waiting, so sqlearn's own runs wait for
-/// each other here. Recursive, so a step's own method may learn another
-/// step.
+/// each other here. The same thread never asks twice: a step's method
+/// asking is refused before it (`refuse_inside_run`).
 /// @return The process's one lock.
-std::recursive_mutex &runs() {
-    static std::recursive_mutex lock;
+std::mutex &runs() {
+    static std::mutex lock;
     return lock;
 }
 
@@ -1574,7 +1578,7 @@ public:
     ~RunLock() = default;
 
 private:
-    std::unique_lock<std::recursive_mutex> lock_;
+    std::unique_lock<std::mutex> lock_;
     std::optional<InsideRun> inside_; // after the lock, so dropped before it
 };
 
@@ -1589,6 +1593,50 @@ template <class Work> decltype(auto) refusing_reentry(const Work &work) {
         return work();
     } catch (...) {
         refuse_if_reentered();
+        throw;
+    }
+}
+
+/// Return a step's name for a refusal, never failing on it: "step" when its
+/// `default_name` fails (and a call to sqlearn it made, refused, forgotten).
+/// The GIL must be held.
+/// @param step The step.
+/// @return Its name.
+std::string name_for_refusal(nb::handle step) {
+    try {
+        return default_name(step);
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_Exception) || error.matches(PyExc_MemoryError)) {
+            throw; // the user's interrupt stops the refusal too
+        }
+    } catch (const core::UserError &) { // NOLINT(bugprone-empty-catch): named "step" below
+    }
+    (void)take_reentered(nullptr);
+    return "step";
+}
+
+/// Run work that reads one step's own code outside its methods, as
+/// `refusing_reentry`, naming the step and its position when that code ran
+/// sqlearn, whether the refusal was let through or caught. The GIL must be
+/// held.
+/// @param step The step.
+/// @param position Its position, from 1.
+/// @param work The work.
+/// @return What it returns.
+/// @throws core::StepError When its code ran sqlearn.
+template <class Work> auto refusing_reentry(nb::handle step, int position, const Work &work) {
+    try {
+        auto out = work();
+        if (take_reentered(nullptr)) {
+            throw reentered_reading_error(name_for_refusal(step), position);
+        }
+        return out;
+    } catch (...) {
+        // Its own refusal above found the flag taken; any other error, such
+        // as "not learned" after an attribute read that failed, gives way.
+        if (take_reentered(nullptr)) {
+            std::throw_with_nested(reentered_reading_error(name_for_refusal(step), position));
+        }
         throw;
     }
 }
@@ -2159,6 +2207,9 @@ compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
                         learning.kinds.at(at), std::move(frozen.at(at)))));
         ++at;
     }
+    // A step's own `__setattr__` may have run sqlearn while its values were
+    // kept on it.
+    refuse_if_reentered();
     return learning;
 }
 
@@ -2474,11 +2525,13 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
 }
 
 /// Read what a step learned for `apply` (`applying`), a call to sqlearn its
-/// own code made meanwhile refused (`refusing_reentry`). The GIL must be held.
+/// own code made meanwhile refused, naming it (`refusing_reentry`). The GIL
+/// must be held.
 /// @param step The step.
+/// @param position Its position, from 1.
 /// @return What `applying` returns.
-Applying applying_refusing_reentry(nb::handle step) {
-    return refusing_reentry([&] { return applying(nb::borrow<nb::object>(step)); });
+Applying applying_refusing_reentry(nb::handle step, int position) {
+    return refusing_reentry(step, position, [&] { return applying(nb::borrow<nb::object>(step)); });
 }
 
 /// Look for the step that failed while a frame or array was handed over, by
@@ -2525,7 +2578,7 @@ nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::
     values.reserve(steps.size());
     kinds.reserve(steps.size());
     for (const nb::handle one : steps) {
-        Applying given = applying_refusing_reentry(one);
+        Applying given = applying_refusing_reentry(one, static_cast<int>(wrapped.size()) + 1);
         kinds.push_back(given.learned_as);
         if (wrapped.empty()) {
             first = given.columns;
@@ -2689,7 +2742,7 @@ FileOutput out_file(const nb::handle &path, const std::string &format) {
 std::string step_kind(const nb::object &step, const nb::object &data) {
     return guarded([&] {
         const RunLock run;
-        const auto wrapped = refusing_reentry([&] { return as_step(step, std::nullopt); });
+        const auto wrapped = refusing_reentry(step, 1, [&] { return as_step(step, std::nullopt); });
         const auto read = read_data(data, false);
         const auto con = session().connection();
         step::Kind kind = step::Kind::stable;

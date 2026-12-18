@@ -157,7 +157,12 @@ public:
 /// Mark the run's connection while it lives, so duckdb-python refuses this
 /// thread's own calls on it (a query a step's method runs on it), before
 /// they touch it. Made after the connection's lock is taken, with the GIL
-/// held.
+/// held. `CallbackScope` is out of line in duckdb-python (MSVC's link does
+/// not resolve every such function, as `open_own` says of `Connect`); it is
+/// compiled into the same object (`engine/connection.cpp`) as
+/// `ConnectionState::ThrowIfBusy`, which `ConnectionLockGuard`'s inline
+/// constructor already calls on every place, Windows included, so it links
+/// where that does.
 class RunConnection {
 public:
     /// Mark the connection.
@@ -189,6 +194,14 @@ private:
 /// @return The error, to throw.
 [[nodiscard]] core::StepError reentered_error(std::string step, int position,
                                               std::string_view method);
+
+/// The refusal of a run whose step's own code, read by sqlearn outside its
+/// methods (its attributes, its name), ran sqlearn, for the step named and
+/// its position.
+/// @param step The step's name.
+/// @param position Its position, from 1.
+/// @return The error, to throw.
+[[nodiscard]] core::StepError reentered_reading_error(std::string step, int position);
 
 /// Refuse a run during which a call was refused on its thread that no step's
 /// method reported (one the code caught, outside `to_learn`, `to_apply` and
