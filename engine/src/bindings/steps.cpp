@@ -1232,6 +1232,10 @@ public:
 
     [[nodiscard]] bool copies_inputs() const override { return inner_->copies_inputs(); }
 
+    [[nodiscard]] duckdb::LogicalType kept_type(const step::Field &x) const override {
+        return inner_->kept_type(x);
+    }
+
     [[nodiscard]] std::optional<select::Selector> cols() const override { return inner_->cols(); }
 
     [[nodiscard]] std::optional<std::string> identity() const override {

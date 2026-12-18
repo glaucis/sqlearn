@@ -284,22 +284,33 @@ struct Says {
     /// The output's label: "" writes the column back, or with `keep`
     /// names it `<x>_copy`.
     std::string label;
+    /// The type it says it writes a column back or copies it as; the
+    /// column's own when nothing.
+    std::optional<duckdb::LogicalType> kept;
+    /// A column it makes a second output of, labelled `more`.
+    std::string more_on;
+    /// A column it makes no output of.
+    std::string none_on;
 };
 
-/// A dynamic step reading one column: it learns the column's largest value
-/// and returns the column cast to a type, under the column's own name (the
-/// label ""), or with `keep` beside it as `<x>_copy`, or under a label. What it declares is
-/// given, so it may lie.
+/// A dynamic step reading the columns named: it learns each one's largest
+/// value and returns the column cast to a type, under the column's own name
+/// (the label ""), or with `keep` beside it as `<x>_copy`, or under a label;
+/// on one column a second output, on one none. What it declares is given, so
+/// it may lie.
 class Rewrite final : public sq::step::Step {
 public:
+    Rewrite(std::vector<std::string> columns, duckdb::LogicalType makes, Says says)
+        : columns_(std::move(columns)), makes_(std::move(makes)), says_(std::move(says)) {}
+
     Rewrite(std::string column, duckdb::LogicalType makes, Says says)
-        : column_(std::move(column)), makes_(std::move(makes)), says_(std::move(says)) {}
+        : Rewrite(std::vector<std::string>{std::move(column)}, std::move(makes), std::move(says)) {}
 
     [[nodiscard]] std::string name() const override { return "rewrite"; }
 
     [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
         (void)schema;
-        return {column_};
+        return columns_;
     }
 
     [[nodiscard]] Learns to_learn(const Field &x) const override {
@@ -311,9 +322,17 @@ public:
     [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
         (void)learned;
         std::vector<Output> outputs;
+        if (x.name == says_.none_on) {
+            return outputs;
+        }
         outputs.push_back({.label = says_.keep && says_.label.empty() ? "copy" : says_.label,
                            .expression = duckdb::make_uniq<duckdb::CastExpression>(
                                makes_, sq::expr::column(x.name))});
+        if (x.name == says_.more_on) {
+            outputs.push_back({.label = "more",
+                               .expression = duckdb::make_uniq<duckdb::CastExpression>(
+                                   makes_, sq::expr::column(x.name))});
+        }
         return outputs;
     }
 
@@ -333,10 +352,14 @@ public:
 
     [[nodiscard]] bool copies_inputs() const override { return says_.copies_inputs; }
 
+    [[nodiscard]] duckdb::LogicalType kept_type(const Field &x) const override {
+        return says_.kept.value_or(x.type);
+    }
+
     [[nodiscard]] bool built_in() const override { return false; }
 
 private:
-    std::string column_;
+    std::vector<std::string> columns_;
     duckdb::LogicalType makes_;
     Says says_;
 };
@@ -757,8 +780,8 @@ TEST_CASE("a dynamic step saying keeps_inputs is true must write each column bac
           "rewrite (step 1) declares keeps_inputs = True, but wrote the column 'x' back as "
           "VARCHAR, not DOUBLE.\n"
           "the planner takes each column a dynamic step reads as written back under its own "
-          "name, of its own type, when it declares keeps_inputs = True: it declared True and "
-          "'x' was DOUBLE and came back VARCHAR.\n"
+          "name, of the type it keeps, when it declares keeps_inputs = True: it declared True "
+          "and 'x' came back VARCHAR, not DOUBLE.\n"
           "write 'x' back as DOUBLE, or leave keeps_inputs unset so it counts as one of the "
           "columns it creates.");
 
@@ -769,8 +792,8 @@ TEST_CASE("a dynamic step saying keeps_inputs is true must write each column bac
           "rewrite (step 1) declares keeps_inputs = True, but did not write the column 'x' "
           "back.\n"
           "the planner takes each column a dynamic step reads as written back under its own "
-          "name, of its own type, when it declares keeps_inputs = True: it declared True and "
-          "'x' is gone after it.\n"
+          "name, of the type it keeps, when it declares keeps_inputs = True: it declared True "
+          "and 'x' is gone after it.\n"
           "declare keeps_inputs = False, or return the column under its own name (the label "
           "\"\").");
 }
@@ -800,8 +823,8 @@ TEST_CASE("a dynamic step saying copies_inputs must make a copy of each column i
           "rewrite (step 1) declares copies_inputs = True, but made no copy of the column 'x', "
           "of type DOUBLE.\n"
           "the planner takes a dynamic step with keep to make a copy of each column it reads, "
-          "of that column's type, when it declares copies_inputs = True: it declared True and "
-          "made no new column of type DOUBLE for 'x'.\n"
+          "of the type it keeps, when it declares copies_inputs = True: it declared True and "
+          "made no new column of type DOUBLE from 'x'.\n"
           "declare copies_inputs = False, or make the copy.");
 
     // A copy it does not declare is a column of another type than it creates.
@@ -816,6 +839,43 @@ TEST_CASE("a dynamic step saying copies_inputs must make a copy of each column i
           "declare creates as DOUBLE, the type it makes, or leave creates unset so its columns "
           "may be of any type. If it is a copy of a column it reads, declare copies_inputs = "
           "True.");
+}
+
+TEST_CASE("a step may say the type it writes a column back as", "[compose][runs]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Learner centre("centre", {{"mean", mean_of}}, std::vector<std::string>{"x"});
+    // x is DECIMAL(2,1) and comes back DOUBLE, as the imputer's numeric
+    // fills do: said so, it learns, the centre on x as DOUBLE, mean 4.
+    const Rewrite said("x", duckdb::LogicalType::DOUBLE,
+                       {.keeps_inputs = true, .kept = duckdb::LogicalType::DOUBLE});
+    const std::vector<const sq::step::Step *> truthful{&said, &centre};
+    const auto [learning, statements] = learn_logged(con, cities, truthful);
+    CHECK(statements == 2);
+    CHECK(learned_value(learning.values.at(1), "x", "mean") == duckdb::Value::DOUBLE(4.0));
+
+    // Not said: the column's own type, DECIMAL(2,1), is expected.
+    const Rewrite unsaid("x", duckdb::LogicalType::DOUBLE, {.keeps_inputs = true});
+    const std::vector<const sq::step::Step *> lying{&unsaid, &centre};
+    CHECK(refused(con, cities, lying)
+              .starts_with(
+                  "rewrite (step 1) declares keeps_inputs = True, but wrote the column 'x' back as "
+                  "DOUBLE, not DECIMAL(2,1).\n"));
+}
+
+TEST_CASE("a copy is looked for among the outputs of its own column", "[compose][runs]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // x gives two DOUBLE outputs, y none: two DOUBLE columns made, but no
+    // copy of y among y's outputs.
+    const Rewrite partial(std::vector<std::string>{"x", "y"}, duckdb::LogicalType::DOUBLE,
+                          {.keep = true, .copies_inputs = true, .more_on = "x", .none_on = "y"});
+    const Learner centre("centre", {{"mean", mean_of}});
+    const std::vector<const sq::step::Step *> steps{&partial, &centre};
+    CHECK(
+        refused(con, "SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (3.0, 4.0)) t(x, y)", steps)
+            .starts_with("rewrite (step 1) declares copies_inputs = True, but made no copy "
+                         "of the column 'y', of type DOUBLE.\n"));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

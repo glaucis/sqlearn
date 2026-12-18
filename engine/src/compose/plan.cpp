@@ -427,12 +427,19 @@ void Planner::add(const step::Step &step) {
 std::vector<Column> Planner::write_dynamic_column(const step::Step &step, const Column &column,
                                                   bool selected, const Column &made) {
     const bool keep = step.keep();
+    // The type it writes the column back as, or copies it as: known for a
+    // column of a known type (an unknown group's name is not known: "").
+    const std::optional<duckdb::LogicalType> kept =
+        column.type ? std::optional(
+                          step.kept_type({.name = column.name.value_or(""), .type = *column.type}))
+                    : std::nullopt;
     std::vector<Column> out;
     if (step.keeps_inputs()) {
         if (!keep) {
-            // Written again under its own name, of its type, once it learns.
+            // Written again under its own name, of the type it keeps, once
+            // it learns.
             out.push_back(
-                {.name = column.name, .type = column.type, .ready = made.ready, .from = made.from});
+                {.name = column.name, .type = kept, .ready = made.ready, .from = made.from});
         }
     } else if (!column.name && selected) {
         // A selector may read only part of an unknown group: the rest stays.
@@ -444,9 +451,8 @@ std::vector<Column> Planner::write_dynamic_column(const step::Step &step, const 
             {.name = column.name, .type = column.type, .ready = made.ready, .from = made.from});
     }
     if (keep && step.copies_inputs()) {
-        // The copy's name is known once it learns; its type is the input's.
-        out.push_back(
-            {.name = std::nullopt, .type = column.type, .ready = made.ready, .from = made.from});
+        // The copy's name is known once it learns; its type the one it keeps.
+        out.push_back({.name = std::nullopt, .type = kept, .ready = made.ready, .from = made.from});
     }
     return out;
 }
@@ -534,107 +540,167 @@ const step::Field *field_of(const step::Schema &schema, const std::string &name)
     return found == schema.end() ? nullptr : &*found;
 }
 
-/// Refuse a column written back that `keeps_inputs` does not describe;
-/// return those written back while it is unset, which are created columns.
-/// @param placed The step, without `keep`.
-/// @param after The columns after it.
-/// @return The columns written back that count as created.
-std::vector<step::Field> refuse_written_back(const Placed &placed, const step::Schema &after) {
-    const step::Step &step = *placed.step;
+/// What a step made of one column it reads: the column written back under
+/// its own name, when it was (without `keep`), and the other columns it made
+/// of it.
+struct Made {
+    std::string column;
+    std::optional<step::Field> back;
     std::vector<step::Field> created;
-    for (const std::string &column : placed.columns) {
-        const step::Field *was = field_of(placed.schema, column);
-        SQ_EXPECTS(was != nullptr);
-        const step::Field *now = field_of(after, column);
-        const std::string was_type = was->type.ToString();
-        if (step.keeps_inputs()) {
-            const std::string why = "the planner takes each column a dynamic step reads as "
-                                    "written back under its own name, of its own type, when it "
-                                    "declares keeps_inputs = True: it declared True and ";
-            if (now == nullptr) {
-                refuse_declared(
-                    placed,
-                    std::format("declares keeps_inputs = True, but did not write the column "
-                                "'{}' back.",
-                                column),
-                    std::format("{}'{}' is gone after it.", why, column),
-                    "declare keeps_inputs = False, or return the column under its own name (the "
-                    "label \"\").");
-            }
-            if (now->type != was->type) {
-                const std::string made = now->type.ToString();
-                refuse_declared(
-                    placed,
-                    std::format("declares keeps_inputs = True, but wrote the column '{}' back as "
-                                "{}, not {}.",
-                                column, made, was_type),
-                    std::format("{}'{}' was {} and came back {}.", why, column, was_type, made),
-                    std::format("write '{}' back as {}, or leave keeps_inputs unset so it counts "
-                                "as one of the columns it creates.",
-                                column, was_type));
-            }
-            continue;
-        }
-        if (now == nullptr) {
-            continue;
-        }
-        if (step.declares_keeps_inputs()) {
-            refuse_declared(
-                placed,
-                std::format("writes the column '{}' back under its own name, but declares "
-                            "keeps_inputs = False.",
-                            column),
-                std::format("the planner takes each column a dynamic step reads as gone once it "
-                            "applies when it declares keeps_inputs = False: it declared False "
-                            "and made '{}' again, of type {}.",
-                            column, now->type.ToString()),
-                "declare keeps_inputs = True when it writes each column it reads back, of that "
-                "column's type; otherwise leave keeps_inputs unset, or give the output a label of "
-                "its own.");
-        }
-        created.push_back(*now);
-    }
-    return created;
-}
+};
 
-/// Return the created columns without one of each read column's type, the
-/// copies `copies_inputs` declares; refuse a read column with none.
-/// @param placed The step, with `keep`.
-/// @param created The columns it created.
-/// @return Those left once its copies are taken out.
-std::vector<step::Field> without_copies(const Placed &placed,
-                                        const std::vector<step::Field> &created) {
-    std::vector<bool> taken(created.size(), false);
-    for (const std::string &column : placed.columns) {
-        const step::Field *was = field_of(placed.schema, column);
-        SQ_EXPECTS(was != nullptr);
-        std::size_t at = 0;
-        while (at < created.size() && (taken.at(at) || created.at(at).type != was->type)) {
+/// Return what a step made of each column it reads, from the columns after
+/// it. The compositor writes, for each column reaching the step in order,
+/// the column itself when the step does not read it, and else the column
+/// kept (with `keep`) followed by its outputs (`Stages::apply`): so each
+/// output belongs to the read column before it.
+/// @param placed The step.
+/// @param after The columns after it.
+/// @return One entry a column it reads, in the order they reach it.
+std::vector<Made> made_of(const Placed &placed, const step::Schema &after) {
+    const step::Schema &before = placed.schema;
+    const auto read = [&](const std::string &name) {
+        return std::ranges::find(placed.columns, name) != placed.columns.end();
+    };
+    const bool keep = placed.step->keep();
+    std::vector<Made> out;
+    std::size_t at = 0;
+    for (std::size_t field = 0; field < before.size(); ++field) {
+        const std::string &name = before.at(field).name;
+        if (!read(name)) {
+            SQ_EXPECTS(at < after.size() && after.at(at).name == name);
+            ++at;
+            continue;
+        }
+        if (keep) {
+            SQ_EXPECTS(at < after.size() && after.at(at).name == name);
             ++at;
         }
-        if (at == created.size()) {
-            const std::string type = was->type.ToString();
+        // Its outputs run to the next column reaching it that is written as
+        // it is: with `keep` every column is, else those it does not read.
+        const auto next = std::ranges::find_if(
+            before.begin() + static_cast<std::ptrdiff_t>(field) + 1, before.end(),
+            [&](const step::Field &later) { return keep || !read(later.name); });
+        Made made{.column = name, .back = std::nullopt, .created = {}};
+        for (; at < after.size() && (next == before.end() || after.at(at).name != next->name);
+             ++at) {
+            if (!keep && after.at(at).name == name) {
+                made.back = after.at(at);
+            } else {
+                made.created.push_back(after.at(at));
+            }
+        }
+        out.push_back(std::move(made));
+    }
+    SQ_EXPECTS(at == after.size());
+    return out;
+}
+
+/// Refuse a column written back that `keeps_inputs` does not describe; one
+/// written back while it is unset joins the columns it creates.
+/// @param placed The step, without `keep`.
+/// @param made What it made of a column it reads.
+/// @param kept The type it declares writing that column back as.
+void refuse_written_back(const Placed &placed, Made &made, const duckdb::LogicalType &kept) {
+    const step::Step &step = *placed.step;
+    const std::string &column = made.column;
+    if (step.keeps_inputs()) {
+        const std::string why = "the planner takes each column a dynamic step reads as written "
+                                "back under its own name, of the type it keeps, when it declares "
+                                "keeps_inputs = True: it declared True and ";
+        if (!made.back) {
             refuse_declared(
                 placed,
-                std::format("declares copies_inputs = True, but made no copy of the column '{}', "
-                            "of type {}.",
-                            column, type),
-                std::format("the planner takes a dynamic step with keep to make a copy of each "
-                            "column it reads, of that column's type, when it declares "
-                            "copies_inputs = True: it declared True and made no new column of "
-                            "type {} for '{}'.",
-                            type, column),
-                "declare copies_inputs = False, or make the copy.");
+                std::format("declares keeps_inputs = True, but did not write the column '{}' "
+                            "back.",
+                            column),
+                std::format("{}'{}' is gone after it.", why, column),
+                "declare keeps_inputs = False, or return the column under its own name (the "
+                "label \"\").");
         }
-        taken.at(at) = true;
-    }
-    std::vector<step::Field> left;
-    for (std::size_t at = 0; at < created.size(); ++at) {
-        if (!taken.at(at)) {
-            left.push_back(created.at(at));
+        if (made.back->type != kept) {
+            const std::string type = made.back->type.ToString();
+            const std::string expected = kept.ToString();
+            refuse_declared(
+                placed,
+                std::format("declares keeps_inputs = True, but wrote the column '{}' back as {}, "
+                            "not {}.",
+                            column, type, expected),
+                std::format("{}'{}' came back {}, not {}.", why, column, type, expected),
+                std::format("write '{}' back as {}, or leave keeps_inputs unset so it counts as "
+                            "one of the columns it creates.",
+                            column, expected));
         }
+        return;
     }
-    return left;
+    if (!made.back) {
+        return;
+    }
+    if (step.declares_keeps_inputs()) {
+        refuse_declared(
+            placed,
+            std::format("writes the column '{}' back under its own name, but declares "
+                        "keeps_inputs = False.",
+                        column),
+            std::format("the planner takes each column a dynamic step reads as gone once it "
+                        "applies when it declares keeps_inputs = False: it declared False and "
+                        "made '{}' again, of type {}.",
+                        column, made.back->type.ToString()),
+            "declare keeps_inputs = True when it writes each column it reads back, of that "
+            "column's type; otherwise leave keeps_inputs unset, or give the output a label of "
+            "its own.");
+    }
+    made.created.push_back(*made.back);
+}
+
+/// Take a column's copy, which `copies_inputs` declares, out of what it
+/// made of it; refuse it when none of those is of the type it copies as.
+/// @param placed The step, with `keep`.
+/// @param made What it made of a column it reads.
+/// @param kept The type it declares copying it as.
+void take_copy(const Placed &placed, Made &made, const duckdb::LogicalType &kept) {
+    const auto copy = std::ranges::find(made.created, kept, &step::Field::type);
+    if (copy != made.created.end()) {
+        made.created.erase(copy);
+        return;
+    }
+    const std::string type = kept.ToString();
+    refuse_declared(placed,
+                    std::format("declares copies_inputs = True, but made no copy of the column "
+                                "'{}', of type {}.",
+                                made.column, type),
+                    std::format("the planner takes a dynamic step with keep to make a copy of "
+                                "each column it reads, of the type it keeps, when it declares "
+                                "copies_inputs = True: it declared True and made no new column "
+                                "of type {} from '{}'.",
+                                type, made.column),
+                    "declare copies_inputs = False, or make the copy.");
+}
+
+/// Refuse a column a step created of another type than it declares.
+/// @param placed The step.
+/// @param field The column.
+/// @param creates The type it declares.
+/// @param like_copy Whether the column is of the type a copy of its read
+///     column would be, with `keep` and no `copies_inputs` declared.
+[[noreturn]] void refuse_created(const Placed &placed, const step::Field &field,
+                                 const duckdb::LogicalType &creates, bool like_copy) {
+    const std::string declared = creates.ToString();
+    const std::string made = field.type.ToString();
+    std::string fix = std::format("declare creates as {}, the type it makes, or leave creates "
+                                  "unset so its columns may be of any type.",
+                                  made);
+    if (like_copy) {
+        fix += " If it is a copy of a column it reads, declare copies_inputs = True.";
+    }
+    refuse_declared(placed,
+                    std::format("made the column '{}' of type {}, but declares that it creates {}.",
+                                field.name, made, declared),
+                    std::format("the planner chooses which later steps read a dynamic step's "
+                                "columns by the type it declares in creates: it declared {} and "
+                                "made {}.",
+                                declared, made),
+                    fix);
 }
 
 } // namespace
@@ -642,46 +708,25 @@ std::vector<step::Field> without_copies(const Placed &placed,
 void refuse_untrue(const Placed &placed, const step::Schema &after) {
     const step::Step &step = *placed.step;
     const bool keep = step.keep();
-    std::vector<step::Field> created;
-    for (const step::Field &field : after) {
-        if (field_of(placed.schema, field.name) == nullptr) {
-            created.push_back(field);
-        }
-    }
-    if (!keep) {
-        std::ranges::move(refuse_written_back(placed, after), std::back_inserter(created));
-    } else if (step.copies_inputs()) {
-        created = without_copies(placed, created);
-    }
     const auto creates = step.creates();
-    if (!creates) {
-        return;
-    }
-    for (const step::Field &field : created) {
-        if (field.type == *creates) {
+    for (Made &made : made_of(placed, after)) {
+        const step::Field *was = field_of(placed.schema, made.column);
+        SQ_EXPECTS(was != nullptr);
+        const duckdb::LogicalType kept = step.kept_type(*was);
+        if (!keep) {
+            refuse_written_back(placed, made, kept);
+        } else if (step.copies_inputs()) {
+            take_copy(placed, made, kept);
+        }
+        if (!creates) {
             continue;
         }
-        const std::string declared = creates->ToString();
-        const std::string made = field.type.ToString();
-        std::string fix = std::format("declare creates as {}, the type it makes, or leave creates "
-                                      "unset so its columns may be of any type.",
-                                      made);
-        const bool like_input = std::ranges::any_of(placed.columns, [&](const std::string &read) {
-            const step::Field *was = field_of(placed.schema, read);
-            return was != nullptr && was->type == field.type;
-        });
-        if (keep && !step.copies_inputs() && like_input) {
-            fix += " If it is a copy of a column it reads, declare copies_inputs = True.";
+        for (const step::Field &field : made.created) {
+            if (field.type != *creates) {
+                refuse_created(placed, field, *creates,
+                               keep && !step.copies_inputs() && field.type == kept);
+            }
         }
-        refuse_declared(placed,
-                        std::format("made the column '{}' of type {}, but declares that it creates "
-                                    "{}.",
-                                    field.name, made, declared),
-                        std::format("the planner chooses which later steps read a dynamic step's "
-                                    "columns by the type it declares in creates: it declared {} "
-                                    "and made {}.",
-                                    declared, made),
-                        fix);
     }
 }
 

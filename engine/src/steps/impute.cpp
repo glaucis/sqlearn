@@ -134,6 +134,15 @@ bool keeps_text(const Fill &fill) {
     return fill.is == Fill::Is::constant && fill_kind(fill.constant) == "text";
 }
 
+/// Return whether a fill is of numbers, which `filled` writes as doubles:
+/// an aggregate of numbers alone, or a numeric constant.
+/// @param fill The fill.
+/// @return Whether it is.
+bool numeric_fill(const Fill &fill) {
+    return fill.is == Fill::Is::aggregate ? aggregate_in(fill).numeric_only()
+                                          : fill_kind(fill.constant) == "numeric";
+}
+
 /// Return whether a column's value is NULL.
 /// @param x The column.
 /// @return `x IS NULL`.
@@ -596,8 +605,7 @@ expr::Tree Impute::filled(const step::Field &x, const step::Learned &learned) co
     if (fill.is == Fill::Is::none) {
         return expr::column(x.name);
     }
-    const bool numbers = fill.is == Fill::Is::aggregate ? aggregate_in(fill).numeric_only()
-                                                        : fill_kind(fill.constant) == "numeric";
+    const bool numbers = numeric_fill(fill);
     expr::Tree column = expr::column(x.name);
     // Text replaces NULL alone: a text column holds no NaN.
     expr::Tree test = fill.is == Fill::Is::constant && fill_kind(fill.constant) == "text"
@@ -656,6 +664,20 @@ bool Impute::keeps_inputs() const {
 
 bool Impute::copies_inputs() const {
     return indicator_ && keep_ && value_ && value_->is != Fill::Is::none;
+}
+
+duckdb::LogicalType Impute::kept_type(const step::Field &x) const {
+    // The planner asks of an unknown group too, whose name is not known: a
+    // fill by column has none for it.
+    if (!value_ && std::ranges::find(by_column_, x.name, &std::pair<std::string, Fill>::first) ==
+                       by_column_.end()) {
+        return x.type;
+    }
+    const Fill &fill = fill_of(x.name);
+    if (fill.is == Fill::Is::none) {
+        return x.type;
+    }
+    return numeric_fill(fill) ? duckdb::LogicalType::DOUBLE : x.type;
 }
 
 std::optional<select::Selector> Impute::cols() const {

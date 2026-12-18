@@ -668,3 +668,172 @@ def test_a_dynamic_step_saying_it_copies_without_a_copy_is_refused():
         "step (step 1) declares copies_inputs = True, but made no copy of the "
         "column 'n', of type DOUBLE. Why:"
     )
+
+
+# Each type a built-in dynamic step may read: its SQL type, and four
+# values, the third missing.
+TYPED = {
+    "INTEGER": ("INTEGER", ["1", "2", "NULL", "4"]),
+    "BIGINT": ("BIGINT", ["1", "2", "NULL", "4"]),
+    "DECIMAL": ("DECIMAL(4,1)", ["1.5", "2.0", "NULL", "4.5"]),
+    "FLOAT": ("FLOAT", ["1.5", "2.0", "NULL", "4.5"]),
+    "DOUBLE": ("DOUBLE", ["1.5", "2.0", "NULL", "4.5"]),
+    "VARCHAR": ("VARCHAR", ["'a'", "'b'", "NULL", "'a'"]),
+    "ENUM": ("ENUM('a', 'b')", ["'a'", "'b'", "NULL", "'a'"]),
+}
+NUMBERS = ("INTEGER", "BIGINT", "DECIMAL", "FLOAT", "DOUBLE")
+TEXTS = ("VARCHAR", "ENUM")
+
+# Each built-in dynamic step, and the types it reads.
+DYNAMIC = {
+    "mean": (lambda keep: sq.impute.mean(cols="v", indicator=True, keep=keep), NUMBERS),
+    "median": (
+        lambda keep: sq.impute.median(cols="v", indicator=True, keep=keep),
+        NUMBERS,
+    ),
+    "mode": (
+        lambda keep: sq.impute.mode(cols="v", indicator=True, keep=keep),
+        NUMBERS + TEXTS,
+    ),
+    "constant 0": (
+        lambda keep: sq.impute.constant(0, cols="v", indicator=True, keep=keep),
+        NUMBERS,
+    ),
+    "constant 'a'": (
+        lambda keep: sq.impute.constant("a", cols="v", indicator=True, keep=keep),
+        TEXTS,
+    ),
+    "indicator": (
+        lambda keep: sq.impute.indicator(cols="v", keep=keep),
+        NUMBERS + TEXTS,
+    ),
+    "onehot": (lambda keep: sq.encode.onehot(cols="v", keep=keep), TEXTS),
+}
+
+
+def typed_table(kind: str) -> str:
+    """Write a table of `v` of a type, one value missing, beside a DOUBLE
+    `w`, and return its name."""
+    sql_type, values = TYPED[kind]
+    rows = ", ".join(
+        f"({value}::{sql_type}, {w}::DOUBLE)"
+        for value, w in zip(values, ["1.0", "3.0", "4.0", "8.0"], strict=True)
+    )
+    engine._connection().execute(
+        f"CREATE TABLE src AS SELECT * FROM (VALUES {rows}) t(v, w)"
+    )
+    return "src"
+
+
+@pytest.mark.parametrize("keep", [False, True], ids=["replace", "keep"])
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [(name, kind) for name, (_, kinds) in DYNAMIC.items() for kind in kinds],
+)
+def test_a_built_in_dynamic_step_learns_as_its_steps_one_by_one(name, kind, keep):
+    """Every built-in dynamic step's declarations are true on every type it
+    reads (#126 G3, G4): followed by a scaler of the numeric columns, the
+    chain learns and applies what each step learns alone on the previous
+    one's output written to a table. Break: the imputer declaring its
+    numeric fill written back of the column's own type: refused as
+    sqlearn's bug on INTEGER, BIGINT, DECIMAL and FLOAT."""
+    make = DYNAMIC[name][0]
+    source = typed_table(kind)
+    first, scaler = make(keep), sq.scale.standard()
+    engine.chain_learn([first, scaler], source)
+
+    alone = make(keep).learn(source)
+    relation(alone.apply(source)).create("one")
+    after = sq.scale.standard().learn("one")
+    assert str(first.learned) == str(alone.learned)
+    assert scaler.learned.center == after.learned.center
+    assert scaler.learned.scale == after.learned.scale
+
+    chained = relation(engine.chain_apply([first, scaler], source))
+    by_hand = relation(after.apply("one"))
+    assert chained.columns == by_hand.columns
+    assert chained.types == by_hand.types
+    assert chained.fetchall() == by_hand.fetchall()
+
+
+class Matching(sq.Step):
+    """Undeclared: a 0/1 flag of the rows holding the most common value. On
+    `a` it compares with the learned value as an expression (static there);
+    on `b` it needs the value as a Python str, so it is dynamic there, found
+    only while learning."""
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """Flag the rows holding it."""
+        if str(x) == '"b"':
+            if not isinstance(learned.top, str):
+                raise TypeError("b needs the value itself")
+            return (x == sq.fn.const(learned.top)).cast(sqltypes.INTEGER)
+        return (x == learned.top).cast(sqltypes.INTEGER)
+
+
+def test_a_step_found_dynamic_while_learning_lets_a_later_reader_learn_again():
+    """A step inspected static on its first column, dynamic on its second,
+    turns its text columns into numbers: the planner, taking `b` for text
+    still, lets a numeric scaler learn in run 0 on `n` alone; once the step
+    applies in run 1 the scaler reads `a`, `b` and `n`, so it learns again
+    there (the relearn, ADR 0074: a wrong guess costs a run), and its values
+    are those learned step by step. Break: keep the scaler's run-0 values:
+    it has no entry for `a` or `b`."""
+    engine._connection().execute(
+        "CREATE TABLE m AS SELECT * FROM (VALUES ('x', 'u', 1.0::DOUBLE), "
+        "('y', 'u', 2.0), ('x', 'v', 6.0)) t(a, b, n)"
+    )
+    step, scaler = Matching(cols=["a", "b"]), sq.scale.standard(cols=sq.cols.numeric())
+    report = engine.chain_learn([step, scaler], "m")
+    assert [p[:3] for p in report["passes"] if p[2] == "standard"] == [
+        (0, 2, "standard"),
+        (0, 2, "standard"),
+        (1, 2, "standard"),
+        (1, 2, "standard"),
+    ]
+
+    alone = Matching(cols=["a", "b"]).learn("m")
+    relation(alone.apply("m")).create("m1")
+    after = sq.scale.standard(cols=sq.cols.numeric()).learn("m1")
+    # a flags [1, 0, 1], b flags [1, 1, 0]: both mean 2/3; n mean 3.
+    assert scaler.learned.center == after.learned.center
+    assert scaler.learned.center == pytest.approx({"a": 2 / 3, "b": 2 / 3, "n": 3.0})
+    assert scaler.learned.scale == after.learned.scale
+
+
+class Shadowing(sq.Step):
+    """Declared dynamic, creating INTEGER: its output for `a` is labelled
+    `b`, so it would be named `a_b`, the name of a column it does not read,
+    and is text."""
+
+    dynamic = True
+    creates = "INTEGER"
+
+    def to_learn(self, x):
+        """Learn the most common value."""
+        return {"top": sq.agg.mode(x)}
+
+    def to_apply(self, x, learned):
+        """A text output, labelled `b`."""
+        return {"b": x.cast(sqltypes.VARCHAR)}
+
+
+def test_a_created_column_named_as_a_column_it_does_not_read_is_checked():
+    """A created name equal to an unread input's (`a_b`) is never taken for
+    that column: the compositor's naming makes it `a_b_2` (ADR 0035), a
+    created column, so its type is checked against `creates` and refused.
+    Break: count a column whose name reached the step as not created: its
+    VARCHAR would pass unchecked."""
+    engine._connection().execute(
+        "CREATE TABLE s AS SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE)) t(a, a_b)"
+    )
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn([Shadowing(cols="a"), sq.scale.standard()], "s")
+    assert str(raised.value).startswith(
+        "step (step 1) made the column 'a_b_2' of type VARCHAR, but declares that "
+        "it creates INTEGER. Why:"
+    )

@@ -261,6 +261,14 @@ public:
     /// @return True with the indicator, `keep` and a fill value.
     [[nodiscard]] bool copies_inputs() const override;
 
+    /// Return the type a filled column is written as: DOUBLE for a numeric
+    /// fill (`filled` reads numbers as doubles), the column's own otherwise
+    /// (a text fill, the mode, or no fill, or a column a fill by column
+    /// does not name).
+    /// @param x The column.
+    /// @return The type.
+    [[nodiscard]] duckdb::LogicalType kept_type(const step::Field &x) const override;
+
     /// Return the `cols` setting, for the planner: nothing when none was
     /// given, so it counts the step as reading every column, though it
     /// chooses those its fill value suits among them.

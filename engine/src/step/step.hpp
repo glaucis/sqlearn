@@ -260,6 +260,16 @@ public:
     /// @return The declaration.
     [[nodiscard]] virtual bool copies_inputs() const { return false; }
 
+    /// Return the type a dynamic step writes a column it reads back as
+    /// (`keeps_inputs`), or copies it as (`copies_inputs`), which the planner
+    /// gives that column and the check of its declarations expects. The
+    /// column's own type unless overridden: a Python step's declarations
+    /// always mean the same name and the same type.
+    /// @param x The column it reads; its name "" for a group of columns an
+    ///     earlier dynamic step creates, whose names are not known yet.
+    /// @return The type.
+    [[nodiscard]] virtual duckdb::LogicalType kept_type(const Field &x) const { return x.type; }
+
     /// Return the step's identity: its class and its settings, the key under
     /// which an inspection's answer is remembered for the session. Two steps
     /// of one identity must inspect alike. Nothing unless overridden.
