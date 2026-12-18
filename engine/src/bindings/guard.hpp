@@ -162,6 +162,11 @@ void add_selectors(nanobind::module_ &m);
 /// @return True for one of the bound selectors.
 [[nodiscard]] bool is_selector(nanobind::handle value);
 
+/// Say whether a Python value is exactly a `Selector`, not a subclass.
+/// @param value The value.
+/// @return True for sqlearn's own selector type itself.
+[[nodiscard]] bool is_exact_selector(nanobind::handle value);
+
 /// Return the selector of what a user passed as `cols=`: a selector itself,
 /// one name, or an iterable of names. The GIL must be held.
 /// @param cols The value, not None.

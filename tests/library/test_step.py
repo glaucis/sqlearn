@@ -1319,6 +1319,10 @@ PLAIN = [
     {"k": [1, 2], "j": {"x": 1.5}},
     frozenset({1, 2, 3}),
     frozenset({"b", "a"}),
+    sq.cols("age"),
+    sq.cols.numeric(),
+    sq.cols.numeric() - sq.cols("id"),
+    ~sq.cols.string(),
 ]
 
 
@@ -1336,10 +1340,12 @@ def test_plain_settings_are_remembered(value):
 
 
 def test_settings_that_differ_in_type_or_container_are_other_identities():
-    """1, True and 1.0 differ, so do a list and a tuple of the same items,
-    -0.0 and 0.0, and a str and a bytes. Break: key by equality: they share."""
+    """1, True and 1.0 differ, so do a list, a tuple and a frozenset of the
+    same item, -0.0 and 0.0, and a str and a bytes. Guards the direction
+    where unequal settings must not share an answer. Break: key by equality
+    or drop the container's class: they share."""
     Tagged.calls = 0
-    distinct = [1, True, 1.0, [1], (1,), -0.0, 0.0, "a", b"a", {1}.__class__([1])]
+    distinct = [1, True, 1.0, [1], (1,), frozenset([1]), -0.0, 0.0, "a", b"a"]
     for value in distinct:
         engine._step_kind(Tagged(["age"], tag=value), ages(1))
     assert Tagged.calls == len(distinct)
@@ -1376,3 +1382,19 @@ def test_a_setting_of_another_class_is_inspected_each_time():
         for _ in range(2):
             engine._step_kind(Tagged(["age"], tag=value), ages(1))
     assert Tagged.calls == 2 * len(values)
+
+
+def test_equal_selectors_share_an_inspection_and_others_do_not():
+    """`cols=sq.cols.numeric()` twice is one inspection; `numeric()` and
+    `text()`-like `string()` are two; a name holding a comma is not two
+    names. Break: no identity for selectors: three inspections for the
+    first pair."""
+    Tagged.calls = 0
+    for _ in range(2):
+        engine._step_kind(Tagged(sq.cols.numeric()), ages(1))
+    assert Tagged.calls == 1
+    engine._step_kind(Tagged(sq.cols.string()), ages(1))
+    assert Tagged.calls == 2
+    engine._step_kind(Tagged(sq.cols("a, b")), ages(1))
+    engine._step_kind(Tagged(sq.cols("a", "b")), ages(1))
+    assert Tagged.calls == 4

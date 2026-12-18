@@ -579,47 +579,67 @@ bool exactly(nb::handle value, nb::handle type) {
     return value.type().is(type);
 }
 
+/// The classes a plain value is exactly one of, looked up once a walk.
+struct PlainTypes {
+    nb::object none_type = nb::borrow(nb::none().type());
+    std::vector<std::pair<const char *, nb::object>> named; // bool, int, ...
+    nb::object decimal = nb::module_::import_("decimal").attr("Decimal");
+    nb::object date = nb::module_::import_("datetime").attr("date");
+    nb::object timedelta = nb::module_::import_("datetime").attr("timedelta");
+    nb::object datetime = nb::module_::import_("datetime").attr("datetime");
+    nb::object time = nb::module_::import_("datetime").attr("time");
+    nb::object timezone = nb::module_::import_("datetime").attr("timezone");
+
+    PlainTypes() {
+        const nb::module_ builtins = nb::module_::import_("builtins");
+        for (const char *name : {"bool", "int", "float", "str", "bytes"}) {
+            named.emplace_back(name, builtins.attr(name));
+        }
+    }
+};
+
 /// Return whether a datetime or time value may be keyed by its repr: naive,
 /// or with a `datetime.timezone` (whose repr holds no address); any other
 /// tzinfo prints as its class does.
 /// @param value The datetime or time.
-/// @param timezone `datetime.timezone`.
+/// @param types The plain classes.
 /// @return Whether its repr is a fixed text.
-bool plain_zone(nb::handle value, nb::handle timezone) {
+bool plain_zone(nb::handle value, const PlainTypes &types) {
     const nb::object zone = value.attr("tzinfo");
-    return zone.is_none() || exactly(zone, timezone);
+    return zone.is_none() || exactly(zone, types.timezone);
 }
 
 /// Return a plain value's text for an identity, or nothing when the value is
 /// not plain. Plain values are None, bool, int, float, str, bytes, Decimal,
-/// datetime, date, time and timedelta, each of exactly its class (a subclass
-/// may print what it likes), by the type's name and its `repr`. The GIL must
+/// datetime, date, time and timedelta, and sqlearn's own column selectors,
+/// each of exactly its class (a subclass may print what it likes), by the
+/// type's name and its `repr`. A selector's repr is its tree written out
+/// with quoted names, so equal text means the same selection. The GIL must
 /// be held.
 /// @param value The value.
+/// @param types The plain classes.
 /// @return `<type>:<repr>`, or nothing.
-std::optional<std::string> plain_leaf(nb::handle value) {
-    const nb::module_ builtins = nb::module_::import_("builtins");
-    const nb::module_ datetime = nb::module_::import_("datetime");
-    const nb::object timezone = datetime.attr("timezone");
+std::optional<std::string> plain_leaf(nb::handle value, const PlainTypes &types) {
     if (value.is_none()) {
         return std::string("None");
     }
-    for (const char *name : {"bool", "int", "float", "str", "bytes"}) {
-        if (exactly(value, builtins.attr(name))) {
+    for (const auto &[name, type] : types.named) {
+        if (exactly(value, type)) {
             return std::string(name) + ":" + repr_text(value);
         }
     }
-    if (exactly(value, nb::module_::import_("decimal").attr("Decimal")) ||
-        exactly(value, datetime.attr("date")) || exactly(value, datetime.attr("timedelta"))) {
+    if (exactly(value, types.decimal) || exactly(value, types.date) ||
+        exactly(value, types.timedelta)) {
         return printable(nb::str(value.type().attr("__name__"))) + ":" + repr_text(value);
     }
-    for (const char *name : {"datetime", "time"}) {
-        if (exactly(value, datetime.attr(name))) {
-            if (!plain_zone(value, timezone)) {
-                return std::nullopt;
-            }
-            return std::string(name) + ":" + repr_text(value);
+    if (exactly(value, types.datetime) || exactly(value, types.time)) {
+        if (!plain_zone(value, types)) {
+            return std::nullopt;
         }
+        return printable(nb::str(value.type().attr("__name__"))) + ":" + repr_text(value);
+    }
+    if (is_exact_selector(value)) {
+        return "Selector:" + repr_text(value);
     }
     return std::nullopt;
 }
@@ -631,6 +651,7 @@ struct IdentityWalk {
         nb::object value;
         std::string text;
     };
+    PlainTypes types;
     std::vector<Work> stack;
     std::unordered_map<const void *, std::size_t> seen;
     std::vector<nb::object> kept; // the containers walked stay alive
@@ -679,7 +700,7 @@ struct IdentityWalk {
     bool write_sorted_leaves(const std::vector<nb::object> &items) {
         std::vector<std::string> leaves;
         for (const nb::handle item : items) {
-            auto leaf = plain_leaf(item);
+            auto leaf = plain_leaf(item, types);
             if (!leaf) {
                 return false;
             }
@@ -718,7 +739,7 @@ struct IdentityWalk {
             out += work.text;
             return true;
         }
-        if (const auto leaf = plain_leaf(work.value)) {
+        if (const auto leaf = plain_leaf(work.value, types)) {
             out += *leaf;
             return true;
         }
@@ -1691,18 +1712,22 @@ void step_method(const nb::object &step, const nb::handle &method) {
 /// A list inside the list is no step and `as_step` refuses it. The GIL must
 /// be held.
 /// @param steps The steps.
-/// @throws core::UserError Naming both positions.
-void refuse_repeated(const nb::list &steps) {
+/// @param learning Whether the chain is being learned (else applied).
+/// @throws core::UserError Naming the step and both positions.
+void refuse_repeated(const nb::list &steps, bool learning) {
     std::unordered_map<const void *, std::size_t> first;
     for (std::size_t at = 1; const nb::handle one : steps) {
         const auto [place, fresh] = first.emplace(one.ptr(), at);
         if (!fresh) {
             throw core::UserError(
-                std::format("The same step object is at positions {} and {} of the chain.",
-                            place->second, at),
+                std::format("The same step object ({}) is at positions {} and {} of the chain.",
+                            as_step(one, std::nullopt)->name(), place->second, at),
                 "A step keeps what it learned on itself, so the later place would overwrite "
                 "the earlier one's and apply would use one set of values for both.",
-                "use two objects, such as copy.copy(step) for the second.");
+                learning ? "use two objects, such as copy.copy(step) for the second."
+                         : "use two objects, copy.copy(step) made before learning, and learn the "
+                           "chain again: a copy made now carries the first place's learned "
+                           "values.");
         }
         ++at;
     }
@@ -1727,7 +1752,7 @@ std::vector<std::unique_ptr<step::Step>> wrapped_steps(const nb::list &steps) {
 /// @param data The data, any input `read` reads.
 /// @return What the chain learned.
 compose::Learning learn_steps(const nb::list &steps, const nb::object &data) {
-    refuse_repeated(steps);
+    refuse_repeated(steps, true);
     const RunLock run;
     const auto wrapped = wrapped_steps(steps);
     std::vector<const step::Step *> chain;
@@ -2054,7 +2079,7 @@ void refuse_handed_over_out_of_memory(const nb::python_error &error,
 /// @return The relation, its conversion, or the path written.
 nb::object apply_steps(const nb::list &steps, const nb::object &data, const nb::object &out) {
     const Destination to = destination(out);
-    refuse_repeated(steps);
+    refuse_repeated(steps, false);
     const RunLock run;
     std::vector<std::unique_ptr<step::Step>> wrapped;
     std::vector<step::Values> values;

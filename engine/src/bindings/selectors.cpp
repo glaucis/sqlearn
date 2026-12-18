@@ -289,6 +289,10 @@ bool is_selector(nb::handle value) {
     return nb::isinstance<BoundSelector>(value);
 }
 
+bool is_exact_selector(nb::handle value) {
+    return value.type().is(nb::type<BoundSelector>());
+}
+
 void add_selectors(nb::module_ &m) {
     bind_types(m);
     m.def(

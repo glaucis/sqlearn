@@ -468,20 +468,39 @@ def test_the_second_failing_step_of_a_run_is_named():
 def test_the_same_step_object_twice_in_a_chain_is_refused():
     """A step keeps what it learned on itself, so one object at two
     positions would give both the second's values (#126 G1). Refused before
-    anything runs, naming both positions. Break: no check: the chain learns
-    and the second overwrites the first."""
+    anything runs, naming the step and both positions; the Fix differs by
+    side. Break: no check: the chain learns and the second overwrites the
+    first."""
     source = table()
     shared = sq.scale.standard()
-    for call in (engine.chain_learn, engine.chain_apply):
-        with pytest.raises(SqlearnError) as raised:
-            call([shared, sq.scale.standard(), shared], source)
-        message = str(raised.value)
-        assert "positions 1 and 3" in message
-        assert "Why:" in message
-        assert "Fix: use two objects" in message
-        assert "copy.copy(" in message
+    with pytest.raises(SqlearnError) as raised:
+        engine.chain_learn([shared, sq.scale.standard(), shared], source)
+    message = str(raised.value)
+    assert "The same step object (standard) is at positions 1 and 3" in message
+    assert "Why:" in message
+    assert message.endswith(
+        "Fix: use two objects, such as copy.copy(step) for the second."
+    )
     # Two objects are fine, as the Fix says.
     engine.chain_learn([shared, copy.copy(shared)], source)
+
+
+def test_the_same_learned_step_twice_at_apply_says_to_copy_before_learning():
+    """At apply the step is already learned, and a copy made now carries the
+    first place's values, so the Fix says to copy before learning and learn
+    again (a silent wrong answer otherwise). Break: the learn-side Fix text
+    at apply."""
+    source = table()
+    shared = sq.scale.standard()
+    engine.chain_learn([shared], source)
+    with pytest.raises(SqlearnError) as raised:
+        engine.chain_apply([shared, shared], source)
+    message = str(raised.value)
+    assert "(standard) is at positions 1 and 2" in message
+    assert message.endswith(
+        "Fix: use two objects, copy.copy(step) made before learning, and learn the "
+        "chain again: a copy made now carries the first place's learned values."
+    )
 
 
 def test_two_objects_of_one_setting_are_no_repeat():
