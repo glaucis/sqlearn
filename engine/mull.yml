@@ -81,6 +81,42 @@ survivors:
     reason: unreachable; every typed constant holds a value, stand_in falling back to the type's NULL, so the else branch never runs
   - mutant: src/compose/inspect.cpp:986:5:cxx_pre_inc_to_pre_dec
     reason: equivalent; a generation is only compared for equality, and counting down gives each reset a generation no earlier one had, as counting up does
+  - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:69:31:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:69:31:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:105:37:cxx_replace_scalar_call_nz
+    reason: unreachable; type_of is called only by Written::outputs, which write_static calls only for a column known by name (it passes an unknown group on before), so x.name always holds a value and the test reads the same
+  - mutant: src/compose/plan.cpp:128:37:cxx_init_const
+    reason: equivalent; a slot's name reaches only the learned references inside the outputs' expressions (learn.v<k>), and of an output the planner reads only its label, its category and whether it is the column itself unqualified, which a qualified reference never is; so no numbering of the slots, for any number of them, changes a type, a name or a run
+  - mutant: src/compose/plan.cpp:130:17:cxx_pre_inc_to_pre_dec
+    reason: equivalent; a slot's name reaches only the learned references inside the outputs' expressions (learn.v<k>), and of an output the planner reads only its label, its category and whether it is the column itself unqualified, which a qualified reference never is; so no numbering of the slots, for any number of them, changes a type, a name or a run
+  - mutant: src/compose/plan.cpp:212:21:cxx_replace_scalar_call_nz
+    reason: equivalent; a column passed through has an empty label and no category, so output_names gives it its own name, the one passed recorded (held, as all_known_ is true), and naming it again changes nothing, for any number of columns
+  - mutant: src/compose/plan.cpp:238:26:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:238:26:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:337:20:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:337:20:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:373:43:cxx_replace_scalar_call_nz
+    reason: equivalent; reads differs from writes only for a step with no cols, which writes every column of no name or no type, and the latest run any column is ready in is always held by an unknown group (a column is ready past run 0 only through a dynamic step, which adds its group ready in that run, or a static step reading a column of that run, and no step makes an unknown group known or takes one away without adding a later one); so reading only the columns written gives the same learn run, and the step depends on every step before it either way, for any chain
+  - mutant: src/compose/plan.cpp:469:17:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:469:17:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:545:12:cxx_replace_scalar_call_zr
+    reason: unreachable; refuse_untrue runs only after apply_known, which returns first when missing_of finds a column the step reads absent from placed.schema, by the same exact name field_of looks for, so the column is always found
+  - mutant: src/compose/plan.cpp:569:17:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/plan.cpp:569:17:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
   - mutant: src/core/parse_version.cpp:100:21:cxx_init_const
     reason: from_chars overwrites the 0 whenever the number is read, and the value is never read when it fails; the initialiser is there for clang-tidy's init-variables
   - mutant: src/raw/buffer.cpp:16:5:cxx_remove_void_call

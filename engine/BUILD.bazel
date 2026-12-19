@@ -201,7 +201,7 @@ sq_mutate_test(
     ],
 )
 
-# Mull on the compositor's apply, diagnosis and inspection, the step
+# Mull on the compositor's apply, diagnosis, inspection and planner, the step
 # contract, the built-in steps and the selectors, whose tests link DuckDB: in
 # mutate their programs link the sanitized DuckDB, the one the locked LLVM
 # builds (engine/bazel/duckdb/library.bzl, SQ_MUTATE_DUCKDB_LINKOPTS). It
@@ -209,12 +209,13 @@ sq_mutate_test(
 # beside it are judged elsewhere, or not yet), the cheap programs first, and the
 # compositor's, about 40 seconds a run, in two passes: its tests but the
 # `[slow]` ones, then those on the mutants the others left alive. The rest
-# of the compositor (the planner, learning, the levels, the sort, the mode,
-# the input) joins its scope as its survivors are answered, by Tasks 12 to
-# 14 of docs/plans/2026-12-18-native-engine-g3-part-4-contract.md:
+# of the compositor (learning, the levels, the sort, the mode, the input)
+# joins its scope as its survivors are answered, by Tasks 13 and 14 of
+# docs/plans/2026-12-18-native-engine-g3-part-4-contract.md:
 # run over the whole compositor it took 2 h 57 min on this Mac's 8 cores,
 # 546 of 1,973 mutants surviving (Task 10 of that plan). Not a row of
-# the full tier: about 50 minutes (930 mutants, Task 11), by hand:
+# the full tier: about 50 minutes (930 mutants, Task 11; the planner's 155
+# more, Task 12, about 18 minutes alone), by hand:
 #   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=14400 //engine:mutate_steps_test
 sq_mutate_test(
     name = "mutate_steps_test",
@@ -236,6 +237,7 @@ sq_mutate_test(
         "src/compose/apply.cpp",
         "src/compose/diagnose.cpp",
         "src/compose/inspect.cpp",
+        "src/compose/plan.cpp",
         "src/select",
         "src/step",
         "src/steps",

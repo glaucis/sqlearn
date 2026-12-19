@@ -594,7 +594,7 @@ share one cache of results, made empty for the run and removed after it, so a
 later program runs only what the earlier ones left alive, and nothing outlives
 the run (`no-cache`). The compositor, the step contract, the built-in steps and
 the selectors have their own test, `//engine:mutate_steps_test`, outside the row
-and run by hand, about 50 minutes
+and run by hand, about an hour
 (`tools/bin/bazel test --config=llvm --config=mutate` with
 `--test_tag_filters= --test_timeout=14400` on `//engine:mutate_steps_test`):
 their tests link DuckDB, so in `mutate` their programs link the sanitized
@@ -604,10 +604,10 @@ container-overflow check off (our mutated objects carry no sanitizer). The cheap
 groups' programs run first and the compositor's last, about 40 seconds a run, in
 two passes, its tests but the `[slow]` ones, then those on the mutants left
 alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
-`src/step`, `src/steps` and the compositor's `apply.cpp`, `diagnose.cpp` and
-`inspect.cpp` (`--scope`, which narrows the `includePaths` mull-runner reads);
-the rest of the compositor joins the scope as its survivors are answered, by
-Tasks 12 to 14 of
+`src/step`, `src/steps` and the compositor's `apply.cpp`, `diagnose.cpp`,
+`inspect.cpp` and `plan.cpp` (`--scope`, which narrows the `includePaths`
+mull-runner reads); the rest of the compositor joins the scope as its survivors
+are answered, by Tasks 13 and 14 of
 [the plan](../plans/2026-12-18-native-engine-g3-part-4-contract.md) (546 of
 1,973 survived over the whole compositor, a run of nearly three hours). The
 bindings stay out: Mull runs programs, and the bindings are built only into the

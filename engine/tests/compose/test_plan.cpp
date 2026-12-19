@@ -14,12 +14,14 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
+#include "duckdb/parser/expression/columnref_expression.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
@@ -60,12 +62,23 @@ using sq::step::Schema;
 
 /// What a test step's `to_apply` gives.
 enum class Gives : unsigned char {
-    expression, ///< One expression: the column itself.
-    outputs,    ///< Two outputs, labelled `low` and `high`.
-    stops,      ///< A stop the bindings raise for Python's KeyboardInterrupt.
-    casts,      ///< The column cast to VARCHAR.
-    category,   ///< One output, the empty category: `<column>_`.
+    expression,     ///< One expression: the column itself.
+    outputs,        ///< Two outputs, labelled `low` and `high`.
+    stops,          ///< A stop the bindings raise for Python's KeyboardInterrupt.
+    casts,          ///< The column cast to VARCHAR.
+    category,       ///< One output, the empty category: `<column>_`.
+    qualified,      ///< The column qualified by its own name (`age.age`, a struct's field).
+    raises,         ///< Its own code raises, on a column of a known type alone.
+    raises_untyped, ///< Its own code raises, on a column of a type not known alone.
 };
+
+/// Return whether a column, as `to_apply` is shown it, is of a type the
+/// planner does not know (shown as SQLNULL).
+/// @param x The column.
+/// @return Whether it is.
+bool untyped(const Field &x) {
+    return x.type == duckdb::LogicalType::SQLNULL;
+}
 
 /// A test step: its kind, its `cols` and its declarations as it is told.
 struct Spec {
@@ -135,6 +148,15 @@ public:
         case Gives::casts:
             return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::VARCHAR,
                                                              sq::expr::column(x.name));
+        case Gives::qualified:
+            return duckdb::make_uniq<duckdb::ColumnRefExpression>(duckdb::Identifier(x.name),
+                                                                  duckdb::Identifier(x.name));
+        case Gives::raises:
+        case Gives::raises_untyped:
+            if (untyped(x) == (spec_.gives == Gives::raises_untyped)) {
+                throw sq::step::Raised("to_apply", "ValueError", "no", nullptr);
+            }
+            break;
         }
         return sq::expr::column(x.name);
     }
@@ -588,6 +610,75 @@ TEST_CASE("an empty chain is one run", "[compose][plan]") {
     const auto runs = plan({});
     CHECK(runs.steps.empty());
     CHECK(runs.count == 1);
+}
+
+TEST_CASE("a dynamic step over no columns is planned", "[compose][plan]") {
+    // Nothing to read or write: it learns in run 0, and the output, of no
+    // column, is fed in run 0, one run in all.
+    const Connected connected;
+    const Fake step(dynamic(std::nullopt, duckdb::LogicalType::INTEGER));
+    const std::array<const sq::step::Step *, 1> chain{&step};
+    Inspections memory;
+    const auto runs = plan_runs({}, chain, memory, connected.context());
+    CHECK(learn_runs(runs) == std::vector{0});
+    CHECK(apply_runs(runs) == std::vector{1});
+    CHECK(runs.feed_run == 0);
+    CHECK(runs.count == 1);
+}
+
+TEST_CASE("a dynamic step with no cols takes away the unknown group it reads", "[compose][plan]") {
+    // The first encoder's text group is read by the second, which has no
+    // cols, and taken away with every other column: only the second's
+    // integers reach the text selector, which reads nothing and learns in run
+    // 0. It depends on both, which took away the text columns it would have
+    // read. Left in place, the first group (ready in run 1) would make it
+    // wait.
+    const auto runs =
+        plan({dynamic(named("city"), duckdb::LogicalType::VARCHAR),
+              dynamic(std::nullopt, duckdb::LogicalType::INTEGER), stable(Selector::string())});
+    CHECK(learn_runs(runs) == std::vector{0, 1, 0});
+    CHECK(runs.steps.at(2).depends_on == std::vector{0, 1});
+    CHECK(runs.count == 3);
+}
+
+TEST_CASE("a column qualified by a name is of a type not known", "[compose][plan]") {
+    // `age.age` is a struct's field, never the column itself: its type is
+    // not known without data, so a text selector after it reads it and
+    // depends on the step.
+    Spec field = stable(named("age"));
+    field.gives = Gives::qualified;
+    const auto runs = plan({field, stable(Selector::string())});
+    CHECK(learn_runs(runs) == std::vector{0, 0});
+    CHECK(runs.steps.at(1).depends_on == std::vector{0});
+}
+
+TEST_CASE("a declared static step whose to_apply raises on a known column is refused",
+          "[compose][plan]") {
+    Spec raises = stable(named("age"));
+    raises.gives = Gives::raises;
+    try {
+        (void)plan({stable(named("income")), raises});
+        FAIL("planned a declared static step whose to_apply raised");
+    } catch (const sq::core::StepError &error) {
+        CHECK(std::string(error.what()) == "stable (step 2) failed in its to_apply() with "
+                                           "ValueError: no.");
+        CHECK(error.step() == "stable");
+        CHECK(error.position() == 2);
+    }
+}
+
+TEST_CASE("a declared static step raising on a column of a type not known is planned",
+          "[compose][plan]") {
+    // `age` cast is of a type not known, shown to `to_apply` as SQLNULL: a
+    // failure there is the planner's guess, never raised, and the column is
+    // planned as one output that learning will find.
+    Spec cast = stable(named("age"));
+    cast.gives = Gives::casts;
+    Spec raises = stable(named("age"));
+    raises.gives = Gives::raises_untyped;
+    const auto runs = plan({cast, raises, stable(named("age"))});
+    CHECK(learn_runs(runs) == std::vector{0, 0, 0});
+    CHECK(runs.steps.at(2).depends_on == std::vector{0, 1});
 }
 
 namespace {
