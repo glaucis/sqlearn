@@ -1114,6 +1114,29 @@ TEST_CASE("a dynamic step's to_apply takes its values as values, a static step's
     }
 }
 
+TEST_CASE("an apply query whose text reads back as another number of columns is refused",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // As above, a literal's text holds no type, nor its count: a BOOLEAN
+    // literal whose text is "1, 2" binds as one column in the tree and
+    // reads back as two.
+    auto node = duckdb::make_uniq<duckdb::SelectNode>();
+    auto constant = duckdb::ConstantExpression::FromLiteral(
+        duckdb::Literal(duckdb::LiteralKind::BOOLEAN, "1, 2"));
+    constant->SetAlias(duckdb::Identifier("flag"));
+    node->select_list.push_back(std::move(constant));
+    node->from_table = duckdb::make_uniq<duckdb::EmptyTableRef>();
+    duckdb::SelectStatement statement;
+    statement.node = std::move(node);
+    try {
+        (void)sq::compose::apply_sql(statement, con);
+        FAIL("apply_sql did not refuse a text that reads back as two columns");
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what()) == "the apply query's text reads back 2 columns, not 1");
+    }
+}
+
 TEST_CASE("a step's values are handed as it learned, else as declared, else as inspected",
           "[compose][apply]") {
     duckdb::DuckDB db(nullptr);
@@ -1184,8 +1207,32 @@ TEST_CASE("an apply keeping its answers asks a user's dynamic step its stand-ins
     const std::vector<const sq::step::Step *> steps{&step};
     sq::compose::Inspections memory;
     std::vector<sq::compose::Answers> answers(1);
-    CHECK_THROWS(
-        (void)sq::compose::apply_chain(con, input, steps, values, false, &memory, {}, &answers));
+    try {
+        (void)sq::compose::apply_chain(con, input, steps, values, false, &memory, {}, &answers);
+        FAIL("the stand-ins' two answers were not compared");
+    } catch (const sq::core::StepError &error) {
+        CHECK(std::string(error.what()) == "drawing (step 1) gave two different answers from its "
+                                           "to_apply() to the same learned values.");
+        CHECK(error.position() == 1);
+    }
+}
+
+TEST_CASE("the created names are written at each step's place, the rest of the list kept",
+          "[compose][apply]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT 1.0 AS x");
+    const std::vector<Values> values{
+        {{.column = "x", .values = {{"v", duckdb::Value::DOUBLE(2.0)}}}}};
+    const Kinded step(sq::step::Kind::stable);
+    const std::vector<const sq::step::Step *> steps{&step};
+    std::vector<sq::compose::CreatedNames> given(3, {{"kept", "kept"}});
+    sq::compose::Created created{.learned = {}, .given = &given};
+    REQUIRE(
+        sq::compose::apply_chain(con, input, steps, values, false, nullptr, {}, nullptr, &created));
+    REQUIRE(given.size() == 3);
+    CHECK(given.at(0).empty());
+    CHECK(given.at(2) == sq::compose::CreatedNames{{"kept", "kept"}});
 }
 
 TEST_CASE("an apply given values of another number of steps is sqlearn's bug", "[compose][apply]") {

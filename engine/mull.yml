@@ -23,22 +23,12 @@ excludePaths:
 #   - mutant: src/core/example.cpp:12:5:cxx_add_to_sub
 #     reason: why no test can tell the mutant from the code
 survivors:
-  - mutant: src/compose/apply.cpp:76:37:cxx_replace_scalar_call_zr
-    reason: equivalent; the one caller keeping the names (the bindings' learn) hands an empty list each learn, which the steps fill in chain order, so the list is never longer than index + 1 when resized
   - mutant: src/compose/apply.cpp:195:9:cxx_replace_scalar_call_nz
     reason: equivalent; a stop asked of no watched run sets a flag interrupt_requested reads only while a run is watched, and watch_runs clears it whenever a run starts or stops being watched
   - mutant: src/compose/apply.cpp:201:12:cxx_replace_scalar_call_nz
     reason: equivalent; stop_asked is set only while a run is watched (request_interrupt) and cleared by watch_runs either way, so it is never set while no run is watched
-  - mutant: src/compose/apply.cpp:243:39:cxx_replace_scalar_call_nz
-    reason: equivalent where it is read; the counts are the message of a check no query is known to fail (an apply query's text reads back with as many columns as its tree), so no test reaches them
-  - mutant: src/compose/apply.cpp:243:39:cxx_replace_scalar_call_zr
-    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
-  - mutant: src/compose/apply.cpp:243:58:cxx_replace_scalar_call_nz
-    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
-  - mutant: src/compose/apply.cpp:243:58:cxx_replace_scalar_call_zr
-    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
   - mutant: src/compose/diagnose.cpp:80:45:cxx_ne_to_eq
-    reason: not observed; the clear is run_statement's twin, for a failing task that leaves the connection's interrupt set, and a rerun failing in one of several of DuckDB's tasks (a million rows, tried) left no flag the next statement run as a tree read, in the DuckDB this build pins
+    reason: not observed (tried at a million rows); the clear is run_statement's twin, for a failing task that leaves the connection's interrupt set, and a rerun failing in one of several of DuckDB's tasks left no flag the next statement run as a tree read, in the DuckDB this build pins
   - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_zr
@@ -158,11 +148,11 @@ survivors:
   - mutant: src/select/select.cpp:282:13:cxx_replace_scalar_call_nz
     reason: equivalent; a node with no left side pushes the pair (null, null), equal, and skipped when popped
   - mutant: src/select/select.cpp:282:13:cxx_replace_scalar_call_zr
-    reason: equivalent but for a collision of 64-bit hashes; a node's hash holds its sides' hashes, compared just before, so rules whose left sides differ are already told apart
+    reason: kept, the difference is unreachable short of a 64-bit hash collision; a node's hash holds its sides' hashes, compared just before, so rules whose left sides differ are already told apart
   - mutant: src/select/select.cpp:285:13:cxx_replace_scalar_call_nz
     reason: equivalent; a node with no right side pushes the pair (null, null), equal, and skipped when popped
   - mutant: src/select/select.cpp:285:13:cxx_replace_scalar_call_zr
-    reason: equivalent but for a collision of 64-bit hashes; a node's hash holds its sides' hashes, compared just before, so rules whose right sides differ are already told apart
+    reason: kept, the difference is unreachable short of a 64-bit hash collision; a node's hash holds its sides' hashes, compared just before, so rules whose right sides differ are already told apart
   - mutant: src/select/select.cpp:337:17:cxx_replace_scalar_call_nz
     reason: equivalent; a null shared_ptr's use_count() is 0, so `node &&` adds nothing to `use_count() == 1`
   - mutant: src/select/select.cpp:530:31:cxx_replace_scalar_call_nz

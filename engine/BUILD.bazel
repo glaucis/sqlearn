@@ -210,9 +210,10 @@ sq_mutate_test(
 # compositor's, about 40 seconds a run, in two passes: its tests but the
 # `[slow]` ones, then those on the mutants the others left alive. The rest
 # of the compositor (the inspection, the planner, learning, the levels, the
-# sort, the mode, the input) is out of its scope until its survivors are
-# answered: run over the whole compositor it took 2 h 57 min on this Mac's
-# 8 cores, 546 of 1,973 mutants surviving (Part 4's Task 10). Not a row of
+# sort, the mode, the input) joins its scope as its survivors are answered,
+# by Tasks 11 to 14 of docs/plans/2026-12-18-native-engine-g3-part-4-contract.md:
+# run over the whole compositor it took 2 h 57 min on this Mac's 8 cores,
+# 546 of 1,973 mutants surviving (Task 10 of that plan). Not a row of
 # the full tier: about 22 minutes, by hand:
 #   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=14400 //engine:mutate_steps_test
 sq_mutate_test(

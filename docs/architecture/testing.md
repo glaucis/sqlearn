@@ -606,8 +606,9 @@ run, in two passes, its tests but the `[slow]` ones, then those on the mutants
 left alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
 `src/step`, `src/steps` and the compositor's `apply.cpp` and `diagnose.cpp`
 (`--scope`, which narrows the `includePaths` mull-runner reads); the rest of
-the compositor waits on its survivors (546 of 1,973 over the whole compositor,
-a run of nearly three hours). The
+the compositor joins the scope as its survivors are answered, by Tasks 11 to 14
+of [the plan](../plans/2026-12-18-native-engine-g3-part-4-contract.md) (546 of
+1,973 survived over the whole compositor, a run of nearly three hours). The
 bindings stay out: Mull runs programs, and the bindings are built only into
 the module Python loads. A mutant run that takes too long is ended as
 timed out, which counts as killed: that is how a mutant that loops for ever
