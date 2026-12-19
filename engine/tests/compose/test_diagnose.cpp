@@ -17,9 +17,11 @@
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
+#include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 
 #include <catch2/catch_message.hpp>
@@ -190,6 +192,77 @@ private:
     std::string column_;
     Fails fails_;
 };
+
+/// A step learning nothing that reads its columns and applies each as it
+/// is, as a DOUBLE (which fails while running on a text that is no number),
+/// or as the next value of the sequence `capped` (which fails while running
+/// past its last value, on nothing of the data's); built-in or a user's.
+class Applying final : public sq::step::Step {
+public:
+    /// What its apply gives a column.
+    enum class Gives : unsigned char {
+        same,     ///< the column itself
+        a_double, ///< the column cast to DOUBLE
+        sequence, ///< nextval('capped')
+    };
+
+    Applying(std::string name, std::vector<std::string> columns, Gives gives, bool built_in)
+        : name_(std::move(name)), columns_(std::move(columns)), gives_(gives), built_in_(built_in) {
+    }
+
+    [[nodiscard]] std::string name() const override { return name_; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return columns_;
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        switch (gives_) {
+        case Gives::same:
+            break;
+        case Gives::a_double:
+            return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE,
+                                                             sq::expr::column(x.name));
+        case Gives::sequence: {
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::constant(duckdb::Value("capped")));
+            return sq::expr::call("nextval", std::move(args));
+        }
+        }
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] bool built_in() const override { return built_in_; }
+
+    [[nodiscard]] std::string call() const override { return "sq.test." + name_ + "()"; }
+
+private:
+    std::string name_;
+    std::vector<std::string> columns_;
+    Gives gives_;
+    bool built_in_;
+};
+
+/// Diagnose an apply of a chain of steps that learn nothing.
+/// @param run Whether to run the chain cut short, else bind it alone.
+void diagnose(duckdb::Connection &con, std::string_view sql,
+              const std::vector<const sq::step::Step *> &steps, bool run) {
+    const Input input = sq::compose::input(con, sql);
+    const std::vector<sq::step::Values> values(steps.size());
+    Inspections memory;
+    sq::compose::diagnose_apply(con, input, steps, values, &memory, {}, run);
+}
 
 /// Learn a chain of one built-in step and return the internal error it
 /// raises.
@@ -370,6 +443,98 @@ TEST_CASE("a built-in step failing on the data's values is the user's to fix",
     CHECK(error.why().starts_with("DuckDB says: Conversion Error: "));
     CHECK(error.fix() == "check that the data suits the step: give it columns whose values it "
                          "can compute with, of the types it learned from when it applies.");
+}
+
+TEST_CASE("the apply's diagnosis names the step whose run first fails", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Applying fine("fine", {"num"}, Applying::Gives::a_double, false);
+    const Applying broken("broken", {"word"}, Applying::Gives::a_double, false);
+    try {
+        diagnose(con, words, {&fine, &broken}, true);
+        FAIL("the diagnosis named no step");
+    } catch (const StepError &error) {
+        CHECK(std::string(error.what()) == "broken (step 2) fails while running.");
+        CHECK(error.step() == "broken");
+        CHECK(error.position() == 2);
+        CHECK(error.why().starts_with("DuckDB says: Conversion Error: "));
+    }
+    // Bound alone, nothing fails; and a chain whose every step runs is no
+    // step's to name: the caller raises its own error.
+    CHECK_NOTHROW(diagnose(con, words, {&fine, &broken}, false));
+    CHECK_NOTHROW(diagnose(con, numbers, {&fine, &broken}, true));
+}
+
+TEST_CASE("a built-in step failing while running on none of the data's values is sqlearn's "
+          "bug, its report listing the columns as the steps before made them",
+          "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // Two values, then a failure: the chain asks it four.
+    REQUIRE(!con.Query("CREATE SEQUENCE capped MAXVALUE 2")->HasError());
+    const Applying first("first", {"num"}, Applying::Gives::a_double, false);
+    const Applying counter("counter", {"num", "word"}, Applying::Gives::sequence, true);
+    try {
+        diagnose(con, numbers, {&first, &counter}, true);
+        FAIL("the diagnosis named no step");
+    } catch (const StepError &error) {
+        FAIL("a built-in step's failure was the user's: " << error.what());
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what())
+                  .starts_with("counter (step 2) is a built-in step (sq.test.counter()) and it "
+                               "failed: Sequence Error: "));
+        INFO(error.fix());
+        CHECK(error.fix().contains("; columns num DOUBLE, word VARCHAR;"));
+    }
+}
+
+TEST_CASE("a built-in step reading no column reports none", "[compose][diagnose]") {
+    const Applying none("none", {}, Applying::Gives::same, true);
+    bool reported = false;
+    try {
+        sq::compose::refuse_failed(
+            {.step = &none, .position = 1, .name = "none", .columns = {}, .schema = {}},
+            duckdb::ErrorData(duckdb::ExceptionType::CATALOG, "gone"), false);
+    } catch (const sq::core::Error &error) {
+        reported = true;
+        CHECK(error.fix().contains("; columns none;"));
+    }
+    CHECK(reported);
+}
+
+TEST_CASE("a built-in step's report names a type with its parameters", "[compose][diagnose]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Boom step("amount", Boom::Fails::building);
+    const sq::core::Error error = internal_error(con, "SELECT 1.5::DECIMAL(18, 3) AS amount", step);
+    INFO(error.fix());
+    CHECK(error.fix().contains("columns amount DECIMAL(18,3);"));
+}
+
+TEST_CASE("a step's error placed again keeps the error nested in it", "[compose][diagnose]") {
+    const Applying step("new", {"num"}, Applying::Gives::same, false);
+    const sq::compose::Placed placed{
+        .step = &step, .position = 3, .name = "new", .columns = {}, .schema = {}};
+    try {
+        try {
+            throw std::runtime_error("the step's own");
+        } catch (const std::exception &) {
+            std::throw_with_nested(StepError("no", "why", "fix", "old", 1));
+        }
+    } catch (const StepError &error) {
+        bool placed_again = false;
+        try {
+            sq::compose::detail::replace_step(error, placed);
+        } catch (const StepError &again) {
+            placed_again = true;
+            CHECK(again.step() == "new");
+            CHECK(again.position() == 3);
+            const auto *nested = dynamic_cast<const std::nested_exception *>(&again);
+            REQUIRE(nested != nullptr);
+            CHECK_THROWS_AS(nested->rethrow_nested(), std::runtime_error);
+        }
+        CHECK(placed_again);
+    }
 }
 
 TEST_CASE("every DuckDB error of the data's values is the data's", "[compose][diagnose]") {

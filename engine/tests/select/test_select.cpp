@@ -119,11 +119,14 @@ Selector selector(int depth) {
 TEST_CASE("numeric is every integer and float width and DECIMAL", "[select]") {
     for (const auto *type : {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT",
                              "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT", "FLOAT", "DOUBLE",
-                             "DECIMAL(2,1)", "DECIMAL(38,10)", "DECIMAL(18, 3)"}) {
+                             "DECIMAL(2,1)", "DECIMAL(38,10)", "DECIMAL(18, 3)", "DECIMAL(9,9)"}) {
         CHECK(sq::select::is_numeric(type));
     }
+    // Cut short anywhere, or another word of DECIMAL's length before the
+    // digits, it is no type of numbers (and never read past its end).
     for (const auto *type : {"VARCHAR", "BOOLEAN", "INTEGER[]", "DECIMAL(2,1)[]", "DECIMAL",
-                             "DECIMAL(2)", "DECIMAL(,1)", "DECIMAL(2,1", "DATE", "integer", ""}) {
+                             "DECIMAL(2)", "DECIMAL(,1)", "DECIMAL(2,1", "DECIMAL(2", "DECIMAL(2, ",
+                             "DATE", "NOTADEC(2,1)", "integer", ""}) {
         CHECK_FALSE(sq::select::is_numeric(type));
     }
 }
@@ -156,6 +159,9 @@ TEST_CASE("a name in cols is found as DuckDB finds a column", "[select]") {
     // A name matching nothing is left out of resolve and listed unmatched.
     CHECK(Selector::cols({"gone", "age"}).resolve(columns) == std::vector<std::string>{"age"});
     CHECK(Selector::cols({"gone", "age"}).unmatched(columns) == std::vector<std::string>{"gone"});
+    // Every ASCII letter is matched without its case, Z included.
+    const Schema letters{{"az", ty("INTEGER")}};
+    CHECK(Selector::cols({"AZ"}).resolve(letters) == std::vector<std::string>{"az"});
     // Exact beats case: `a` and `A` both present, each name finds its own.
     const Schema both{{"a", ty("INTEGER")}, {"A", ty("INTEGER")}};
     CHECK(Selector::cols({"A"}).resolve(both) == std::vector<std::string>{"A"});
@@ -271,6 +277,8 @@ TEST_CASE("may_match is sound through every combination", "[select]") {
     CHECK_FALSE((num - num).may_match(ty("INTEGER")));
     CHECK((~~num).may_match(ty("INTEGER")));
     CHECK((~(name & num)).may_match(ty("INTEGER")));
+    // Two names together choose some columns of a type, never all of them.
+    CHECK((~(Selector::cols({"a"}) | name)).may_match(ty("INTEGER")));
 }
 
 TEST_CASE("selectors print as the old Python's", "[select]") {
@@ -283,6 +291,7 @@ TEST_CASE("selectors print as the old Python's", "[select]") {
     CHECK((num - Selector::cols({"id"})).repr() == "(numeric() - cols('id'))");
     CHECK((~text | num).repr() == "((~string()) | numeric())");
     CHECK((num & text).repr() == "(numeric() & string())");
+    CHECK(Selector::cols({"x y"}).repr() == "cols('x y')");
     CHECK(Selector::cols({"it's", "a\"b'c", "\\\t\n\r\x01\x7f"}).repr() ==
           R"(cols("it's", 'a"b\'c', '\\\t\n\r\x01\x7f'))");
     CHECK(Selector::cols({"x"}).repr(
@@ -298,6 +307,23 @@ TEST_CASE("selectors compare and hash by their rule", "[select]") {
                 (Selector::numeric() & Selector::cols({"id"})));
     CHECK_FALSE(Selector::cols({"a", "b"}) == Selector::cols({"b", "a"}));
     CHECK(Selector::cols({"a"}).hash() == Selector::cols({"a"}).hash());
+    // Rules that differ by their kind, a name or a side hash apart, so a set
+    // of selectors keeps them in buckets of their own.
+    const auto id = Selector::cols({"id"});
+    const std::vector<Selector> distinct{Selector::numeric(),
+                                         Selector::string(),
+                                         Selector::cols({"a"}),
+                                         Selector::cols({"b"}),
+                                         Selector::numeric() - id,
+                                         Selector::string() - id,
+                                         Selector::numeric() - Selector::cols({"x"}),
+                                         id - Selector::numeric(),
+                                         ~Selector::numeric()};
+    for (std::size_t i = 0; i < distinct.size(); ++i) {
+        for (std::size_t j = i + 1; j < distinct.size(); ++j) {
+            CHECK(distinct.at(i).hash() != distinct.at(j).hash());
+        }
+    }
 }
 
 TEST_CASE("a selector of any depth resolves, plans, compares, prints and is freed", "[select]") {

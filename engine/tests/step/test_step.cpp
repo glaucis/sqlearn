@@ -147,6 +147,65 @@ TEST_CASE("a name nothing learned is refused", "[step]") {
     CHECK(learned.value("scale") == nullptr);
 }
 
+TEST_CASE("a refusal of a name lists every name learned, or none", "[step]") {
+    const std::array<std::string, 2> two{"center", "scale"};
+    CHECK(sq::step::nothing_learned("x", two).why() == "the names learned are: center, scale.");
+    CHECK(sq::step::nothing_learned("x", {}).why() == "the names learned are: none.");
+}
+
+TEST_CASE("reading a learned value is recorded, by name or by value", "[step]") {
+    ColumnValues values{.column = "age", .values = {}};
+    values.values.emplace_back("mean", duckdb::Value::DOUBLE(mean));
+    const auto by_name = Learned::constants(values);
+    CHECK_FALSE(by_name.was_read());
+    (void)by_name["mean"];
+    CHECK(by_name.was_read());
+    const auto by_value = Learned::constants(values);
+    (void)by_value.value("mean");
+    CHECK(by_value.was_read());
+}
+
+TEST_CASE("constants are handed to to_apply as values only when asked", "[step]") {
+    const ColumnValues values{.column = "age", .values = {}};
+    CHECK_FALSE(Learned::constants(values).as_values());
+    CHECK(Learned::constants(values, true).as_values());
+}
+
+TEST_CASE("a stand-in is its constant where one is given, else its slot", "[step]") {
+    const std::array<std::pair<std::string, std::string>, 3> slots{{
+        {"center", "v0"},
+        {"scale", "v1"},
+        {"range", "v2"},
+    }};
+    // A constant for the first, none for the second, and the list ends
+    // before the third.
+    const std::array<std::optional<duckdb::Value>, 2> constants{duckdb::Value::DOUBLE(mean),
+                                                                std::nullopt};
+    const auto learned = Learned::stand_ins("l01_scale", slots, constants);
+    REQUIRE(learned.value("center") != nullptr);
+    CHECK(*learned.value("center") == duckdb::Value::DOUBLE(mean));
+    CHECK(value_of(sq::expr::to_sql(learned["center"])) == duckdb::Value::DOUBLE(mean));
+    CHECK(learned.value("scale") == nullptr);
+    CHECK(sq::expr::to_sql(learned["scale"]) == "l01_scale.v1");
+    CHECK(learned.value("range") == nullptr);
+    CHECK(sq::expr::to_sql(learned["range"]) == "l01_scale.v2");
+}
+
+TEST_CASE("a step declared static that needs a learned value says how it read it", "[step]") {
+    for (const bool loops : {false, true}) {
+        try {
+            sq::step::refuse_declared_static("Step", 2, sq::step::NeedsLearned("cities", loops));
+            FAIL("refuse_declared_static did not throw");
+        } catch (const StepError &error) {
+            CHECK(std::string(error.what()) ==
+                  std::string("Step (step 2) is declared static, but its to_apply() ") +
+                      (loops ? "loops over" : "uses") +
+                      " learned.cities, which is only known after learning.");
+            CHECK(error.position() == 2);
+        }
+    }
+}
+
 TEST_CASE("a subclass of sqlearn's own step is refused when its class is made", "[step]") {
     try {
         refuse_builtin_subclass("MyScale", "Scale");

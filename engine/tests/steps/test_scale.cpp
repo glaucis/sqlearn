@@ -229,6 +229,26 @@ TEST_CASE("an all-missing column is refused at learn", "[steps][scale]") {
     }
 }
 
+TEST_CASE("an all-missing column is refused by a scaler of a spread or a centre alone",
+          "[steps][scale]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const std::string_view sql = "SELECT NULL::DOUBLE AS x";
+    for (const auto &parts :
+         {Parts{.center = std::nullopt, .spread = part("maxabs"), .feature_range = {}},
+          Parts{.center = part("mean"), .spread = std::nullopt, .feature_range = {}}}) {
+        const Scale scale(std::nullopt, false, std::nullopt, parts);
+        try {
+            (void)learned_from(con, sql, scale);
+            FAIL("the learn was not refused");
+        } catch (const StepError &error) {
+            CHECK(error.message() ==
+                  "cannot learn from column 'x': every value is missing. Why: there is nothing "
+                  "to learn from. Fix: drop the column, or exclude it with cols=.");
+        }
+    }
+}
+
 TEST_CASE("infinity is refused at learn", "[steps][scale]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
@@ -408,6 +428,8 @@ TEST_CASE("a feature range is two finite numbers, the low one first", "[steps][s
     CHECK(range_refusal(pair(number(0.0, "0"),
                              number(std::numeric_limits<double>::infinity(), "inf"), "(0, inf)")) ==
           message("(0, inf)"));
+    CHECK(range_refusal(pair(number(-std::numeric_limits<double>::infinity(), "-inf"),
+                             number(0.0, "0"), "(-inf, 0)")) == message("(-inf, 0)"));
     CHECK(range_refusal(pair(item(Given::Is::boolean, "True"), number(2.0, "2"), "(True, 2)")) ==
           message("(True, 2)"));
     GivenRange three = pair(number(0.0, "0"), number(1.0, "1"), "(0, 1, 2)");
