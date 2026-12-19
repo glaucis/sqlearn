@@ -49,6 +49,7 @@
 #include "duckdb/parser/parsed_expression_iterator.hpp"
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/query_node/set_operation_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/tableref.hpp"
 #include "duckdb/parser/tableref/basetableref.hpp"
@@ -661,8 +662,28 @@ constexpr std::size_t kib = 1024;
 /// DuckDB's default `max_expression_depth`, for stages with no connection.
 constexpr std::size_t default_depth = 1000;
 
+/// Add what a query node reads to a walk (`read_by`): a select's FROM, or
+/// each branch of a union.
+/// @param node The node.
+/// @param refs The references to walk.
+/// @param nodes The nodes to walk.
+void add_reads(const duckdb::QueryNode &node, std::vector<const duckdb::TableRef *> &refs,
+               std::vector<const duckdb::QueryNode *> &nodes) {
+    if (node.type == duckdb::QueryNodeType::SELECT_NODE) {
+        const auto &select = node.Cast<duckdb::SelectNode>();
+        if (select.from_table) {
+            refs.push_back(select.from_table.get());
+        }
+    } else if (node.type == duckdb::QueryNodeType::SET_OPERATION_NODE) {
+        for (const auto &child : node.Cast<duckdb::SetOperationNode>().children) {
+            nodes.push_back(child.get());
+        }
+    }
+}
+
 /// Return the stages a query node reads, by name, walked with an explicit
-/// stack (ADR 0098): its FROM's tables, joins and subqueries.
+/// stack (ADR 0098): its FROM's tables, joins and subqueries, and each
+/// branch of a union (a mode's stage of several arguments).
 /// @param node The node.
 /// @return The names, each as often as read.
 std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
@@ -673,12 +694,7 @@ std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
         if (!nodes.empty()) {
             const duckdb::QueryNode *one = nodes.back();
             nodes.pop_back();
-            if (one->type == duckdb::QueryNodeType::SELECT_NODE) {
-                const auto &select = one->Cast<duckdb::SelectNode>();
-                if (select.from_table) {
-                    refs.push_back(select.from_table.get());
-                }
-            }
+            add_reads(*one, refs, nodes);
             continue;
         }
         const duckdb::TableRef *ref = refs.back();

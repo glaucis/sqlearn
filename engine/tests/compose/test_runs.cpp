@@ -1045,4 +1045,23 @@ TEST_CASE("each output is the column's it comes from, two read columns side by s
                   "back.\n"));
 }
 
+TEST_CASE("a stage reading the data inside a union is a level deeper than the data",
+          "[compose][runs][depth]") {
+    // The modes of x and y are learned in one stage, a union of one branch
+    // each, every branch reading the input: source 1, the modes' stage 2,
+    // l01 (source and the modes' stage) 4, and DuckDB's two levels beyond: 6.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT * FROM (VALUES (1.0::DOUBLE, 10.0::DOUBLE), (2.0, 20.0)) t(x, y)");
+    Inspections memory;
+    const Learner modes("modes", {{"mode", [](const Field &x) {
+                                       return agg_of("mode", sq::expr::column(x.name));
+                                   }}});
+    const std::vector<const sq::step::Step *> steps{&modes};
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+    REQUIRE(statement);
+    CHECK(sq::compose::depth_of(*statement) == 6);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
