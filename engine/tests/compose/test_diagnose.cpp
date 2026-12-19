@@ -28,6 +28,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <format>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
@@ -133,6 +134,107 @@ private:
     duckdb::Connection *con_ = nullptr;
     bool raise_ = false;
     mutable std::size_t calls_ = 0;
+};
+
+/// A user's step declared static reading one column: it learns the column's
+/// largest value as it is, or nothing (learning, or saying it learns
+/// nothing), and applies the column, `'n' || x`, or `CAST(x AS DOUBLE)`.
+class Shaped final : public sq::step::Step {
+public:
+    /// What it learns.
+    enum class Learns : std::uint8_t { largest, nothing, none_at_all };
+    /// What it applies.
+    enum class Applies : std::uint8_t { column, text, number };
+
+    Shaped(std::string name, std::string column, Learns learns, Applies applies)
+        : name_(std::move(name)), column_(std::move(column)), learns_(learns), applies_(applies) {}
+
+    [[nodiscard]] std::string name() const override { return name_; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {column_};
+    }
+
+    [[nodiscard]] sq::step::Learns to_learn(const Field &x) const override {
+        sq::step::Learns learns;
+        if (learns_ == Learns::largest) {
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::column(x.name));
+            learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(args))});
+        }
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        if (applies_ == Applies::text) {
+            std::vector<sq::expr::Tree> args;
+            args.push_back(sq::expr::constant(duckdb::Value("n")));
+            args.push_back(sq::expr::column(x.name));
+            return sq::expr::call("||", std::move(args));
+        }
+        if (applies_ == Applies::number) {
+            return duckdb::make_uniq<duckdb::CastExpression>(duckdb::LogicalType::DOUBLE,
+                                                             sq::expr::column(x.name));
+        }
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return learns_ != Learns::none_at_all; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({column_});
+    }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+
+private:
+    std::string name_;
+    std::string column_;
+    Learns learns_;
+    Applies applies_;
+};
+
+/// A user's step declared dynamic that keeps its inputs, reading one column,
+/// learning nothing and applying the column as it is.
+class Keeper final : public sq::step::Step {
+public:
+    explicit Keeper(std::string column) : column_(std::move(column)) {}
+
+    [[nodiscard]] std::string name() const override { return "keeper"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {column_};
+    }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({column_});
+    }
+
+    [[nodiscard]] sq::step::Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::dynamic; }
+
+    [[nodiscard]] bool keeps_inputs() const override { return true; }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+
+private:
+    std::string column_;
 };
 
 /// A built-in step reading one column, learning either the largest value
@@ -550,3 +652,85 @@ TEST_CASE("every DuckDB error of the data's values is the data's", "[compose][di
         CHECK(!sq::compose::of_the_data(duckdb::ErrorData(type, "no")));
     }
 }
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers): the positions are the
+// chains' own.
+
+TEST_CASE("the reruns build the run as it ran, each step applied where the run applied it",
+          "[compose][diagnose]") {
+    // broken's cast fails only on wordy's output ('n1', 'n2'): its rerun
+    // fails only with wordy applied before it, as the run applied it.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Shaped wordy("wordy", "num", Shaped::Learns::largest, Shaped::Applies::text);
+    const Casting broken("broken", "num");
+    const StepError failed = refusal(con, numbers, {&wordy, &broken});
+    CHECK(std::string(failed.what()) == "broken (step 2) fails while running.");
+    CHECK(failed.position() == 2);
+}
+
+TEST_CASE("a step adding nothing to the run is rerun with no statement of its own",
+          "[compose][diagnose]") {
+    // Before any step learns, or a step with no learn stage: neither has a
+    // learn stage to read, so neither is named.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Casting broken("broken", "word");
+    for (const Shaped::Learns learns : {Shaped::Learns::none_at_all, Shaped::Learns::nothing}) {
+        const Shaped first("first", "num", learns, Shaped::Applies::column);
+        const StepError failed = refusal(con, words, {&first, &broken});
+        CHECK(failed.step() == "broken");
+        CHECK(failed.position() == 2);
+    }
+}
+
+TEST_CASE("a step whose data stage fails is named, not the step reading it",
+          "[compose][diagnose]") {
+    // caster's output, word as a number, fails while running; reader's
+    // largest value reads it whole.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Shaped caster("caster", "word", Shaped::Learns::largest, Shaped::Applies::number);
+    const Shaped reader("reader", "word", Shaped::Learns::largest, Shaped::Applies::column);
+    const StepError failed = refusal(con, words, {&caster, &reader});
+    CHECK(std::string(failed.what()) == "caster (step 1) fails while running.");
+    CHECK(failed.position() == 1);
+}
+
+TEST_CASE("the step that fails is found past the 42nd", "[compose][diagnose]") {
+    // No count bounds a chain (ADR 0098): 43 steps learning nothing, then the
+    // one that fails.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    std::vector<std::unique_ptr<Shaped>> made;
+    std::vector<const sq::step::Step *> steps;
+    for (int at = 0; at < 43; ++at) {
+        made.push_back(std::make_unique<Shaped>("idle", "num", Shaped::Learns::none_at_all,
+                                                Shaped::Applies::column));
+        steps.push_back(made.back().get());
+    }
+    const Casting broken("broken", "word");
+    steps.push_back(&broken);
+    const StepError failed = refusal(con, words, steps);
+    CHECK(failed.step() == "broken");
+    CHECK(failed.position() == 44);
+}
+
+TEST_CASE("a step adding no stage before the failing one is not named for the data before it",
+          "[compose][diagnose]") {
+    // The input's own x fails while running once read; keeper, learning num
+    // in the same run, not applied there and keeping its inputs, adds no
+    // stage, so the data it would read is not read as its own: broken, the
+    // first to read x, is named.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Keeper keeper("num");
+    const Casting broken("broken", "x");
+    const StepError failed = refusal(
+        con, "SELECT num, CAST(word AS DOUBLE)::VARCHAR AS x FROM (" + std::string(words) + ")",
+        {&keeper, &broken});
+    CHECK(failed.step() == "broken");
+    CHECK(failed.position() == 2);
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

@@ -511,4 +511,16 @@ TEST_CASE("every step learning in a run out of memory is named", "[compose][sort
     CHECK(ran.sorts);
 }
 
+TEST_CASE("a step learning nothing in a run out of memory is not named",
+          "[compose][sort][memory]") {
+    // The first step reads every column and learns nothing: it has no learn
+    // stage, so it reads none of the data that ran out.
+    const Spread nothing({});
+    const Spread median({{"median", median_of}});
+    const Ran ran = learn_out_of_memory({&nothing, &median});
+    REQUIRE(ran.out_of_memory);
+    CHECK(ran.learning == std::vector<std::size_t>{1});
+    CHECK(ran.sorts);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
