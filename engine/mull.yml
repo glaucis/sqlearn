@@ -60,19 +60,11 @@ survivors:
   - mutant: src/compose/inspect.cpp:280:23:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/inspect.cpp:284:23:cxx_lt_to_le
-    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan finds every slot's name before the end, and a scan past it would throw inside the try, which answers nothing as the missing name does
-  - mutant: src/compose/inspect.cpp:284:25:cxx_replace_scalar_call_nz
-    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan finds every slot's name before the end, whatever bound it is given
-  - mutant: src/compose/inspect.cpp:287:23:cxx_replace_scalar_call_nz
-    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan never reaches the end, and reading past it would throw inside the try, which answers nothing as the check does
+    reason: equivalent for any input; a scan past the last name reads names.at(size), which throws inside the try, and the catch answers nothing, as the check after the loop does for a missing name
   - mutant: src/compose/inspect.cpp:311:17:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/inspect.cpp:311:17:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/inspect.cpp:363:31:cxx_replace_scalar_call_nz
-    reason: equivalent; a set of references longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
-  - mutant: src/compose/inspect.cpp:394:24:cxx_replace_scalar_call_nz
-    reason: equivalent; a mixed set longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
   - mutant: src/compose/inspect.cpp:551:9:cxx_replace_scalar_call_zr
     reason: equivalent; with no slot, learned_types builds no learn stage and binds nothing (Stages::learn has no value to learn), giving no type, the same empty Typed the shortcut gives
   - mutant: src/compose/inspect.cpp:579:17:cxx_init_const
@@ -81,18 +73,12 @@ survivors:
     reason: equivalent; read starts true and is overwritten only when to_apply returns, so a failure is a doubt through read alone
   - mutant: src/compose/inspect.cpp:616:20:cxx_init_const
     reason: equivalent; every extreme the switch reaches assigns the value before it is read, and the others return
-  - mutant: src/compose/inspect.cpp:725:39:cxx_replace_scalar_call_nz
-    reason: equivalent; a set of references longer than the slots reads the same slots in same_output, a slot past the other set having no constant
-  - mutant: src/compose/inspect.cpp:727:32:cxx_replace_scalar_call_nz
-    reason: equivalent; a mixed set longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
   - mutant: src/compose/inspect.cpp:785:43:cxx_replace_scalar_call_nz
-    reason: equivalent; a set of references longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
+    reason: equivalent for any number of slots; Learned::stand_ins reads a slot past the given set as a reference and a longer set only to its slots, so the first answer is to references either way, and the repeat compares two answers to that same set, whose references stay as they are
   - mutant: src/compose/inspect.cpp:785:43:cxx_replace_scalar_call_zr
     reason: equivalent; an empty set asks with references, Learned::stand_ins reading a missing constant as a reference, and the repeat compares two answers to that one set, whose references stay as they are
   - mutant: src/compose/inspect.cpp:835:40:cxx_replace_scalar_call_nz
     reason: unreachable; every typed constant holds a value, stand_in falling back to the type's NULL, so the else branch never runs
-  - mutant: src/compose/inspect.cpp:868:43:cxx_replace_scalar_call_nz
-    reason: equivalent; a set of references longer than the slots reads the same slots in same_output, a slot past the other set having no constant
   - mutant: src/compose/inspect.cpp:986:5:cxx_pre_inc_to_pre_dec
     reason: equivalent; a generation is only compared for equality, and counting down gives each reset a generation no earlier one had, as counting up does
   - mutant: src/core/parse_version.cpp:100:21:cxx_init_const

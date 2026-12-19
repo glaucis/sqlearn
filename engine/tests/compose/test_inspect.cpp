@@ -1077,6 +1077,8 @@ TEST_CASE("comparing the sets: one output is the same, its answer the constants'
         sq::compose::detail::compare_sets(pair, age(), pair_slots(), pair_constants(), true, true);
     CHECK(compared.is == Compared::same);
     CHECK(compared.changed.empty());
+    // The ruled order: references, then constants; no name asked when the
+    // same.
     CHECK(pair.calls() == 2);
     const auto *tree = compared.answer ? std::get_if<sq::expr::Tree>(&*compared.answer) : nullptr;
     REQUIRE(tree != nullptr);
@@ -1124,6 +1126,8 @@ TEST_CASE("comparing the sets: a failure is kept, never shown", "[compose][inspe
     const auto first = sq::compose::detail::compare_sets(throws, age(), pair_slots(),
                                                          pair_constants(), false, true);
     CHECK(first.is == Compared::failed);
+    // A failure on references ends the comparison: the constants are not
+    // asked.
     CHECK(throws.calls() == 1);
     CHECK_FALSE(first.answer.has_value());
     REQUIRE(first.failure != nullptr);
@@ -1144,6 +1148,7 @@ TEST_CASE("comparing the sets: nothing learned asks once, outputs refused before
     const Probe ignores(Gives::ignores);
     const auto alone = sq::compose::detail::compare_sets(ignores, age(), none, {}, true, true);
     CHECK(alone.is == Compared::same);
+    // Nothing learned: references alone, no constant to ask with.
     CHECK(ignores.calls() == 1);
     const auto *tree = alone.answer ? std::get_if<sq::expr::Tree>(&*alone.answer) : nullptr;
     REQUIRE(tree != nullptr);
@@ -1171,6 +1176,7 @@ TEST_CASE("comparing the sets with the answer to references given asks the const
     const auto compared = sq::compose::detail::compare_sets(pair, age(), pair_slots(),
                                                             pair_constants(), false, true, &given);
     CHECK(compared.is == Compared::same);
+    // The answer to references given: the constants alone are asked.
     CHECK(pair.calls() == 1);
     // A given answer that is no answer to these constants is different.
     const Applied other(sq::expr::column("age"));
@@ -1428,6 +1434,7 @@ TEST_CASE("an undeclared step learning nothing is asked once", "[compose][inspec
     Probe probe(Gives::ignores);
     probe.learns_nothing();
     CHECK(kind_of(probe, reaching(), memory, connected.context()) == Kind::stable);
+    // Nothing learned and nothing read: references once, no doubt to repeat.
     CHECK(probe.calls() == 1);
 }
 
@@ -1448,6 +1455,8 @@ TEST_CASE("a step answering the references, then failing on them, is refused",
     const Probe probe(Gives::raises_second, std::nullopt, "raises_second()");
     CHECK_THROWS_AS(kind_of(probe, reaching(), memory, connected.context()),
                     sq::step::Nondeterministic);
+    // References, then the repeat at once (the first answer read low), which
+    // fails: refused before the constants.
     CHECK(probe.calls() == 2);
 }
 
@@ -1613,6 +1622,136 @@ TEST_CASE("a declared dynamic step answering, then failing on, the same values i
     CHECK_THROWS_AS(sq::compose::check_dynamic(probe, reaching(), memory, connected.context()),
                     sq::step::Nondeterministic);
     CHECK(memory.size() == 0);
+}
+
+// Mull's replacement of a call by 42 (#126, Task 11's review): no limit on
+// what a step learns (ADR 0098), so a step learning 43 or 44 values makes
+// 42 shorter than its slots.
+
+namespace {
+
+/// A step learning `n` values of its column: `l0` to `l41` the minimum of
+/// `age` (DOUBLE), `l42` the count of `city` (BIGINT), `l43` its maximum
+/// (VARCHAR); `to_apply` gives the column minus `l42`, or the column alone
+/// when the value it branches on is a constant.
+class Many final : public sq::step::Step {
+public:
+    explicit Many(std::size_t n, std::optional<std::size_t> branch = std::nullopt,
+                  std::optional<Kind> declared = std::nullopt)
+        : n_(n), branch_(branch), declared_(declared) {}
+
+    [[nodiscard]] std::string name() const override { return "many"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        return {schema.front().name};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        (void)x;
+        Learns learns;
+        for (std::size_t k = 0; k < n_; ++k) {
+            const auto *sql = k < 42 ? "min(age)" : k == 42 ? "count(city)" : "max(city)";
+            learns.push_back({.name = name_of(k), .aggregate = sq::expr::parse(sql)});
+        }
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        if (branch_ && learned.value(name_of(*branch_)) != nullptr) {
+            return sq::expr::column(x.name);
+        }
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column(x.name));
+        args.push_back(learned[name_of(42)].Copy());
+        return sq::expr::call("-", std::move(args));
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return declared_; }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+
+    /// Return the slots of its values: `l<k>` in `v<k>`.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> slots() const {
+        std::vector<std::pair<std::string, std::string>> out;
+        out.reserve(n_);
+        for (std::size_t k = 0; k < n_; ++k) {
+            out.emplace_back(name_of(k), "v" + std::to_string(k));
+        }
+        return out;
+    }
+
+    /// Return the name of its k-th value.
+    /// @param k The slot.
+    /// @return `l<k>`.
+    [[nodiscard]] static std::string name_of(std::size_t k) { return "l" + std::to_string(k); }
+
+private:
+    std::size_t n_;
+    std::optional<std::size_t> branch_;
+    std::optional<Kind> declared_;
+};
+
+/// Return a step's learned types on `age`, none when they do not bind.
+std::vector<duckdb::LogicalType> types_of(const Many &step, const Connected &connected) {
+    return sq::compose::detail::learned_types(step, reaching().front(), reaching(),
+                                              step.to_learn(reaching().front()),
+                                              connected.context())
+        .value_or(std::vector<duckdb::LogicalType>{});
+}
+
+} // namespace
+
+TEST_CASE("a step learning more than 42 values has every slot's type", "[compose][inspect]") {
+    const Connected connected;
+    for (const std::size_t n : {std::size_t{43}, std::size_t{44}}) {
+        const auto types = types_of(Many(n), connected);
+        REQUIRE(types.size() == n);
+        CHECK(types.at(0) == duckdb::LogicalType::DOUBLE);
+        CHECK(types.at(41) == duckdb::LogicalType::DOUBLE);
+        CHECK(types.at(42) == duckdb::LogicalType::BIGINT);
+        if (n == 44) {
+            CHECK(types.at(43) == duckdb::LogicalType::VARCHAR);
+        }
+    }
+}
+
+TEST_CASE("a step learning more than 42 values is inspected on every slot", "[compose][inspect]") {
+    const Connected connected;
+    // The column minus its 43rd value: one output under references and
+    // under constants, so static.
+    const Many many(43);
+    const auto constants = sq::compose::detail::typed_stand_ins(types_of(many, connected));
+    const auto compared = sq::compose::detail::compare_sets(many, reaching().front(), many.slots(),
+                                                            constants, true, true);
+    CHECK(compared.is == sq::compose::detail::Compared::same);
+    Inspections memory;
+    CHECK(kind_of(many, reaching(), memory, connected.context()) == Kind::stable);
+}
+
+TEST_CASE("a step learning more than 42 values is named by its last value when that changes it",
+          "[compose][inspect]") {
+    const Connected connected;
+    // Branching on the 43rd value alone: comparing the sets names it.
+    const Many last(43, 42);
+    const auto constants = sq::compose::detail::typed_stand_ins(types_of(last, connected));
+    const auto compared = sq::compose::detail::compare_sets(last, reaching().front(), last.slots(),
+                                                            constants, false, true);
+    CHECK(compared.is == sq::compose::detail::Compared::different);
+    CHECK(compared.changed == "l42");
+    // Declared static, it is refused naming the value: the 43rd, or the
+    // 44th when the answer reads the 43rd and branches on the 44th.
+    Inspections memory;
+    for (const std::size_t n : {std::size_t{43}, std::size_t{44}}) {
+        const Many lying(n, n - 1, Kind::stable);
+        try {
+            (void)kind_of(lying, reaching(), memory, connected.context());
+            FAIL("kind_of trusted a declaration the last value contradicts");
+        } catch (const sq::step::NeedsLearned &needs) {
+            CHECK(needs.name() == Many::name_of(n - 1));
+        }
+    }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
