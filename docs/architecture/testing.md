@@ -594,35 +594,36 @@ share one cache of results, made empty for the run and removed after it, so a
 later program runs only what the earlier ones left alive, and nothing outlives
 the run (`no-cache`). The compositor, the step contract, the built-in steps and
 the selectors have their own test, `//engine:mutate_steps_test`, outside the row
-and run by hand, about 22 minutes (`tools/bin/bazel test --config=llvm
---config=mutate --test_tag_filters= --test_timeout=14400
-//engine:mutate_steps_test`): their
-tests link DuckDB, so in `mutate` their programs link the sanitized DuckDB, the
-one the locked LLVM builds (`engine/bazel/duckdb/library.bzl`), with its
-sanitizers' runtime (`SQ_MUTATE_DUCKDB_LINKOPTS`) and AddressSanitizer's
-container-overflow check off (our mutated objects carry no sanitizer). The
-cheap groups' programs run first and the compositor's last, about 40 seconds a
-run, in two passes, its tests but the `[slow]` ones, then those on the mutants
-left alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
-`src/step`, `src/steps` and the compositor's `apply.cpp` and `diagnose.cpp`
-(`--scope`, which narrows the `includePaths` mull-runner reads); the rest of
-the compositor joins the scope as its survivors are answered, by Tasks 11 to 14
-of [the plan](../plans/2026-12-18-native-engine-g3-part-4-contract.md) (546 of
+and run by hand, about 50 minutes
+(`tools/bin/bazel test --config=llvm --config=mutate` with
+`--test_tag_filters= --test_timeout=14400` on `//engine:mutate_steps_test`):
+their tests link DuckDB, so in `mutate` their programs link the sanitized
+DuckDB, the one the locked LLVM builds (`engine/bazel/duckdb/library.bzl`), with
+its sanitizers' runtime (`SQ_MUTATE_DUCKDB_LINKOPTS`) and AddressSanitizer's
+container-overflow check off (our mutated objects carry no sanitizer). The cheap
+groups' programs run first and the compositor's last, about 40 seconds a run, in
+two passes, its tests but the `[slow]` ones, then those on the mutants left
+alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
+`src/step`, `src/steps` and the compositor's `apply.cpp`, `diagnose.cpp` and
+`inspect.cpp` (`--scope`, which narrows the `includePaths` mull-runner reads);
+the rest of the compositor joins the scope as its survivors are answered, by
+Tasks 12 to 14 of
+[the plan](../plans/2026-12-18-native-engine-g3-part-4-contract.md) (546 of
 1,973 survived over the whole compositor, a run of nearly three hours). The
-bindings stay out: Mull runs programs, and the bindings are built only into
-the module Python loads. A mutant run that takes too long is ended as
-timed out, which counts as killed: that is how a mutant that loops for ever
-dies. Mull's own limit is ten times a baseline run, under half a second for our
-programs, and a stall on a busy machine exceeds it, so each run asks for a floor
-of ten seconds (`--minimum-timeout`, `MINIMUM_TIMEOUT`). `engine/mull.yml`
-takes `engine/src/` outside the bindings, and keeps a `survivors` list, each
-entry a mutant (`<path under engine/>:<line>:<column>:<mutator>`) and its
-reason. The test fails on a survivor the list does not name, on an entry whose
-mutant no longer survives, so a line moved by an edit is named again, and on a
-report of no mutant at all. A survivor is fixed with the test that kills it; it
-is kept only when no test can tell it from the code (an equivalent mutant, or a
-leak only LeakSanitizer sees). A test (`tests/validation/test__mutate.py`) fails
-if `mull.yml` excludes more than the bindings. Mull re-reads each file's command
+bindings stay out: Mull runs programs, and the bindings are built only into the
+module Python loads. A mutant run that takes too long is ended as timed out,
+which counts as killed: that is how a mutant that loops for ever dies. Mull's
+own limit is ten times a baseline run, under half a second for our programs, and
+a stall on a busy machine exceeds it, so each run asks for a floor of ten
+seconds (`--minimum-timeout`, `MINIMUM_TIMEOUT`). `engine/mull.yml` takes
+`engine/src/` outside the bindings, and keeps a `survivors` list, each entry a
+mutant (`<path under engine/>:<line>:<column>:<mutator>`) and its reason. The
+test fails on a survivor the list does not name, on an entry whose mutant no
+longer survives, so a line moved by an edit is named again, and on a report of
+no mutant at all. A survivor is fixed with the test that kills it; it is kept
+only when no test can tell it from the code (an equivalent mutant, or a leak
+only LeakSanitizer sees). A test (`tests/validation/test__mutate.py`) fails if
+`mull.yml` excludes more than the bindings. Mull re-reads each file's command
 line and cannot parse a quoted definition with a space in it, so the build
 identity reaches `core/version.cpp` as a header Bazel writes
 (`engine/bazel/build_identity.hpp.in`, by `engine/bazel/identity.bzl`), not as

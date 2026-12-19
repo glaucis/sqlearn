@@ -49,6 +49,52 @@ survivors:
     reason: equivalent; the two differ only when kinds hold exactly length entries, where kinds and kinds.first(length) are the same span
   - mutant: src/compose/diagnose.cpp:360:30:cxx_replace_scalar_call_zr
     reason: equivalent; std::throw_with_nested is called only inside a handler, so a StepError holding a nested exception always holds one (nested_ptr is never null)
+  - mutant: src/compose/inspect.cpp:205:9:cxx_replace_scalar_call_nz
+    reason: equivalent; x added again is a second column of the same name and type, which DuckDB names apart (age and age_1, tried), so the learn stage's aggregate binds the first, of the same type
+  - mutant: src/compose/inspect.cpp:216:21:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:216:21:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:280:23:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:280:23:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:284:23:cxx_lt_to_le
+    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan finds every slot's name before the end, and a scan past it would throw inside the try, which answers nothing as the missing name does
+  - mutant: src/compose/inspect.cpp:284:25:cxx_replace_scalar_call_nz
+    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan finds every slot's name before the end, whatever bound it is given
+  - mutant: src/compose/inspect.cpp:287:23:cxx_replace_scalar_call_nz
+    reason: unreachable; the learn stage names each slot v<k> (Stages::learn), so the scan never reaches the end, and reading past it would throw inside the try, which answers nothing as the check does
+  - mutant: src/compose/inspect.cpp:311:17:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:311:17:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/inspect.cpp:363:31:cxx_replace_scalar_call_nz
+    reason: equivalent; a set of references longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:394:24:cxx_replace_scalar_call_nz
+    reason: equivalent; a mixed set longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:551:9:cxx_replace_scalar_call_zr
+    reason: equivalent; with no slot, learned_types builds no learn stage and binds nothing (Stages::learn has no value to learn), giving no type, the same empty Typed the shortcut gives
+  - mutant: src/compose/inspect.cpp:579:17:cxx_init_const
+    reason: equivalent; read is overwritten whenever to_apply returns, and when it throws the answer is a doubt through failed whatever read held
+  - mutant: src/compose/inspect.cpp:582:26:cxx_replace_scalar_call_nz
+    reason: equivalent; read starts true and is overwritten only when to_apply returns, so a failure is a doubt through read alone
+  - mutant: src/compose/inspect.cpp:616:20:cxx_init_const
+    reason: equivalent; every extreme the switch reaches assigns the value before it is read, and the others return
+  - mutant: src/compose/inspect.cpp:725:39:cxx_replace_scalar_call_nz
+    reason: equivalent; a set of references longer than the slots reads the same slots in same_output, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:727:32:cxx_replace_scalar_call_nz
+    reason: equivalent; a mixed set longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:785:43:cxx_replace_scalar_call_nz
+    reason: equivalent; a set of references longer than the slots asks the same, Learned::stand_ins taking one a slot, and read_as reads the same slots, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:785:43:cxx_replace_scalar_call_zr
+    reason: equivalent; an empty set asks with references, Learned::stand_ins reading a missing constant as a reference, and the repeat compares two answers to that one set, whose references stay as they are
+  - mutant: src/compose/inspect.cpp:835:40:cxx_replace_scalar_call_nz
+    reason: unreachable; every typed constant holds a value, stand_in falling back to the type's NULL, so the else branch never runs
+  - mutant: src/compose/inspect.cpp:868:43:cxx_replace_scalar_call_nz
+    reason: equivalent; a set of references longer than the slots reads the same slots in same_output, a slot past the other set having no constant
+  - mutant: src/compose/inspect.cpp:986:5:cxx_pre_inc_to_pre_dec
+    reason: equivalent; a generation is only compared for equality, and counting down gives each reset a generation no earlier one had, as counting up does
   - mutant: src/core/parse_version.cpp:100:21:cxx_init_const
     reason: from_chars overwrites the 0 whenever the number is read, and the value is never read when it fails; the initialiser is there for clang-tidy's init-variables
   - mutant: src/raw/buffer.cpp:16:5:cxx_remove_void_call
