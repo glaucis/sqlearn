@@ -23,6 +23,42 @@ excludePaths:
 #   - mutant: src/core/example.cpp:12:5:cxx_add_to_sub
 #     reason: why no test can tell the mutant from the code
 survivors:
+  - mutant: src/compose/apply.cpp:76:37:cxx_replace_scalar_call_zr
+    reason: equivalent; the one caller keeping the names (the bindings' learn) hands an empty list each learn, which the steps fill in chain order, so the list is never longer than index + 1 when resized
+  - mutant: src/compose/apply.cpp:195:9:cxx_replace_scalar_call_nz
+    reason: equivalent; a stop asked of no watched run sets a flag interrupt_requested reads only while a run is watched, and watch_runs clears it whenever a run starts or stops being watched
+  - mutant: src/compose/apply.cpp:201:12:cxx_replace_scalar_call_nz
+    reason: equivalent; stop_asked is set only while a run is watched (request_interrupt) and cleared by watch_runs either way, so it is never set while no run is watched
+  - mutant: src/compose/apply.cpp:243:39:cxx_replace_scalar_call_nz
+    reason: equivalent where it is read; the counts are the message of a check no query is known to fail (an apply query's text reads back with as many columns as its tree), so no test reaches them
+  - mutant: src/compose/apply.cpp:243:39:cxx_replace_scalar_call_zr
+    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
+  - mutant: src/compose/apply.cpp:243:58:cxx_replace_scalar_call_nz
+    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
+  - mutant: src/compose/apply.cpp:243:58:cxx_replace_scalar_call_zr
+    reason: equivalent where it is read; as the entry above, the message of a check no query is known to fail
+  - mutant: src/compose/diagnose.cpp:80:45:cxx_ne_to_eq
+    reason: not observed; the clear is run_statement's twin, for a failing task that leaves the connection's interrupt set, and a rerun failing in one of several of DuckDB's tasks (a million rows, tried) left no flag the next statement run as a tree read, in the DuckDB this build pins
+  - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:137:9:cxx_replace_scalar_call_nz
+    reason: equivalent; the columns given (Placed::columns) are those inputs_in gives for the same step and schema, so asking again finds the same list
+  - mutant: src/compose/diagnose.cpp:141:13:cxx_remove_void_call
+    reason: equivalent; names is assigned only when inputs_in returns, so when it throws the list is still empty
+  - mutant: src/compose/diagnose.cpp:267:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:267:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:273:9:cxx_replace_scalar_call_zr
+    reason: equivalent; a stage of no column is refused when bound, before any rerun (tried, a step taking every column away is named as building SQL DuckDB refuses), so every_value never has an empty select list
+  - mutant: src/compose/diagnose.cpp:331:28:cxx_replace_scalar_call_zr
+    reason: equivalent; kinds hold one a step or none, so taken whole they are never shorter than the cut chain, and apply_chain reads one a step and leaves the rest
+  - mutant: src/compose/diagnose.cpp:331:41:cxx_ge_to_gt
+    reason: equivalent; the two differ only when kinds hold exactly length entries, where kinds and kinds.first(length) are the same span
+  - mutant: src/compose/diagnose.cpp:360:30:cxx_replace_scalar_call_zr
+    reason: equivalent; std::throw_with_nested is called only inside a handler, so a StepError holding a nested exception always holds one (nested_ptr is never null)
   - mutant: src/core/parse_version.cpp:100:21:cxx_init_const
     reason: from_chars overwrites the 0 whenever the number is read, and the value is never read when it fails; the initialiser is there for clang-tidy's init-variables
   - mutant: src/raw/buffer.cpp:16:5:cxx_remove_void_call
@@ -101,3 +137,89 @@ survivors:
     reason: equivalent for every input that reaches it; the mutant differs from the code only when dsyevr returns info other than 0, an internal failure of MRRR or bisection that no input is known to cause (a NaN makes Accelerate's dsyevr loop rather than fail); on success dsyevr sets m = n for range 'A', where both forms pass
   - mutant: src/raw/lapack.cpp:377:22:cxx_init_const
     reason: equivalent; dgetrs sets info before it returns, so its first value is never read
+  - mutant: src/select/select.cpp:127:17:cxx_xor_to_or
+    reason: equivalent; combine only mixes two hashes, and this mix is as deterministic as Boost's, equal rules still hash equal, and the test "selectors compare and hash by their rule" still holds distinct rules apart; no contract fixes the hash's values
+  - mutant: src/select/select.cpp:127:26:cxx_add_to_sub
+    reason: equivalent; as the entry above, another deterministic mix of two hashes
+  - mutant: src/select/select.cpp:127:35:cxx_add_to_sub
+    reason: equivalent; as the entry above, another deterministic mix of two hashes
+  - mutant: src/select/select.cpp:127:50:cxx_add_to_sub
+    reason: equivalent; as the entry above, another deterministic mix of two hashes
+  - mutant: src/select/select.cpp:127:58:cxx_rshift_to_lshift
+    reason: equivalent; as the entry above, another deterministic mix of two hashes
+  - mutant: src/select/select.cpp:259:24:cxx_replace_scalar_call_nz
+    reason: equivalent; the hash of a pair of nodes only places it in same()'s set of pairs already compared, and a constant one puts every pair in one bucket, slower, never another answer
+  - mutant: src/select/select.cpp:259:24:cxx_replace_scalar_call_zr
+    reason: equivalent; as the entry above, the pair's hash only places it in a set
+  - mutant: src/select/select.cpp:260:24:cxx_replace_scalar_call_nz
+    reason: equivalent; as the entry above, the pair's hash only places it in a set
+  - mutant: src/select/select.cpp:260:24:cxx_replace_scalar_call_zr
+    reason: equivalent; as the entry above, the pair's hash only places it in a set
+  - mutant: src/select/select.cpp:282:13:cxx_replace_scalar_call_nz
+    reason: equivalent; a node with no left side pushes the pair (null, null), equal, and skipped when popped
+  - mutant: src/select/select.cpp:282:13:cxx_replace_scalar_call_zr
+    reason: equivalent but for a collision of 64-bit hashes; a node's hash holds its sides' hashes, compared just before, so rules whose left sides differ are already told apart
+  - mutant: src/select/select.cpp:285:13:cxx_replace_scalar_call_nz
+    reason: equivalent; a node with no right side pushes the pair (null, null), equal, and skipped when popped
+  - mutant: src/select/select.cpp:285:13:cxx_replace_scalar_call_zr
+    reason: equivalent but for a collision of 64-bit hashes; a node's hash holds its sides' hashes, compared just before, so rules whose right sides differ are already told apart
+  - mutant: src/select/select.cpp:337:17:cxx_replace_scalar_call_nz
+    reason: equivalent; a null shared_ptr's use_count() is 0, so `node &&` adds nothing to `use_count() == 1`
+  - mutant: src/select/select.cpp:530:31:cxx_replace_scalar_call_nz
+    reason: equivalent; a node with no left side has the place 0 in the plan (place_of), a valid index, and only the nodes that have a left side (either, both, except, negation) read it
+  - mutant: src/select/select.cpp:531:32:cxx_replace_scalar_call_nz
+    reason: equivalent; a node with no right side has the place 0 in the plan (place_of), a valid index, and only the nodes that have a right side (either, both, except) read it
+  - mutant: src/select/select.cpp:577:20:cxx_init_const
+    reason: equivalent; every case of the switch sets can before it is read; the initialiser is there for clang-tidy's init-variables
+  - mutant: src/step/learned.cpp:32:30:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:32:30:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:46:30:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:46:30:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:68:30:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:68:30:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:109:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/learned.cpp:109:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/step.cpp:170:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/step/step.cpp:170:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/steps/impute.cpp:86:24:cxx_replace_scalar_call_nz
+    reason: equivalent; part_in is called only for a fill of Fill::Is::aggregate, which always holds its aggregate (check_made expects it), so the condition is always true
+  - mutant: src/steps/impute.cpp:103:40:cxx_replace_scalar_call_zr
+    reason: equivalent; for mode, min and max suits() is true for every column, so whether fills() counts them changes neither chosen(), which then takes every column either way, nor refuse_unsuited(), which returns before asking
+  - mutant: src/steps/impute.cpp:132:17:cxx_replace_scalar_call_nz
+    reason: equivalent; an aggregate keeping the column's type (mode, min, max) learns a value of the column's ENUM, so the CASE is that ENUM already and the cast changes nothing (the test "an ENUM column keeps its type, filled by a text or the mode" passes under it)
+  - mutant: src/steps/impute.cpp:132:17:cxx_replace_scalar_call_zr
+    reason: equivalent; keeps_text is asked only for an ENUM column, which no aggregate of numbers fills (refused as unsuited before apply), so the answer for one is never read
+  - mutant: src/steps/impute.cpp:134:45:cxx_replace_scalar_call_nz
+    reason: equivalent; keeps_text is asked only for an ENUM column, which among the constants only a text suits (its column_kind is text), so the kind is always text
+  - mutant: src/steps/impute.cpp:203:64:cxx_replace_scalar_call_zr
+    reason: equivalent; a constant the bindings hand over is never a NULL VARCHAR, None is GivenFill::Is::none, and a NULL constant expression is of DuckDB's NULL type, which fill_kind refuses before text_of is asked
+  - mutant: src/steps/impute.cpp:336:39:cxx_replace_scalar_call_nz
+    reason: equivalent; aggregate_fill is called only for a value given as GivenFill::Is::aggregate, which always holds its aggregate (the SQ_EXPECTS below), so the condition is always true
+  - mutant: src/steps/impute.cpp:479:47:cxx_replace_scalar_call_nz
+    reason: equivalent; value_ is empty only for a dict, whose indicator is refused when made, so `!indicator_` has already returned
+  - mutant: src/steps/impute.cpp:515:28:cxx_replace_scalar_call_nz
+    reason: equivalent; mean and mode take no setting and median only approx, and aggregates are equal by name and settings, so an aggregate named among the shortcuts is always the plain one or the approximate median and the test is true either way
+  - mutant: src/steps/impute.cpp:515:51:cxx_replace_scalar_call_nz
+    reason: equivalent; as the entry above, an aggregate named among the shortcuts is always the plain one or the approximate median
+  - mutant: src/steps/impute.cpp:532:22:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/steps/impute.cpp:532:22:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/steps/impute.cpp:544:17:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/steps/impute.cpp:544:17:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/steps/impute.cpp:611:31:cxx_eq_to_ne
+    reason: equivalent; missing() is IS NULL itself for every column but FLOAT and DOUBLE, a text constant fills only text columns, and for any other fill the mutant's test is false as the code's (no other fill has the text kind)
+  - mutant: src/steps/impute.cpp:666:35:cxx_replace_scalar_call_nz
+    reason: equivalent; value_ is empty only for a dict, which never has the indicator (refused when made), so `indicator_ &&` is already false
