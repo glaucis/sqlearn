@@ -27,27 +27,31 @@ survivors:
     reason: equivalent; a stop asked of no watched run sets a flag interrupt_requested reads only while a run is watched, and watch_runs clears it whenever a run starts or stops being watched
   - mutant: src/compose/apply.cpp:201:12:cxx_replace_scalar_call_nz
     reason: equivalent; stop_asked is set only while a run is watched (request_interrupt) and cleared by watch_runs either way, so it is never set while no run is watched
-  - mutant: src/compose/diagnose.cpp:80:45:cxx_ne_to_eq
+  - mutant: src/compose/diagnose.cpp:81:45:cxx_ne_to_eq
     reason: not observed (tried at a million rows); the clear is run_statement's twin, for a failing task that leaves the connection's interrupt set, and a rerun failing in one of several of DuckDB's tasks left no flag the next statement run as a tree read, in the DuckDB this build pins
-  - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:110:20:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:109:20:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:110:20:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:137:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:138:9:cxx_replace_scalar_call_nz
     reason: equivalent; the columns given (Placed::columns) are those inputs_in gives for the same step and schema, so asking again finds the same list
-  - mutant: src/compose/diagnose.cpp:141:13:cxx_remove_void_call
+  - mutant: src/compose/diagnose.cpp:142:13:cxx_remove_void_call
     reason: equivalent; names is assigned only when inputs_in returns, so when it throws the list is still empty
-  - mutant: src/compose/diagnose.cpp:267:19:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:266:19:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:267:19:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:266:19:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:273:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:295:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:295:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/diagnose.cpp:301:9:cxx_replace_scalar_call_zr
     reason: equivalent; a stage of no column is refused when bound, before any rerun (tried, a step taking every column away is named as building SQL DuckDB refuses), so every_value never has an empty select list
-  - mutant: src/compose/diagnose.cpp:331:28:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:363:28:cxx_replace_scalar_call_zr
     reason: equivalent; kinds hold one a step or none, so taken whole they are never shorter than the cut chain, and apply_chain reads one a step and leaves the rest
-  - mutant: src/compose/diagnose.cpp:331:41:cxx_ge_to_gt
+  - mutant: src/compose/diagnose.cpp:363:41:cxx_ge_to_gt
     reason: equivalent; the two differ only when kinds hold exactly length entries, where kinds and kinds.first(length) are the same span
-  - mutant: src/compose/diagnose.cpp:360:30:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:392:30:cxx_replace_scalar_call_zr
     reason: equivalent; std::throw_with_nested is called only inside a handler, so a StepError holding a nested exception always holds one (nested_ptr is never null)
   - mutant: src/compose/inspect.cpp:205:9:cxx_replace_scalar_call_nz
     reason: equivalent; x added again is a second column of the same name and type, which DuckDB names apart (age and age_1, tried), so the learn stage's aggregate binds the first, of the same type
@@ -101,102 +105,100 @@ survivors:
     reason: equivalent; with nothing learned no output is kept, so kept_names numbers every created output past the columns passed through, by place then label, from 2, as output_names did, and gives the same names for any number of outputs
   - mutant: src/compose/learn.cpp:535:45:cxx_lt_to_le
     reason: equivalent; the places are compared only when they differ, where < and <= agree
-  - mutant: src/compose/learn.cpp:729:12:cxx_replace_scalar_call_nz
-    reason: unreachable; every stage is a select built with a FROM (detail select, the levels, the sort and the mode each give one), and the input query, which may have none, is never walked (count_depths gives it depth 1 unread)
-  - mutant: src/compose/learn.cpp:739:27:cxx_init_const
-    reason: equivalent; every stage but the input reads at least one stage counted before it, each of depth 1 or more, so a maximum begun at 1 is the maximum begun at 0
-  - mutant: src/compose/learn.cpp:791:10:cxx_replace_scalar_call_nz
-    reason: unreachable; memory stack_left reads the stack left on every place sqlearn builds for (macOS, Linux and Windows), so it is never empty here
-  - mutant: src/compose/learn.cpp:794:36:cxx_le_to_lt
+  - mutant: src/compose/learn.cpp:738:12:cxx_replace_scalar_call_nz
+    reason: equivalent; a SelectNode always holds a from_table (DuckDB gives one with no FROM an EmptyTableRef), so the test is always true for a select
+  - mutant: src/compose/learn.cpp:748:27:cxx_init_const
+    reason: equivalent; Mull begins this maximum at 1, and every stage but the input reads at least one stage counted before it, each of depth 1 or more, so the maximum is the same
+  - mutant: src/compose/learn.cpp:800:10:cxx_replace_scalar_call_nz
+    reason: reachable but not testable here; memory stack_left can be empty where a place does not say, yet on every place this suite runs (macOS, Linux, Windows) it reads the stack left, so no test can give the bound an empty one
+  - mutant: src/compose/learn.cpp:803:36:cxx_le_to_lt
     reason: equivalent; the two differ only when the stack left is exactly the reserve, where both give no level (0, or 0 divided by a level)
-  - mutant: src/compose/learn.cpp:839:21:cxx_assign_const
+  - mutant: src/compose/learn.cpp:848:21:cxx_assign_const
     reason: a cost, not a result a test can see; read again at each stage, the stack left is read in refuse_deep under Stages learn, apply or pass_on, whose frames differ by a few hundred bytes, where a level of the bound is 7.5 KiB (20 KiB under AddressSanitizer), so a refusal moves only for a thread whose stack left falls within those bytes of a level, which depends on the platform and its build, not on the chain; reading once saves parsing /proc/self/maps on Linux at every stage
-  - mutant: src/compose/learn.cpp:876:19:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:885:19:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:876:19:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:885:19:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:882:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:891:9:cxx_replace_scalar_call_nz
     reason: equivalent; the extra NULL column is added last to the stand-in of the data before, and DuckDB binds a qualified reference to the first column of its name (tried, WITH t AS (SELECT 1 AS a, 2 AS a) SELECT t.a gives 1), so even a data column named __sqlearn_none binds as before, and no stage reads the stand-in whole
-  - mutant: src/compose/learn.cpp:882:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:891:9:cxx_replace_scalar_call_zr
     reason: equivalent; with no column before the step its data stage has none either (each output comes from a column it reads), and DuckDB refuses the star over it with the same error with the placeholder and without (tried, typed (step 2) builds SQL that DuckDB refuses, SELECT list is empty after resolving * expressions)
-  - mutant: src/compose/learn.cpp:890:27:cxx_init_const
+  - mutant: src/compose/learn.cpp:899:27:cxx_init_const
     reason: equivalent; the stages copied besides those added since the mark were built before it, either the data before, already in the map as its stand-in (DuckDB ignores a second entry of a name), or ones no stage added since reads, and DuckDB binds only the stages a statement reads (tried, an unread materialized stage over a missing table binds)
-  - mutant: src/compose/learn.cpp:891:15:cxx_post_inc_to_post_dec
+  - mutant: src/compose/learn.cpp:900:15:cxx_post_inc_to_post_dec
     reason: equivalent; the stages copied besides those added since the mark were built before it, either the data before, already in the map as its stand-in (DuckDB ignores a second entry of a name), or ones no stage added since reads, and DuckDB binds only the stages a statement reads (tried, an unread materialized stage over a missing table binds)
-  - mutant: src/compose/learn.cpp:919:17:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:928:17:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:919:17:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:928:17:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:951:10:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:960:10:cxx_replace_scalar_call_nz
     reason: unreachable; refuse_ambiguous is called only from inputs_in inside if (const auto cols = step.cols()), so cols always holds a selector there
-  - mutant: src/compose/learn.cpp:1047:24:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1056:24:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1047:24:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1056:24:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1073:44:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1082:44:cxx_replace_scalar_call_nz
     reason: equivalent; with no learn stage the step learned nothing on any column (has_values is false), so every entry of learning is empty, as none is
-  - mutant: src/compose/learn.cpp:1092:38:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1101:38:cxx_replace_scalar_call_nz
     reason: equivalent; with no learn stage the step learned nothing on any column (has_values is false), so every entry of learning is empty, as none is
-  - mutant: src/compose/learn.cpp:1153:20:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1162:20:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1153:20:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1162:20:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1380:22:cxx_assign_const
-    reason: equivalent; apply_known finds a learned column missing while a step before it is not applied only when such a step takes the column away once it applies, so in the run where every step before applies the step is refused (the same columns, still missing) or learns again with every step after it (other columns, a mismatch), and whatever a later step learned meanwhile is refused with the chain or forgotten
-  - mutant: src/compose/learn.cpp:1381:18:cxx_assign_const
-    reason: equivalent; apply_known finds a learned column missing while a step before it is not applied only when such a step takes the column away once it applies, so in the run where every step before applies the step is refused (the same columns, still missing) or learns again with every step after it (other columns, a mismatch), and whatever a later step learned meanwhile is refused with the chain or forgotten
-  - mutant: src/compose/learn.cpp:1405:27:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1390:18:cxx_assign_const
+    reason: equivalent; apply_known finds a learned column missing while a step before it is not applied only when such a step takes the column away once it applies, and applied_all_ is already false there, so the steps after it learn nothing on its columns in the run either way (they wait, as blocked or not, on what they read), and in the run where every step before applies the step is refused (the same columns, still missing) or learns again with every step after it (a mismatch)
+  - mutant: src/compose/learn.cpp:1414:27:cxx_replace_scalar_call_nz
     reason: equivalent; unapplied passes a step's inputs on only when both its dynamic argument and planned_dynamic(index) hold, so true in place of the argument, which is that very call, takes the same branch
-  - mutant: src/compose/learn.cpp:1478:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1487:9:cxx_replace_scalar_call_zr
     reason: equivalent; past a step not applied, a column a step learning nothing reads that does not reach it is one a dynamic step before it takes away or has not made yet, and the planner places every step reading what such a step reads or writes in a run after it (plan_runs), so no step learning in this run reads what this one writes either way, and a column taken away for good is refused once every step before it applies
-  - mutant: src/compose/learn.cpp:1490:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1499:9:cxx_replace_scalar_call_nz
     reason: equivalent; the columns asked again differ from those kept only by the names its cols give that no column matches, which no stage holds; such a step is refused once every step before it applies, so whether a later step waited on those names changes no answer
-  - mutant: src/compose/learn.cpp:1541:9:cxx_remove_void_call
+  - mutant: src/compose/learn.cpp:1550:9:cxx_remove_void_call
     reason: equivalent; the columns asked again differ from those kept only by the names its cols give that no column matches, which no stage holds; such a step is refused once every step before it applies, so whether a later step waited on those names changes no answer
-  - mutant: src/compose/learn.cpp:1546:23:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1555:23:cxx_replace_scalar_call_nz
     reason: equivalent; unapplied passes a step's inputs on only when both its dynamic argument and planned_dynamic(index) hold, so true in place of the argument, which is that very call, takes the same branch
-  - mutant: src/compose/learn.cpp:1554:74:cxx_gt_to_ge
+  - mutant: src/compose/learn.cpp:1563:74:cxx_gt_to_ge
     reason: equivalent; with read_after, place returns true only after adding a data stage (apply_known, apply_learning and apply_fresh each add one), so the mark has moved and > and >= agree
-  - mutant: src/compose/learn.cpp:1575:10:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1584:10:cxx_replace_scalar_call_zr
     reason: equivalent; learn_chain drops a run with a mismatch before it reads its statement (continue), and learn_statement's run 0 knows no step learned before, so it meets none
-  - mutant: src/compose/learn.cpp:1585:14:cxx_ge_to_gt
-    reason: unreachable for a failure DuckDB gives again; first_failing asks the steps in order and stops at the first failing one, and every stage of the failed statement belongs to a step before stop, whose rerun reads it whole, so last never reaches stop and the failure is always found
-  - mutant: src/compose/learn.cpp:1590:51:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1594:14:cxx_ge_to_gt
+    reason: equivalent for a failure the reruns meet; first_failing asks the steps in order and stops at the first failing one, and every stage of the failed statement belongs to a step before stop, whose rerun reads it whole, so last reaches stop only for a failure that does not happen again, where the steps past stop add no stage the run had
+  - mutant: src/compose/learn.cpp:1599:51:cxx_replace_scalar_call_zr
     reason: unreachable; the reruns rebuild the very run whose statement failed, from the same plan, knowledge, answers and memory, and the walk is deterministic on them, so they meet no mismatch (a run with one builds no statement)
-  - mutant: src/compose/learn.cpp:1594:32:cxx_lt_to_le
+  - mutant: src/compose/learn.cpp:1603:32:cxx_lt_to_le
     reason: equivalent; only the run's last step is applied besides, its data stage's rerun added after its learn stage's, and the run never read that data stage, so a failure the run had is met first in a step before it or in its learn stage's rerun, naming the same step
-  - mutant: src/compose/learn.cpp:1596:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1605:9:cxx_replace_scalar_call_zr
     reason: unreachable; the reruns rebuild the very run whose statement failed, from the same plan, knowledge, answers and memory, and the walk is deterministic on them, so they meet no mismatch (a run with one builds no statement)
-  - mutant: src/compose/learn.cpp:1597:9:cxx_remove_void_call
+  - mutant: src/compose/learn.cpp:1606:9:cxx_remove_void_call
     reason: unreachable; the reruns rebuild the very run whose statement failed, from the same plan, knowledge, answers and memory, and the walk is deterministic on them, so they meet no mismatch (a run with one builds no statement)
-  - mutant: src/compose/learn.cpp:1612:23:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1619:9:cxx_replace_scalar_call_nz
+    reason: equivalent; the input is read whole before any step's rerun (input_reads), so a step that added no stage of its own, whose frame is the input, rereads data that read without failing, and any other frame is a stage an earlier step's rerun read whole already, so the extra rerun fails nothing
+  - mutant: src/compose/learn.cpp:1621:23:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1612:23:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1621:23:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1768:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1777:9:cxx_replace_scalar_call_nz
     reason: unreachable; held_by is called only from compared_on with the run's answer for a column with learned values, so the step had a learn stage and take moved its slots in
-  - mutant: src/compose/learn.cpp:1821:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1830:9:cxx_replace_scalar_call_zr
     reason: equivalent; for a column that learned nothing compare_sets, given the run's answer, asks nothing (no slot) and gives that answer back as same, so the same answer is kept
-  - mutant: src/compose/learn.cpp:1828:50:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1837:50:cxx_replace_scalar_call_nz
     reason: equivalent; compare_sets gives same only with the answer it compared (the constants' answer, or the one answer when nothing was learned), so the answer is always held there
-  - mutant: src/compose/learn.cpp:1836:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1845:9:cxx_replace_scalar_call_nz
     reason: equivalent; compare_sets gives failed only with the exception it caught (unless_failed keeps it), so failure is always held there
-  - mutant: src/compose/learn.cpp:1863:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1872:9:cxx_replace_scalar_call_zr
     reason: equivalent; a step declared dynamic is planned dynamic (plan_runs takes the declaration as given), so its learner is dynamic and the function returns before this operand is read
-  - mutant: src/compose/learn.cpp:1869:82:cxx_replace_scalar_call_zr
-    reason: equivalent; for a declared step checked_on gives same or raises (a difference refused, a failure rethrown, compare_sets keeping the exception of every failure), so the second operand is read only when the first is false
-  - mutant: src/compose/learn.cpp:1924:24:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1878:82:cxx_replace_scalar_call_zr
+    reason: equivalent; the second operand of && is read only when the first is true, a column checked not the same, and for a declared step checked_on gives same or raises (a difference refused, a failure rethrown, compare_sets keeping the exception of every failure), so it is read only for a step not declared, where the mutant gives the same
+  - mutant: src/compose/learn.cpp:1970:24:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1924:24:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1970:24:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1925:23:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:1971:23:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:1925:23:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:1971:23:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:2004:17:cxx_replace_scalar_call_nz
-    reason: unreachable for a failure DuckDB gives again; first_failing asks the steps in order and stops at the first failing one, and every stage of the failed statement belongs to a step before stop, whose rerun reads it whole, so last never reaches stop and the failure is always found
-  - mutant: src/compose/learn.cpp:2037:27:cxx_init_const
-    reason: equivalent; every stage counted is of depth 1 or more (the input 1, any other one more than a stage it reads), so a maximum begun at 1 is the same
+  - mutant: src/compose/learn.cpp:2083:27:cxx_init_const
+    reason: equivalent; Mull begins this maximum at 1, and every stage counted is of depth 1 or more (the input 1, any other one more than a stage it reads), so the maximum is the same
   - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
   - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_zr
