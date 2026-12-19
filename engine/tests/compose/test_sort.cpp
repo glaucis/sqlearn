@@ -316,7 +316,7 @@ TEST_CASE("the linear and averaged_inverted_cdf methods match numpy", "[compose]
     CHECK(learned_value(even.front(), "x", "a50") == duckdb::Value::DOUBLE(2.5));
 }
 
-TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") {
+TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort][slow]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     constexpr int columns = 200;

@@ -587,9 +587,29 @@ Mull's plugin (Mull 0.39.1 from `@sq_mull`, its macOS arm64 release, the runner
 and the plugin for LLVM 23, checked by their SHA-256), every mutant of
 `engine/mull.yml`'s paths built into the objects, each off until mull-runner
 turns it on; the test runs Mull on `test_core` and `test_raw`
-(`validation/_mutate.py`). Both runs go into one report, so a mutant counts as
-killed when either program kills it; mutants on lines no test reaches count,
-and nothing is cached (`no-cache`). A mutant run that takes too long is ended as
+(`validation/_mutate.py`) and judges the mutants of `src/core` and `src/raw`
+(`--scope`). Both runs go into one report, so a mutant counts as killed when
+either program kills it; mutants on lines no test reaches count. The programs
+share one cache of results, made empty for the run and removed after it, so a
+later program runs only what the earlier ones left alive, and nothing outlives
+the run (`no-cache`). The compositor, the step contract, the built-in steps and
+the selectors have their own test, `//engine:mutate_steps_test`, outside the row
+and run by hand, about 22 minutes (`tools/bin/bazel test --config=llvm
+--config=mutate --test_tag_filters= --test_timeout=14400
+//engine:mutate_steps_test`): their
+tests link DuckDB, so in `mutate` their programs link the sanitized DuckDB, the
+one the locked LLVM builds (`engine/bazel/duckdb/library.bzl`), with its
+sanitizers' runtime (`SQ_MUTATE_DUCKDB_LINKOPTS`) and AddressSanitizer's
+container-overflow check off (our mutated objects carry no sanitizer). The
+cheap groups' programs run first and the compositor's last, about 40 seconds a
+run, in two passes, its tests but the `[slow]` ones, then those on the mutants
+left alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
+`src/step`, `src/steps` and the compositor's `apply.cpp` and `diagnose.cpp`
+(`--scope`, which narrows the `includePaths` mull-runner reads); the rest of
+the compositor waits on its survivors (546 of 1,973 over the whole compositor,
+a run of nearly three hours). The
+bindings stay out: Mull runs programs, and the bindings are built only into
+the module Python loads. A mutant run that takes too long is ended as
 timed out, which counts as killed: that is how a mutant that loops for ever
 dies. Mull's own limit is ten times a baseline run, under half a second for our
 programs, and a stall on a busy machine exceeds it, so each run asks for a floor

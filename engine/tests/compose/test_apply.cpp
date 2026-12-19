@@ -396,7 +396,7 @@ TEST_CASE("a learned value written into the apply query reads back as the same t
 
 TEST_CASE("a learned value nested 250 levels deep reads back, written in time short of cubic "
           "in its depth",
-          "[compose][apply]") {
+          "[compose][apply][slow]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Written step({"x"}, false);
@@ -1138,7 +1138,7 @@ TEST_CASE("a chain past max_expression_depth is refused at the step that passes 
 }
 
 TEST_CASE("the stack a level of an apply statement takes to bind is measured and printed",
-          "[compose][apply][depth]") {
+          "[compose][apply][depth][slow]") {
     // The facts the stack bounds rest on (#132), for the build it runs in:
     // the deepest a thread of a 16 MiB stack goes binding the apply
     // statement of 50 and of 150 steps.

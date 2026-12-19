@@ -10,15 +10,20 @@ whatever flavour the command names (part 5 of the build loop).
   duckdb_folder_test holds the folder); from the sanitized DuckDB's configuration
   (engine/bazel/sanitize.bzl, the flavour `sanitize`) it keeps that one's
   settings, so the sanitized SQL tests' program links DuckDB compiled under
-  the sanitizers. DuckDB is so compiled once a flavour: release, and
-  sanitize on macOS; never in dev, fastbuild or another (flags.bzl's
-  `_duckdb_flags` fails anywhere else).
+  the sanitizers. From mutate it takes the same, the one DuckDB the locked
+  LLVM builds: the programs Mull runs on the compositor and the steps
+  (//engine:mutate_steps_test) link it, our objects carrying Mull's mutants,
+  the link DuckDB's sanitizers' runtime (SQ_MUTATE_DUCKDB_LINKOPTS). DuckDB
+  is so compiled once a flavour: release, and sanitize on macOS; never in
+  dev, fastbuild or another (flags.bzl's `_duckdb_flags` fails anywhere
+  else).
 - It gives the library's CcInfo as it is, an `alwayslink` among it, and its
   files. Its one attribute is `deps`, so the licence facts' aspect
   (engine/bazel/licences.bzl) walks through it to the compiles under it.
 - Under --config=llvm on macOS DuckDB's libraries are incompatible
   (sq_with_the_step, engine/bazel/platforms.bzl), and so is this target:
-  DuckDB is never compiled by a second compiler.
+  DuckDB is never compiled by a second compiler, the sanitized DuckDB's
+  configuration aside (sanitize's, and mutate's through it).
 """
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -29,9 +34,12 @@ _SUFFIX = "//command_line_option:platform_suffix"
 _PYTHON = "@rules_python//python/config_settings:python_version"
 _COMPILER = str(Label("//engine/bazel/toolchain:compiler"))
 
+# Mull's flavour, whose programs link the sanitized DuckDB (engine/bazel/mutate.bzl).
+_MUTATE = "mutate"
+
 def _to_duckdb(settings, _attr):
-    """DuckDB's configuration: sanitize's from sanitize, the release's from any other."""
-    if settings[_SUFFIX] == SQ_SANITIZE_SETTINGS[_SUFFIX]:
+    """DuckDB's configuration: sanitize's from sanitize and mutate, the release's from any other."""
+    if settings[_SUFFIX] in (SQ_SANITIZE_SETTINGS[_SUFFIX], _MUTATE):
         return SQ_SANITIZE_SETTINGS
     return {
         _SUFFIX: "release",

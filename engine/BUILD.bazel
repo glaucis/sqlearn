@@ -193,6 +193,52 @@ sq_mutate_test(
         "//engine/src/core:test_core",
         "//engine/src/raw:test_raw",
     ],
+    # About a minute on this Mac (528 mutants); CMake's runner had no bound
+    # of its own.
+    scope = [
+        "src/core",
+        "src/raw",
+    ],
+)
+
+# Mull on the compositor's apply and diagnosis, the step contract, the
+# built-in steps and the selectors, whose tests link DuckDB: in mutate their
+# programs link the sanitized DuckDB, the one the locked LLVM builds
+# (engine/bazel/duckdb/library.bzl, SQ_MUTATE_DUCKDB_LINKOPTS). It runs and
+# judges the mutants of its scope alone (the groups its programs link beside
+# it are judged elsewhere, or not yet), the cheap programs first, and the
+# compositor's, about 40 seconds a run, in two passes: its tests but the
+# `[slow]` ones, then those on the mutants the others left alive. The rest
+# of the compositor (the inspection, the planner, learning, the levels, the
+# sort, the mode, the input) is out of its scope until its survivors are
+# answered: run over the whole compositor it took 2 h 57 min on this Mac's
+# 8 cores, 546 of 1,973 mutants surviving (Part 4's Task 10). Not a row of
+# the full tier: about 22 minutes, by hand:
+#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=14400 //engine:mutate_steps_test
+sq_mutate_test(
+    name = "mutate_steps_test",
+    size = "enormous",
+    timeout = "eternal",
+    passes = {
+        "//engine/tests/compose:test_compose": [
+            "~[slow]",
+            "[slow]",
+        ],
+    },
+    programs = [
+        "//engine/src/select:test_select",
+        "//engine/tests/step:test_step",
+        "//engine/tests/steps:test_steps",
+        "//engine/tests/compose:test_compose",
+    ],
+    scope = [
+        "src/compose/apply.cpp",
+        "src/compose/diagnose.cpp",
+        "src/select",
+        "src/step",
+        "src/steps",
+    ],
+    tags = ["manual"],
 )
 
 # The coverage gate of our C++ (engine/bazel/coverage.bzl), on the programs

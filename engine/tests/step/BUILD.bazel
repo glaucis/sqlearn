@@ -12,7 +12,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:compile_test.bzl", "sq_launched_test")
-load("//engine/bazel:flags.bzl", "SQ_BINDINGS_DEFINES", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_TEST_PROGRAM_COPTS", "SQ_TEST_PROGRAM_DEPS")
+load("//engine/bazel:flags.bzl", "SQ_BINDINGS_DEFINES", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_MUTATE_DUCKDB_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_TEST_PROGRAM_COPTS", "SQ_TEST_PROGRAM_DEPS")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
@@ -24,9 +24,11 @@ package(features = [
 ])
 
 # The program is built in the release flavour, as DuckDB's archives under it
-# are, and in sanitize, the sanitized DuckDB's: in another flavour our
-# objects would carry its sanitizers, DuckDB's none, and the link would miss
-# their runtime. Asked for in another flavour it is skipped, Bazel naming
+# are, and in sanitize, the sanitized DuckDB's, and in mutate, where it links
+# the sanitized DuckDB and its sanitizers' runtime (SQ_MUTATE_DUCKDB_LINKOPTS)
+# for Mull (//engine:mutate_steps_test): in another flavour our objects would
+# carry its sanitizers, DuckDB's none, and the link would miss their runtime.
+# Asked for in another flavour it is skipped, Bazel naming
 # this constraint as the reason; its tests build it in release (:step_test)
 # or sanitize (:step_test_sanitized) from any flavour. No platform carries
 # it.
@@ -40,22 +42,25 @@ constraint_value(
 # The program. DuckDB's libraries come last, after what calls them; the
 # library's header is compiled with the library's definitions
 # (//engine/src/step). Under --config=llvm on macOS it is skipped, as
-# DuckDB's libraries are (engine/bazel/duckdb/library.bzl).
+# DuckDB's libraries are (engine/bazel/duckdb/library.bzl), but in mutate.
 cc_binary(
     name = "test_step",
     testonly = True,
     srcs = ["test_step.cpp"],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
-    linkopts = SQ_LINKOPTS,
+    linkopts = SQ_LINKOPTS + SQ_MUTATE_DUCKDB_LINKOPTS,
     linkstatic = True,
     local_defines = SQ_DEFINES + ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES,
     tags = ["manual"],
     target_compatible_with = select({
         "//engine:flavor_release": [],
         "//engine:flavor_sanitize": [],
+        "//engine:flavor_mutate": [],
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }) + SQ_NOT_ON_WINDOWS,
+    # Mull runs it in mutate (//engine:mutate_steps_test).
+    visibility = ["//engine:__pkg__"],
     deps = [
         "//engine/src/core:core_module",
         "//engine/src/expr",

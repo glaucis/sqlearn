@@ -763,6 +763,20 @@ SQ_DEFINES_OWN_HARDENING = _by_flavor("own_hardening")
 # What a program of ours links with: the flavour's sanitizers' runtime.
 SQ_LINKOPTS = _by_flavor("linkopts")
 
+# What a test program linking DuckDB (//engine/tests/compose, step, steps)
+# adds in mutate: the sanitizers' runtime of the DuckDB it links. In mutate
+# DuckDB's libraries come from the sanitized DuckDB's configuration
+# (engine/bazel/duckdb/library.bzl), the one DuckDB the locked LLVM builds,
+# while our objects carry Mull's mutants and no sanitizer: the link needs
+# DuckDB's sanitizers' runtime, and validation/_mutate.py runs the programs
+# with AddressSanitizer's container-overflow check off (a container our
+# uninstrumented objects grow is never annotated). Nothing in any other
+# flavour.
+SQ_MUTATE_DUCKDB_LINKOPTS = select({
+    _IN_MUTATE: _DUCKDB_SANITIZERS,
+    "//conditions:default": [],
+})
+
 # Third-party code's: its build type's defaults as CMake's, and the
 # flavour's sanitizers and hardening define; never our warnings, -Werror,
 # language standard or floating-point rule (its own standard stays its own).

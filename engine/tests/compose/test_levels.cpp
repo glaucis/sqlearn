@@ -787,7 +787,7 @@ private:
 } // namespace
 
 TEST_CASE("any nesting sq.agg builds learns the value DuckDB's own aggregates give",
-          "[compose][levels]") {
+          "[compose][levels][slow]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     rc::prop("any nesting sq.agg builds learns the value DuckDB's own aggregates give", [&con] {

@@ -910,7 +910,7 @@ Spec spec_of(const Drawn &step) {
 
 } // namespace
 
-TEST_CASE("the runs are the longest chain of dependent dynamic steps", "[compose][plan]") {
+TEST_CASE("the runs are the longest chain of dependent dynamic steps", "[compose][plan][slow]") {
     rc::prop("the runs are the longest chain of dependent dynamic steps", [] {
         // Up to 8 steps, each choice at full size so every kind is as likely
         // in the first cases as in the last.
