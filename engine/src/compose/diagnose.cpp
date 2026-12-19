@@ -76,6 +76,11 @@ std::optional<Failure> attempt(duckdb::Connection &con,
         return Failure{
             .index = 0, .error = duckdb::ErrorData(refused), .running = false, .schema = {}};
     }
+    // A Ctrl-C between two statements: DuckDB forgets an interrupt when a
+    // statement begins, so it is asked here, as `run_statement` does.
+    if (interrupt_requested()) {
+        throw duckdb::InterruptException();
+    }
     const auto result = con.Query(std::move(statement));
     if (result->HasError()) {
         if (result->GetErrorObject().Type() != duckdb::ExceptionType::INTERRUPT) {
@@ -261,11 +266,14 @@ std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
     return std::nullopt;
 }
 
-bool input_reads(duckdb::Connection &con, const Input &input) {
+bool input_reads(duckdb::Connection &con, const Input &input,
+                 const std::optional<std::vector<std::string>> &columns) {
     std::vector<expr::Tree> items;
     items.reserve(input.schema.size());
     for (const step::Field &field : input.schema) {
-        items.push_back(detail::col("source", field.name));
+        if (!columns || std::ranges::contains(*columns, field.name)) {
+            items.push_back(detail::col("source", field.name));
+        }
     }
     auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
     statement->node =
@@ -280,6 +288,10 @@ bool input_reads(duckdb::Connection &con, const Input &input) {
     if (!diagnosable(failed->error)) {
         return false;
     }
+    // Refused while binding only when the input stops binding between the
+    // failed statement, which bound it a moment before, and this rerun
+    // (another connection dropping or altering what it reads): no test
+    // places another connection's change in that window.
     throw core::UserError(
         failed->running ? "the data fails while it is read, before any step."
                         : "the data cannot be read: DuckDB refuses its query, before any step.",

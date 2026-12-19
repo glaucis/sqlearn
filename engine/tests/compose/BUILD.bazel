@@ -76,7 +76,14 @@ cc_binary(
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
     linkopts = SQ_LINKOPTS + SQ_MUTATE_DUCKDB_LINKOPTS,
     linkstatic = True,
-    local_defines = SQ_DEFINES + ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES,
+    # In mutate the program links the sanitized DuckDB under objects of ours
+    # that are not (SQ_MUTATE_DUCKDB_LINKOPTS), so a test of the stack bound,
+    # whose constants follow our objects' build, knows it
+    # (SQ_TEST_DUCKDB_SANITIZED_ALONE).
+    local_defines = SQ_DEFINES + ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES + select({
+        "//engine:flavor_mutate": ["SQ_TEST_DUCKDB_SANITIZED_ALONE=1"],
+        "//conditions:default": [],
+    }),
     tags = ["manual"],
     target_compatible_with = select({
         "//engine:flavor_release": [],

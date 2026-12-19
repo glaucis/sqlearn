@@ -686,48 +686,67 @@ std::vector<const duckdb::QueryNode *> branches_of(const duckdb::QueryNode &node
     return branches;
 }
 
+/// Refuse a kind of query node no stage is built of: its depth would be
+/// counted short (sqlearn's bug).
+/// @param node The node.
+/// @throws core::Error For any node but a select or a set operation.
+void refuse_uncounted(const duckdb::QueryNode &node) {
+    if (node.type != duckdb::QueryNodeType::SELECT_NODE &&
+        node.type != duckdb::QueryNodeType::SET_OPERATION_NODE) {
+        throw core::Error("a stage holds a kind of query node its depth is not counted for",
+                          "the stages sqlearn builds are selects and set operations alone",
+                          core::report_line());
+    }
+}
+
+/// A stage a query node reads, and how many subqueries deep it reads it.
+struct StageRead {
+    duckdb::Identifier stage;
+    std::size_t nesting;
+};
+
 /// Return the stages a query node reads, by name, walked with an explicit
 /// stack (ADR 0098): its FROM's tables, joins and subqueries, and each
 /// branch of a set operation (the mode's and the sort's stages of several
-/// arguments).
+/// arguments), each with the subqueries it is read inside: DuckDB binds
+/// each subquery in a binder of its own, one level within the one around
+/// it, so a stage read from inside them is that many levels deeper.
 /// @param node The node.
-/// @return The names, each as often as read.
+/// @return The reads, each as often as made.
 /// @throws core::Error For a kind of query node no stage is built of
 ///     (sqlearn's bug: its stages would be counted short).
-std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
-    std::vector<duckdb::Identifier> names;
-    std::vector<const duckdb::TableRef *> refs;
-    std::vector<const duckdb::QueryNode *> nodes{&node};
+std::vector<StageRead> read_by(const duckdb::QueryNode &node) {
+    std::vector<StageRead> reads;
+    std::vector<std::pair<const duckdb::TableRef *, std::size_t>> refs;
+    std::vector<std::pair<const duckdb::QueryNode *, std::size_t>> nodes{{&node, 0}};
     while (!nodes.empty() || !refs.empty()) {
         if (!nodes.empty()) {
-            const duckdb::QueryNode *one = nodes.back();
+            const auto [one, nesting] = nodes.back();
             nodes.pop_back();
-            if (one->type != duckdb::QueryNodeType::SELECT_NODE &&
-                one->type != duckdb::QueryNodeType::SET_OPERATION_NODE) {
-                throw core::Error("a stage holds a kind of query node its depth is not counted for",
-                                  "the stages sqlearn builds are selects and set operations alone",
-                                  core::report_line());
-            }
+            refuse_uncounted(*one);
             if (const duckdb::TableRef *from = from_of(*one)) {
-                refs.push_back(from);
+                refs.emplace_back(from, nesting);
             }
-            std::ranges::copy(branches_of(*one), std::back_inserter(nodes));
+            for (const duckdb::QueryNode *branch : branches_of(*one)) {
+                nodes.emplace_back(branch, nesting);
+            }
             continue;
         }
-        const duckdb::TableRef *ref = refs.back();
+        const auto [ref, nesting] = refs.back();
         refs.pop_back();
         // Other references (a table function, values) read no stage.
         if (ref->type == duckdb::TableReferenceType::BASE_TABLE) {
-            names.push_back(ref->Cast<duckdb::BaseTableRef>().Table());
+            reads.push_back(
+                {.stage = ref->Cast<duckdb::BaseTableRef>().Table(), .nesting = nesting});
         } else if (ref->type == duckdb::TableReferenceType::JOIN) {
             const auto &join = ref->Cast<duckdb::JoinRef>();
-            refs.push_back(join.left.get());
-            refs.push_back(join.right.get());
+            refs.emplace_back(join.left.get(), nesting);
+            refs.emplace_back(join.right.get(), nesting);
         } else if (ref->type == duckdb::TableReferenceType::SUBQUERY) {
-            nodes.push_back(ref->Cast<duckdb::SubqueryRef>().subquery->node.get());
+            nodes.emplace_back(ref->Cast<duckdb::SubqueryRef>().subquery->node.get(), nesting + 1);
         }
     }
-    return names;
+    return reads;
 }
 
 /// Return whether a query node's FROM is a join.
@@ -739,16 +758,17 @@ bool joins(const duckdb::QueryNode &node) {
            node.Cast<duckdb::SelectNode>().from_table->type == duckdb::TableReferenceType::JOIN;
 }
 
-/// Return the depth of the deepest stage a query node reads.
+/// Return the depth of the deepest stage a query node reads, each read the
+/// subqueries it is made inside deeper (`read_by`).
 /// @param node The node.
 /// @param depths Each stage's depth, counted so far.
 /// @return It; 0 when it reads none counted.
 std::size_t deepest_read(const duckdb::QueryNode &node,
                          const duckdb::identifier_map_t<std::size_t> &depths) {
     std::size_t deepest = 0;
-    for (const duckdb::Identifier &read : read_by(node)) {
-        if (const auto found = depths.find(read); found != depths.end()) {
-            deepest = std::max(deepest, found->second);
+    for (const StageRead &read : read_by(node)) {
+        if (const auto found = depths.find(read.stage); found != depths.end()) {
+            deepest = std::max(deepest, found->second + read.nesting);
         }
     }
     return deepest;
@@ -1899,6 +1919,33 @@ std::optional<std::size_t> found_dynamic(const Built &built, const std::vector<K
     return std::nullopt;
 }
 
+/// Return the input's columns a chain's steps read by name, so a rerun of
+/// the input reads those alone: a column passed through unread is never
+/// read by a learn statement (DuckDB reads only what a stage uses).
+/// @param input The input.
+/// @param steps The steps.
+/// @return The columns, in the input's order; every column when a step's
+///     columns cannot be asked of it over the input.
+std::optional<std::vector<std::string>> read_columns(const Input &input,
+                                                     std::span<const step::Step *const> steps) {
+    std::unordered_set<std::string> read;
+    for (const step::Step *step : steps) {
+        const auto columns =
+            detail::unless_refused([&] { return detail::inputs_in(*step, input.schema); });
+        if (!columns) {
+            return std::nullopt;
+        }
+        read.insert(columns->begin(), columns->end());
+    }
+    std::vector<std::string> out;
+    for (const step::Field &field : input.schema) {
+        if (read.contains(field.name)) {
+            out.push_back(field.name);
+        }
+    }
+    return out;
+}
+
 /// A run whose statement DuckDB failed, as `learn_chain` built it.
 struct FailedRun {
     duckdb::Connection *con;
@@ -1922,7 +1969,7 @@ struct FailedRun {
 /// @throws core::Error For a built-in step failing for no reason of the
 ///     data's (sqlearn's bug).
 void diagnose_run(const FailedRun &failed) {
-    if (!input_reads(*failed.con, *failed.input)) {
+    if (!input_reads(*failed.con, *failed.input, read_columns(*failed.input, failed.steps))) {
         return; // abandoned
     }
     const auto failure = first_failing(*failed.con, failed.steps.size(), [&](std::size_t last) {

@@ -358,6 +358,40 @@ def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
     assert on_a_small_stack(work) == (1.0 + steps, 10.0, "oslo")
 
 
+def deepest_sorting() -> int:
+    """Return the most sorting steps a thread of a 1 MiB stack learns: one
+    less than the step its refusal names."""
+    source = numbers()
+    with pytest.raises(StepError) as raised:
+        on_a_small_stack(
+            lambda: engine.chain_learn([Sorting(["a", "b"]) for _ in range(80)], source)
+        )
+    assert "deeper than this thread's stack can bind" in str(raised.value)
+    return raised.value.position - 1
+
+
+def test_the_deepest_sorting_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
+    """The deepest chain of steps learning medians, interquartile ranges and
+    modes (stages whose subqueries DuckDB binds one within the other) that
+    the bound lets a thread of a 1 MiB stack learn learns, applies and is
+    read there, whole, never a crash: the depth counts those subqueries.
+    Break: a depth that counts a stage, not its subqueries: the process
+    ends, or DuckDB refuses first."""
+    steps = deepest_sorting()
+    assert steps >= 1
+    chain = [Sorting(["a", "b"]) for _ in range(steps)]
+
+    def work() -> object:
+        engine.chain_learn(chain, "d")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SqlearnWarning)
+            out = relation(engine.chain_apply(chain, "d"))
+        return out.fetchall()[0]
+
+    # a less its median 3 is -2, 0, 2, whose median is 0 after; b less 20.
+    assert on_a_small_stack(work) == (-2.0, -10.0, "oslo")
+
+
 def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
     """A chain one step deeper than a thread of a 1 MiB stack learns, made
     on a larger thread and handed back as a lazy relation, warns of a 1 MiB
@@ -426,11 +460,33 @@ class Learning(sq.Step):
         return x - learned.m + 1
 
 
+class Sorting(sq.Step):
+    """Static, learning each column's median, interquartile range and mode
+    (a sort and a mode's stage, whose subqueries DuckDB binds one within
+    the other) on the step before."""
+
+    static = True
+
+    def to_learn(self, x):
+        """The median, the interquartile range and the mode."""
+        return {
+            "median": sq.agg.median(x),
+            "iqr": sq.agg.iqr(x),
+            "mode": sq.agg.mode(x),
+        }
+
+    def to_apply(self, x, learned):
+        """The column less its median."""
+        return x - learned.median
+
+
 def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
     """Prints the facts the stack's constants rest on, for the place and
     build it runs in: the main thread's stack left, and the deepest a
     thread of a 16 MiB stack went at two lengths (static steps
-    learned, steps learning in a row learned, a lazy relation read), with
+    learned, steps learning in a row learned, a lazy relation read, and the
+    same for steps learning a median, an interquartile range and a mode,
+    whose stages nest subqueries), with
     each one's cost a level and fixed cost. Asserts only what holds
     anywhere: each cost is known and grows with the chain."""
     left = engine._stack_left()
@@ -444,9 +500,9 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
         )
         return cast("int", reached)
 
-    def read(steps: int) -> int:
-        chain = [Plus(["a"]) for _ in range(steps)]
-        engine.chain_learn(chain, source)
+    def read(steps: int, cls: type = Plus) -> int:
+        chain = [cls(["a"]) for _ in range(steps)]
+        on_a_large_stack(lambda: engine.chain_learn(chain, source))
         out = relation(engine.chain_apply(chain, source))
         _, reached = engine._on_a_stack_for_test(LARGE_STACK, out.fetchall)
         return cast("int", reached)
@@ -464,6 +520,13 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
             120,
         ),
         ("read of a lazy relation", read, 20, 55),
+        ("learn, sorting steps", lambda steps: learned(Sorting, steps), 4, 12),
+        (
+            "read of a lazy relation of sorting steps",
+            lambda steps: read(steps, Sorting),
+            20,
+            55,
+        ),
     ]:
         low, high = measure(short), measure(long)
         measured.append((name, low, high))

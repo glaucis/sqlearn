@@ -135,27 +135,35 @@ using Probes = std::function<Probe(std::size_t)>;
 /// @return The step, or none when every statement runs (the failure is not
 ///     reproduced) or a rerun ran out of memory (the diagnosis abandoned).
 /// @throws duckdb::InterruptException When the connection is interrupted
-///     during a rerun: the diagnosis is abandoned.
+///     during a rerun, or a stop was asked for before one
+///     (`interrupt_requested`): the diagnosis is abandoned.
 /// @throws core::Stop When a step's method was stopped while a statement is
 ///     rebuilt (the user's interrupt in Python).
 /// @throws std::bad_alloc When memory ran out.
 [[nodiscard]] std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
                                                    const Probes &probes);
 
-/// Read a chain's input alone, every value of it, as a diagnosis's first
-/// rerun, after DuckDB failed a statement of the chain: when the data itself
-/// cannot be read (a view, relation or file whose own query fails while it
-/// is read, or that DuckDB now refuses), the error is the data's, never a
-/// step's, and no step is looked for. Nothing on the normal path calls it.
+/// Read a chain's input alone, every value of the columns the failed
+/// statement reads, as a diagnosis's first rerun, after DuckDB failed a
+/// statement of the chain: when the data itself cannot be read (a view,
+/// relation or file whose own query fails while it is read, or that DuckDB
+/// now refuses), the error is the data's, never a step's, and no step is
+/// looked for. A column no step reads is not read, so a broken one never
+/// hides a step's own error. Nothing on the normal path calls it.
 /// @param con The connection.
 /// @param input The chain's input.
+/// @param columns The input's columns the failed statement reads; every
+///     column when none is given (an apply hands every column over).
 /// @return True when the input reads whole, so the steps are looked for;
 ///     false when the rerun failed for a reason no step's SQL causes
 ///     (`diagnosable`), which abandons the diagnosis.
 /// @throws core::UserError When the input fails while it is read, or DuckDB
 ///     refuses it, with DuckDB's first line, naming no step.
-/// @throws duckdb::InterruptException When the connection is interrupted.
-[[nodiscard]] bool input_reads(duckdb::Connection &con, const Input &input);
+/// @throws duckdb::InterruptException When the connection is interrupted,
+///     or a stop was asked for before the rerun (`interrupt_requested`).
+/// @throws std::bad_alloc When memory ran out.
+[[nodiscard]] bool input_reads(duckdb::Connection &con, const Input &input,
+                               const std::optional<std::vector<std::string>> &columns = {});
 
 /// Return a statement reading every value of a query: its select list
 /// replaced by `max(hash(<each item>))` (`count(*)` for none), so DuckDB

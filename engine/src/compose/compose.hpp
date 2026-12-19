@@ -440,6 +440,15 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 //                                             the main thread 1,975 KiB
 //                                             left
 //
+// Steps learning a median, an interquartile range and a mode (stages whose
+// subqueries DuckDB binds one within the other, each counted a level by
+// `depth_of`, #126's Task 13), measured 2026-12-19 by `test_runs.cpp`'s
+// printed test, between chains of 97 and 289 levels learned and 103 and 303
+// read: macOS release 495 B a level learned (289 KB fixed), 2,816 B read
+// (135 KB); AddressSanitizer 4,998 B learned (1.52 MB fixed), 16,263 B read
+// (852 KB); every total under the bound. The Python test prints the same
+// for each place (33 KB a step of about 12 levels learned on macOS, dev).
+//
 // A lazy relation's read is not linear in its depth: on macOS it grows 6,496
 // B a step from 20 to 55 steps and then stays at 423 KB from 70 to 90, a
 // fixed cost of DuckDB's that saturates (the reserve's), past which the

@@ -11,6 +11,7 @@
 #include "core/error.hpp"
 #include "expr/aggregates.hpp"
 #include "expr/tree.hpp"
+#include "memory/memory.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
 
@@ -1720,15 +1721,17 @@ TEST_CASE("a statement's depth is its deepest stage's and DuckDB's two levels be
     const auto learn = sq::compose::learn_statement(con, input, two, memory);
     REQUIRE(learn);
     CHECK(sq::compose::depth_of(*learn) == 7);
-    // A mode's stage reads the data inside its subqueries: source 1, the
-    // mode's stage 2, l01 (source and the mode's stage) 4: 6.
+    // A mode's stage reads the data three subqueries deep (the stacked
+    // branch, the counts, the values), each bound one level within the one
+    // around it: source 1, the mode's stage 1 + 3 + 1 = 5, l01 (source and
+    // the mode's stage) 7: 9.
     const Learner mode(
         "mode", {{"mode", [](const Field &x) { return agg_of("mode", sq::expr::column(x.name)); }}},
         std::vector<std::string>{"x"});
     const std::vector<const sq::step::Step *> modal{&mode};
     const auto moded = sq::compose::learn_statement(con, input, modal, memory);
     REQUIRE(moded);
-    CHECK(sq::compose::depth_of(*moded) == 6);
+    CHECK(sq::compose::depth_of(*moded) == 9);
 }
 
 TEST_CASE("a user's step's column that learned nothing keeps the run's answer, asked nothing "
@@ -2168,8 +2171,9 @@ TEST_CASE("a user's step declared static, last, keeps an answer for each column 
 TEST_CASE("a stage reading the data inside a union is a level deeper than the data",
           "[compose][runs][depth]") {
     // The modes of x and y are learned in one stage, a union of one branch
-    // each, every branch reading the input: source 1, the modes' stage 2,
-    // l01 (source and the modes' stage) 4, and DuckDB's two levels beyond: 6.
+    // each, every branch reading the input three subqueries deep: source 1,
+    // the modes' stage 5, l01 (source and the modes' stage) 7, and DuckDB's
+    // two levels beyond: 9.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Input input = sq::compose::input(
@@ -2181,7 +2185,7 @@ TEST_CASE("a stage reading the data inside a union is a level deeper than the da
     const std::vector<const sq::step::Step *> steps{&modes};
     const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
-    CHECK(sq::compose::depth_of(*statement) == 6);
+    CHECK(sq::compose::depth_of(*statement) == 9);
 }
 
 TEST_CASE("a step after a dynamic step not applied reads only the columns it passes on",
@@ -2290,9 +2294,10 @@ TEST_CASE("a step reading a column that never reaches it waits past a step not a
 TEST_CASE("a sort's stage reading the data inside a union is a level deeper than the data",
           "[compose][runs][depth]") {
     // The medians of x and y share one sort: its values stage, a union of a
-    // branch each reading the input, 2; the tally 3; the counts 4; the
-    // quantiles, reading the values and the counts, 5; l01, joining the input
-    // and the quantiles, 7; and DuckDB's two levels beyond: 9.
+    // branch each reading the input one subquery deep, 3; the tally 4; the
+    // counts 5; the quantiles, reading the values four subqueries deep (7)
+    // and the counts three (8), 9; l01, joining the input and the
+    // quantiles, 11; and DuckDB's two levels beyond: 13.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Input input = sq::compose::input(
@@ -2302,7 +2307,7 @@ TEST_CASE("a sort's stage reading the data inside a union is a level deeper than
     const std::vector<const sq::step::Step *> steps{&medians};
     const auto statement = sq::compose::learn_statement(con, input, steps, memory);
     REQUIRE(statement);
-    CHECK(sq::compose::depth_of(*statement) == 9);
+    CHECK(sq::compose::depth_of(*statement) == 13);
 }
 
 TEST_CASE("a stage of a kind of query sqlearn never builds is its own bug when counted",
@@ -2345,6 +2350,128 @@ TEST_CASE("a step after one whose learned column is taken away is not checked be
         CHECK(error.position() == 3);
         CHECK(std::string(error.what()) ==
               "k (step 3) reads the column 'x', which does not reach it.");
+    }
+}
+
+namespace {
+
+/// A step learning each column's median, its interquartile range and its
+/// mode (a sort and a mode's stage), applying the column less its median.
+std::unique_ptr<Learner> sorting() {
+    return std::make_unique<Learner>(
+        "sorting",
+        Builders{
+            {"median", median_of},
+            {"iqr", [](const Field &x) { return agg_of("iqr", sq::expr::column(x.name)); }},
+            {"mode", [](const Field &x) { return agg_of("mode", sq::expr::column(x.name)); }}});
+}
+
+/// The data a chain of `sorting` steps reads: two numbers.
+constexpr std::string_view sortable =
+    "SELECT * FROM (VALUES (1.0::DOUBLE, 10.0::DOUBLE), (2.0, 20.0), (5.0, 7.0)) t(x, y)";
+
+/// A stack's cost a level, measured at two depths.
+struct Cost {
+    std::size_t low_depth;
+    std::size_t low;
+    std::size_t high_depth;
+    std::size_t high;
+    /// @return The bytes a level between the two.
+    [[nodiscard]] std::size_t per_level() const { return (high - low) / (high_depth - low_depth); }
+    /// @return The bytes left over at the lower depth.
+    [[nodiscard]] std::size_t fixed() const { return low - (per_level() * low_depth); }
+};
+
+} // namespace
+
+TEST_CASE("the stack a chain of sorting steps takes is under the bound, and printed",
+          "[compose][runs][depth]") {
+    // The facts the stack bound rests on (#132), for chains whose stages
+    // nest subqueries (a sort, a mode): the deepest a thread of a 64 MiB
+    // stack goes learning such a chain and reading its applied rows, against
+    // the depth `depth_of` counts. Each is under stack_reserve plus
+    // stack_per_level a level, the bound's own claim, so a chain the bound
+    // lets a thread take never overflows it.
+#if defined(SQ_TEST_DUCKDB_SANITIZED_ALONE)
+    // Mull's build: DuckDB sanitized, our objects not, so the constants,
+    // which follow our objects' build, do not describe DuckDB's frames.
+    SKIP("DuckDB's frames are not those the stack's constants follow here");
+#endif
+    const auto bound = [](std::size_t depth) {
+        return sq::compose::stack_reserve + (depth * sq::compose::stack_per_level);
+    };
+    const auto made = [](std::size_t count) {
+        std::vector<std::unique_ptr<Learner>> out;
+        out.reserve(count);
+        for (std::size_t at = 0; at < count; ++at) {
+            out.push_back(sorting());
+        }
+        return out;
+    };
+    const auto chain = [](const std::vector<std::unique_ptr<Learner>> &learners) {
+        std::vector<const sq::step::Step *> steps;
+        steps.reserve(learners.size());
+        for (const auto &one : learners) {
+            steps.push_back(one.get());
+        }
+        return steps;
+    };
+    const auto learned = [&](std::size_t count) {
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        const Input input = sq::compose::input(con, sortable);
+        const auto learners = made(count);
+        const auto steps = chain(learners);
+        Inspections memory;
+        const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+        REQUIRE(statement);
+        const auto used = sq::memory::deepest_on_a_stack(std::size_t{64} << 20U, [&] {
+            (void)sq::compose::learn_chain(con, input, steps, memory);
+        });
+        return std::pair{sq::compose::depth_of(*statement), used.value_or(0)};
+    };
+    const auto read = [&](std::size_t count) {
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        const Input input = sq::compose::input(con, sortable);
+        const auto learners = made(count);
+        const auto steps = chain(learners);
+        const std::vector<Values> values(
+            count, Values{{.column = "x", .values = {{"median", duckdb::Value::DOUBLE(1.0)}}},
+                          {.column = "y", .values = {{"median", duckdb::Value::DOUBLE(1.0)}}}});
+        std::size_t depth = 0;
+        const auto used = sq::memory::deepest_on_a_stack(std::size_t{64} << 20U, [&] {
+            const auto statement = sq::compose::apply_chain(con, input, steps, values);
+            depth = sq::compose::depth_of(*statement);
+            const auto result = con.Query(sq::compose::apply_sql(*statement, con));
+            REQUIRE_FALSE(result->HasError());
+        });
+        return std::pair{depth, used.value_or(0)};
+    };
+    const auto cost = [](std::pair<std::size_t, std::size_t> low,
+                         std::pair<std::size_t, std::size_t> high) {
+        return Cost{.low_depth = low.first,
+                    .low = low.second,
+                    .high_depth = high.first,
+                    .high = high.second};
+    };
+    // Past DuckDB's fixed costs, which grow and then saturate (compose.hpp):
+    // the levels' own cost between two long chains.
+    const Cost learning = cost(learned(8), learned(24));
+    const Cost reading = cost(read(100), read(300));
+    WARN("[stack] learn of sorting steps: " << learning.low << " bytes at depth "
+                                            << learning.low_depth << ", " << learning.high << " at "
+                                            << learning.high_depth << "; " << learning.per_level()
+                                            << " bytes a level, " << learning.fixed() << " fixed");
+    WARN("[stack] read of sorting steps' rows: "
+         << reading.low << " bytes at depth " << reading.low_depth << ", " << reading.high << " at "
+         << reading.high_depth << "; " << reading.per_level() << " bytes a level, "
+         << reading.fixed() << " fixed");
+    for (const Cost &one : {learning, reading}) {
+        CHECK(one.high > one.low);
+        CHECK(one.low <= bound(one.low_depth));
+        CHECK(one.high <= bound(one.high_depth));
+        CHECK(one.per_level() <= sq::compose::stack_per_level);
     }
 }
 

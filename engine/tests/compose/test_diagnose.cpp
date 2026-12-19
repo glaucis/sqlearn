@@ -38,6 +38,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -250,10 +251,13 @@ private:
     std::string column_;
 };
 
-/// A user's step reading `num` that learns `max(flaky(num))`, `flaky` a
-/// function the test registers, and applies the column as it is.
+/// A user's step reading `num` that learns `max(<function>(num))`, the
+/// function one the test registers (`flaky` unless named), and applies the
+/// column as it is.
 class Flaky final : public sq::step::Step {
 public:
+    explicit Flaky(std::string function = "flaky") : function_(std::move(function)) {}
+
     [[nodiscard]] std::string name() const override { return "flaky"; }
 
     [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
@@ -265,7 +269,7 @@ public:
         std::vector<sq::expr::Tree> inner;
         inner.push_back(sq::expr::column(x.name));
         std::vector<sq::expr::Tree> outer;
-        outer.push_back(sq::expr::call("flaky", std::move(inner)));
+        outer.push_back(sq::expr::call(function_, std::move(inner)));
         sq::step::Learns learns;
         learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(outer))});
         return learns;
@@ -283,6 +287,37 @@ public:
     [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
         return sq::select::Selector::cols({"num"});
     }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+
+private:
+    std::string function_;
+};
+
+/// A step learning nothing whose columns cannot be asked of it while `num`
+/// reaches it: its `inputs` raise; else it reads none.
+class Unasked final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "unasked"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        if (std::ranges::any_of(schema, [](const Field &field) { return field.name == "num"; })) {
+            throw StepError("unasked cannot say.", "num reaches it.", "none.", "unasked", 0);
+        }
+        return {};
+    }
+
+    [[nodiscard]] sq::step::Learns to_learn(const Field &x) const override {
+        (void)x;
+        return {};
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return false; }
 
     [[nodiscard]] bool built_in() const override { return false; }
 };
@@ -862,6 +897,68 @@ TEST_CASE("a failure the reruns do not meet again reaches the caller as DuckDB g
         CHECK(refused.why().starts_with("Conversion Error: flaky fails once"));
     }
     CHECK(*flaky_calls > 1);
+}
+
+TEST_CASE("a stop asked for while the run fails stops the diagnosis before its first rerun",
+          "[compose][diagnose]") {
+    // stopping asks for a stop and fails, as a Ctrl-C landing as the run
+    // fails: the diagnosis's reruns ask before they run, as a run does, so
+    // the stop is never lost.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    duckdb::ScalarFunction stopping(
+        "stopping", {duckdb::LogicalType::VARCHAR}, duckdb::LogicalType::VARCHAR,
+        [](duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb::Vector &result) {
+            (void)args;
+            (void)state;
+            (void)result;
+            sq::compose::request_interrupt();
+            throw duckdb::ConversionException("stopping fails");
+        });
+    stopping.SetStability(duckdb::FunctionStability::VOLATILE);
+    stopping.SetFallible();
+    duckdb::CreateScalarFunctionInfo info(stopping);
+    con.context->RegisterFunction(info);
+    const Input input = sq::compose::input(con, numbers);
+    const Flaky step("stopping");
+    const std::vector<const sq::step::Step *> steps{&step};
+    Inspections memory;
+    sq::compose::watch_runs(true);
+    CHECK_THROWS_AS(sq::compose::learn_chain(con, input, steps, memory),
+                    duckdb::InterruptException);
+    sq::compose::watch_runs(false);
+}
+
+TEST_CASE("a broken column no step reads never hides the step's own error", "[compose][diagnose]") {
+    // The view's broken column fails once read, but no step reads it: the
+    // input is read for the columns the steps read alone, so broken, whose
+    // own cast fails on word, is named.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE VIEW half AS SELECT num, word, "
+                            "CAST(word AS DOUBLE)::VARCHAR AS unread FROM (" +
+                            std::string(words) + ")")
+                      ->HasError());
+    const Casting broken("broken", "word");
+    const StepError failed = refusal(con, "SELECT * FROM half", {&broken});
+    CHECK(std::string(failed.what()) == "broken (step 1) fails while running.");
+    CHECK(failed.position() == 1);
+}
+
+TEST_CASE("the input is read whole when a step's columns cannot be asked over it",
+          "[compose][diagnose]") {
+    // unasked raises over the input (num reaches it there), so which input
+    // columns the chain reads is not known: every one is read, then broken,
+    // whose cast fails on word, is named. The planner never asks it over
+    // num, which shaped's output, of a type it does not know, leaves out.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Casting broken("broken", "word");
+    const Shaped shaped("shaped", "num", Shaped::Learns::none_at_all, Shaped::Applies::text);
+    const Unasked unasked;
+    const StepError failed = refusal(con, words, {&broken, &shaped, &unasked});
+    CHECK(std::string(failed.what()) == "broken (step 1) fails while running.");
+    CHECK(failed.position() == 1);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
