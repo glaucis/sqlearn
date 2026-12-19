@@ -469,6 +469,46 @@ def test_the_second_failing_step_of_a_run_is_named():
     )
 
 
+UNREADABLE = (
+    "the data fails while it is read, before any step. "
+    "Why: DuckDB says: Conversion Error: "
+)
+UNREADABLE_FIX = (
+    " Fix: check the data and where it comes from: a value it holds, or the "
+    "query, view or file that makes it, fails as DuckDB reads it whole."
+)
+
+
+def failing_relation() -> Any:
+    """A relation whose own query fails once read: a text that is no number,
+    cast."""
+    return engine._connection().sql(
+        "SELECT CAST(word AS DOUBLE) AS x FROM (VALUES ('1'), ('one')) v(word)"
+    )
+
+
+def test_data_failing_while_it_is_read_is_the_fault_of_the_data_at_learn():
+    """The relation itself fails once read: the input is read alone first,
+    so the error is the data's, naming no step. Break: skip the input's
+    read, so the scaler, the first step to read x, is blamed."""
+    with pytest.raises(SqlearnError) as raised:
+        sq.scale.standard().learn(failing_relation())
+    assert not isinstance(raised.value, StepError)
+    assert str(raised.value).startswith(UNREADABLE)
+    assert str(raised.value).endswith(UNREADABLE_FIX)
+
+
+def test_data_failing_while_it_is_read_is_the_fault_of_the_data_at_apply():
+    """As at learn, when the rows applied are handed over (a numpy array):
+    the data's error, naming no step."""
+    step = sq.scale.standard().learn({"x": np.array([1.0, 2.0, 3.0])})
+    with pytest.raises(SqlearnError) as raised:
+        step.apply(failing_relation(), out="numpy")
+    assert not isinstance(raised.value, StepError)
+    assert str(raised.value).startswith(UNREADABLE)
+    assert str(raised.value).endswith(UNREADABLE_FIX)
+
+
 def test_the_same_step_object_twice_in_a_chain_is_refused():
     """A step keeps what it learned on itself, so one object at two
     positions would give both the second's values (#126 G1). Refused before

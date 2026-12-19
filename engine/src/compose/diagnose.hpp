@@ -1,11 +1,11 @@
 /// @file
 /// The diagnosis (spec §4.4.1, ADR 0075): after DuckDB refused or failed a
 /// statement sqlearn built, which step it was. Nothing here runs on the
-/// normal path. The step is found by running the chain's own statement cut
-/// short, one step longer at a time, each step's new stages read whole, until
-/// one fails: that step is named, with DuckDB's first line, why and the fix.
-/// DuckDB's error is read by its type and its extra facts, never its text.
-/// Inside sq::compose alone.
+/// normal path. The input is read alone first, so a failure of the data
+/// itself is the data's (`input_reads`); then the step is found by running
+/// the chain's own statement cut short, one step longer at a time, each step's new stages read
+/// whole, until one fails: that step is named, with DuckDB's first line, why and the fix. DuckDB's
+/// error is read by its type and its extra facts, never its text. Inside sq::compose alone.
 #pragma once
 
 #include "compose/compose.hpp"
@@ -141,6 +141,21 @@ using Probes = std::function<Probe(std::size_t)>;
 /// @throws std::bad_alloc When memory ran out.
 [[nodiscard]] std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
                                                    const Probes &probes);
+
+/// Read a chain's input alone, every value of it, as a diagnosis's first
+/// rerun, after DuckDB failed a statement of the chain: when the data itself
+/// cannot be read (a view, relation or file whose own query fails while it
+/// is read, or that DuckDB now refuses), the error is the data's, never a
+/// step's, and no step is looked for. Nothing on the normal path calls it.
+/// @param con The connection.
+/// @param input The chain's input.
+/// @return True when the input reads whole, so the steps are looked for;
+///     false when the rerun failed for a reason no step's SQL causes
+///     (`diagnosable`), which abandons the diagnosis.
+/// @throws core::UserError When the input fails while it is read, or DuckDB
+///     refuses it, with DuckDB's first line, naming no step.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+[[nodiscard]] bool input_reads(duckdb::Connection &con, const Input &input);
 
 /// Return a statement reading every value of a query: its select list
 /// replaced by `max(hash(<each item>))` (`count(*)` for none), so DuckDB

@@ -14,6 +14,7 @@
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/type_visitor.hpp"
@@ -260,6 +261,33 @@ std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
     return std::nullopt;
 }
 
+bool input_reads(duckdb::Connection &con, const Input &input) {
+    std::vector<expr::Tree> items;
+    items.reserve(input.schema.size());
+    for (const step::Field &field : input.schema) {
+        items.push_back(detail::col("source", field.name));
+    }
+    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
+    statement->node =
+        detail::select(std::move(items), detail::subquery(input.query->Copy(), "source"));
+    const auto failed = attempt(con, every_value(std::move(statement)));
+    if (!failed) {
+        return true;
+    }
+    if (failed->error.Type() == duckdb::ExceptionType::INTERRUPT) {
+        throw duckdb::InterruptException();
+    }
+    if (!diagnosable(failed->error)) {
+        return false;
+    }
+    throw core::UserError(
+        failed->running ? "the data fails while it is read, before any step."
+                        : "the data cannot be read: DuckDB refuses its query, before any step.",
+        std::format("DuckDB says: {}", first_line(failed->error)),
+        "check the data and where it comes from: a value it holds, or the query, view or file "
+        "that makes it, fails as DuckDB reads it whole.");
+}
+
 duckdb::unique_ptr<duckdb::SelectStatement>
 every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement) {
     auto &node = statement->node->Cast<duckdb::SelectNode>();
@@ -326,6 +354,10 @@ void diagnose_apply(duckdb::Connection &con, const Input &input,
         return;
     }
     // The chain's first `length` steps, as the apply builds them.
+    // The input alone first: a failure of the data itself is the data's.
+    if (!input_reads(con, input)) {
+        return;
+    }
     const auto prefix = [&](std::size_t length) {
         return apply_chain(con, input, steps.first(length), values.first(length), false, memory,
                            kinds.size() >= length ? kinds.first(length) : kinds);

@@ -15,22 +15,35 @@
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/exception/conversion_exception.hpp"
 #include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
+#include "duckdb/common/types/vector.hpp"
 #include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
+#include "duckdb/common/vector.hpp"     // IWYU pragma: keep
+#include "duckdb/execution/expression_executor_state.hpp"
+#include "duckdb/function/function.hpp"
+#include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
+#include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <functional>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
@@ -235,6 +248,43 @@ public:
 
 private:
     std::string column_;
+};
+
+/// A user's step reading `num` that learns `max(flaky(num))`, `flaky` a
+/// function the test registers, and applies the column as it is.
+class Flaky final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "flaky"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"num"};
+    }
+
+    [[nodiscard]] sq::step::Learns to_learn(const Field &x) const override {
+        std::vector<sq::expr::Tree> inner;
+        inner.push_back(sq::expr::column(x.name));
+        std::vector<sq::expr::Tree> outer;
+        outer.push_back(sq::expr::call("flaky", std::move(inner)));
+        sq::step::Learns learns;
+        learns.push_back({.name = "high", .aggregate = sq::expr::call("max", std::move(outer))});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)learned;
+        return sq::expr::column(x.name);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({"num"});
+    }
+
+    [[nodiscard]] bool built_in() const override { return false; }
 };
 
 /// A built-in step reading one column, learning either the largest value
@@ -716,21 +766,102 @@ TEST_CASE("the step that fails is found past the 42nd", "[compose][diagnose]") {
     CHECK(failed.position() == 44);
 }
 
-TEST_CASE("a step adding no stage before the failing one is not named for the data before it",
+/// Return the data's refusal of a chain learned, or applied, over an input:
+/// a `core::UserError` that names no step.
+/// @return Its message; fails the test for a step's refusal or none.
+std::string data_refusal(const std::function<void()> &run) {
+    try {
+        run();
+    } catch (const StepError &error) {
+        FAIL("a step was named: " << error.message());
+    } catch (const sq::core::UserError &error) {
+        return error.message();
+    }
+    FAIL("nothing was refused");
+    return "";
+}
+
+/// The data's refusal's text, its Why's DuckDB line cut to its kind.
+constexpr std::string_view unreadable =
+    "the data fails while it is read, before any step. Why: DuckDB says: Conversion Error: ";
+
+/// Its Fix.
+constexpr std::string_view unreadable_fix =
+    " Fix: check the data and where it comes from: a value it holds, or the query, view or "
+    "file that makes it, fails as DuckDB reads it whole.";
+
+TEST_CASE("an input that fails while it is read is the data's, naming no step",
           "[compose][diagnose]") {
-    // The input's own x fails while running once read; keeper, learning num
-    // in the same run, not applied there and keeping its inputs, adds no
-    // stage, so the data it would read is not read as its own: broken, the
-    // first to read x, is named.
+    // The view's own x, a CAST of a text that is no number, fails once read:
+    // the input is read alone first, so neither keeper, before the failing
+    // read, nor broken, the first step to read x, is named.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE VIEW bad AS SELECT num, CAST(word AS DOUBLE)::VARCHAR AS x "
+                            "FROM (" +
+                            std::string(words) + ")")
+                      ->HasError());
+    const Input input = sq::compose::input(con, "SELECT * FROM bad");
     const Keeper keeper("num");
     const Casting broken("broken", "x");
-    const StepError failed = refusal(
-        con, "SELECT num, CAST(word AS DOUBLE)::VARCHAR AS x FROM (" + std::string(words) + ")",
-        {&keeper, &broken});
-    CHECK(failed.step() == "broken");
-    CHECK(failed.position() == 2);
+    SECTION("at learn") {
+        const std::vector<const sq::step::Step *> steps{&keeper, &broken};
+        Inspections memory;
+        const std::string message =
+            data_refusal([&] { (void)sq::compose::learn_chain(con, input, steps, memory); });
+        CHECK(message.starts_with(unreadable));
+        CHECK(message.ends_with(unreadable_fix));
+    }
+    SECTION("at apply, its rows read whole") {
+        const Shaped idle("idle", "x", Shaped::Learns::none_at_all, Shaped::Applies::column);
+        const std::vector<const sq::step::Step *> steps{&idle};
+        const std::vector<sq::step::Values> values(steps.size());
+        Inspections memory;
+        const std::string message = data_refusal(
+            [&] { sq::compose::diagnose_apply(con, input, steps, values, &memory, {}, true); });
+        CHECK(message.starts_with(unreadable));
+        CHECK(message.ends_with(unreadable_fix));
+    }
+}
+
+TEST_CASE("a failure the reruns do not meet again reaches the caller as DuckDB gave it",
+          "[compose][diagnose]") {
+    // flaky fails on its first call alone, as a nondeterministic user's SQL
+    // may: the run fails, the reruns do not, so no step is named and the
+    // run's own refusal is raised unchanged. A step learning nothing after
+    // the last that learns adds no rerun of its own.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // How many times flaky has run: it fails on its first call alone.
+    const auto flaky_calls = std::make_shared<std::atomic<int>>(0);
+    duckdb::ScalarFunction flaky(
+        "flaky", {duckdb::LogicalType::VARCHAR}, duckdb::LogicalType::VARCHAR,
+        [flaky_calls](duckdb::DataChunk &args, duckdb::ExpressionState &state,
+                      duckdb::Vector &result) {
+            (void)state;
+            if ((*flaky_calls)++ == 0) {
+                throw duckdb::ConversionException("flaky fails once");
+            }
+            result.Reference(args.data.at(0));
+        });
+    flaky.SetStability(duckdb::FunctionStability::VOLATILE);
+    flaky.SetFallible();
+    duckdb::CreateScalarFunctionInfo info(flaky);
+    con.context->RegisterFunction(info);
+    const Input input = sq::compose::input(con, numbers);
+    const Flaky step;
+    const Shaped idle("idle", "num", Shaped::Learns::none_at_all, Shaped::Applies::column);
+    const std::vector<const sq::step::Step *> steps{&step, &idle};
+    Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the chain learned");
+    } catch (const sq::compose::Refused &refused) {
+        CHECK(std::string(refused.what()) == "DuckDB refused the query that learns the steps.");
+        CHECK(refused.error().Type() == duckdb::ExceptionType::CONVERSION);
+        CHECK(refused.why().starts_with("Conversion Error: flaky fails once"));
+    }
+    CHECK(*flaky_calls > 1);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

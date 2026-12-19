@@ -672,8 +672,8 @@ const duckdb::TableRef *from_of(const duckdb::QueryNode &node) {
     return node.Cast<duckdb::SelectNode>().from_table.get();
 }
 
-/// Return the branches of a query node, when it is a union (a mode's stage
-/// of several arguments).
+/// Return the branches of a query node, when it is a set operation (the
+/// mode's and the sort's stages of several arguments).
 /// @param node The node.
 /// @return Its branches; none for any other node.
 std::vector<const duckdb::QueryNode *> branches_of(const duckdb::QueryNode &node) {
@@ -688,9 +688,12 @@ std::vector<const duckdb::QueryNode *> branches_of(const duckdb::QueryNode &node
 
 /// Return the stages a query node reads, by name, walked with an explicit
 /// stack (ADR 0098): its FROM's tables, joins and subqueries, and each
-/// branch of a union (a mode's stage of several arguments).
+/// branch of a set operation (the mode's and the sort's stages of several
+/// arguments).
 /// @param node The node.
 /// @return The names, each as often as read.
+/// @throws core::Error For a kind of query node no stage is built of
+///     (sqlearn's bug: its stages would be counted short).
 std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
     std::vector<duckdb::Identifier> names;
     std::vector<const duckdb::TableRef *> refs;
@@ -699,6 +702,12 @@ std::vector<duckdb::Identifier> read_by(const duckdb::QueryNode &node) {
         if (!nodes.empty()) {
             const duckdb::QueryNode *one = nodes.back();
             nodes.pop_back();
+            if (one->type != duckdb::QueryNodeType::SELECT_NODE &&
+                one->type != duckdb::QueryNodeType::SET_OPERATION_NODE) {
+                throw core::Error("a stage holds a kind of query node its depth is not counted for",
+                                  "the stages sqlearn builds are selects and set operations alone",
+                                  core::report_line());
+            }
             if (const duckdb::TableRef *from = from_of(*one)) {
                 refs.push_back(from);
             }
@@ -1890,6 +1899,43 @@ std::optional<std::size_t> found_dynamic(const Built &built, const std::vector<K
     return std::nullopt;
 }
 
+/// A run whose statement DuckDB failed, as `learn_chain` built it.
+struct FailedRun {
+    duckdb::Connection *con;
+    const Input *input;
+    std::span<const step::Step *const> steps;
+    const Runs *plan;
+    const std::vector<Known> *known;
+    int run;
+    bool safe;
+    const std::vector<bool> *found;
+    std::vector<Answers> *answers;
+    Inspections *memory;
+};
+
+/// Diagnose a run whose statement DuckDB failed, only now, after the
+/// failure: the input read alone (`input_reads`), then the run rebuilt one
+/// step longer at a time until a step's own stages fail.
+/// @param failed The run.
+/// @throws core::UserError When the input itself cannot be read.
+/// @throws core::StepError Naming the step whose stages fail.
+/// @throws core::Error For a built-in step failing for no reason of the
+///     data's (sqlearn's bug).
+void diagnose_run(const FailedRun &failed) {
+    if (!input_reads(*failed.con, *failed.input)) {
+        return; // abandoned
+    }
+    const auto failure = first_failing(*failed.con, failed.steps.size(), [&](std::size_t last) {
+        return Walk(*failed.con, *failed.input, failed.steps, *failed.plan, *failed.known,
+                    failed.run, failed.safe, *failed.found, *failed.answers, *failed.memory)
+            .probes(last);
+    });
+    if (failure) {
+        refuse_failed(placed_at(failed.steps, failure->index, failure->schema), failure->error,
+                      failure->running);
+    }
+}
+
 /// Tell every step that learns what it learned, the last step first, so a
 /// later step's refusal leaves no earlier step told; every step's values
 /// were read before.
@@ -1995,17 +2041,17 @@ Learning learn_chain(duckdb::Connection &con, const Input &input,
         try {
             ran = take(con, built, run, known);
         } catch (const Refused &) {
-            // Only now, after the failure: the run rebuilt one step longer
-            // at a time until a step's own stages fail.
-            const auto failure = first_failing(con, steps.size(), [&](std::size_t last) {
-                return Walk(con, input, steps, plan, known, run, safe, found, answers, memory)
-                    .probes(last);
-            });
-            if (failure) {
-                refuse_failed(placed_at(steps, failure->index, failure->schema), failure->error,
-                              failure->running);
-            }
-            throw; // not reproduced: DuckDB's error as it was
+            diagnose_run({.con = &con,
+                          .input = &input,
+                          .steps = steps,
+                          .plan = &plan,
+                          .known = &known,
+                          .run = run,
+                          .safe = safe,
+                          .found = &found,
+                          .answers = &answers,
+                          .memory = &memory});
+            throw; // abandoned or not reproduced: DuckDB's error as it was
         }
         if (const auto first = found_dynamic(built, known, answers)) {
             // Its output in this run was built from references, so it and
