@@ -8,6 +8,7 @@
 #include "memory/memory.hpp"
 
 #include "core/error.hpp"
+#include "expr/helpers.hpp"
 #include "expr/tree.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
@@ -1044,6 +1045,44 @@ TEST_CASE("an aggregate in a step's output is refused, a window function is not"
     const auto statement = sq::compose::apply_chain(con, input, allowed, none);
     REQUIRE(statement);
     CHECK_NOTHROW(sq::compose::apply_sql(*statement, con));
+}
+
+TEST_CASE("an aggregate or a marker deep inside a step's output is refused", "[compose][apply]") {
+    // The whole tree is walked, not its top alone.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (3.0)) t(x)");
+    const std::vector<Values> none{{}};
+    const auto plus = [](std::string_view function) {
+        std::vector<sq::expr::Tree> inner;
+        inner.push_back(sq::expr::column("x"));
+        std::vector<sq::expr::Tree> args;
+        args.push_back(sq::expr::column("x"));
+        args.push_back(sq::expr::call(function, std::move(inner)));
+        return sq::expr::call("+", std::move(args));
+    };
+
+    const Broken aggregate(plus("max"));
+    const std::vector<const sq::step::Step *> steps{&aggregate};
+    try {
+        (void)sq::compose::apply_chain(con, input, steps, none);
+        FAIL("the aggregate was not refused");
+    } catch (const sq::core::StepError &error) {
+        CHECK(std::string(error.what()) == "broken (step 1) returns an aggregate from its "
+                                           "to_apply(), max(), which would collapse the rows "
+                                           "to one.");
+    }
+
+    const Broken marked(plus(sq::expr::std_marker));
+    const std::vector<const sq::step::Step *> marker{&marked};
+    try {
+        (void)sq::compose::apply_chain(con, input, marker, none);
+        FAIL("the marker was not refused");
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what())
+                  .starts_with("broken (step 1) applies __sqlearn_std, a marker only a learned "
+                               "value holds"));
+    }
 }
 
 TEST_CASE("a step's output DuckDB refuses is named once the apply query is refused",

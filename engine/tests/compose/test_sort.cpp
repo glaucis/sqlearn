@@ -345,6 +345,38 @@ TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort][sl
     }
 }
 
+TEST_CASE("each column's quantile keeps its repeated values", "[compose][sort]") {
+    // Each column's values are tagged by the column and stacked: a value
+    // repeated within a column is counted each time it is present.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of}});
+    // numpy.median([1, 1, 1, 4]) = 1; numpy.median([2, 3, 3, 9]) = 3.
+    const auto values = learn_one(
+        con, "SELECT * FROM (VALUES (1.0, 2.0), (1.0, 3.0), (1.0, 3.0), (4.0, 9.0)) t(a, b)", step);
+    CHECK(learned_value(values.front(), "a", "median") == duckdb::Value::DOUBLE(1.0));
+    CHECK(learned_value(values.front(), "b", "median") == duckdb::Value::DOUBLE(3.0));
+}
+
+TEST_CASE("each column's values are counted apart whatever DuckDB counts them with",
+          "[compose][sort]") {
+    // The tally counts the present values by tag. DuckDB counts a few tags
+    // in a perfect hash table and many (past 2^12 by default) in its
+    // partitioned one; perfect_ht_threshold = 0, a user's setting, sends a
+    // few there too, so the case of many columns is reached with two.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("SET perfect_ht_threshold = 0")->HasError());
+    const Spread step({{"median", median_of}});
+    // numpy.median([1, 2, 3]) = 2; numpy.median([10, 20, 30, 40, 50]) = 30.
+    const auto values = learn_one(con,
+                                  "SELECT * FROM (VALUES (1.0, 10.0), (2.0, 20.0), (3.0, 30.0), "
+                                  "(NULL, 40.0), (NULL, 50.0)) t(a, b)",
+                                  step);
+    CHECK(learned_value(values.front(), "a", "median") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.front(), "b", "median") == duckdb::Value::DOUBLE(30.0));
+}
+
 TEST_CASE("a quantile of a column with only missing values is NULL", "[compose][sort]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);

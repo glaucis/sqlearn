@@ -59,6 +59,10 @@ survivors:
     reason: equivalent; the two differ only when kinds hold exactly length entries, where kinds and kinds.first(length) are the same span
   - mutant: src/compose/diagnose.cpp:568:30:cxx_replace_scalar_call_zr
     reason: equivalent; std::throw_with_nested is called only inside a handler, so a StepError holding a nested exception always holds one (nested_ptr is never null)
+  - mutant: src/compose/input.cpp:67:23:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/input.cpp:67:23:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/inspect.cpp:205:9:cxx_replace_scalar_call_nz
     reason: equivalent; x added again is a second column of the same name and type, which DuckDB names apart (age and age_1, tried), so the learn stage's aggregate binds the first, of the same type
   - mutant: src/compose/inspect.cpp:216:21:cxx_replace_scalar_call_nz
@@ -213,6 +217,28 @@ survivors:
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/learn.cpp:2345:27:cxx_init_const
     reason: equivalent; Mull begins this maximum at 1, and every stage counted is of depth 1 or more (the input 1, any other one more than a stage it reads), so the maximum is the same
+  - mutant: src/compose/levels.cpp:143:9:cxx_replace_scalar_call_zr
+    reason: equivalent; a quantile's q and method are walked as children too, and refuse has already refused either when it holds a window, a marker or an aggregate (holds_aggregate, the same children by the same iterator), so no node under them is counted, placed or changed, whatever their size
+  - mutant: src/compose/levels.cpp:163:27:cxx_lt_to_le
+    reason: equivalent; level makes one level more than asked, an empty one, which add, passes and fold skip (no sort, mode, passes or plain aggregate), so no stage of it is built, read or reported; its stage names join rows_ alone, which a reference matches only when it names a stage of that level, which sqlearn writes only once the level holds a value (and then it is made either way); a user's tree naming one of sqlearn's own stages of a level not built is refused by DuckDB either way, a table it cannot find
+  - mutant: src/compose/levels.cpp:201:18:cxx_init_const
+    reason: equivalent; found is assigned on every way through the lookup that returns, and read only after it, so its first value is never read
+  - mutant: src/compose/levels.cpp:538:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/levels.cpp:538:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/levels.cpp:609:22:cxx_init_const
+    reason: equivalent; found is assigned on every way through the lookup that returns, and read only after it, so its first value is never read
+  - mutant: src/compose/mode.cpp:131:22:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/mode.cpp:131:22:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/mode.cpp:143:24:cxx_assign_const
+    reason: equivalent; the branches stacked without ALL lose only rows equal in every column, and each branch gives one row holding its own column alone (the others NULL), so two rows are equal only when both are all NULL, and any_value of each column reads the same values from what is left, for any number of branches; the cost of the distinct is the only difference
+  - mutant: src/compose/mode.cpp:150:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/mode.cpp:150:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
   - mutant: src/compose/plan.cpp:69:17:cxx_replace_scalar_call_zr
@@ -249,6 +275,14 @@ survivors:
     reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
   - mutant: src/compose/plan.cpp:569:17:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back, emplace_back and back_inserter grow past it, so no result differs
+  - mutant: src/compose/sort.cpp:175:42:cxx_pre_inc_to_pre_dec
+    reason: equivalent; first_groups is called once, by the tally, with the constant 1 written in the code (it groups by t alone), never with a count the data gives, and there the loop inserts 0 and ends either way (counting down from 0 wraps past the count)
+  - mutant: src/compose/sort.cpp:344:19:cxx_replace_scalar_call_nz
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/sort.cpp:344:19:cxx_replace_scalar_call_zr
+    reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
+  - mutant: src/compose/sort.cpp:386:32:cxx_assign_const
+    reason: equivalent; row_number with no ORDER BY of its own numbers the rows by the window's order alone and never reads its frame (DuckDB's window_rownumber_function.cpp), the binder reads the frame's end only to find a RANGE bound of an expression, which the constant is not, and printed (ToString) the frame reads ROWS UNBOUNDED PRECEDING, the same numbering
   - mutant: src/core/parse_version.cpp:100:21:cxx_init_const
     reason: from_chars overwrites the 0 whenever the number is read, and the value is never read when it fails; the initialiser is there for clang-tidy's init-variables
   - mutant: src/raw/buffer.cpp:16:5:cxx_remove_void_call

@@ -428,4 +428,59 @@ TEST_CASE("the passes report every read of the data, and no other", "[compose][p
     }
 }
 
+TEST_CASE("each level's read of the data names why it reads", "[compose][passes]") {
+    // The contract (Levels::passes): the learn stage's read first, unless
+    // folded into a level's read, which then carries its reason; each
+    // level's first read "level <k> of nested aggregates" when it computes
+    // plain aggregates, else "the standard deviation's first pass".
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input =
+        sq::compose::input(con, "SELECT * FROM (VALUES (1.0), (2.0), (3.0), (4.0)) t(x)");
+    struct Case {
+        std::string_view name;
+        Builders builders;
+        std::vector<std::string> passes;
+    };
+    const auto sum_centred = [](const Field &x) {
+        return unary("sum", binary("-", present(x), mean_of(x)));
+    };
+    const auto max_of_mean = [](const Field &x) { return unary("max", mean_of(x)); };
+    const auto min_of = [](const Field &x) { return unary("min", present(x)); };
+    const std::vector<Case> cases{
+        // Two levels of passes: the learn stage reads rows alone, folded
+        // into level 1's first pass; level 2's first pass is its own.
+        {.name = "std(x - std(x))",
+         .builders = {{"spread", centred("std", "std")}},
+         .passes = {"l01_spread_mean: level 2 of nested aggregates",
+                    "l01_spread_var: the standard deviation's second pass",
+                    "l01_spread_l2_mean: the standard deviation's first pass",
+                    "l01_spread_l2_var: the standard deviation's second pass"}},
+        // The learn stage reads the data and level 1's row, so nothing
+        // folds: level 1's plain aggregates read the data on their own.
+        {.name = "sum(x - mean(x))",
+         .builders = {{"centred", sum_centred}},
+         .passes = {"l01_spread: level 2 of nested aggregates",
+                    "l01_spread_plain: level 1 of nested aggregates"}},
+        // A level of plain aggregates alone takes the learn stage's
+        // aggregates of the data, min(x), into its one read.
+        {.name = "max(mean(x)) beside min(x)",
+         .builders = {{"top", max_of_mean}, {"low", min_of}},
+         .passes = {"l01_spread_plain: level 2 of nested aggregates"}},
+    };
+    for (const Case &one : cases) {
+        INFO(one.name);
+        const Spread step(one.builders);
+        const std::vector<const sq::step::Step *> steps{&step};
+        sq::compose::Inspections memory;
+        const auto learning = sq::compose::learn_chain(con, input, steps, memory);
+        std::vector<std::string> passes;
+        passes.reserve(learning.passes.size());
+        for (const auto &pass : learning.passes) {
+            passes.push_back(pass.stage + ": " + pass.reason);
+        }
+        CHECK(passes == one.passes);
+    }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
