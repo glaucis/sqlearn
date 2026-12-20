@@ -40,11 +40,13 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/main/setting_info.hpp"
+#include "duckdb/main/settings.hpp"
 #include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/expression/lambda_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
+#include "duckdb/parser/group_by_node.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/parsed_expression_iterator.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -659,8 +661,12 @@ constexpr std::size_t levels_beyond = 2;
 /// Bytes in a KiB, for the messages.
 constexpr std::size_t kib = 1024;
 
-/// DuckDB's default `max_expression_depth`, for stages with no connection.
-constexpr std::size_t default_depth = 1000;
+/// Return DuckDB's default `max_expression_depth`, for stages with no
+/// connection, from its own setting's definition.
+/// @return It.
+std::size_t default_depth() {
+    return std::stoull(duckdb::MaxExpressionDepthSetting::DefaultValue);
+}
 
 /// Return the FROM of a query node, when it is a select that has one.
 /// @param node The node.
@@ -710,7 +716,12 @@ struct StageRead {
 /// branch of a set operation (the mode's and the sort's stages of several
 /// arguments), each with the subqueries it is read inside: DuckDB binds
 /// each subquery in a binder of its own, one level within the one around
-/// it, so a stage read from inside them is that many levels deeper.
+/// it, so a stage read from inside them is that many levels deeper. A
+/// join's sides and a set operation's branches DuckDB binds in binders of
+/// their own too, and they are not counted: a join's stage already counts
+/// two (`joins`), and probed at every `max_expression_depth` from 8 to 70 on
+/// chains of sorting and mode stages (the deepest joins and unions sqlearn
+/// builds) sqlearn's refusal came first at every one, with this count.
 /// @param node The node.
 /// @return The reads, each as often as made.
 /// @throws core::Error For a kind of query node no stage is built of
@@ -784,7 +795,7 @@ std::size_t depth_limit(duckdb::ClientContext *context) {
             return static_cast<std::size_t>(set.GetValue<std::uint64_t>());
         }
     }
-    return default_depth;
+    return default_depth();
 }
 
 /// Refuse a statement as deep as DuckDB's `max_expression_depth`, or deeper.
@@ -807,6 +818,138 @@ void refuse_past_limit(const Placed &placed, std::size_t depth, std::size_t limi
                     "sq.set_config(connection=...) after SET max_expression_depth = {}, or "
                     "split the chain before step {} and apply its parts in turn.",
                     depth * 2, placed.position),
+        placed.name, placed.position);
+}
+
+/// The levels DuckDB's expression binder counts before an expression's own:
+/// it starts each select's count at 5 (`ExpressionBinder::InitializeStackCheck`)
+/// and checks each node, the root at 1, against max_expression_depth
+/// (`ExpressionBinder::StackCheck`), so a node `d` edges below its root is
+/// refused when 5 + d + 1 reaches the limit.
+constexpr std::size_t expression_levels_before = 6;
+
+/// Return the expressions a select binds itself: its select list, WHERE,
+/// GROUP BY, HAVING and QUALIFY. No stage sqlearn builds holds a modifier
+/// (ORDER BY, LIMIT) or a join's condition (its joins cross, or join USING
+/// columns): one a later stage adds is counted short, and DuckDB's refusal
+/// of it at a lowered setting is the setting's (`refuse_failed`).
+/// @param select The select.
+/// @return Them, each a root.
+std::vector<const duckdb::ParsedExpression *> expressions_of(const duckdb::SelectNode &select) {
+    std::vector<const duckdb::ParsedExpression *> roots;
+    for (const auto &item : select.select_list) {
+        roots.push_back(item.get());
+    }
+    for (const auto &group : select.groups.group_expressions) {
+        roots.push_back(group.get());
+    }
+    for (const auto *one : {select.where_clause.get(), select.having.get(), select.qualify.get()}) {
+        if (one != nullptr) {
+            roots.push_back(one);
+        }
+    }
+    return roots;
+}
+
+/// Return the most edges from a root to a node of an expression, walked with
+/// an explicit stack (ADR 0098): lambda bodies, window partitions and
+/// orders, every child.
+/// @param root The expression.
+/// @return The edges; 0 for a lone node.
+std::size_t expression_depth(const duckdb::ParsedExpression &root) {
+    std::size_t deepest = 0;
+    std::vector<std::pair<const duckdb::ParsedExpression *, std::size_t>> stack{{&root, 0}};
+    while (!stack.empty()) {
+        const auto [node, depth] = stack.back();
+        stack.pop_back();
+        deepest = std::max(deepest, depth);
+        if (node->GetExpressionClass() == duckdb::ExpressionClass::LAMBDA) {
+            // DuckDB binds a lambda's body, never its parameters as
+            // expressions.
+            stack.emplace_back(&node->Cast<duckdb::LambdaExpression>().Right(), depth + 1);
+            continue;
+        }
+        duckdb::ParsedExpressionIterator::EnumerateChildren(
+            *node, [&stack, depth](const duckdb::ParsedExpression &child) {
+                stack.emplace_back(&child, depth + 1);
+            });
+    }
+    return deepest;
+}
+
+/// Return the levels the deepest expression a select binds itself takes.
+/// @param node The query node; 0 for one that is no select.
+/// @return The levels.
+std::size_t select_levels(const duckdb::QueryNode &node) {
+    std::size_t deepest = 0;
+    if (node.type == duckdb::QueryNodeType::SELECT_NODE) {
+        for (const auto *root : expressions_of(node.Cast<duckdb::SelectNode>())) {
+            deepest = std::max(deepest, expression_depth(*root) + expression_levels_before);
+        }
+    }
+    return deepest;
+}
+
+/// Return the levels the deepest expression of a stage takes in DuckDB's
+/// expression binder, its selects inside FROM subqueries, joins and set
+/// operations each counted from DuckDB's start, as it binds each in a
+/// binder of its own. Never under DuckDB's count on any shape probed (every
+/// max_expression_depth from 8 to 45 on chains of sorting and mode stages),
+/// over it by a level on some (the sort's quantiles: 21 where DuckDB counts
+/// 20), so a limit at that one level is refused a level early; a refusal
+/// this count misses (a newer DuckDB's) is the setting's
+/// (`refuse_failed`).
+/// @param node The stage's query.
+/// @return The levels.
+std::size_t expression_levels(const duckdb::QueryNode &node) {
+    std::size_t deepest = 0;
+    std::vector<const duckdb::QueryNode *> nodes{&node};
+    std::vector<const duckdb::TableRef *> refs;
+    while (!nodes.empty() || !refs.empty()) {
+        if (!nodes.empty()) {
+            const duckdb::QueryNode *one = nodes.back();
+            nodes.pop_back();
+            deepest = std::max(deepest, select_levels(*one));
+            if (const duckdb::TableRef *from = from_of(*one)) {
+                refs.push_back(from);
+            }
+            std::ranges::copy(branches_of(*one), std::back_inserter(nodes));
+            continue;
+        }
+        const duckdb::TableRef *ref = refs.back();
+        refs.pop_back();
+        if (ref->type == duckdb::TableReferenceType::SUBQUERY) {
+            nodes.push_back(ref->Cast<duckdb::SubqueryRef>().subquery->node.get());
+        } else if (ref->type == duckdb::TableReferenceType::JOIN) {
+            const auto &join = ref->Cast<duckdb::JoinRef>();
+            refs.push_back(join.left.get());
+            refs.push_back(join.right.get());
+        }
+    }
+    return deepest;
+}
+
+/// Refuse a stage holding an expression as deep as DuckDB's
+/// `max_expression_depth`, or deeper, as its expression binder counts it.
+/// @param placed The step whose stage holds it.
+/// @param levels The levels its deepest expression takes.
+/// @param limit The limit.
+/// @throws core::StepError Naming the step, the limit and the fix.
+void refuse_expression_past_limit(const Placed &placed, std::size_t levels, std::size_t limit) {
+    if (levels < limit) {
+        return;
+    }
+    throw core::StepError(
+        std::format("{} (step {}) writes an expression deeper than DuckDB's max_expression_depth, "
+                    "{} levels.",
+                    placed.name, placed.position, limit),
+        std::format("DuckDB counts the levels of each expression a stage holds against "
+                    "max_expression_depth, from {} of its own: one of this step's takes {} "
+                    "levels.",
+                    expression_levels_before - 1, levels),
+        std::format("run the chain on a connection with a larger limit, passed to "
+                    "sq.set_config(connection=...) after SET max_expression_depth = {}.",
+                    levels * 2),
         placed.name, placed.position);
 }
 
@@ -858,9 +1001,20 @@ void count_depths(const duckdb::CommonTableExpressionMap &ctes,
 }
 
 void Stages::refuse_deep(const Placed &placed, const std::string &stage) {
+    const std::size_t first = counted_;
     count_depths(ctes_, depths_, counted_);
     const std::size_t depth = depths_.at(duckdb::Identifier(stage)) + levels_beyond;
-    refuse_past_limit(placed, depth, depth_limit(context_));
+    const std::size_t limit = depth_limit(context_);
+    refuse_past_limit(placed, depth, limit);
+    // The stages just added, each expression as DuckDB's expression binder
+    // counts it; the input's own query (the first stage) DuckDB bound when
+    // the input was read.
+    std::size_t levels = 0;
+    for (auto at = ctes_.map.begin() + static_cast<std::ptrdiff_t>(std::max<std::size_t>(first, 1));
+         at < ctes_.map.end(); ++at) {
+        levels = std::max(levels, expression_levels(*at->second->query_node));
+    }
+    refuse_expression_past_limit(placed, levels, limit);
     // Read once a chain: on Linux's main thread each read parses
     // /proc/self/maps.
     if (!stack_read_) {
@@ -941,7 +1095,7 @@ step::Schema Stages::bind(duckdb::Connection &con, const Frame &before, const st
         if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        refuse_failed(placed, error, false);
+        refuse_failed(placed, error, false, con.context.get());
     }
     const auto &types = bound.types;
     step::Schema out;
@@ -1979,7 +2133,7 @@ void diagnose_run(const FailedRun &failed) {
     });
     if (failure) {
         refuse_failed(placed_at(failed.steps, failure->index, failure->schema), failure->error,
-                      failure->running);
+                      failure->running, failed.con->context.get());
     }
 }
 

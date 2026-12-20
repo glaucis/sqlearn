@@ -453,15 +453,25 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // B a step from 20 to 55 steps and then stays at 423 KB from 70 to 90, a
 // fixed cost of DuckDB's that saturates (the reserve's), past which the
 // binder's level takes over; a slope of two lengths depends on the lengths.
-// Every total measured, at every length and place, is under half of
-// `stack_per_level` times its depth plus `stack_reserve`.
+// Every total measured, at every length and place, is under `stack_per_level`
+// times its depth plus `stack_reserve`, with a third of a level's room or
+// more to spare.
 //
-// The constants: the largest cost a level measured (5,079 B, Windows' read)
-// times about 1.5 (7.5 KiB), and a reserve about 1.25 times the largest fixed
+// Windows arm64 (dev, Python, MSVC) at #126 Task 13's round 2 (9624b716):
+// the main thread 1,976 KiB left; static steps learned 4,506 B a step (one
+// level each); steps learning in a row 4,045 B a step (three levels, so
+// 1,348 B a level), 367 KB fixed; a lazy relation's read 7,958 B a step
+// (one level each) at 20 and 55 steps, 33 KB fixed; sorting steps learned
+// 40,960 B a step (about 12 levels, so 3,413 B a level), 45 KB fixed, and
+// their lazy read 7,958 B a step.
+//
+// The constants: the largest cost a level measured (7,958 B, Windows' read)
+// times about 1.5 (12 KiB), and a reserve about 1.25 times the largest fixed
 // cost measured (407 KB, Linux; Windows 375 KB); AddressSanitizer's own, its
-// frames about 4.1 times larger, found by the compiler's own feature test, not
-// a flag (only the C++ tests run sanitized: a constant covering both would
-// refuse a 1 MiB thread's chain past 35 levels in release). MSVC's dev build
+// largest cost a level (16,263 B, macOS's read of sorting steps) times about
+// 1.5 (24 KiB), found by the compiler's own feature test, not a flag (only
+// the C++ tests run sanitized: a constant covering both would refuse a 1 MiB
+// thread's chain at a handful of levels in release). MSVC's dev build
 // is AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any
 // chain learned on a C++ test's main thread there (1 MiB on Windows); no
 // compose test runs on Windows today, and one that does runs on a larger
@@ -475,12 +485,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 #endif
 #if defined(SQ_STACK_ADDRESS_SANITIZER)
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{20} * 1024U;
+inline constexpr std::size_t stack_per_level = std::size_t{24} * 1024U;
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
 #else
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{7680};
+inline constexpr std::size_t stack_per_level = std::size_t{12} * 1024U;
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif

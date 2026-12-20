@@ -13,6 +13,7 @@
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
@@ -190,6 +191,12 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement);
 ///     on the data's values, naming it and its position.
 /// @throws core::Error For any other failure of a built-in step
 ///     (`step::Step::built_in`).
-[[noreturn]] void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running);
+/// @param context The connection the statement was bound on, if known: when
+///     DuckDB refused it while binding and its `max_expression_depth` is
+///     lowered from DuckDB's default, the refusal names the setting, never a
+///     step's SQL nor sqlearn's bug (`refuse_lowered_depth`).
+/// @throws core::UserError For that refusal.
+[[noreturn]] void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running,
+                                duckdb::ClientContext *context = nullptr);
 
 } // namespace sq::compose

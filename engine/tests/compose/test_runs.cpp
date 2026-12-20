@@ -2376,10 +2376,17 @@ struct Cost {
     std::size_t low;
     std::size_t high_depth;
     std::size_t high;
-    /// @return The bytes a level between the two.
-    [[nodiscard]] std::size_t per_level() const { return (high - low) / (high_depth - low_depth); }
-    /// @return The bytes left over at the lower depth.
-    [[nodiscard]] std::size_t fixed() const { return low - (per_level() * low_depth); }
+    /// @return The bytes a level between the two, signed so a measurement
+    ///     that shrinks prints as it is.
+    [[nodiscard]] std::int64_t per_level() const {
+        return (static_cast<std::int64_t>(high) - static_cast<std::int64_t>(low)) /
+               (static_cast<std::int64_t>(high_depth) - static_cast<std::int64_t>(low_depth));
+    }
+    /// @return The bytes left over at the lower depth, signed.
+    [[nodiscard]] std::int64_t fixed() const {
+        return static_cast<std::int64_t>(low) -
+               (per_level() * static_cast<std::int64_t>(low_depth));
+    }
 };
 
 } // namespace
@@ -2423,12 +2430,14 @@ TEST_CASE("the stack a chain of sorting steps takes is under the bound, and prin
         const auto learners = made(count);
         const auto steps = chain(learners);
         Inspections memory;
-        const auto statement = sq::compose::learn_statement(con, input, steps, memory);
-        REQUIRE(statement);
+        std::size_t depth = 0;
         const auto used = sq::memory::deepest_on_a_stack(std::size_t{64} << 20U, [&] {
+            const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+            REQUIRE(statement);
+            depth = sq::compose::depth_of(*statement);
             (void)sq::compose::learn_chain(con, input, steps, memory);
         });
-        return std::pair{sq::compose::depth_of(*statement), used.value_or(0)};
+        return std::pair{depth, used.value_or(0)};
     };
     const auto read = [&](std::size_t count) {
         duckdb::DuckDB db(nullptr);
@@ -2471,7 +2480,191 @@ TEST_CASE("the stack a chain of sorting steps takes is under the bound, and prin
         CHECK(one.high > one.low);
         CHECK(one.low <= bound(one.low_depth));
         CHECK(one.high <= bound(one.high_depth));
-        CHECK(one.per_level() <= sq::compose::stack_per_level);
+        CHECK(one.per_level() <= static_cast<std::int64_t>(sq::compose::stack_per_level));
+    }
+}
+
+namespace {
+
+/// A user's step declared static learning each column's mean and applying
+/// a column the data does not hold, `nope`: SQL DuckDB refuses to bind.
+class Nope final : public sq::step::Step {
+public:
+    [[nodiscard]] std::string name() const override { return "nope"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        learns.push_back({.name = "mean", .aggregate = mean_of(x)});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return sq::expr::column("nope");
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({"x"});
+    }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+};
+
+} // namespace
+
+TEST_CASE("an expression deeper than max_expression_depth is refused naming the setting",
+          "[compose][runs][depth]") {
+    // A chain of three sorting steps at a lowered max_expression_depth: the
+    // first step's quantiles hold an expression 21 levels deep as DuckDB's
+    // expression binder counts it, so it is refused at step 1, naming the
+    // setting, never as sqlearn's bug.
+    for (const std::size_t limit : {14U, 17U, 20U}) {
+        INFO("max_expression_depth " << limit);
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        REQUIRE_FALSE(con.Query("SET max_expression_depth = " + std::to_string(limit))->HasError());
+        std::vector<std::unique_ptr<Learner>> made;
+        std::vector<const sq::step::Step *> steps;
+        for (std::size_t at = 0; at < 3; ++at) {
+            made.push_back(sorting());
+            steps.push_back(made.back().get());
+        }
+        const Input input = sq::compose::input(con, sortable);
+        Inspections memory;
+        try {
+            (void)sq::compose::learn_chain(con, input, steps, memory);
+            FAIL("the chain learned");
+        } catch (const sq::core::StepError &error) {
+            CHECK(error.position() == 1);
+            CHECK(error.message() ==
+                  "sorting (step 1) writes an expression deeper than DuckDB's "
+                  "max_expression_depth, " +
+                      std::to_string(limit) +
+                      " levels. Why: DuckDB counts the levels of each expression a stage holds "
+                      "against max_expression_depth, from 5 of its own: one of this step's takes "
+                      "21 levels. Fix: run the chain on a connection with a larger limit, passed "
+                      "to sq.set_config(connection=...) after SET max_expression_depth = 42.");
+        }
+    }
+}
+
+TEST_CASE("SQL DuckDB refuses to bind at a lowered max_expression_depth is the setting's",
+          "[compose][runs][depth]") {
+    // nope's SQL never binds; at DuckDB's default it is the step's to fix, at
+    // a lowered max_expression_depth the refusal names the setting (a depth
+    // sqlearn's own count may not follow), whatever the error said.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Nope nope;
+    const Learner after("after", {{"mean", mean_of}}, std::vector<std::string>{"x"});
+    const std::vector<const sq::step::Step *> steps{&nope, &after};
+    const Input input = sq::compose::input(con, branching);
+    Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the chain learned");
+    } catch (const sq::core::StepError &error) {
+        CHECK(std::string(error.what()) ==
+              "nope (step 1) reads column 'nope', which is not in the data reaching it.");
+    }
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 500")->HasError());
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the chain learned");
+    } catch (const sq::core::StepError &error) {
+        FAIL("a step was blamed: " << error.message());
+    } catch (const sq::core::UserError &error) {
+        const std::string message = error.message();
+        CHECK(message.starts_with(
+            "DuckDB refused the statement the steps build while binding or planning it. Why: "
+            "max_expression_depth is 500, lowered from DuckDB's default 1000, and the chain may "
+            "need more levels. DuckDB says: Binder Error: "));
+        CHECK(message.ends_with(
+            " Fix: SET max_expression_depth higher (DuckDB's default is 1000) on the connection "
+            "passed to sq.set_config(connection=...), or learn a shorter chain."));
+    }
+}
+
+TEST_CASE("an expression's levels follow DuckDB's count at its edge", "[compose][runs][depth]") {
+    // A mode of x is learned in a stage whose deepest expression, inside its
+    // subqueries, takes 10 levels: refused at 10, learned at 11, as DuckDB
+    // counts it. A stage of columns alone takes 6: applied at 7.
+    const auto learned = [](std::size_t limit) {
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        REQUIRE_FALSE(con.Query("CREATE TABLE t AS " + std::string(sortable))->HasError());
+        REQUIRE_FALSE(con.Query("SET max_expression_depth = " + std::to_string(limit))->HasError());
+        const Learner mode(
+            "mode",
+            {{"mode", [](const Field &x) { return agg_of("mode", sq::expr::column(x.name)); }}},
+            std::vector<std::string>{"x"});
+        const std::vector<const sq::step::Step *> steps{&mode};
+        const Input input = sq::compose::input(con, "SELECT * FROM t");
+        Inspections memory;
+        try {
+            (void)sq::compose::learn_chain(con, input, steps, memory);
+        } catch (const sq::core::StepError &error) {
+            return error.message();
+        }
+        return std::string("learned");
+    };
+    CHECK(learned(10) ==
+          "mode (step 1) writes an expression deeper than DuckDB's max_expression_depth, 10 "
+          "levels. Why: DuckDB counts the levels of each expression a stage holds against "
+          "max_expression_depth, from 5 of its own: one of this step's takes 10 levels. Fix: run "
+          "the chain on a connection with a larger limit, passed to "
+          "sq.set_config(connection=...) after SET max_expression_depth = 20.");
+    CHECK(learned(11) == "learned");
+
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE TABLE t AS " + std::string(sortable))->HasError());
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 7")->HasError());
+    const Input input = sq::compose::input(con, "SELECT * FROM t");
+    // lowest reads the text columns, of which t has none: its stage passes
+    // x and y on, each a column alone.
+    const Lowest lowest("lowest");
+    const std::vector<const sq::step::Step *> steps{&lowest};
+    const std::vector<Values> values(1);
+    const auto statement = sq::compose::apply_chain(con, input, steps, values);
+    REQUIRE(statement);
+}
+
+TEST_CASE("DuckDB's planner refusing a tree too deep at a lowered setting is the setting's",
+          "[compose][runs][depth]") {
+    // The modes of x and y, a union, at max_expression_depth 11: DuckDB's
+    // logical planner, which counts its operators, refuses the tree, past
+    // sqlearn's own count: the refusal names the setting.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("CREATE TABLE t AS " + std::string(sortable))->HasError());
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 11")->HasError());
+    const Learner modes("modes", {{"mode", [](const Field &x) {
+                                       return agg_of("mode", sq::expr::column(x.name));
+                                   }}});
+    const std::vector<const sq::step::Step *> steps{&modes};
+    const Input input = sq::compose::input(con, "SELECT * FROM t");
+    Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the chain learned");
+    } catch (const sq::core::StepError &error) {
+        FAIL("a step was blamed: " << error.message());
+    } catch (const sq::core::UserError &error) {
+        CHECK(error.message().starts_with(
+            "DuckDB refused the statement the steps build while binding or planning it. Why: "
+            "max_expression_depth is 11, lowered from DuckDB's default 1000, and the chain may "
+            "need more levels. DuckDB says: Parser Error: "));
     }
 }
 

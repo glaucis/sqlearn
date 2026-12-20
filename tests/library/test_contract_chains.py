@@ -13,10 +13,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+import duckdb
 import pytest
 
 import sqlearn as sq
-from sqlearn.errors import SqlearnWarning, StepError
+from sqlearn.errors import InternalError, SqlearnError, SqlearnWarning, StepError
 from tests.library._contract import (
     assert_refused,
     assert_same_rows,
@@ -26,6 +27,13 @@ from tests.library._contract import (
     fresh_session,  # noqa: F401 - autouse fixture
     make,
     relation,
+)
+
+# Chains here are often deeper than a thread of a 1 MiB stack reads (about
+# 40 levels, `engine._small_stack_levels()`): the warning of a relation that
+# deep is asserted where it is the behaviour tested, and ignored elsewhere.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:the relation apply hands back:sqlearn.errors.SqlearnWarning"
 )
 
 
@@ -344,7 +352,9 @@ def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
     holds what the stack really takes). Break: a bound looser than the
     stack: the process ends."""
     steps = deepest_allowed()
-    assert steps > 50
+    # The bound's own depth for a 1 MiB thread, the input and DuckDB's two
+    # levels beyond aside, with the same room as the warning's.
+    assert steps >= engine._small_stack_levels() - 3 - 8
     chain = [Plus(["a"]) for _ in range(steps)]
 
     def work() -> object:
@@ -405,7 +415,7 @@ def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
     # DuckDB's two levels beyond), so `WARNED_FROM - 3` steps first warn;
     # the warning may start a few levels under the bound (its margin for a
     # thread's guard page and start-up frames, `small_stack_spent`, 32 KiB,
-    # about 4 levels at 7.5 KiB a level): 8 steps is that with room.
+    # about 3 levels at 12 KiB a level): 8 steps is that with room.
     assert steps - 8 <= WARNED_FROM - 3
 
 
@@ -704,3 +714,34 @@ def test_one_step_learned_again_alone_is_applied_with_its_new_values():
             (-2.0, 20.0, "oslo"),
         ]
     )
+
+
+@pytest.mark.parametrize(
+    ("make", "limit"),
+    [
+        (lambda: sq.scale.standard(center="median"), 15),
+        (lambda: sq.impute(value="mode"), 10),
+        (lambda: sq.impute(value="mode"), 11),
+    ],
+    ids=["median scaler at 15", "mode imputer at 10", "mode imputer at 11"],
+)
+def test_a_lowered_max_expression_depth_is_never_sqlearns_bug(make, limit):
+    """A built-in step whose stages are deeper than a lowered, legal
+    max_expression_depth is refused naming the setting, as sqlearn counts it
+    or, past its count (DuckDB's planner), as DuckDB refused it: never an
+    InternalError. Break: DuckDB's refusal blamed on the step's SQL."""
+    con = duckdb.connect()
+    try:
+        con.execute(f"SET max_expression_depth = {limit}")
+        sq.set_config(connection=con)
+        data = con.sql(
+            "SELECT * FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (NULL, 5.0), "
+            "(3.0, 7.0)) t(x, y)"
+        )
+        with pytest.raises(SqlearnError) as raised:
+            make().learn(data).apply(data, out="numpy")
+        assert not isinstance(raised.value, InternalError)
+        assert "max_expression_depth" in str(raised.value)
+    finally:
+        sq.set_config(connection=None)
+        con.close()
