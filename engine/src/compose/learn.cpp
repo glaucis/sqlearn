@@ -851,27 +851,84 @@ std::vector<const duckdb::ParsedExpression *> expressions_of(const duckdb::Selec
     return roots;
 }
 
-/// Return the most edges from a root to a node of an expression, walked with
-/// an explicit stack (ADR 0098): lambda bodies, window partitions and
-/// orders, every child.
+/// The lambda parameters a part of an expression sees: those of the
+/// lambdas around it, each scope pointing at the one outside it.
+struct LambdaScope {
+    /// The scope outside, `no_scope` for none.
+    std::size_t outside;
+    /// The parameters this lambda names.
+    duckdb::identifier_set_t names;
+};
+
+/// No lambda around.
+constexpr std::size_t no_scope = static_cast<std::size_t>(-1);
+
+/// Return the levels DuckDB's expression binder adds below a column
+/// reference: as many as its names when its first names a parameter of a
+/// lambda around it (`e` one, `e.i` two: DuckDB binds the reference again as
+/// the parameter's, then each field), none for any other.
+/// @param ref The reference.
+/// @param scopes Every scope.
+/// @param scope The innermost around it.
+/// @return The levels.
+std::size_t parameter_levels(const duckdb::ColumnRefExpression &ref,
+                             const std::vector<LambdaScope> &scopes, std::size_t scope) {
+    const auto &names = ref.ColumnNames();
+    for (std::size_t at = scope; at != no_scope; at = scopes.at(at).outside) {
+        if (scopes.at(at).names.contains(names.front())) {
+            return names.size();
+        }
+    }
+    return 0;
+}
+
+/// Return the most levels an expression takes below its root, walked with
+/// an explicit stack (ADR 0098): every edge to a child is one, window
+/// partitions and orders among them; a lambda's body is bound with no
+/// check of the lambda's own (`BindExpression(LambdaExpression &, ...)`),
+/// one level below the function holding it, as the lambda; a reference to
+/// a lambda's parameter adds a level a name (`parameter_levels`). Measured
+/// against DuckDB's refusals of each shape.
 /// @param root The expression.
-/// @return The edges; 0 for a lone node.
+/// @return The levels; 0 for a lone node.
 std::size_t expression_depth(const duckdb::ParsedExpression &root) {
+    struct Part {
+        const duckdb::ParsedExpression *node;
+        std::size_t depth;
+        std::size_t scope;
+    };
     std::size_t deepest = 0;
-    std::vector<std::pair<const duckdb::ParsedExpression *, std::size_t>> stack{{&root, 0}};
+    std::vector<LambdaScope> scopes;
+    std::vector<Part> stack{{.node = &root, .depth = 0, .scope = no_scope}};
     while (!stack.empty()) {
-        const auto [node, depth] = stack.back();
+        const Part part = stack.back();
         stack.pop_back();
-        deepest = std::max(deepest, depth);
-        if (node->GetExpressionClass() == duckdb::ExpressionClass::LAMBDA) {
+        deepest = std::max(deepest, part.depth);
+        if (part.node->GetExpressionClass() == duckdb::ExpressionClass::COLUMN_REF) {
+            deepest = std::max(deepest,
+                               part.depth +
+                                   parameter_levels(part.node->Cast<duckdb::ColumnRefExpression>(),
+                                                    scopes, part.scope));
+            continue;
+        }
+        if (part.node->GetExpressionClass() == duckdb::ExpressionClass::LAMBDA) {
             // DuckDB binds a lambda's body, never its parameters as
             // expressions.
-            stack.emplace_back(&node->Cast<duckdb::LambdaExpression>().Right(), depth + 1);
+            const auto &lambda = part.node->Cast<duckdb::LambdaExpression>();
+            LambdaScope scope{.outside = part.scope, .names = {}};
+            std::string json;
+            for (const auto &parameter : lambda.ExtractColumnRefExpressions(json)) {
+                scope.names.insert(
+                    parameter.get().Cast<duckdb::ColumnRefExpression>().GetColumnName());
+            }
+            scopes.push_back(std::move(scope));
+            stack.push_back(
+                {.node = &lambda.Right(), .depth = part.depth, .scope = scopes.size() - 1});
             continue;
         }
         duckdb::ParsedExpressionIterator::EnumerateChildren(
-            *node, [&stack, depth](const duckdb::ParsedExpression &child) {
-                stack.emplace_back(&child, depth + 1);
+            *part.node, [&stack, part](const duckdb::ParsedExpression &child) {
+                stack.push_back({.node = &child, .depth = part.depth + 1, .scope = part.scope});
             });
     }
     return deepest;
@@ -893,12 +950,11 @@ std::size_t select_levels(const duckdb::QueryNode &node) {
 /// Return the levels the deepest expression of a stage takes in DuckDB's
 /// expression binder, its selects inside FROM subqueries, joins and set
 /// operations each counted from DuckDB's start, as it binds each in a
-/// binder of its own. Never under DuckDB's count on any shape probed (every
-/// max_expression_depth from 8 to 45 on chains of sorting and mode stages),
-/// over it by a level on some (the sort's quantiles: 21 where DuckDB counts
-/// 20), so a limit at that one level is refused a level early; a refusal
-/// this count misses (a newer DuckDB's) is the setting's
-/// (`refuse_failed`).
+/// binder of its own. DuckDB's own count on every shape probed (every
+/// max_expression_depth from 8 to 45 on chains of sorting and mode stages;
+/// the sort's quantiles 20 levels, refused at 20 and learned at 21); a
+/// refusal this count misses (a newer DuckDB's) is the setting's when the
+/// statement binds at DuckDB's default (`refuse_failed`).
 /// @param node The stage's query.
 /// @return The levels.
 std::size_t expression_levels(const duckdb::QueryNode &node) {
@@ -1053,39 +1109,44 @@ void Stages::pass_on(const Placed &placed, const std::vector<std::string> &gone)
 
 step::Schema Stages::bind(duckdb::Connection &con, const Frame &before, const step::Schema &schema,
                           std::size_t mark, const Placed &placed) const {
-    // The data before, as typed NULLs and no row: binding the new stages
-    // reads none of the stages before them.
-    std::vector<expr::Tree> nulls;
-    nulls.reserve(schema.size());
-    for (std::size_t at = 0; at < schema.size(); ++at) {
-        nulls.push_back(named(duckdb::make_uniq<duckdb::CastExpression>(
-                                  schema.at(at).type, expr::constant(duckdb::Value())),
-                              before.held.at(at)));
-    }
-    if (nulls.empty()) {
-        // A select holds at least one column; no stage reads this one.
-        nulls.push_back(named(expr::constant(duckdb::Value()), "__sqlearn_none"));
-    }
-    duckdb::CommonTableExpressionMap map;
-    map.map.insert(
-        duckdb::Identifier(before.stage),
-        stage_of(select(std::move(nulls), duckdb::make_uniq<duckdb::EmptyTableRef>()), false));
-    for (std::size_t at = 0; const auto &[name, info] : ctes_.map) {
-        if (at++ >= mark) {
-            map.map.insert(name, info->Copy());
+    // The statement, built again only for a refusal, which may bind it
+    // again (`refuse_failed`).
+    const auto build = [&] {
+        // The data before, as typed NULLs and no row: binding the new stages
+        // reads none of the stages before them.
+        std::vector<expr::Tree> nulls;
+        nulls.reserve(schema.size());
+        for (std::size_t at = 0; at < schema.size(); ++at) {
+            nulls.push_back(named(duckdb::make_uniq<duckdb::CastExpression>(
+                                      schema.at(at).type, expr::constant(duckdb::Value())),
+                                  before.held.at(at)));
         }
-    }
-    std::vector<expr::Tree> star;
-    star.push_back(duckdb::make_uniq<duckdb::StarExpression>());
-    auto node = select(std::move(star), stage_ref(frame_.stage));
-    node->cte_map = std::move(map);
-    auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
-    statement->node = std::move(node);
+        if (nulls.empty()) {
+            // A select holds at least one column; no stage reads this one.
+            nulls.push_back(named(expr::constant(duckdb::Value()), "__sqlearn_none"));
+        }
+        duckdb::CommonTableExpressionMap map;
+        map.map.insert(
+            duckdb::Identifier(before.stage),
+            stage_of(select(std::move(nulls), duckdb::make_uniq<duckdb::EmptyTableRef>()), false));
+        for (std::size_t at = 0; const auto &[name, info] : ctes_.map) {
+            if (at++ >= mark) {
+                map.map.insert(name, info->Copy());
+            }
+        }
+        std::vector<expr::Tree> star;
+        star.push_back(duckdb::make_uniq<duckdb::StarExpression>());
+        auto node = select(std::move(star), stage_ref(frame_.stage));
+        node->cte_map = std::move(map);
+        auto statement = duckdb::make_uniq<duckdb::SelectStatement>();
+        statement->node = std::move(node);
+        return statement;
+    };
     // Bound, never prepared: a prepared statement is a query of DuckDB's,
     // which its log and its catalogue's transactions count.
     duckdb::StatementSignature bound;
     try {
-        bound = con.context->BindStatement(std::move(statement));
+        bound = con.context->BindStatement(build());
     } catch (const duckdb::InterruptException &) {
         throw;
     } catch (const std::bad_alloc &) {
@@ -1095,7 +1156,7 @@ step::Schema Stages::bind(duckdb::Connection &con, const Frame &before, const st
         if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        refuse_failed(placed, error, false, con.context.get());
+        refuse_failed(placed, error, false, con.context.get(), build().get());
     }
     const auto &types = bound.types;
     step::Schema out;
@@ -2133,7 +2194,7 @@ void diagnose_run(const FailedRun &failed) {
     });
     if (failure) {
         refuse_failed(placed_at(failed.steps, failure->index, failure->schema), failure->error,
-                      failure->running, failed.con->context.get());
+                      failure->running, failed.con->context.get(), failure->statement.get());
     }
 }
 

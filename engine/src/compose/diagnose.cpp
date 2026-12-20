@@ -22,21 +22,22 @@
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
-#include "duckdb/main/setting_info.hpp"
 #include "duckdb/main/settings.hpp"
+#include "duckdb/main/user_settings.hpp"
 #include "duckdb/parser/parsed_expression.hpp" // IWYU pragma: keep
 #include "duckdb/parser/query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
+#include "duckdb/parser/sql_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
 #include <format>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
@@ -82,8 +83,11 @@ std::optional<Failure> attempt(duckdb::Connection &con,
     } catch (const std::bad_alloc &) {
         throw;
     } catch (const std::exception &refused) {
-        return Failure{
-            .index = 0, .error = duckdb::ErrorData(refused), .running = false, .schema = {}};
+        return Failure{.index = 0,
+                       .error = duckdb::ErrorData(refused),
+                       .running = false,
+                       .schema = {},
+                       .statement = {}};
     }
     const auto result = con.Query(std::move(statement));
     if (result->HasError()) {
@@ -91,8 +95,11 @@ std::optional<Failure> attempt(duckdb::Connection &con,
             // The flag the failing task left, cleared as `run_statement` does.
             con.context->ClearInterrupt();
         }
-        return Failure{
-            .index = 0, .error = result->GetErrorObject(), .running = true, .schema = {}};
+        return Failure{.index = 0,
+                       .error = result->GetErrorObject(),
+                       .running = true,
+                       .schema = {},
+                       .statement = {}};
     }
     return std::nullopt;
 }
@@ -252,6 +259,9 @@ std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
     for (std::size_t index = 0; index < count; ++index) {
         Probe probe = probes(index);
         for (auto &statement : probe.statements) {
+            // Kept for the refusal, which may bind it again (a failure's
+            // path alone: the reruns are the diagnosis).
+            auto kept = statement->Copy();
             auto failed = attempt(con, std::move(statement));
             if (!failed) {
                 continue;
@@ -264,6 +274,9 @@ std::optional<Failure> first_failing(duckdb::Connection &con, std::size_t count,
             }
             failed->index = index;
             failed->schema = std::move(probe.schema);
+            failed->statement =
+                duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+                    std::move(kept));
             return failed;
         }
     }
@@ -326,42 +339,96 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement) {
 
 namespace {
 
-/// Refuse a statement DuckDB refused while binding or planning it (a binder's
-/// or a parser's error) on a connection whose
-/// `max_expression_depth` is lowered from DuckDB's default, naming the
-/// setting: a depth DuckDB counts in ways sqlearn's own count may not follow
-/// (a newer DuckDB's), never a step's SQL nor sqlearn's bug. Reads the
-/// setting and the error's type alone, never its text.
+/// The connection's `max_expression_depth` at DuckDB's default while it
+/// lives, put back as it was on every way out (set on the connection, or
+/// not, so read from the instance's). Set on the connection's own settings,
+/// never by a statement: no statement runs, so neither #115's settings
+/// generation nor DuckDB's global settings version moves, and the setting
+/// is back before anything reads it again.
+class AtDefaultDepth {
+public:
+    /// Set the default.
+    /// @param context The connection.
+    explicit AtDefaultDepth(duckdb::ClientContext &context)
+        : settings_(context.config.user_settings),
+          held_(settings_.IsSet(duckdb::MaxExpressionDepthSetting::SettingIndex)) {
+        if (held_) {
+            (void)context.TryGetCurrentSetting(
+                duckdb::Identifier(duckdb::MaxExpressionDepthSetting::Name), was_);
+        }
+        settings_.SetUserSetting(
+            duckdb::MaxExpressionDepthSetting::SettingIndex,
+            duckdb::Value::UBIGINT(std::stoull(duckdb::MaxExpressionDepthSetting::DefaultValue)));
+    }
+    AtDefaultDepth(const AtDefaultDepth &) = delete;
+    AtDefaultDepth &operator=(const AtDefaultDepth &) = delete;
+    AtDefaultDepth(AtDefaultDepth &&) = delete;
+    AtDefaultDepth &operator=(AtDefaultDepth &&) = delete;
+    /// Put the setting back: its slot exists since the constructor, so
+    /// nothing is allocated.
+    ~AtDefaultDepth() {
+        if (held_) {
+            settings_.SetUserSetting(duckdb::MaxExpressionDepthSetting::SettingIndex,
+                                     std::move(was_));
+        } else {
+            settings_.ClearSetting(duckdb::MaxExpressionDepthSetting::SettingIndex);
+        }
+    }
+
+private:
+    duckdb::LocalUserSettings &settings_;
+    bool held_;
+    duckdb::Value was_;
+};
+
+/// Refuse a statement DuckDB refused while binding it (a binder's error, or
+/// a parser's: `BindStatement` makes the logical plan too, whose planner
+/// refuses a tree too deep as a parser's error) on a connection whose
+/// `max_expression_depth` is lowered from DuckDB's default, when the same
+/// statement binds at the default: the refusal is then the setting's (a
+/// depth DuckDB counts in ways sqlearn's own count may not follow), never a
+/// step's SQL nor sqlearn's bug. Only after a failure, never on the normal
+/// path: the statement is bound again, never run. Reads the setting and the
+/// error's type alone, never its text.
 /// @param error DuckDB's error.
-/// @param running Whether it failed while running (a plan is made when the
-///     statement runs, so either phase).
 /// @param context The connection, if known.
-/// @throws core::UserError When the error is a binder's or a parser's and
-///     the setting lowered.
-void refuse_lowered_depth(const duckdb::ErrorData &error, bool running,
-                          duckdb::ClientContext *context) {
-    // DuckDB's binder refuses an expression too deep, and its logical
-    // planner a tree too deep as a parser's error; a tree sqlearn built
-    // parses nothing, so either is a depth DuckDB counted.
-    (void)running;
-    if (context == nullptr || (error.Type() != duckdb::ExceptionType::BINDER &&
-                               error.Type() != duckdb::ExceptionType::PARSER)) {
-        return;
+/// @param statement The statement refused, if known.
+/// @return The error to blame the step for: DuckDB's at the default when the
+///     statement fails there too, else `error`.
+/// @throws core::UserError When the statement binds at DuckDB's default.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws std::bad_alloc When memory ran out.
+duckdb::ErrorData refuse_lowered_depth(const duckdb::ErrorData &error,
+                                       duckdb::ClientContext *context,
+                                       const duckdb::SelectStatement *statement) {
+    if (context == nullptr || statement == nullptr ||
+        (error.Type() != duckdb::ExceptionType::BINDER &&
+         error.Type() != duckdb::ExceptionType::PARSER)) {
+        return error;
     }
-    duckdb::Value set;
-    if (!context->TryGetCurrentSetting(duckdb::Identifier(duckdb::MaxExpressionDepthSetting::Name),
-                                       set)) {
-        return;
-    }
-    const auto limit = set.GetValue<std::uint64_t>();
+    const auto limit = duckdb::Settings::Get<duckdb::MaxExpressionDepthSetting>(*context);
     const auto standard = std::stoull(duckdb::MaxExpressionDepthSetting::DefaultValue);
     if (limit >= standard) {
-        return;
+        return error;
+    }
+    try {
+        const AtDefaultDepth deeper(*context);
+        (void)context->BindStatement(statement->Copy());
+    } catch (const duckdb::InterruptException &) {
+        throw;
+    } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const std::exception &again) {
+        duckdb::ErrorData refused(again);
+        if (refused.Type() == duckdb::ExceptionType::INTERRUPT) {
+            throw duckdb::InterruptException();
+        }
+        return refused;
     }
     throw core::UserError(
         "DuckDB refused the statement the steps build while binding or planning it.",
         std::format("max_expression_depth is {}, lowered from DuckDB's default {}, and the chain "
-                    "may need more levels. DuckDB says: {}",
+                    "needs more levels: it binds at the default. DuckDB says: {}",
                     limit, standard, first_line(error)),
         std::format("SET max_expression_depth higher (DuckDB's default is {}) on the connection "
                     "passed to sq.set_config(connection=...), or learn a shorter chain.",
@@ -371,15 +438,18 @@ void refuse_lowered_depth(const duckdb::ErrorData &error, bool running,
 } // namespace
 
 void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running,
-                   duckdb::ClientContext *context) {
-    refuse_lowered_depth(error, running, context);
+                   duckdb::ClientContext *context, const duckdb::SelectStatement *statement) {
+    // A statement that bound and then failed while running passed every
+    // depth DuckDB checks at the connection's setting: never the setting's.
+    const duckdb::ErrorData blamed =
+        running ? error : refuse_lowered_depth(error, context, statement);
     const bool built_in = placed.step != nullptr && placed.step->built_in();
     // A built-in step failing on the data's values is the user's data not
     // suiting it; any other failure of its SQL is sqlearn's bug.
-    if (built_in && !(running && of_the_data(error))) {
-        refuse_built_in(placed, error);
+    if (built_in && !(running && of_the_data(blamed))) {
+        refuse_built_in(placed, blamed);
     }
-    const std::string says = std::format("DuckDB says: {}", first_line(error));
+    const std::string says = std::format("DuckDB says: {}", first_line(blamed));
     if (running) {
         throw core::StepError(
             std::format("{} (step {}) fails while running.", placed.name, placed.position), says,
@@ -390,7 +460,7 @@ void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool ru
     }
     // DuckDB names a column it cannot find in the error's own facts, not
     // only in its text (BinderException::ColumnNotFound).
-    const auto &facts = error.ExtraInfo();
+    const auto &facts = blamed.ExtraInfo();
     const auto subtype = facts.find("error_subtype");
     const auto column = facts.find("name");
     if (subtype != facts.end() && subtype->second == "COLUMN_NOT_FOUND" && column != facts.end()) {
@@ -444,7 +514,8 @@ void diagnose_apply(duckdb::Connection &con, const Input &input,
                        .name = step.name(),
                        .columns = {},
                        .schema = std::move(schema)},
-                      failure->error, failure->running, con.context.get());
+                      failure->error, failure->running, con.context.get(),
+                      failure->statement.get());
     }
 }
 

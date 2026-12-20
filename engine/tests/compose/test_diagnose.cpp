@@ -28,12 +28,19 @@
 #include "duckdb/execution/expression_executor_state.hpp"
 #include "duckdb/function/function.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/main/settings.hpp"
+#include "duckdb/main/user_settings.hpp"
 #include "duckdb/parser/expression/cast_expression.hpp"
 #include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
+#include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/parser_options.hpp"
+#include "duckdb/parser/sql_statement.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -959,6 +966,116 @@ TEST_CASE("the input is read whole when a step's columns cannot be asked over it
     const StepError failed = refusal(con, words, {&broken, &shaped, &unasked});
     CHECK(std::string(failed.what()) == "broken (step 1) fails while running.");
     CHECK(failed.position() == 1);
+}
+
+namespace {
+
+/// Parse one select.
+/// @param sql Its text.
+/// @return It.
+duckdb::unique_ptr<duckdb::SelectStatement> parsed(const std::string &sql) {
+    duckdb::Parser parser(duckdb::ParserOptions::Builtin());
+    parser.ParseQuery(sql);
+    return duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+        std::move(parser.statements.at(0)));
+}
+
+/// Return DuckDB's refusal of a statement bound on a connection.
+/// @param con The connection.
+/// @param statement The statement, which DuckDB must refuse.
+/// @return The refusal.
+duckdb::ErrorData refusal(duckdb::Connection &con, const duckdb::SelectStatement &statement) {
+    try {
+        (void)con.context->BindStatement(statement.Copy());
+    } catch (const std::exception &refused) {
+        return duckdb::ErrorData(refused);
+    }
+    FAIL("DuckDB bound the statement");
+    return {};
+}
+
+/// Return whether the connection holds max_expression_depth of its own,
+/// and its value as the connection reads it.
+std::pair<bool, std::uint64_t> depth_setting(duckdb::Connection &con) {
+    duckdb::Value set;
+    (void)con.context->TryGetCurrentSetting(duckdb::Identifier("max_expression_depth"), set);
+    return {
+        con.context->config.user_settings.IsSet(duckdb::MaxExpressionDepthSetting::SettingIndex),
+        set.GetValue<std::uint64_t>()};
+}
+
+/// Check the net for a lowered max_expression_depth on a connection where
+/// `set` lowered it to 20: 1 + 1 + ... nested 30 deep, which DuckDB's
+/// binder refuses at 20 and binds at its default, is the setting's; a
+/// statement reading a column nobody has fails at both, the step's own
+/// refusal, or a built-in step's sqlearn's bug. The setting is put back as
+/// it was after each.
+void check_lowered_depth(const char *set) {
+    std::string deep = "1";
+    for (int at = 0; at < 30; ++at) {
+        deep.insert(0, "(");
+        deep += " + 1)";
+    }
+    const auto too_deep = parsed("SELECT " + deep + " AS x");
+    const auto missing = parsed("SELECT nope FROM (SELECT 1 AS x)");
+    const Applying users("users", {"x"}, Applying::Gives::same, false);
+    const Applying built("built", {"x"}, Applying::Gives::same, true);
+    const auto placed = [](const Applying &step) {
+        return sq::compose::Placed{
+            .step = &step, .position = 2, .name = step.name(), .columns = {"x"}, .schema = {}};
+    };
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query(set)->HasError());
+    const auto before = depth_setting(con);
+    REQUIRE(before.second == 20);
+
+    const duckdb::ErrorData deep_refused = refusal(con, *too_deep);
+    REQUIRE(deep_refused.Type() == duckdb::ExceptionType::BINDER);
+    for (const Applying *step : {&users, &built}) {
+        try {
+            sq::compose::refuse_failed(placed(*step), deep_refused, false, con.context.get(),
+                                       too_deep.get());
+        } catch (const sq::core::UserError &error) {
+            CHECK(error.message().starts_with(
+                "DuckDB refused the statement the steps build while binding or planning it. "
+                "Why: max_expression_depth is 20, lowered from DuckDB's default 1000, and the "
+                "chain needs more levels: it binds at the default. DuckDB says: Binder Error: "
+                "Max expression depth limit of 20 exceeded."));
+        } catch (const std::exception &error) {
+            FAIL("not the setting's: " << error.what());
+        }
+        CHECK(depth_setting(con) == before);
+    }
+
+    const duckdb::ErrorData missing_refused = refusal(con, *missing);
+    try {
+        sq::compose::refuse_failed(placed(users), missing_refused, false, con.context.get(),
+                                   missing.get());
+    } catch (const StepError &error) {
+        CHECK(std::string(error.what()) ==
+              "users (step 2) reads column 'nope', which is not in the data reaching it.");
+    }
+    CHECK(depth_setting(con) == before);
+    try {
+        sq::compose::refuse_failed(placed(built), missing_refused, false, con.context.get(),
+                                   missing.get());
+    } catch (const sq::core::UserError &error) {
+        FAIL("a built-in step's own bug was the user's: " << error.message());
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what()).starts_with("built (step 2) is a built-in step"));
+    }
+    CHECK(depth_setting(con) == before);
+}
+
+} // namespace
+
+TEST_CASE("a refusal at a lowered max_expression_depth is the setting's only when the statement "
+          "binds at DuckDB's default",
+          "[compose][diagnose][depth]") {
+    // Lowered on the connection, and for every connection (none of its own).
+    check_lowered_depth("SET max_expression_depth = 20");
+    check_lowered_depth("SET GLOBAL max_expression_depth = 20");
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

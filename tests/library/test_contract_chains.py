@@ -30,7 +30,7 @@ from tests.library._contract import (
 )
 
 # Chains here are often deeper than a thread of a 1 MiB stack reads (about
-# 40 levels, `engine._small_stack_levels()`): the warning of a relation that
+# 100 levels in release, `engine._small_stack_levels()`): the warning of a relation that
 # deep is asserted where it is the behaviour tested, and ignored elsewhere.
 pytestmark = pytest.mark.filterwarnings(
     "ignore:the relation apply hands back:sqlearn.errors.SqlearnWarning"
@@ -415,8 +415,8 @@ def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
     # DuckDB's two levels beyond), so `WARNED_FROM - 3` steps first warn;
     # the warning may start a few levels under the bound (its margin for a
     # thread's guard page and start-up frames, `small_stack_spent`, 32 KiB,
-    # about 3 levels at 12 KiB a level): 8 steps is that with room.
-    assert steps - 8 <= WARNED_FROM - 3
+    # about 7 levels at 5 KiB a level): 10 steps is that with room.
+    assert steps - 10 <= WARNED_FROM - 3
 
 
 @pytest.mark.parametrize("out", ["numpy", "file"])
@@ -493,12 +493,14 @@ class Sorting(sq.Step):
 def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
     """Prints the facts the stack's constants rest on, for the place and
     build it runs in: the main thread's stack left, and the deepest a
-    thread of a 16 MiB stack went at two lengths (static steps
+    thread of a 16 MiB stack went at three lengths or more (static steps
     learned, steps learning in a row learned, a lazy relation read, and the
     same for steps learning a median, an interquartile range and a mode,
-    whose stages nest subqueries), with
-    each one's cost a level and fixed cost. Asserts only what holds
-    anywhere: each cost is known and grows with the chain."""
+    whose stages nest subqueries), with the cost a step between each two
+    lengths and the fixed cost left at the longest: DuckDB's fixed costs
+    grow and then saturate, so the slope between the two longest lengths is
+    the levels' own. Asserts only what holds anywhere: each cost is known
+    and grows with the chain."""
     left = engine._stack_left()
     assert left is not None
     source = numbers()
@@ -518,39 +520,48 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
         return cast("int", reached)
 
     lines = [f"[stack] main thread: {left} bytes left ({left >> 10} KiB)"]
-    measured: list[tuple[str, int, int]] = []
-    # The read under the warning's depth; the learns longer, where the
-    # levels outgrow DuckDB's fixed cost.
-    for name, measure, short, long in [
-        ("learn, static steps", lambda steps: learned(Plus, steps), 40, 120),
+    measured: list[tuple[str, list[int]]] = []
+    # Long enough that the levels outgrow DuckDB's fixed costs, short
+    # enough for a 16 MiB thread and the learn's time (#131: steps learning
+    # in a row learn super-linearly).
+    for name, measure, lengths in [
+        ("learn, static steps", lambda steps: learned(Plus, steps), [40, 120, 240]),
         (
             "learn, steps learning in a row",
             lambda steps: learned(Learning, steps),
-            40,
-            120,
+            [40, 80, 120],
         ),
-        ("read of a lazy relation", read, 20, 55),
-        ("learn, sorting steps", lambda steps: learned(Sorting, steps), 4, 12),
+        ("read of a lazy relation", read, [20, 55, 100, 200, 300]),
+        ("learn, sorting steps", lambda steps: learned(Sorting, steps), [4, 12, 24]),
         (
             "read of a lazy relation of sorting steps",
             lambda steps: read(steps, Sorting),
-            20,
-            55,
+            # Learned first, about 12 levels a step: 83 steps reach
+            # max_expression_depth's 1000.
+            [20, 40, 60, 80],
         ),
     ]:
-        low, high = measure(short), measure(long)
-        measured.append((name, low, high))
-        step = (high - low) / (long - short)
+        reached = [measure(steps) for steps in lengths]
+        measured.append((name, reached))
+        totals = ", ".join(
+            f"{used} at {steps}" for steps, used in zip(lengths, reached, strict=True)
+        )
+        slopes = ", ".join(
+            f"{(reached[at + 1] - reached[at]) / (lengths[at + 1] - lengths[at]):.0f} "
+            f"({lengths[at]} to {lengths[at + 1]})"
+            for at in range(len(lengths) - 1)
+        )
+        last = (reached[-1] - reached[-2]) / (lengths[-1] - lengths[-2])
         lines.append(
-            f"[stack] {name}: {low} bytes at {short} steps, {high} at {long}; "
-            f"{step:.0f} bytes a step, {low - short * step:.0f} fixed"
+            f"[stack] {name}: bytes {totals} steps; bytes a step {slopes}; "
+            f"{reached[-1] - lengths[-1] * last:.0f} fixed at the longest"
         )
     with capsys.disabled():
         sys.stdout.write("\n" + "\n".join(lines) + "\n")
     # Asserted after the facts are printed, so a place that measures no
     # growth still shows its numbers.
-    for name, low, high in measured:
-        assert high > low > 0, name
+    for name, reached in measured:
+        assert reached[-1] > reached[0] > 0, name
 
 
 THREE_HUNDRED_LEARNING = """

@@ -20,6 +20,9 @@
 #include <cstddef>
 #include <exception>
 #include <functional>
+// std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
+// counts it used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
 #include <optional>
 #include <string>
 #include <utility>
@@ -115,6 +118,9 @@ struct Failure {
     duckdb::ErrorData error;
     bool running = false;
     step::Schema schema;
+    /// The statement that failed, as built, for `refuse_failed` to bind
+    /// again; none from `attempt` itself.
+    duckdb::unique_ptr<duckdb::SelectStatement> statement;
 };
 
 /// What step `k` (from 0) adds to the chain cut short after it: the
@@ -186,17 +192,26 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement);
 /// @param placed The step; the columns it reads are asked of it, from the
 ///     columns reaching it, when none are given.
 /// @param error DuckDB's error.
-/// @param running Whether it failed while running, else while binding.
+/// @param running Whether it failed while running, else while binding (or
+///     planning, which `BindStatement` does too).
 /// @throws core::StepError For a user's step, or a built-in step's failure
 ///     on the data's values, naming it and its position.
 /// @throws core::Error For any other failure of a built-in step
 ///     (`step::Step::built_in`).
-/// @param context The connection the statement was bound on, if known: when
-///     DuckDB refused it while binding and its `max_expression_depth` is
-///     lowered from DuckDB's default, the refusal names the setting, never a
-///     step's SQL nor sqlearn's bug (`refuse_lowered_depth`).
+/// @param context The connection the statement was bound on, if known.
+/// @param statement The statement DuckDB refused, if known: when DuckDB
+///     refused it while binding (a binder's error, or its logical planner's
+///     as a parser's) at a `max_expression_depth` lowered from DuckDB's
+///     default, it is bound again, at the default, on `context` (the
+///     setting put back after, on every way out; never run): when it binds
+///     there, the refusal names the setting, never a step's SQL nor
+///     sqlearn's bug; when it fails there too, the step is blamed for that
+///     failure (`refuse_lowered_depth`).
 /// @throws core::UserError For that refusal.
+/// @throws duckdb::InterruptException When the connection is interrupted
+///     while the statement is bound again.
 [[noreturn]] void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool running,
-                                duckdb::ClientContext *context = nullptr);
+                                duckdb::ClientContext *context = nullptr,
+                                const duckdb::SelectStatement *statement = nullptr);
 
 } // namespace sq::compose

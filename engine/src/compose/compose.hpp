@@ -407,69 +407,50 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // within the other, from which every bound of sqlearn's on the stack follows
 // (#132; ADR 0103): `stack_per_level` a level of the statement's depth
 // (`depth_of`), `stack_reserve` for the rest (the caller's frames, DuckDB's
-// planning and execution, a learn statement's own). Measured 2026-12-18 with
+// planning and execution, a learn statement's own). Measured with
 // `memory::deepest_on_a_stack`, the deepest a thread of a 16 MiB stack went,
-// at two chain lengths (`test_contract_chains.py` and `test_apply.cpp` print
-// them on each place):
+// at three lengths or more (`test_contract_chains.py`, `test_runs.cpp` and
+// `test_apply.cpp` print them on each place).
 //
-//   place, build                   a level    fixed
-//   macOS arm64, release (C++)     3,232 B    the apply statement's bind,
-//                                             about 10 KB
-//   macOS arm64, dev (Python)      3,232 B    13.5 KB static steps' learn;
-//                                             264 to 335 KB a learn of
-//                                             steps learning in a row (0.8
-//                                             to 1.1 KB a level); 208 to 270
-//                                             KB a lazy relation's read
-//                                             (DuckDB's execution); the
-//                                             read 3,458 B a step at 30 and
-//                                             90 steps
-//   macOS arm64, AddressSanitizer  13,344 B   38 KB the apply statement's
-//   (C++)                                     bind
-//   Linux arm64, release (C++)     3,344 B    the apply statement's bind
-//   Linux arm64, dev (Python)      3,344 B    21 KB static steps' learn;
-//                                             407 KB a learn of steps
-//                                             learning in a row (2.3 KB a
-//                                             step, 0.8 a level); 248 KB a
-//                                             lazy relation's read
-//   Windows arm64, dev (Python,    4,506 B    20 KB static steps' learn;
-//   MSVC)                                     375 KB a learn of steps
-//                                             learning in a row (3.9 KB a
-//                                             step, 1.3 a level); 122 KB a
-//                                             lazy relation's read, 5,079 B
-//                                             a step at 30 and 80 steps;
-//                                             the main thread 1,975 KiB
-//                                             left
+// The cost is not linear in the depth: DuckDB's fixed costs grow with a
+// short chain and then saturate (on macOS a lazy relation's read grows
+// 6,496 B a step from 20 to 55 steps, 1,031 B from 55 to 100, then 2,348 and
+// 3,232 B a step to 300), so a slope of two short lengths measures the fixed
+// cost, not the level's. A level's cost is the slope between the longest
+// lengths; the bound is checked on totals, never on a slope.
 //
-// Steps learning a median, an interquartile range and a mode (stages whose
-// subqueries DuckDB binds one within the other, each counted a level by
-// `depth_of`, #126's Task 13), measured 2026-12-19 by `test_runs.cpp`'s
-// printed test, between chains of 97 and 289 levels learned and 103 and 303
-// read: macOS release 495 B a level learned (289 KB fixed), 2,816 B read
-// (135 KB); AddressSanitizer 4,998 B learned (1.52 MB fixed), 16,263 B read
-// (852 KB); every total under the bound. The Python test prints the same
-// for each place (33 KB a step of about 12 levels learned on macOS, dev).
+// Measured 2026-12-20 (#126 Task 13, fix round 4), the slope between the
+// two longest lengths, and the largest total:
 //
-// A lazy relation's read is not linear in its depth: on macOS it grows 6,496
-// B a step from 20 to 55 steps and then stays at 423 KB from 70 to 90, a
-// fixed cost of DuckDB's that saturates (the reserve's), past which the
-// binder's level takes over; a slope of two lengths depends on the lengths.
-// Every total measured, at every length and place, is under `stack_per_level`
-// times its depth plus `stack_reserve`, with a third of a level's room or
-// more to spare.
+//   place, build                   a level       largest total
+//   macOS arm64, release (C++)     3,232 B       988 KB, a read at 303
+//                                  (read, 203    levels; 432 KB a learn of
+//                                  to 303; the   24 sorting steps, 289
+//                                  apply bind)   levels
+//   macOS arm64, dev (Python)      3,232 B       983 KB, a read of 300
+//                                  (read, 200    steps; 612 KB a learn of
+//                                  to 300)       120 steps learning in a row
+//   Linux arm64, dev (Python and   3,344 B       1,032 KB, a read at 303
+//   C++)                           (the same)    levels; 686 KB a learn of
+//                                                120 steps learning in a
+//                                                row; 506 KB a learn of 12
+//                                                sorting steps (145 levels)
+//   macOS arm64, AddressSanitizer  18,944 B      5.78 MB, a read at 303
+//   (C++)                          (read, 203    levels; 2.97 MB a learn at
+//                                  to 303)       289
 //
-// Windows arm64 (dev, Python, MSVC) at #126 Task 13's round 2 (9624b716):
-// the main thread 1,976 KiB left; static steps learned 4,506 B a step (one
-// level each); steps learning in a row 4,045 B a step (three levels, so
-// 1,348 B a level), 367 KB fixed; a lazy relation's read 7,958 B a step
-// (one level each) at 20 and 55 steps, 33 KB fixed; sorting steps learned
-// 40,960 B a step (about 12 levels, so 3,413 B a level), 45 KB fixed, and
-// their lazy read 7,958 B a step.
+// Windows' numbers (dev, MSVC) at fix round 3 were of two short lengths
+// (7,958 B a step between 20 and 55 steps, 471 KB at 55: the fixed cost
+// growing); its long range is the next run's to print, and the constants
+// follow it if it is larger.
 //
-// The constants: the largest cost a level measured (7,958 B, Windows' read)
-// times about 1.5 (12 KiB), and a reserve about 1.25 times the largest fixed
-// cost measured (407 KB, Linux; Windows 375 KB); AddressSanitizer's own, its
-// largest cost a level (16,263 B, macOS's read of sorting steps) times about
-// 1.5 (24 KiB), found by the compiler's own feature test, not a flag (only
+// The constants: the largest level's cost measured over the long range
+// (3,344 B, Linux) times about 1.5 (5 KiB), and a reserve over the largest
+// total of a chain short enough that its fixed cost dominates (506 KB,
+// Linux's learn of 12 sorting steps); every total measured is under the
+// reserve plus its levels' cost, with room to spare. AddressSanitizer's
+// own, its largest level's cost over the long range (18,944 B) times about
+// 1.5 (28 KiB), found by the compiler's own feature test, not a flag (only
 // the C++ tests run sanitized: a constant covering both would refuse a 1 MiB
 // thread's chain at a handful of levels in release). MSVC's dev build
 // is AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any
@@ -485,12 +466,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 #endif
 #if defined(SQ_STACK_ADDRESS_SANITIZER)
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{24} * 1024U;
+inline constexpr std::size_t stack_per_level = std::size_t{28} * 1024U;
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
 #else
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{12} * 1024U;
+inline constexpr std::size_t stack_per_level = std::size_t{5} * 1024U;
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif

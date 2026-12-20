@@ -46,6 +46,7 @@
 #include <functional>
 // std::default_delete, the deleter of a Tree: include-what-you-use counts it
 // used, misc-include-cleaner does not.
+#include <format>
 #include <memory> // IWYU pragma: keep
 #include <optional>
 #include <span>
@@ -2370,22 +2371,34 @@ std::unique_ptr<Learner> sorting() {
 constexpr std::string_view sortable =
     "SELECT * FROM (VALUES (1.0::DOUBLE, 10.0::DOUBLE), (2.0, 20.0), (5.0, 7.0)) t(x, y)";
 
-/// A stack's cost a level, measured at two depths.
-struct Cost {
-    std::size_t low_depth;
-    std::size_t low;
-    std::size_t high_depth;
-    std::size_t high;
-    /// @return The bytes a level between the two, signed so a measurement
-    ///     that shrinks prints as it is.
-    [[nodiscard]] std::int64_t per_level() const {
-        return (static_cast<std::int64_t>(high) - static_cast<std::int64_t>(low)) /
-               (static_cast<std::int64_t>(high_depth) - static_cast<std::int64_t>(low_depth));
+/// The stack a chain took, at each of several depths.
+struct Taken {
+    std::vector<std::pair<std::size_t, std::size_t>> at; ///< depth, bytes
+    /// @return The bytes a level between the measurements `from` and the
+    ///     next, signed so a measurement that shrinks prints as it is.
+    [[nodiscard]] std::int64_t per_level(std::size_t from) const {
+        const auto &low = at.at(from);
+        const auto &high = at.at(from + 1);
+        return (static_cast<std::int64_t>(high.second) - static_cast<std::int64_t>(low.second)) /
+               (static_cast<std::int64_t>(high.first) - static_cast<std::int64_t>(low.first));
     }
-    /// @return The bytes left over at the lower depth, signed.
+    /// @return What the longest measurement leaves past the last slope.
     [[nodiscard]] std::int64_t fixed() const {
-        return static_cast<std::int64_t>(low) -
-               (per_level() * static_cast<std::int64_t>(low_depth));
+        const auto &last = at.back();
+        return static_cast<std::int64_t>(last.second) -
+               (per_level(at.size() - 2) * static_cast<std::int64_t>(last.first));
+    }
+    /// @return Each measurement and each slope, as a line.
+    [[nodiscard]] std::string text() const {
+        std::string out;
+        for (const auto &[depth, bytes] : at) {
+            out += std::format("{} bytes at depth {}; ", bytes, depth);
+        }
+        for (std::size_t from = 0; from + 1 < at.size(); ++from) {
+            out += std::format("{} a level ({} to {}); ", per_level(from), at.at(from).first,
+                               at.at(from + 1).first);
+        }
+        return out + std::format("{} fixed at the longest", fixed());
     }
 };
 
@@ -2457,30 +2470,25 @@ TEST_CASE("the stack a chain of sorting steps takes is under the bound, and prin
         });
         return std::pair{depth, used.value_or(0)};
     };
-    const auto cost = [](std::pair<std::size_t, std::size_t> low,
-                         std::pair<std::size_t, std::size_t> high) {
-        return Cost{.low_depth = low.first,
-                    .low = low.second,
-                    .high_depth = high.first,
-                    .high = high.second};
-    };
-    // Past DuckDB's fixed costs, which grow and then saturate (compose.hpp):
-    // the levels' own cost between two long chains.
-    const Cost learning = cost(learned(8), learned(24));
-    const Cost reading = cost(read(100), read(300));
-    WARN("[stack] learn of sorting steps: " << learning.low << " bytes at depth "
-                                            << learning.low_depth << ", " << learning.high << " at "
-                                            << learning.high_depth << "; " << learning.per_level()
-                                            << " bytes a level, " << learning.fixed() << " fixed");
-    WARN("[stack] read of sorting steps' rows: "
-         << reading.low << " bytes at depth " << reading.low_depth << ", " << reading.high << " at "
-         << reading.high_depth << "; " << reading.per_level() << " bytes a level, "
-         << reading.fixed() << " fixed");
-    for (const Cost &one : {learning, reading}) {
-        CHECK(one.high > one.low);
-        CHECK(one.low <= bound(one.low_depth));
-        CHECK(one.high <= bound(one.high_depth));
-        CHECK(one.per_level() <= static_cast<std::int64_t>(sq::compose::stack_per_level));
+    // At three depths or more: DuckDB's fixed costs grow and then saturate
+    // (compose.hpp), so the slope between the longest two is the levels'
+    // own; the bound is checked on every total, never on a slope.
+    Taken learning;
+    for (const std::size_t count : {8U, 16U, 24U}) {
+        learning.at.push_back(learned(count));
+    }
+    Taken reading;
+    for (const std::size_t count : {100U, 200U, 300U}) {
+        reading.at.push_back(read(count));
+    }
+    WARN("[stack] learn of sorting steps: " << learning.text());
+    WARN("[stack] read of sorting steps' rows: " << reading.text());
+    for (const Taken *one : {&learning, &reading}) {
+        CHECK(one->at.back().second > one->at.front().second);
+        for (const auto &[depth, bytes] : one->at) {
+            INFO("depth " << depth);
+            CHECK(bytes <= bound(depth));
+        }
     }
 }
 
@@ -2525,9 +2533,10 @@ public:
 TEST_CASE("an expression deeper than max_expression_depth is refused naming the setting",
           "[compose][runs][depth]") {
     // A chain of three sorting steps at a lowered max_expression_depth: the
-    // first step's quantiles hold an expression 21 levels deep as DuckDB's
-    // expression binder counts it, so it is refused at step 1, naming the
-    // setting, never as sqlearn's bug.
+    // first step's quantiles hold an expression 20 levels deep as DuckDB's
+    // expression binder counts it (a lambda's body one level below the
+    // function holding it), so it is refused at step 1, naming the setting,
+    // never as sqlearn's bug; at 21 one sorting step learns.
     for (const std::size_t limit : {14U, 17U, 20U}) {
         INFO("max_expression_depth " << limit);
         duckdb::DuckDB db(nullptr);
@@ -2552,17 +2561,25 @@ TEST_CASE("an expression deeper than max_expression_depth is refused naming the 
                       std::to_string(limit) +
                       " levels. Why: DuckDB counts the levels of each expression a stage holds "
                       "against max_expression_depth, from 5 of its own: one of this step's takes "
-                      "21 levels. Fix: run the chain on a connection with a larger limit, passed "
-                      "to sq.set_config(connection=...) after SET max_expression_depth = 42.");
+                      "20 levels. Fix: run the chain on a connection with a larger limit, passed "
+                      "to sq.set_config(connection=...) after SET max_expression_depth = 40.");
         }
     }
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 21")->HasError());
+    const auto one = sorting();
+    const std::vector<const sq::step::Step *> steps{one.get()};
+    const Input input = sq::compose::input(con, sortable);
+    Inspections memory;
+    CHECK_NOTHROW((void)sq::compose::learn_chain(con, input, steps, memory));
 }
 
-TEST_CASE("SQL DuckDB refuses to bind at a lowered max_expression_depth is the setting's",
+TEST_CASE("SQL DuckDB refuses to bind at any max_expression_depth is the step's own",
           "[compose][runs][depth]") {
-    // nope's SQL never binds; at DuckDB's default it is the step's to fix, at
-    // a lowered max_expression_depth the refusal names the setting (a depth
-    // sqlearn's own count may not follow), whatever the error said.
+    // nope's SQL never binds, at DuckDB's default or at a lowered
+    // max_expression_depth: the step's to fix at both, named at its
+    // position, never the setting's.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     const Nope nope;
@@ -2570,28 +2587,17 @@ TEST_CASE("SQL DuckDB refuses to bind at a lowered max_expression_depth is the s
     const std::vector<const sq::step::Step *> steps{&nope, &after};
     const Input input = sq::compose::input(con, branching);
     Inspections memory;
-    try {
-        (void)sq::compose::learn_chain(con, input, steps, memory);
-        FAIL("the chain learned");
-    } catch (const sq::core::StepError &error) {
-        CHECK(std::string(error.what()) ==
-              "nope (step 1) reads column 'nope', which is not in the data reaching it.");
-    }
-    REQUIRE_FALSE(con.Query("SET max_expression_depth = 500")->HasError());
-    try {
-        (void)sq::compose::learn_chain(con, input, steps, memory);
-        FAIL("the chain learned");
-    } catch (const sq::core::StepError &error) {
-        FAIL("a step was blamed: " << error.message());
-    } catch (const sq::core::UserError &error) {
-        const std::string message = error.message();
-        CHECK(message.starts_with(
-            "DuckDB refused the statement the steps build while binding or planning it. Why: "
-            "max_expression_depth is 500, lowered from DuckDB's default 1000, and the chain may "
-            "need more levels. DuckDB says: Binder Error: "));
-        CHECK(message.ends_with(
-            " Fix: SET max_expression_depth higher (DuckDB's default is 1000) on the connection "
-            "passed to sq.set_config(connection=...), or learn a shorter chain."));
+    for (const char *const limit : {"1000", "500"}) {
+        INFO("max_expression_depth " << limit);
+        REQUIRE_FALSE(con.Query("SET max_expression_depth = " + std::string(limit))->HasError());
+        try {
+            (void)sq::compose::learn_chain(con, input, steps, memory);
+            FAIL("the chain learned");
+        } catch (const sq::core::StepError &error) {
+            CHECK(error.position() == 1);
+            CHECK(std::string(error.what()) ==
+                  "nope (step 1) reads column 'nope', which is not in the data reaching it.");
+        }
     }
 }
 
@@ -2644,7 +2650,8 @@ TEST_CASE("DuckDB's planner refusing a tree too deep at a lowered setting is the
           "[compose][runs][depth]") {
     // The modes of x and y, a union, at max_expression_depth 11: DuckDB's
     // logical planner, which counts its operators, refuses the tree, past
-    // sqlearn's own count: the refusal names the setting.
+    // sqlearn's own count; bound again at DuckDB's default it binds, so the
+    // refusal names the setting.
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     REQUIRE_FALSE(con.Query("CREATE TABLE t AS " + std::string(sortable))->HasError());
@@ -2663,8 +2670,8 @@ TEST_CASE("DuckDB's planner refusing a tree too deep at a lowered setting is the
     } catch (const sq::core::UserError &error) {
         CHECK(error.message().starts_with(
             "DuckDB refused the statement the steps build while binding or planning it. Why: "
-            "max_expression_depth is 11, lowered from DuckDB's default 1000, and the chain may "
-            "need more levels. DuckDB says: Parser Error: "));
+            "max_expression_depth is 11, lowered from DuckDB's default 1000, and the chain "
+            "needs more levels: it binds at the default. DuckDB says: Parser Error: "));
     }
 }
 
