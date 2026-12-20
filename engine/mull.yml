@@ -47,6 +47,8 @@ survivors:
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/diagnose.cpp:330:9:cxx_replace_scalar_call_zr
     reason: equivalent; a stage of no column is refused when bound, before any rerun (tried, a step taking every column away is named as building SQL DuckDB refuses), so every_value never has an empty select list
+  - mutant: src/compose/diagnose.cpp:371:13:cxx_remove_void_call
+    reason: not reached as Mull builds it; the compiler emits two copies of AtDefaultDepth's destructor (the complete object's and the base object's) and Mull mutates one, while the other runs (shown: with the mutant on, the setting read just before the restore is 1000 and the test reads 20 after it); the restore itself is tested, removed by hand the seam test "a refusal at a lowered max_expression_depth is the setting's only when the statement binds at DuckDB's default" fails, its setting left at the default
   - mutant: src/compose/diagnose.cpp:411:15:cxx_ge_to_gt
     reason: equivalent; the two differ only when max_expression_depth is exactly DuckDB's default, where the statement bound again at the default is bound as it was refused, so DuckDB refuses it again and its error is returned as the step's, as without the rebind; a cost on a failure's path only
   - mutant: src/compose/diagnose.cpp:497:28:cxx_replace_scalar_call_zr
