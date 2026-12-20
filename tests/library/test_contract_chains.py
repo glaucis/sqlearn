@@ -8,6 +8,7 @@ naming the step and its position, or the user's own interrupt (#126's rule).
 
 import subprocess
 import sys
+import tempfile
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -334,16 +335,43 @@ def test_a_relation_deeper_than_a_small_stack_reads_is_warned_past_it_only(
         assert "Fix: read it on the thread that made it, or pass out= a file" in deep[0]
 
 
-def deepest_allowed() -> int:
-    """Return the most static steps a thread of a 1 MiB stack learns: one
-    less than the step its refusal names."""
-    source = numbers()
+def refused_at(work: Callable[[], object]) -> int:
+    """Return the position of the step a stack refusal names when `work`
+    runs on a thread of a 1 MiB stack."""
     with pytest.raises(StepError) as raised:
-        on_a_small_stack(
+        on_a_small_stack(work)
+    assert "deeper than this thread's stack can bind" in str(raised.value)
+    return raised.value.position
+
+
+def deepest_applied(out: object, source: str) -> int:
+    """Return the most static steps a thread of a 1 MiB stack applies with
+    `out=` (None for a lazy relation): one less than the step its refusal
+    names. The bound reads the stack left where each path checks it, a few
+    frames apart, so a level of the bound may fit on one path and not on
+    another. `source` is the table `numbers` wrote."""
+    chain = [Plus(["a"]) for _ in range(400)]
+    on_a_large_stack(lambda: engine.chain_learn(chain, source))
+    return refused_at(lambda: engine.chain_apply(chain, source, out=out)) - 1
+
+
+def deepest_allowed() -> int:
+    """Return the most static steps a thread of a 1 MiB stack learns and
+    applies with any output (a lazy relation, a frame, a file), as the bound
+    sees its stack left on each path: one less than the first step a
+    refusal names."""
+    source = numbers()
+    learned = (
+        refused_at(
             lambda: engine.chain_learn([Plus(["a"]) for _ in range(400)], source)
         )
-    assert "deeper than this thread's stack can bind" in str(raised.value)
-    return raised.value.position - 1
+        - 1
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        file = sq.out.parquet(Path(folder) / "deepest.parquet")
+        return min(
+            learned, *(deepest_applied(out, source) for out in (None, "numpy", file))
+        )
 
 
 def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
@@ -445,17 +473,19 @@ def test_the_deepest_chain_handed_over_on_a_small_stack_is_its_answer(
 
 
 def test_a_chain_deeper_than_the_bound_is_refused_on_a_small_stack_for_any_output():
-    """One step past the deepest a 1 MiB thread binds, applied there with
+    """One step past the deepest a 1 MiB thread applies, applied there with
     any output: refused naming the step and the stack, never a crash.
     Break: no stack check at apply: the process ends."""
-    steps = deepest_allowed() + 1
-    chain = [Plus(["a"]) for _ in range(steps)]
-    on_a_large_stack(lambda: engine.chain_learn(chain, "d"))
+    source = numbers()
     for out in (None, "numpy"):
-        with pytest.raises(StepError) as raised:
-            on_a_small_stack(lambda out=out: engine.chain_apply(chain, "d", out=out))
-        assert "deeper than this thread's stack can bind" in str(raised.value)
-        assert raised.value.position == steps
+        steps = deepest_applied(out, source) + 1
+        chain = [Plus(["a"]) for _ in range(steps)]
+        on_a_large_stack(lambda chain=chain: engine.chain_learn(chain, "d"))
+
+        def apply(chain: list[Plus] = chain, out: object = out) -> object:
+            return engine.chain_apply(chain, "d", out=out)
+
+        assert refused_at(apply) == steps, out
 
 
 class Learning(sq.Step):
@@ -493,7 +523,7 @@ class Sorting(sq.Step):
 def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
     """Prints the facts the stack's constants rest on, for the place and
     build it runs in: the main thread's stack left, and the deepest a
-    thread of a 16 MiB stack went at three lengths or more (static steps
+    thread of a 64 MiB stack went at three lengths or more (static steps
     learned, steps learning in a row learned, a lazy relation read, and the
     same for steps learning a median, an interquartile range and a mode,
     whose stages nest subqueries), with the cost a step between each two
@@ -505,18 +535,27 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
     assert left is not None
     source = numbers()
 
+    # Every learn, apply and read on a thread of a 64 MiB stack, whatever
+    # the main thread has (about 2 MiB on Windows).
+    measuring = 64 << 20
+
     def learned(cls: type, steps: int) -> int:
         chain = [cls(["a"]) for _ in range(steps)]
         _, reached = engine._on_a_stack_for_test(
-            LARGE_STACK, lambda: engine.chain_learn(chain, source)
+            measuring, lambda: engine.chain_learn(chain, source)
         )
         return cast("int", reached)
 
     def read(steps: int, cls: type = Plus) -> int:
         chain = [cls(["a"]) for _ in range(steps)]
-        on_a_large_stack(lambda: engine.chain_learn(chain, source))
-        out = relation(engine.chain_apply(chain, source))
-        _, reached = engine._on_a_stack_for_test(LARGE_STACK, out.fetchall)
+        out = on_a_stack(
+            measuring,
+            lambda: (
+                engine.chain_learn(chain, source),
+                relation(engine.chain_apply(chain, source)),
+            )[1],
+        )
+        _, reached = engine._on_a_stack_for_test(measuring, out.fetchall)
         return cast("int", reached)
 
     lines = [f"[stack] main thread: {left} bytes left ({left >> 10} KiB)"]
@@ -541,7 +580,15 @@ def test_the_stack_a_level_costs_is_printed(capsys: pytest.CaptureFixture[str]):
             [20, 40, 60, 80],
         ),
     ]:
-        reached = [measure(steps) for steps in lengths]
+        reached: list[int] = []
+        try:
+            reached.extend(measure(steps) for steps in lengths)
+        except SqlearnError as failed:
+            # Printed with the rest, then failed by the assertion below.
+            at = lengths[len(reached)]
+            lines.append(f"[stack] {name}: failed at {at} steps: {failed}")
+            measured.append((name, [0]))
+            continue
         measured.append((name, reached))
         totals = ", ".join(
             f"{used} at {steps}" for steps, used in zip(lengths, reached, strict=True)
