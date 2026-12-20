@@ -19,11 +19,13 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp" // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -2529,6 +2531,88 @@ public:
 };
 
 } // namespace
+
+namespace {
+
+/// A user's step declared static learning x's mean and applying the
+/// expression it is given, parsed.
+class Expressed final : public sq::step::Step {
+public:
+    explicit Expressed(std::string sql) : sql_(std::move(sql)) {}
+
+    [[nodiscard]] std::string name() const override { return "expressed"; }
+
+    [[nodiscard]] std::vector<std::string> inputs(const Schema &schema) const override {
+        (void)schema;
+        return {"x"};
+    }
+
+    [[nodiscard]] Learns to_learn(const Field &x) const override {
+        Learns learns;
+        learns.push_back({.name = "mean", .aggregate = mean_of(x)});
+        return learns;
+    }
+
+    [[nodiscard]] Applied to_apply(const Field &x, const Learned &learned) const override {
+        (void)x;
+        (void)learned;
+        return sq::expr::parse(sql_);
+    }
+
+    [[nodiscard]] bool learns() const override { return true; }
+
+    [[nodiscard]] std::optional<Kind> declared() const override { return Kind::stable; }
+
+    [[nodiscard]] std::optional<sq::select::Selector> cols() const override {
+        return sq::select::Selector::cols({"x"});
+    }
+
+    [[nodiscard]] bool built_in() const override { return false; }
+
+private:
+    std::string sql_;
+};
+
+} // namespace
+
+TEST_CASE("a lambda's parameter is a level deeper than its place, a column outside it is not",
+          "[compose][runs][depth]") {
+    // DuckDB binds a reference to a lambda's parameter again as the
+    // parameter's: `1 + e` in the body takes a level more than `1 + x`, x a
+    // column of the data. Each refused at its count, and bound by DuckDB
+    // one level past it, as DuckDB counts it.
+    const auto learned = [](const std::string &sql, std::size_t limit) {
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        REQUIRE_FALSE(con.Query("SET max_expression_depth = " + std::to_string(limit))->HasError());
+        const Expressed step(sql);
+        const std::vector<const sq::step::Step *> steps{&step};
+        const Input input = sq::compose::input(con, sortable);
+        const std::vector<Values> values{
+            Values{{.column = "x", .values = {{"mean", duckdb::Value::DOUBLE(1.0)}}}}};
+        try {
+            const auto statement = sq::compose::apply_chain(con, input, steps, values);
+            (void)con.context->BindStatement(statement->Copy());
+        } catch (const sq::core::StepError &error) {
+            return error.why();
+        }
+        return std::string("bound");
+    };
+    // No macro (list_sum is one: DuckDB binds its expansion, deeper than
+    // sqlearn counts, which the net names the setting for).
+    const std::string outside = "list_transform([1.0], lambda e: 1 + (1 + (1 + (1 + (1 + x)))))";
+    const std::string parameter = "list_transform([1.0], lambda e: 1 + (1 + (1 + (1 + (1 + e)))))";
+    const auto takes = [](std::size_t levels) {
+        return "DuckDB counts the levels of each expression a stage holds against "
+               "max_expression_depth, from 5 of its own: one of this step's takes " +
+               std::to_string(levels) + " levels.";
+    };
+    CHECK(learned(outside, 11) == takes(12));
+    CHECK(learned(outside, 12) == takes(12));
+    CHECK(learned(outside, 13) == "bound");
+    CHECK(learned(parameter, 13) == takes(13));
+    CHECK(learned(parameter, 14) == "bound");
+}
 
 TEST_CASE("an expression deeper than max_expression_depth is refused naming the setting",
           "[compose][runs][depth]") {

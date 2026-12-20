@@ -47,6 +47,8 @@ survivors:
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/diagnose.cpp:330:9:cxx_replace_scalar_call_zr
     reason: equivalent; a stage of no column is refused when bound, before any rerun (tried, a step taking every column away is named as building SQL DuckDB refuses), so every_value never has an empty select list
+  - mutant: src/compose/diagnose.cpp:411:15:cxx_ge_to_gt
+    reason: equivalent; the two differ only when max_expression_depth is exactly DuckDB's default, where the statement bound again at the default is bound as it was refused, so DuckDB refuses it again and its error is returned as the step's, as without the rebind; a cost on a failure's path only
   - mutant: src/compose/diagnose.cpp:497:28:cxx_replace_scalar_call_zr
     reason: equivalent; kinds hold one a step or none, so taken whole they are never shorter than the cut chain, and apply_chain reads one a step and leaves the rest
   - mutant: src/compose/diagnose.cpp:497:41:cxx_ge_to_gt
