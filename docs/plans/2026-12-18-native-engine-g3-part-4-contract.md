@@ -300,14 +300,14 @@ Tomas's go-ahead, 2026-12-18.
 
 **Files:** tests as the survivors need; this plan (the run's cost).
 
-- [ ] **Step 1: Run Mull** over `engine/src/compose` (the inspection, the
+- [x] **Step 1: Run Mull** over `engine/src/compose` (the inspection, the
   planner, learning) and `engine/src/bindings/steps.cpp`'s step code, as the
   project runs it (`just`'s mutation task or `mull.yml`'s), the load and the
   time recorded.
-- [ ] **Step 2:** each survivor gets a test, a sharpened test, or a written
+- [x] **Step 2:** each survivor gets a test, a sharpened test, or a written
   reason (in the report and this plan).
-- [ ] **Step 3: Run** the checks as Task 1 → PASS.
-- [ ] **Step 4: Commit** `test: Mull's survivors over the compositor and the
+- [x] **Step 3: Run** the checks as Task 1 → PASS.
+- [x] **Step 4: Commit** `test: Mull's survivors over the compositor and the
   steps (#126)`.
 
 ### Tasks 11 to 14: Mull's survivors in the rest of the compositor
@@ -322,9 +322,9 @@ mutant; a real bug fixed test-first in its own commit. Mull run scoped to the
 file in hand (`validation/_mutate.py --scope`), each run's time and load
 recorded. Each task its own implementer, reviewer and Windows run.
 
-- [ ] **Task 11: `compose/inspect.cpp`** (141). Commit `test: Mull's survivors
+- [x] **Task 11: `compose/inspect.cpp`** (141). Commit `test: Mull's survivors
   in the inspection (#126)`.
-- [ ] **Task 12: `compose/plan.cpp`** (26). Commit `test: Mull's survivors in
+- [x] **Task 12: `compose/plan.cpp`** (26). Commit `test: Mull's survivors in
   the planner (#126)`.
 - [ ] **Task 13: `compose/learn.cpp`** (226). Commit `test: Mull's survivors in
   learning (#126)`.
