@@ -15,6 +15,7 @@
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/exception/binder_exception.hpp"
 #include "duckdb/common/exception/conversion_exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
@@ -1076,6 +1077,72 @@ TEST_CASE("a refusal at a lowered max_expression_depth is the setting's only whe
     // Lowered on the connection, and for every connection (none of its own).
     check_lowered_depth("SET max_expression_depth = 20");
     check_lowered_depth("SET GLOBAL max_expression_depth = 20");
+}
+
+namespace {
+
+/// The bind of `fussy(x)`: refused by DuckDB's binder under DuckDB's
+/// default max_expression_depth, and at the default the failure of DuckDB's
+/// own kind the test asks for (`fussy_fails`).
+duckdb::unique_ptr<duckdb::FunctionData> fussy_bind(duckdb::BindScalarFunctionInput &input);
+
+/// @return What `fussy` raises at DuckDB's default, for the test to set.
+std::atomic<duckdb::ExceptionType> &fussy_fails() {
+    static std::atomic<duckdb::ExceptionType> kind{duckdb::ExceptionType::OUT_OF_MEMORY};
+    return kind;
+}
+
+duckdb::unique_ptr<duckdb::FunctionData> fussy_bind(duckdb::BindScalarFunctionInput &input) {
+    const auto limit =
+        duckdb::Settings::Get<duckdb::MaxExpressionDepthSetting>(input.GetClientContext());
+    if (limit < std::stoull(duckdb::MaxExpressionDepthSetting::DefaultValue)) {
+        throw duckdb::BinderException("fussy refuses a lowered limit");
+    }
+    if (fussy_fails().load() == duckdb::ExceptionType::INTERNAL) {
+        throw duckdb::InternalException("fussy breaks");
+    }
+    throw duckdb::OutOfMemoryException("fussy runs out");
+}
+
+} // namespace
+
+TEST_CASE("DuckDB's own failure binding again at its default is no step's",
+          "[compose][diagnose][depth]") {
+    // fussy is refused by DuckDB's binder at 20, and at the default fails
+    // for a reason of DuckDB's own (out of memory, its internal error): that
+    // failure is raised as DuckDB gave it, never a user's step's.
+    for (const auto kind :
+         {duckdb::ExceptionType::OUT_OF_MEMORY, duckdb::ExceptionType::INTERNAL}) {
+        INFO(duckdb::Exception::ExceptionTypeToString(kind));
+        fussy_fails() = kind;
+        duckdb::DuckDB db(nullptr);
+        duckdb::Connection con(db);
+        duckdb::ScalarFunction fussy(
+            "fussy", {duckdb::LogicalType::BIGINT}, duckdb::LogicalType::BIGINT,
+            [](duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb::Vector &result) {
+                (void)state;
+                result.Reference(args.data.at(0));
+            });
+        fussy.SetBindCallback(fussy_bind);
+        duckdb::CreateScalarFunctionInfo info(fussy);
+        con.context->RegisterFunction(info);
+        REQUIRE_FALSE(con.Query("SET max_expression_depth = 20")->HasError());
+        const auto statement = parsed("SELECT fussy(1) AS x");
+        const duckdb::ErrorData refused = refusal(con, *statement);
+        REQUIRE(refused.Type() == duckdb::ExceptionType::BINDER);
+        const Applying users("users", {"x"}, Applying::Gives::same, false);
+        try {
+            sq::compose::refuse_failed(
+                {.step = &users, .position = 1, .name = "users", .columns = {"x"}, .schema = {}},
+                refused, false, con.context.get(), statement.get());
+        } catch (const sq::core::UserError &error) {
+            FAIL("blamed: " << error.what());
+        } catch (const sq::core::Error &error) {
+            FAIL("blamed: " << error.what());
+        } catch (const std::exception &raised) {
+            CHECK(duckdb::ErrorData(raised).Type() == kind);
+        }
+    }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

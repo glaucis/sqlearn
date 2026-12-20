@@ -419,7 +419,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // cost, not the level's. A level's cost is the slope between the longest
 // lengths; the bound is checked on totals, never on a slope.
 //
-// Measured 2026-12-20 (#126 Task 13, fix round 4), the slope between the
+// Measured 2026-12-20 (#126 Task 13, fix rounds 4 and 5), the slope between the
 // two longest lengths, and the largest total:
 //
 //   place, build                   a level       largest total
@@ -438,25 +438,33 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 //   macOS arm64, AddressSanitizer  18,944 B      5.78 MB, a read at 303
 //   (C++)                          (read, 203    levels; 2.97 MB a learn at
 //                                  to 303)       289
+//   Windows arm64, dev (Python,    4,506 B       1,364 KB, a read of 300
+//   MSVC)                          (static       steps; 541 KB a learn of
+//                                  steps'        12 to 24 sorting steps
+//                                  learn, 120    (about 145 to 290
+//                                  to 240; the   levels); main thread
+//                                  read 4,465,   1,976 KiB left
+//                                  200 to 300;
+//                                  in a row
+//                                  6,963 a step
+//                                  of three
+//                                  levels)
 //
-// Windows' numbers (dev, MSVC) at fix round 3 were of two short lengths
-// (7,958 B a step between 20 and 55 steps, 471 KB at 55: the fixed cost
-// growing); its long range is the next run's to print, and the constants
-// follow it if it is larger.
+// Windows' Python module binds with the release pair below, not
+// AddressSanitizer's: its refusal on a 1 MiB thread at 0093c28d said about
+// 100 levels fit in 1016 KiB, which is (1016 KiB - 512 KiB) / 5 KiB, the
+// release pair of then; so its main thread (about 1,976 KiB) is not refused.
 //
 // The constants: the largest level's cost measured over the long range
-// (3,344 B, Linux) times about 1.5 (5 KiB), and a reserve over the largest
-// total of a chain short enough that its fixed cost dominates (506 KB,
-// Linux's learn of 12 sorting steps); every total measured is under the
-// reserve plus its levels' cost, with room to spare. AddressSanitizer's
-// own, its largest level's cost over the long range (18,944 B) times about
-// 1.5 (28 KiB), found by the compiler's own feature test, not a flag (only
-// the C++ tests run sanitized: a constant covering both would refuse a 1 MiB
-// thread's chain at a handful of levels in release). MSVC's dev build
-// is AddressSanitizer too (`flags.bzl`), so its 2 MiB reserve refuses any
-// chain learned on a C++ test's main thread there (1 MiB on Windows); no
-// compose test runs on Windows today, and one that does runs on a larger
-// thread.
+// (4,506 B, Windows) times about 1.5 (7 KiB), and a reserve over the largest
+// total of a chain short enough that its fixed cost dominates (541 KB,
+// Windows' learn of sorting steps; 506 KB on Linux); every total measured is
+// under the reserve plus its levels' cost, with room to spare.
+// AddressSanitizer's own, its largest level's cost over the long range
+// (18,944 B) times about 1.5 (28 KiB), found by the compiler's own feature
+// test, not a flag (only the C++ tests run sanitized: a constant covering
+// both would refuse a 1 MiB thread's chain at a handful of levels in
+// release).
 #if defined(__SANITIZE_ADDRESS__)
 #define SQ_STACK_ADDRESS_SANITIZER 1
 #elif defined(__has_feature)
@@ -471,7 +479,7 @@ inline constexpr std::size_t stack_per_level = std::size_t{28} * 1024U;
 inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
 #else
 /// The stack a level of a chain takes to bind, with room.
-inline constexpr std::size_t stack_per_level = std::size_t{5} * 1024U;
+inline constexpr std::size_t stack_per_level = std::size_t{7} * 1024U;
 /// The stack kept beside the levels.
 inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
 #endif

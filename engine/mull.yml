@@ -27,35 +27,35 @@ survivors:
     reason: equivalent; a stop asked of no watched run sets a flag interrupt_requested reads only while a run is watched, and watch_runs clears it whenever a run starts or stops being watched
   - mutant: src/compose/apply.cpp:201:12:cxx_replace_scalar_call_nz
     reason: equivalent; stop_asked is set only while a run is watched (request_interrupt) and cleared by watch_runs either way, so it is never set while no run is watched
-  - mutant: src/compose/diagnose.cpp:94:45:cxx_ne_to_eq
+  - mutant: src/compose/diagnose.cpp:95:45:cxx_ne_to_eq
     reason: not observed (tried at a million rows); the clear is run_statement's twin, for a failing task that leaves the connection's interrupt set, and a rerun failing in one of several of DuckDB's tasks left no flag the next statement run as a tree read, in the DuckDB this build pins
-  - mutant: src/compose/diagnose.cpp:126:20:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:127:20:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:126:20:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:127:20:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:154:9:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:155:9:cxx_replace_scalar_call_nz
     reason: equivalent; the columns given (Placed::columns) are those inputs_in gives for the same step and schema, so asking again finds the same list
-  - mutant: src/compose/diagnose.cpp:158:13:cxx_remove_void_call
+  - mutant: src/compose/diagnose.cpp:159:13:cxx_remove_void_call
     reason: equivalent; names is assigned only when inputs_in returns, so when it throws the list is still empty
-  - mutant: src/compose/diagnose.cpp:289:19:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:290:19:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:289:19:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:290:19:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:324:19:cxx_replace_scalar_call_nz
+  - mutant: src/compose/diagnose.cpp:325:19:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:324:19:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:325:19:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/diagnose.cpp:330:9:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:331:9:cxx_replace_scalar_call_zr
     reason: equivalent; a stage of no column is refused when bound, before any rerun (tried, a step taking every column away is named as building SQL DuckDB refuses), so every_value never has an empty select list
-  - mutant: src/compose/diagnose.cpp:371:13:cxx_remove_void_call
+  - mutant: src/compose/diagnose.cpp:376:13:cxx_remove_void_call
     reason: not reached as Mull builds it; the compiler emits two copies of AtDefaultDepth's destructor (the complete object's and the base object's) and Mull mutates one, while the other runs (shown, with the mutant on, the setting read just before the restore is 1000 and the test reads 20 after it); the restore itself is tested, removed by hand the seam test "a refusal at a lowered max_expression_depth is the setting's only when the statement binds at DuckDB's default" fails, its setting left at the default
-  - mutant: src/compose/diagnose.cpp:411:15:cxx_ge_to_gt
+  - mutant: src/compose/diagnose.cpp:450:15:cxx_ge_to_gt
     reason: equivalent; the two differ only when max_expression_depth is exactly DuckDB's default, where the statement bound again at the default is bound as it was refused, so DuckDB refuses it again and its error is returned as the step's, as without the rebind; a cost on a failure's path only
-  - mutant: src/compose/diagnose.cpp:497:28:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:538:28:cxx_replace_scalar_call_zr
     reason: equivalent; kinds hold one a step or none, so taken whole they are never shorter than the cut chain, and apply_chain reads one a step and leaves the rest
-  - mutant: src/compose/diagnose.cpp:497:41:cxx_ge_to_gt
+  - mutant: src/compose/diagnose.cpp:538:41:cxx_ge_to_gt
     reason: equivalent; the two differ only when kinds hold exactly length entries, where kinds and kinds.first(length) are the same span
-  - mutant: src/compose/diagnose.cpp:527:30:cxx_replace_scalar_call_zr
+  - mutant: src/compose/diagnose.cpp:568:30:cxx_replace_scalar_call_zr
     reason: equivalent; std::throw_with_nested is called only inside a handler, so a StepError holding a nested exception always holds one (nested_ptr is never null)
   - mutant: src/compose/inspect.cpp:205:9:cxx_replace_scalar_call_nz
     reason: equivalent; x added again is a second column of the same name and type, which DuckDB names apart (age and age_1, tried), so the learn stage's aggregate binds the first, of the same type
@@ -128,7 +128,7 @@ survivors:
   - mutant: src/compose/learn.cpp:1068:26:cxx_init_const
     reason: equivalent; Mull begins this maximum at 1, and refuse_deep runs only after a stage beyond the input's is added, each counting 6 levels or more (a select with an item), so the maximum is the same
   - mutant: src/compose/learn.cpp:1078:21:cxx_assign_const
-    reason: a cost, not a result a test can see; read again at each stage, the stack left is read in refuse_deep under Stages learn, apply or pass_on, whose frames differ by a few hundred bytes, where a level of the bound is 5 KiB (28 KiB under AddressSanitizer), so a refusal moves only for a thread whose stack left falls within those bytes of a level, which depends on the platform and its build, not on the chain; reading once saves parsing /proc/self/maps on Linux at every stage
+    reason: a cost, not a result a test can see; read again at each stage, the stack left is read in refuse_deep under Stages learn, apply or pass_on, whose frames differ by a few hundred bytes, where a level of the bound is 7 KiB (28 KiB under AddressSanitizer), so a refusal moves only for a thread whose stack left falls within those bytes of a level, which depends on the platform and its build, not on the chain; reading once saves parsing /proc/self/maps on Linux at every stage
   - mutant: src/compose/learn.cpp:1118:23:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/compose/learn.cpp:1118:23:cxx_replace_scalar_call_zr

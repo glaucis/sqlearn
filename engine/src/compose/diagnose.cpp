@@ -9,6 +9,7 @@
 
 #include "core/error.hpp"
 #include "expr/tree.hpp"
+#include "memory/memory.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
@@ -339,6 +340,10 @@ every_value(duckdb::unique_ptr<duckdb::SelectStatement> statement) {
 
 namespace {
 
+/// The stack of the thread a refused statement is bound again on, at
+/// DuckDB's default `max_expression_depth`.
+constexpr std::size_t rebind_stack = std::size_t{64} << 20U;
+
 /// The connection's `max_expression_depth` at DuckDB's default while it
 /// lives, put back as it was on every way out (set on the connection, or
 /// not, so read from the instance's). Set on the connection's own settings,
@@ -381,6 +386,36 @@ private:
     duckdb::Value was_;
 };
 
+/// Bind a refused statement again at DuckDB's default `max_expression_depth`,
+/// on a thread of a large stack of its own: at the default the bind may go
+/// far deeper than the caller's stack holds (a macro's expansion, which no
+/// count of sqlearn's sees), and the caller's may be 1 MiB.
+/// @param context The connection.
+/// @param statement The statement.
+/// @param ran Set when the thread was made and the bind ran.
+/// @return DuckDB's refusal at the default; none when it binds.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws std::bad_alloc When memory ran out.
+std::optional<duckdb::ErrorData> bound_at_default(duckdb::ClientContext &context,
+                                                  const duckdb::SelectStatement &statement,
+                                                  bool &ran) {
+    std::optional<duckdb::ErrorData> again;
+    (void)memory::deepest_on_a_stack(rebind_stack, [&] {
+        ran = true;
+        try {
+            const AtDefaultDepth deeper(context);
+            (void)context.BindStatement(statement.Copy());
+        } catch (const duckdb::InterruptException &) {
+            throw;
+        } catch (const std::bad_alloc &) {
+            throw;
+        } catch (const std::exception &refused) {
+            again.emplace(refused);
+        }
+    });
+    return again;
+}
+
 /// Refuse a statement DuckDB refused while binding it (a binder's error, or
 /// a parser's: `BindStatement` makes the logical plan too, whose planner
 /// refuses a tree too deep as a parser's error) on a connection whose
@@ -394,10 +429,14 @@ private:
 /// @param context The connection, if known.
 /// @param statement The statement refused, if known.
 /// @return The error to blame the step for: DuckDB's at the default when the
-///     statement fails there too, else `error`.
+///     statement fails there too, else `error` (also when no thread of the
+///     rebind's stack can be made).
 /// @throws core::UserError When the statement binds at DuckDB's default.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 /// @throws std::bad_alloc When memory ran out.
+/// @throws duckdb::Exception DuckDB's own failure at the default (an
+///     internal error, or one no step's SQL causes, `diagnosable`), as
+///     DuckDB gave it.
 duckdb::ErrorData refuse_lowered_depth(const duckdb::ErrorData &error,
                                        duckdb::ClientContext *context,
                                        const duckdb::SelectStatement *statement) {
@@ -411,19 +450,21 @@ duckdb::ErrorData refuse_lowered_depth(const duckdb::ErrorData &error,
     if (limit >= standard) {
         return error;
     }
-    try {
-        const AtDefaultDepth deeper(*context);
-        (void)context->BindStatement(statement->Copy());
-    } catch (const duckdb::InterruptException &) {
-        throw;
-    } catch (const std::bad_alloc &) {
-        throw;
-    } catch (const std::exception &again) {
-        duckdb::ErrorData refused(again);
-        if (refused.Type() == duckdb::ExceptionType::INTERRUPT) {
+    bool ran = false;
+    auto again = bound_at_default(*context, *statement, ran);
+    if (!ran) {
+        return error; // no such thread: not bound again, blamed as refused
+    }
+    if (again) {
+        if (again->Type() == duckdb::ExceptionType::INTERRUPT) {
             throw duckdb::InterruptException();
         }
-        return refused;
+        // DuckDB's own failure (its bug, its state, its memory) is no
+        // step's: raised as DuckDB gave it.
+        if (!diagnosable(*again) || again->Type() == duckdb::ExceptionType::INTERNAL) {
+            again->Throw();
+        }
+        return *again;
     }
     throw core::UserError(
         "DuckDB refused the statement the steps build while binding or planning it.",

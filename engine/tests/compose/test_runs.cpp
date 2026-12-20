@@ -2614,6 +2614,48 @@ TEST_CASE("a lambda's parameter is a level deeper than its place, a column outsi
     CHECK(learned(parameter, 14) == "bound");
 }
 
+TEST_CASE("a macro DuckDB refuses at a lowered setting is the setting's on a small stack, never a "
+          "crash",
+          "[compose][runs][depth]") {
+    // deep(x) expands to x + 1 nested 900 deep, which sqlearn's count never
+    // sees: DuckDB refuses it at 20 on the caller's small stack, and binding
+    // it again at DuckDB's default takes more stack than that thread has
+    // (about 1 MB on macOS), so it is bound again on a thread of its own: the
+    // setting's refusal, never a crash.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    std::string body = "x";
+    for (int at = 0; at < 450; ++at) {
+        body.insert(0, "(");
+        body += " + 1)";
+    }
+    REQUIRE_FALSE(con.Query("CREATE MACRO deep1(x) AS " + body)->HasError());
+    REQUIRE_FALSE(con.Query("CREATE MACRO deep(x) AS deep1(deep1(x))")->HasError());
+    REQUIRE_FALSE(con.Query("SET max_expression_depth = 20")->HasError());
+    const Expressed first("deep(x)");
+    const Expressed second("deep(x)");
+    const std::vector<const sq::step::Step *> steps{&first, &second};
+    const Input input = sq::compose::input(con, sortable);
+    const std::vector<Values> values(
+        2, Values{{.column = "x", .values = {{"mean", duckdb::Value::DOUBLE(1.0)}}}});
+    std::string refused;
+    // A thread of the reserve and half a MiB: 1 MiB in release, as a
+    // program's main thread on Windows.
+    const auto reached =
+        sq::memory::deepest_on_a_stack(sq::compose::stack_reserve + (std::size_t{512} << 10U), [&] {
+            try {
+                (void)sq::compose::apply_chain(con, input, steps, values);
+            } catch (const sq::core::UserError &error) {
+                refused = error.message();
+            }
+        });
+    REQUIRE(reached.has_value());
+    CHECK(refused.starts_with(
+        "DuckDB refused the statement the steps build while binding or planning it. Why: "
+        "max_expression_depth is 20, lowered from DuckDB's default 1000, and the chain needs "
+        "more levels: it binds at the default."));
+}
+
 TEST_CASE("an expression deeper than max_expression_depth is refused naming the setting",
           "[compose][runs][depth]") {
     // A chain of three sorting steps at a lowered max_expression_depth: the

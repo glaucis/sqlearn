@@ -31,7 +31,7 @@ from tests.library._contract import (
 )
 
 # Chains here are often deeper than a thread of a 1 MiB stack reads (about
-# 100 levels in release, `engine._small_stack_levels()`): the warning of a relation that
+# 70 levels in release, `engine._small_stack_levels()`): the warning of a relation that
 # deep is asserted where it is the behaviour tested, and ignored elsewhere.
 pytestmark = pytest.mark.filterwarnings(
     "ignore:the relation apply hands back:sqlearn.errors.SqlearnWarning"
@@ -443,7 +443,7 @@ def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
     # DuckDB's two levels beyond), so `WARNED_FROM - 3` steps first warn;
     # the warning may start a few levels under the bound (its margin for a
     # thread's guard page and start-up frames, `small_stack_spent`, 32 KiB,
-    # about 7 levels at 5 KiB a level): 10 steps is that with room.
+    # about 5 levels at 7 KiB a level): 10 steps is that with room.
     assert steps - 10 <= WARNED_FROM - 3
 
 
