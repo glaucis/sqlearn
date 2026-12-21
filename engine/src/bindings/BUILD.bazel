@@ -45,6 +45,7 @@ cc_library(
         "expressions.cpp",
         "feed.cpp",
         "fn.cpp",
+        "frames.cpp",
         "group.cpp",
         "inputs.cpp",
         "models.cpp",
@@ -60,6 +61,7 @@ cc_library(
     hdrs = [
         "expressions.hpp",
         "feed.hpp",
+        "frames.hpp",
         "guard.hpp",
         "inputs.hpp",
         "models.hpp",
@@ -130,6 +132,7 @@ sq_tidy_tests(
         "expressions.cpp",
         "feed.cpp",
         "fn.cpp",
+        "frames.cpp",
         "group.cpp",
         "inputs.cpp",
         "models.cpp",
@@ -155,6 +158,7 @@ sq_headers_twice(
     hdrs = [
         "expressions.hpp",
         "feed.hpp",
+        "frames.hpp",
         "guard.hpp",
         "inputs.hpp",
         "models.hpp",

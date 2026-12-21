@@ -117,6 +117,12 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "data": ["_contract.py"],
         },
+        # The hand-over as pandas, Polars and Arrow: as test_feed.py's; where
+        # pyarrow has no wheel (Windows arm64), pandas' cases alone are made.
+        "test_feed_frames.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The functions cross the engine's binding: sqlearn is imported.
         "test_fn.py": {"imports_sqlearn": True},
         # The group helpers cross the engine's binding: sqlearn is imported.

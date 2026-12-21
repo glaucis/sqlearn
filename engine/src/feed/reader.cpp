@@ -56,9 +56,6 @@ namespace {
 using query::Columns;
 using query::refuse;
 
-/// What failed when DuckDB fails while the query runs.
-constexpr std::string_view failed = "DuckDB failed while it read the data for the model.";
-
 /// Bind the query that reads the data, without running it.
 /// @param con The connection.
 /// @param sql The query.
@@ -67,7 +64,7 @@ constexpr std::string_view failed = "DuckDB failed while it read the data for th
 /// @throws core::UserError When DuckDB refuses the query.
 Columns columns_of(duckdb::Connection &con, std::string_view sql,
                    std::span<const std::string_view> fixes) {
-    return {con, sql, "DuckDB refused the query that reads the data.", fixes};
+    return {con, sql, std::string(query_refused), fixes};
 }
 
 /// Refuse the columns a matrix of numbers cannot hold.
@@ -245,7 +242,7 @@ duckdb::unique_ptr<duckdb::QueryResult> start(duckdb::Connection &con, std::stri
     auto submitted = con.Submit(
         std::format("SELECT {} FROM {}", items_of(columns, aside, features, data), data.from()));
     if (submitted->HasError()) {
-        refuse(con, submitted->GetErrorObject(), std::string(failed), fixes);
+        refuse(con, submitted->GetErrorObject(), std::string(read_failed), fixes);
     }
     return submitted;
 }
@@ -307,7 +304,7 @@ Reader::~Reader() {
 void Reader::fail(const duckdb::ErrorData &error) {
     // DuckDB says the same when asked again, unless its result is still open.
     broken_ = stream_.IsOpen();
-    refuse(*con_, error, std::string(failed), fixes_);
+    refuse(*con_, error, std::string(read_failed), fixes_);
 }
 
 bool Reader::fetch() {

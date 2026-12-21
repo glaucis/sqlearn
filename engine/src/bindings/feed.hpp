@@ -1,8 +1,7 @@
 /// @file
 /// The hand-over in Python (spec §4.2, §4.3, §4.6 and §4.7 of
 /// docs/specs/native-engine-g4-hand-overs.md): a relation's rows handed to a
-/// model in the form it takes. This file holds numpy's; the other forms join
-/// it.
+/// model in the form it takes: numpy's here, the others by `frames.hpp`.
 #pragma once
 
 #include <nanobind/nanobind.h>

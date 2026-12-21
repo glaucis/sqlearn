@@ -768,8 +768,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     query library, the same, and 1 of the bindings' hand-over unit, the
     same, and 3 of a model's settings: on their unit, its test and the
     bindings' models unit, the same, and 2 of the hand-overs' reader unit
-    and its test, the same; DuckDB's flags tests run on Linux
-    since its task 6."""
+    and its test, the same, and 1 of the bindings' frames unit, the same;
+    DuckDB's flags tests run on Linux since its task 6."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -833,7 +833,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert sorted(label for label in found if "_tidy_" in label) == tidy
     includes = [label for label in found if "_includes_" in label]
-    assert len(includes) == 171
+    assert len(includes) == 172
     assert {label.replace("_includes_", "_tidy_") for label in includes} >= set(tidy)
     assert all("include-what-you-use" in found[label] for label in includes)
     assert not [label for label in found if ":leaks_" in label]

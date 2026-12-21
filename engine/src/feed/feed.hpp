@@ -33,6 +33,13 @@ namespace sq::feed {
 /// for has it (`Taken::row`).
 inline constexpr std::string_view row_column = "__sqlearn_row";
 
+/// What failed when DuckDB refuses the query before it runs.
+inline constexpr std::string_view query_refused = "DuckDB refused the query that reads the data.";
+
+/// What failed when DuckDB fails while the query runs.
+inline constexpr std::string_view read_failed =
+    "DuckDB failed while it read the data for the model.";
+
 /// The features, row by row.
 struct Matrix {
     /// Row-major: `rows * columns` values, a NULL as NaN.
@@ -201,5 +208,11 @@ private:
 /// @param target The target's name, as the refusal says it.
 /// @throws core::UserError When a row has no target, saying how many.
 void refuse_missing_target(const Taken &taken, std::string_view target);
+
+/// Refuse a target with missing values, counted by the caller.
+/// @param missing The rows whose target is a SQL NULL.
+/// @param target The target's name, as the refusal says it.
+/// @throws core::UserError When there is one, saying how many.
+void refuse_missing_target(std::uint64_t missing, std::string_view target);
 
 } // namespace sq::feed

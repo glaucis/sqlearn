@@ -2,7 +2,8 @@
 /// The hand-over in Python: the prepared query run once on the session's
 /// connection by the engine (`feed::take`), its matrix given to numpy with
 /// the memory it is in, and its target turned into an array by DuckDB's own
-/// conversion. Every rule is the engine's: the bindings read what Python
+/// conversion; or the query run by duckdb-python and made a frame
+/// (`frames.hpp`). Every rule is the engine's: the bindings read what Python
 /// holds, keep the locks and convert.
 #include "bindings/feed.hpp"
 
@@ -10,15 +11,14 @@
 
 // After the session's own header, which declares DuckDB's classes ahead (as
 // bindings/session.cpp).
+#include "bindings/frames.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/session.hpp"
 #include "bindings/sigint.hpp"
 #include "compose/compose.hpp"
 #include "core/error.hpp"
 #include "feed/feed.hpp"
-#include "query/query.hpp"
 
-#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
@@ -43,6 +43,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -63,6 +64,13 @@ void stop_if_interrupted() {
         throw duckdb::InterruptException();
     }
 }
+
+/// The feature and target columns asked for.
+struct Asked {
+    std::vector<std::string> features;
+    std::vector<std::string> target; ///< its name, or nothing
+    std::string shown;               ///< what a refusal calls the target
+};
 
 /// Run the query and take its rows: refused first when a feature is no
 /// number or the rows would not fit in memory. The GIL must be held; it is
@@ -113,35 +121,6 @@ nb::object numpy_matrix(feed::Matrix matrix) {
         data, {matrix.rows, matrix.columns}, owner));
 }
 
-/// Refuse DuckDB's Python error raised while the target is read back by the
-/// rule of the matrix's (`query::refuse`): running out of memory, or DuckDB's
-/// internal error; anything else returns. Read by its type; its text is only
-/// shown. The GIL must be held and the connection's lock not.
-/// @param con The session's connection.
-/// @param error The error.
-/// @throws core::UserError When DuckDB ran out of memory.
-/// @throws core::Error When it is DuckDB's internal error.
-void refuse_reading_back(const PyConnection &con, const nb::python_error &error) {
-    const nb::module_ duckdb_module = nb::module_::import_("duckdb");
-    auto type = duckdb::ExceptionType::INVALID;
-    if (error.matches(duckdb_module.attr("OutOfMemoryException"))) {
-        type = duckdb::ExceptionType::OUT_OF_MEMORY;
-    } else if (error.matches(duckdb_module.attr("InternalException"))) {
-        type = duckdb::ExceptionType::INTERNAL;
-    } else {
-        return;
-    }
-    // `ErrorData` writes the error's kind before its message again.
-    const std::string kind = duckdb::Exception::ExceptionTypeToString(type) + " Error: ";
-    std::string message = printable(nb::str(error.value()));
-    if (message.starts_with(kind)) {
-        message.erase(0, kind.size());
-    }
-    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-    query::refuse(con->con.GetConnection(), duckdb::ErrorData(type, message), std::string(),
-                  query::memory_fixes);
-}
-
 /// Return the target as DuckDB's `fetchnumpy` gives it, its rows in the
 /// matrix's order: read in the order of their numbers, since DuckDB may
 /// shuffle rows held (`feed::Taken::aside`), ascending whatever the user's
@@ -176,7 +155,159 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
         const nb::object relation = nb::cast(con).attr("sql")(nb::str(sql.c_str(), sql.size()));
         return relation.attr("fetchnumpy")().attr("get")("target");
     } catch (const nb::python_error &error) {
-        refuse_reading_back(con, error);
+        refuse_duckdbs(nb::cast(con), error);
+        throw;
+    }
+}
+
+/// Refuse a form whose library is missing, before anything runs.
+/// @param form The form.
+/// @throws core::Error When it is no form handed over whole.
+/// @throws core::UserError Naming the library and how to install it.
+void need_library(const std::string &form) {
+    const auto need = [&form](std::string_view module, std::string why) {
+        need_module(module, std::format("feed='{}'", form), std::move(why), "feed");
+    };
+    if (form == "numpy") {
+        need("numpy", "the model is given its rows as numpy arrays.");
+    } else if (form == "pandas") {
+        need("pandas", "the model is given its rows as a pandas DataFrame.");
+    } else if (form == "polars") {
+        need("polars", "the model is given its rows as a Polars DataFrame.");
+        need("pyarrow", "DuckDB makes a Polars DataFrame through pyarrow.");
+    } else if (form == "arrow") {
+        need("pyarrow", "the model is given its rows as a pyarrow Table.");
+    } else {
+        throw core::Error(std::format("the hand-over was asked for '{}'", form),
+                          "it gives every row at once, as numpy, pandas, polars or arrow; the "
+                          "stream is read in batches",
+                          core::report_line());
+    }
+}
+
+/// Read the columns a hand-over is asked for.
+/// @param form The form.
+/// @param columns The features' names, a list of str.
+/// @param target The target's name, or None.
+/// @param named What a refusal calls the target; None for its name.
+/// @return Them.
+/// @throws core::Error When a frame is asked for a feature twice: it holds a
+///         name once.
+Asked asked_for(const std::string &form, const nb::list &columns, const nb::object &target,
+                const nb::object &named) {
+    Asked asked;
+    asked.features.reserve(columns.size());
+    std::unordered_set<std::string> seen;
+    for (const nb::handle column : columns) {
+        asked.features.push_back(utf8(column, "column name"));
+        if (!seen.insert(asked.features.back()).second && form != "numpy") {
+            throw core::Error(std::format("the hand-over was asked for the feature '{}' twice",
+                                          asked.features.back()),
+                              "a data frame holds each name once", core::report_line());
+        }
+    }
+    if (!target.is_none()) {
+        asked.target.push_back(utf8(target, "column name"));
+        asked.shown = asked.target.front();
+    }
+    if (!named.is_none()) {
+        asked.shown = utf8(named, "target's name");
+    }
+    return asked;
+}
+
+/// Check that a frame's rows fit in memory and write its query. The GIL must
+/// be held; it is let go while DuckDB runs, and the connection's lock is held
+/// no longer than that.
+/// @param con The session's connection.
+/// @param sql The query.
+/// @param form "pandas", "polars" or "arrow".
+/// @param asked The columns.
+/// @param room The memory budget, and whose the connection is.
+/// @return The query that gives the rows.
+/// @throws core::UserError When it is refused.
+FrameQuery checked_query(const PyConnection &con, const std::string &sql, const std::string &form,
+                         const Asked &asked, const Room &room) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+    auto &connection = con->con.GetConnection();
+    const RunConnection marked(*con);
+    const nb::gil_scoped_release release;
+    // Only the refusal: the frame makes its own room.
+    [[maybe_unused]] const auto size = session::check(connection, sql, asked.features, asked.target,
+                                                      form, room.budget, room.users);
+    stop_if_interrupted();
+    auto query = frame_query(connection, sql, form, asked.features, asked.target);
+    stop_if_interrupted();
+    return query;
+}
+
+/// Run `work` on the session's connection as a run of sqlearn's: with its
+/// turn, the budget read anew and a Ctrl-C raised as the user's.
+/// @param con The connection.
+/// @param work Given the budget read.
+/// @return What `work` returns.
+template <typename Work> auto on_its_turn(const PyConnection &con, const Work &work) {
+    const RunLock run;
+    // Read once this has its turn: the budget or the limit may have changed
+    // while it waited, by the user's hook or another thread. Warned of before,
+    // not again.
+    const Room room = room_of(con);
+    // A Ctrl-C while DuckDB runs is the user's interrupt, whatever
+    // DuckDB's error then says (#126, #130).
+    const InterruptWatch watch(*con->con.GetConnection().context);
+    auto done = watching(watch, [&] { return work(room); });
+    if (watch.tripped()) {
+        // A Ctrl-C after the last statement: the user's interrupt all
+        // the same.
+        watch.raise();
+    }
+    return done;
+}
+
+/// Hand a query's rows over as numpy.
+/// @param con The session's connection.
+/// @param sql The query.
+/// @param asked The columns.
+/// @return `(X, y, {})`: a matrix has no categories.
+nb::tuple as_numpy(const PyConnection &con, const std::string &sql, const Asked &asked) {
+    return on_its_turn(con, [&](const Room &room) {
+        auto taken = taken_from(con, sql, asked.features, asked.target, asked.shown, room);
+        nb::object y = asked.target.empty() ? nb::none() : numpy_target(con, taken);
+        return nb::make_tuple(numpy_matrix(std::move(taken.features)), y, nb::dict());
+    });
+}
+
+/// Hand a query's rows over as pandas, Polars or Arrow.
+/// @param con The session's connection.
+/// @param sql The query.
+/// @param form The form.
+/// @param asked The columns.
+/// @param known The lists of categories known.
+/// @return `(X, y, categories)`, the last each text feature's list.
+nb::tuple as_frame(const PyConnection &con, const std::string &sql, const std::string &form,
+                   const Asked &asked, const nb::dict &known) {
+    FrameQuery query;
+    nb::object rows = on_its_turn(con, [&](const Room &room) {
+        query = checked_query(con, sql, form, asked, room);
+        return frame_rows(nb::cast(con), query, form);
+    });
+    nb::dict categories;
+    for (const Text &feature : query.texts) {
+        const nb::str name(feature.name.data(), feature.name.size());
+        if (known.contains(name)) {
+            categories[name] = known[name];
+        }
+    }
+    // The turn is over: the libraries' own Python runs from here.
+    try {
+        Framed made = frame_of(std::move(rows), query, form, asked.shown, categories);
+        return nb::make_tuple(made.features, made.target.is_valid() ? made.target : nb::none(),
+                              categories);
+    } catch (const nb::python_error &error) {
+        if (error.matches(nb::module_::import_("duckdb").attr("Error"))) {
+            const RunLock run;
+            refuse_duckdbs(nb::cast(con), error);
+        }
         throw;
     }
 }
@@ -184,38 +315,22 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
 /// Hand a relation's rows to a model: its features and its target, from one
 /// run of its query. A private seam for the pipeline and the tests.
 /// @param relation A `duckdb.DuckDBPyRelation` of the session's connection.
-/// @param form The form: "numpy".
+/// @param form The form: "numpy", "pandas", "polars" or "arrow".
 /// @param columns The features' names, a list of str.
 /// @param target The target's name, or None.
-/// @param named What a refusal calls the target; None for its name.
-/// @return `(X, y)`, y None without a target.
+/// @param named What a refusal calls the target, and what its series is
+///        called; None for its name.
+/// @param categories Lists of categories known, by text feature, as an earlier
+///        hand-over gave them; None for none. Not changed.
+/// @return `(X, y, categories)`, y None without a target; the last a dict of
+///         each text feature's list, the known values first, empty for numpy.
 nb::tuple hand_over(const nb::object &relation, const std::string &form, const nb::list &columns,
-                    const nb::object &target, const nb::object &named) {
+                    const nb::object &target, const nb::object &named,
+                    const nb::object &categories) {
     return guarded([&] {
-        if (form != "numpy") {
-            throw core::Error(std::format("the hand-over was asked for '{}'", form),
-                              "only numpy's form is built so far, so its caller must not ask for "
-                              "another",
-                              core::report_line());
-        }
-        need_module("numpy", "feed='numpy'", "the model is given its rows as numpy arrays.",
-                    "feed");
-        std::vector<std::string> features;
-        features.reserve(columns.size());
-        for (const nb::handle column : columns) {
-            features.push_back(utf8(column, "column name"));
-        }
-        std::vector<std::string> aside;
-        if (!target.is_none()) {
-            aside.push_back(utf8(target, "column name"));
-        }
-        std::string shown;
-        if (!named.is_none()) {
-            shown = utf8(named, "target's name");
-        } else if (!aside.empty()) {
-            shown = aside.front();
-        }
-
+        need_library(form);
+        const Asked asked = asked_for(form, columns, target, named);
+        const nb::dict known = known_categories(categories);
         // Written by duckdb's Python, which does not touch the connection.
         const auto sql = utf8(relation.attr("sql_query")(), "query");
         PyConnection con;
@@ -226,27 +341,10 @@ nb::tuple hand_over(const nb::object &relation, const std::string &form, const n
             con = session().connection();
             room = room_of(con);
         }
-        // Between the two: the user's own hook may run sqlearn, here or on a
-        // thread it waits for.
+        // Between the two turns: the user's own hook may run sqlearn, here or
+        // on a thread it waits for.
         warn_if_over_half(room);
-        const RunLock run;
-        // Read again: the budget or the limit may have changed while this
-        // waited, by the hook or another thread. Warned of above, not again.
-        room = room_of(con);
-        // A Ctrl-C while DuckDB runs is the user's interrupt, whatever
-        // DuckDB's error then says (#126, #130).
-        const InterruptWatch watch(*con->con.GetConnection().context);
-        nb::tuple handed = watching(watch, [&] {
-            auto taken = taken_from(con, sql, features, aside, shown, room);
-            nb::object y = aside.empty() ? nb::none() : numpy_target(con, taken);
-            return nb::make_tuple(numpy_matrix(std::move(taken.features)), y);
-        });
-        if (watch.tripped()) {
-            // A Ctrl-C after the last statement: the user's interrupt all
-            // the same.
-            watch.raise();
-        }
-        return handed;
+        return form == "numpy" ? as_numpy(con, sql, asked) : as_frame(con, sql, form, asked, known);
     });
 }
 
@@ -255,7 +353,8 @@ nb::tuple hand_over(const nb::object &relation, const std::string &form, const n
 void add_feed(nb::module_ &m) {
     m.def("_hand_over", &hand_over, nb::arg("relation"), nb::arg("feed"), nb::arg("columns"),
           nb::arg("target").none(), nb::arg("named").none() = nb::none(),
-          "Hand a relation's features and target to a model, as (X, y).");
+          nb::arg("categories").none() = nb::none(),
+          "Hand a relation's features and target to a model, as (X, y, categories).");
 }
 
 } // namespace sq::bindings

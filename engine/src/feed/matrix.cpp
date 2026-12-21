@@ -43,6 +43,10 @@ void refuse_missing_target(const Taken &taken, std::string_view target) {
             missing += validity.IsValid(row) ? 0 : 1;
         }
     }
+    refuse_missing_target(missing, target);
+}
+
+void refuse_missing_target(std::uint64_t missing, std::string_view target) {
     if (missing > 0) {
         throw core::UserError(
             std::format("the target '{}' is missing in {} row(s).", target, missing),

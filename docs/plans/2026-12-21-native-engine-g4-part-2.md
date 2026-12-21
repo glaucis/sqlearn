@@ -122,7 +122,7 @@ The [index plan](2026-12-21-native-engine-g4.md)'s, all of them, and from Part
 The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 `fetch` and `_order`, shows each library's calls.
 
-- [ ] **Step 1: Write the failing tests**, each for the three forms unless named:
+- [x] **Step 1: Write the failing tests**, each for the three forms unless named:
   - `test_text_arrives_as_the_forms_categories`: `category`, `Enum`, dictionary;
     the list sorted by code point (`["Z", "a", "é"]`); NULL missing, no
     category.
@@ -141,10 +141,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
   - `test_data_that_does_not_fit_is_refused_before_it_is_read`, by form.
   - `test_the_users_settings_do_not_move_a_row`: `preserve_insertion_order =
     false`, 500,000 rows, the target equal to a feature.
-- [ ] **Step 2:** run → fails (Part 1's internal error for these forms).
-- [ ] **Step 3: Implement.** Features and target from one run of one query.
-- [ ] **Step 4:** `just build local module`, `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat: rows handed over as pandas, Polars and Arrow
+- [x] **Step 2:** run → fails (Part 1's internal error for these forms).
+- [x] **Step 3: Implement.** Features and target from one run of one query.
+- [x] **Step 4:** `just build local module`, `just test local python` → PASS.
+- [x] **Step 5: Commit** `feat: rows handed over as pandas, Polars and Arrow
       (#82)`.
 
 ### Task 3: The read held open
