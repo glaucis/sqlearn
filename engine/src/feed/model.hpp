@@ -66,8 +66,9 @@ struct Stream {
 /// @throws core::UserError When `feed` is no form; when a setting is not at
 ///         its default and the form is not "stream"; when both `rows` and
 ///         `megabytes` are given; when one of them given, or `epochs`, is not
-///         a whole number of at least 1; when `shuffle` is no bool; or when
-///         `seed` is not a whole number that 64 bits, signed, hold.
+///         a whole number of at least 1 that 64 bits, signed, hold; when
+///         `shuffle` is no bool; or when `seed` is not a whole number that 64
+///         bits, signed, hold.
 void check_settings(std::string_view feed, const Stream &stream);
 
 /// Return a model's `repr`: the estimator's own, then each setting that is

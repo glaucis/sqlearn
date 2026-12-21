@@ -229,6 +229,9 @@ nb::tuple hand_over(const nb::object &relation, const std::string &form, const n
         // thread it waits for.
         warn_if_over_half(room);
         const RunLock run;
+        // Read again: the budget or the limit may have changed while this
+        // waited, by the hook or another thread. Warned of above, not again.
+        room = room_of(con);
         // A Ctrl-C while DuckDB runs is the user's interrupt, whatever
         // DuckDB's error then says (#126, #130).
         const InterruptWatch watch(*con->con.GetConnection().context);

@@ -66,13 +66,17 @@ Columns columns_of(duckdb::Connection &con, std::string_view sql) {
 ///         than one, or that is no number.
 void refuse_not_numbers(const Columns &data, std::span<const std::string> columns) {
     for (const std::string &column : columns) {
-        const std::string type = data.type_of(column).ToString();
-        if (!select::is_numeric(type) && type != "BOOLEAN") {
+        const duckdb::LogicalType &type = data.type_of(column);
+        const std::string shown = type.ToString();
+        if (!select::is_numeric(shown) && shown != "BOOLEAN") {
+            const bool is_text = select::is_text(
+                duckdb::StringUtil::Lower(duckdb::LogicalTypeIdToString(type.id())));
             throw core::UserError(
-                std::format("column '{}' reaches the model as {}, not as a number.", column, type),
+                std::format("column '{}' reaches the model as {}, not as a number.", column, shown),
                 "a numpy matrix holds numbers only.",
-                "encode it with a step (sq.encode.onehot()), hand the model text as categories "
-                "(feed=\"pandas\"), or leave it out of the data.");
+                is_text ? "encode it with a step (sq.encode.onehot()), hand the model text as "
+                          "categories (feed=\"pandas\"), or leave it out of the data."
+                        : "cast it to a number, or leave it out of the data.");
         }
     }
 }

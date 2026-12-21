@@ -9,3 +9,6 @@ related: [docs/reference/index.md, docs/adr/0017-models-from-other-libraries.md,
 ```{eval-rst}
 .. autoclass:: sqlearn.Model
 ```
+
+Training a model wrapped this way comes with the pipeline, which the rewrite
+in C++ has not brought back yet.

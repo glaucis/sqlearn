@@ -82,8 +82,8 @@ class Model:
         If the estimator lacks ``fit`` or ``predict``, is a class or is a
         `Model` already, `feed` is not a form, a setting of the stream is
         given with another feed, `rows` and `megabytes` are both given,
-        `rows`, `megabytes` or `epochs` is not a positive int, `shuffle` is
-        not a bool, or `seed` is not an int of 64 bits.
+        `rows`, `megabytes` or `epochs` is not a positive int of 64 bits,
+        `shuffle` is not a bool, or `seed` is not an int of 64 bits.
 
     Notes
     -----

@@ -253,10 +253,22 @@ def test_a_count_that_is_no_positive_int_is_refused(name, value):
     )
 
 
-@pytest.mark.parametrize("value", [1, 10**400], ids=["one", "past a double"])
-def test_any_positive_int_is_a_count(value):
-    """No limit of sqlearn's own."""
-    assert sq.Model(Plain(), feed="stream", rows=value).rows == value
+@pytest.mark.parametrize("name", ["rows", "megabytes", "epochs"])
+@pytest.mark.parametrize("value", [1, 2**63 - 1])
+def test_a_count_may_be_any_positive_64_bit_int(name, value):
+    """Both ends are taken, and kept as given."""
+    assert getattr(sq.Model(Plain(), feed="stream", **{name: value}), name) == value
+
+
+@pytest.mark.parametrize("name", ["rows", "megabytes", "epochs"])
+@pytest.mark.parametrize("value", [2**63, 10**400], ids=["2**63", "past a double"])
+def test_a_count_past_64_bits_is_refused(name, value):
+    """Refused when the model is made, not when the rows are streamed."""
+    assert refusal(Plain(), feed="stream", **{name: value}) == (
+        f"{name}={value} does not fit in 64 bits. Why: The stream holds {name} as a "
+        f"64-bit signed integer. Fix: pass {name}= an int from 1 to "
+        "9223372036854775807, or leave it out."
+    )
 
 
 def test_the_repr_shows_what_differs_from_the_defaults():

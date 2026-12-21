@@ -87,7 +87,14 @@ template <class T> std::vector<T> read(const Taken &taken, std::size_t column) {
     return values;
 }
 
-/// Return the message refusing a column of a type.
+/// Return the message refusing a column of a type that is not text.
+std::string no_number(std::string_view column, std::string_view type) {
+    return "column '" + std::string(column) + "' reaches the model as " + std::string(type) +
+           ", not as a number. Why: a numpy matrix holds numbers only. Fix: cast it to a number, "
+           "or leave it out of the data.";
+}
+
+/// Return the message refusing a text column of a type.
 std::string not_a_number(std::string_view column, std::string_view type) {
     return "column '" + std::string(column) + "' reaches the model as " + std::string(type) +
            ", not as a number. Why: a numpy matrix holds numbers only. Fix: encode it with a "
@@ -284,8 +291,12 @@ TEST_CASE("text, dates and lists are refused, naming the column and its type", "
     Fixture f;
     CHECK(f.refusal("SELECT 1 AS a, 'Kaunas' AS city", {"a", "city"}) ==
           not_a_number("city", "VARCHAR"));
-    CHECK(f.refusal("SELECT DATE '2026-12-21' AS day", {"day"}) == not_a_number("day", "DATE"));
-    CHECK(f.refusal("SELECT [1, 2] AS l", {"l"}) == not_a_number("l", "INTEGER[]"));
+    CHECK(f.refusal("SELECT 'ok'::ENUM('sad', 'ok') AS mood", {"mood"}) ==
+          not_a_number("mood", "ENUM('sad', 'ok')"));
+    // No text: no step encodes it and no form makes categories of it.
+    CHECK(f.refusal("SELECT DATE '2026-12-21' AS day", {"day"}) == no_number("day", "DATE"));
+    CHECK(f.refusal("SELECT [1, 2] AS l", {"l"}) == no_number("l", "INTEGER[]"));
+    CHECK(f.refusal("SELECT ['a'] AS l", {"l"}) == no_number("l", "VARCHAR[]"));
     // Text set aside is no feature.
     CHECK(f.refusal("SELECT 1 AS a, 'Kaunas' AS city", {"a"}, {"city"}) == "not refused");
 }

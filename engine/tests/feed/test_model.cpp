@@ -140,13 +140,36 @@ TEST_CASE("a count below 1, or no whole number, is refused", "[feed]") {
                               name, setting.repr()));
         }
         for (const Setting &setting :
-             {whole(1), whole(2),
-              given(Is::whole, std::numeric_limits<double>::infinity(), "10**400")}) {
+             {whole(1), whole(2), given(Is::whole, 0x1p63, "9223372036854775807")}) {
             Stream stream;
             stream.*held = setting;
             CHECK(refusal("stream", stream) == "not refused");
         }
     }
+}
+
+TEST_CASE("a count that 64 bits do not hold is refused", "[feed]") {
+    const std::vector<Named> counts{
+        {"rows", &Stream::rows}, {"megabytes", &Stream::megabytes}, {"epochs", &Stream::epochs}};
+    Setting setting =
+        given(Setting::Is::whole, std::numeric_limits<double>::infinity(), "9223372036854775808");
+    setting.wide = true;
+    for (const auto &[name, held] : counts) {
+        CAPTURE(name);
+        Stream stream;
+        stream.*held = setting;
+        CHECK(refusal("stream", stream) ==
+              std::format("{0}=9223372036854775808 does not fit in 64 bits. Why: The stream holds "
+                          "{0} as a 64-bit signed integer. Fix: pass {0}= an int from 1 to "
+                          "9223372036854775807, or leave it out.",
+                          name));
+    }
+    // One below the least is no count, however wide.
+    setting = given(Setting::Is::whole, -std::numeric_limits<double>::infinity(), "-10**400");
+    setting.wide = true;
+    Stream stream;
+    stream.rows = setting;
+    CHECK(refusal("stream", stream).starts_with("rows=-10**400 is not a count."));
 }
 
 TEST_CASE("rows and megabytes may be none, epochs may not", "[feed]") {

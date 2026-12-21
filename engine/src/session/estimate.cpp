@@ -76,7 +76,9 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     std::string select = "SELECT count(*)";
     // A number held once is a feature of a matrix; every other column is
     // counted twice, with a mask where the form has one.
-    std::size_t once = 0;
+    // `feed::take` numbers the rows beside the columns it sets aside, 8 bytes
+    // a row, held once too.
+    std::size_t once = matrix && !aside.empty() ? 1 : 0;
     std::size_t numbers = 0;
     std::size_t texts = 0;
     const auto add = [&](const std::string &column, bool feature) {

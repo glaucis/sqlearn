@@ -199,7 +199,8 @@ A missing package is refused before anything runs, naming it and
 - **The check before a fetch** stays G2's (`session::check`), for every form but
   the stream and the batches. The numpy estimate changes, since the features are
   held once: 8 bytes a feature value, no second copy and no mask; its target is
-  counted as before. The other forms' estimate is unchanged.
+  counted as before, and the row numbers kept beside it are 8 bytes a row more.
+  The other forms' estimate is unchanged.
 - **numpy leaves `[project] dependencies`**, which becomes empty; it stays in
   the `test` and `docs` groups, and duckdb-python's build still reads its C
   headers. A test runs sqlearn with numpy, pandas, Polars and pyarrow all

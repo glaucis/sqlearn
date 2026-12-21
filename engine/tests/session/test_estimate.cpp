@@ -89,19 +89,22 @@ TEST_CASE("a fetch of numbers needs only the count", "[session]") {
     CHECK(estimate(f.con, query, columns, "arrow") == 1000 * 2 * 16);
 }
 
-TEST_CASE("a column set aside is counted as it always was", "[session]") {
+TEST_CASE("a column set aside is counted twice, and the rows' numbers beside it", "[session]") {
     Fixture f;
     const Names features = {"a"};
     const Names aside = {"b"};
     const std::string query = "SELECT i::DOUBLE AS a, i AS b FROM range(1000) t(i)";
-    // numpy and the stream hold a feature once; the target twice, with a mask.
-    CHECK(estimate(f.con, query, features, aside, "numpy") == 1000 * (8 + 17));
-    CHECK(estimate(f.con, query, features, aside, "stream") == 1000 * (8 + 17));
+    // numpy and the stream hold a feature once; the target twice, with a mask;
+    // beside it the rows' numbers, 8 bytes each.
+    CHECK(estimate(f.con, query, features, aside, "numpy") == 1000 * (8 + 17 + 8));
+    CHECK(estimate(f.con, query, features, aside, "stream") == 1000 * (8 + 17 + 8));
+    // The numbers are one column, however many are set aside.
+    CHECK(estimate(f.con, query, {}, Names{"a", "b"}, "numpy") == 1000 * (17 + 17 + 8));
     // The other forms count it as a feature.
     CHECK(estimate(f.con, query, features, aside, "pandas") == 1000 * 2 * 16);
     CHECK(estimate(f.con, query, features, aside, "arrow") == 1000 * 2 * 16);
-    // Only a target: nothing is held once.
-    CHECK(estimate(f.con, query, {}, aside, "numpy") == 1000 * 17);
+    // Only a target, and the rows' numbers.
+    CHECK(estimate(f.con, query, {}, aside, "numpy") == 1000 * (17 + 8));
 }
 
 TEST_CASE("the rows counted come with the size", "[session]") {
@@ -132,8 +135,9 @@ TEST_CASE("an ENUM set aside is counted as the text numpy receives", "[session]"
     for (const std::string_view feed : {"numpy", "stream"}) {
         INFO(feed);
         const auto text = estimate(f.con, as_text, Names{"a"}, Names{"m"}, feed);
-        // Text of 5, 3, 10 and 5 characters averages 5.75: 8 + 2 * 69.75 + 1 = 148.5 a row.
-        CHECK(text == 594);
+        // Text of 5, 3, 10 and 5 characters averages 5.75: 8 + 2 * 69.75 + 1 = 148.5 a
+        // row, and 8 for its number.
+        CHECK(text == 626);
         CHECK(estimate(f.con, as_enum, Names{"a"}, Names{"m"}, feed) == text);
     }
     // The other forms hold an ENUM as they always did: as a number.
@@ -184,7 +188,8 @@ TEST_CASE("a column is found ignoring case, as DuckDB finds it", "[session]") {
     Fixture f;
     const std::string query = "SELECT 1.0 AS a, 'xy' AS s FROM range(4)";
     CHECK(estimate(f.con, query, Names{"A"}, "pandas") == 4 * 2 * 8);
-    CHECK(estimate(f.con, query, Names{"A"}, Names{"S"}, "numpy") == 4 * (8 + (2 * (64 + 2) + 1)));
+    CHECK(estimate(f.con, query, Names{"A"}, Names{"S"}, "numpy") ==
+          4 * (8 + (2 * (64 + 2) + 1) + 8));
     // The query's own alias `t` and its fields are no column.
     CHECK_THROWS_AS(estimate(f.con, "SELECT {'q': 1} AS s", Names{"t"}, "pandas"), UserError);
     CHECK_THROWS_AS(estimate(f.con, "SELECT 1 AS a, {'user': 1} AS t", Names{"user"}, "pandas"),
@@ -265,7 +270,7 @@ TEST_CASE("the check gives back what the estimate read", "[session]") {
     sq::session::set_memory_limit(f.con, giga);
     const auto size = check(f.con, query, features, aside, "numpy", 40 * mega, false);
     CHECK(size.rows == 1000);
-    CHECK(size.bytes == 1000 * (8 + 17));
+    CHECK(size.bytes == 1000 * (8 + 17 + 8));
     // A numpy matrix of a million numbers is 8 MB: it passes a room that
     // twice that would not.
     const std::string big = "SELECT i::DOUBLE AS a FROM range(1000000) t(i)";

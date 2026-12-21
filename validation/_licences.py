@@ -27,7 +27,11 @@ rows name it. No other build folder is read:
   adds its runtime to the link itself, and ``link.txt`` does not name it.
 
 sqlearn requires no package (ADR 0104), so these rows are every licence its
-runtime carries.
+runtime carries. This check reads no runtime package because there is none,
+which other tests hold: ``//engine/wheel:metadata_test``,
+``test_the_wheel_requires_nothing`` (tests/test_environment.py) and
+``test_a_wheel_that_needs_a_package_is_refused``
+(tests/validation/test__wheel.py).
 
 A licence term in :data:`ALLOWED_FOR` passes for the rows it names alone,
 as ADR 0066's amendments allow it, printed with the row on every run.

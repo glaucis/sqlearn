@@ -160,11 +160,11 @@ def test_the_estimate_of_no_columns_or_no_rows_is_zero():
 
 def test_the_estimate_counts_a_numpy_feature_once_and_a_target_with_a_mask_byte():
     """The matrix holds a feature once, 8 bytes, NULL or not; a column set aside
-    is counted twice with a mask byte."""
+    is counted twice with a mask byte, and its rows' numbers are 8 bytes each."""
     sql = "SELECT * FROM (VALUES (1.0, 1.0), (NULL, 2.0), (3.0, 3.0)) v(a, b)"
     for feed in ("numpy", "stream"):
         assert estimate(sql, ["a", "b"], feed) == 3 * 8 * 2
-        assert estimate(sql, ["a"], feed, aside=["b"]) == 3 * (8 + 16 + 1)
+        assert estimate(sql, ["a"], feed, aside=["b"]) == 3 * (8 + 16 + 1 + 8)
     assert estimate(sql, ["a", "b"], "arrow") == 3 * 16 * 2
     assert estimate(sql, ["a"], "arrow", aside=["b"]) == 3 * 16 * 2
     thousand = "SELECT i::DOUBLE AS a, i AS b FROM range(1000) t(i)"
@@ -174,7 +174,7 @@ def test_the_estimate_counts_a_numpy_feature_once_and_a_target_with_a_mask_byte(
 def test_a_column_is_found_ignoring_case():
     """DuckDB reads `A` as `a`, so the check does too."""
     sql = "SELECT 1.0 AS a, 2.0 AS b"
-    assert estimate(sql, ["A"], "numpy", aside=["B"]) == 8 + 16 + 1
+    assert estimate(sql, ["A"], "numpy", aside=["B"]) == 8 + 16 + 1 + 8
 
 
 def test_a_column_set_aside_the_data_lacks_is_refused():

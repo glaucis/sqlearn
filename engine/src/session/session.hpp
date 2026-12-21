@@ -73,8 +73,9 @@ struct Size {
 ///        held as a number is one 8-byte value, as the matrix holds it
 ///        (`feed::take`); everything else, and every column set aside, is
 ///        counted twice with a mask byte, an ENUM among them as the text it
-///        becomes (`feed::take` sets it aside as VARCHAR). For the other forms the columns
-///        set aside count as features.
+///        becomes (`feed::take` sets it aside as VARCHAR), and the rows'
+///        numbers kept beside them are 8 bytes a row more. For the other
+///        forms the columns set aside count as features.
 /// @return The estimate and the rows; 0 bytes for no columns.
 /// @throws core::UserError When a column is not in the query, its name fits
 ///         more than one there, or DuckDB refuses the query.

@@ -75,18 +75,24 @@ template <class Visit> void each_given(const Stream &stream, const Visit &visit)
     }
 }
 
-/// Refuse a setting that is not a whole number of at least 1.
+/// Refuse a setting that is not a whole number of at least 1 that 64 bits,
+/// signed, hold.
 /// @param name Its keyword.
 /// @param setting The setting.
 /// @throws core::UserError When it is not.
 void check_count(std::string_view name, const Setting &setting) {
-    if (setting.is == Setting::Is::whole && setting.number >= 1.0) {
-        return;
+    if (setting.is != Setting::Is::whole || setting.number < 1.0) {
+        throw core::UserError(
+            std::format("{}={} is not a count.", name, setting.repr()),
+            std::format("The stream needs a whole number of at least 1 for {}.", name),
+            std::format("pass {}= a positive int, or leave it out.", name));
     }
-    throw core::UserError(
-        std::format("{}={} is not a count.", name, setting.repr()),
-        std::format("The stream needs a whole number of at least 1 for {}.", name),
-        std::format("pass {}= a positive int, or leave it out.", name));
+    if (setting.wide) {
+        throw core::UserError(
+            std::format("{}={} does not fit in 64 bits.", name, setting.repr()),
+            std::format("The stream holds {} as a 64-bit signed integer.", name),
+            std::format("pass {}= an int from 1 to 9223372036854775807, or leave it out.", name));
+    }
 }
 
 /// Refuse a `shuffle` that is no bool: one read by its truth would take "no"

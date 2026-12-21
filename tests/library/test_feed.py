@@ -307,6 +307,45 @@ def test_a_warnings_hook_may_hand_over_itself(thread, tmp_path):
     )
 
 
+# The hook lowers the budget while the hand-over it interrupts has read the
+# old one: 3,000,000 rows take 99 MB, which 1 GB holds and 8 MB does not.
+LOWERED = """
+import warnings
+import _duckdb
+import duckdb
+import sqlearn as sq
+from sqlearn import _native
+engine = _native.load(_duckdb.__file__)
+own = duckdb.connect()
+own.execute("SET memory_limit = '1GB'")
+sq.set_config(connection=own, memory="1GB")
+warned = []
+def show(*args, **kwargs):
+    warned.append(args)
+    sq.set_config(memory="8MB")
+warnings.showwarning = show
+rows = own.sql("SELECT i AS a, i AS y FROM range(3000000) r(i)")
+try:
+    engine._hand_over(rows, "numpy", ["a"], "y")
+except sq.errors.SqlearnError as error:
+    said = str(error)
+else:
+    said = "not refused"
+assert len(warned) == 1, warned
+assert "sq.set_config(memory=" in said, said
+"""
+
+
+def test_a_budget_lowered_while_the_hand_over_waits_is_the_one_checked(tmp_path):
+    """The budget is read again once the hand-over has its turn: one lowered
+    meanwhile, here by the user's `showwarning`, refuses the rows it does not
+    hold. A module of its own, as the hook's above."""
+    (tmp_path / "lowered.py").write_text(LOWERED, encoding="utf-8")
+    finishes_within(
+        f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\nimport lowered\n", 60
+    )
+
+
 def test_two_threads_hand_over_one_after_the_other():
     """Two threads handing over on the one connection wait for each other:
     each gets its own rows, its target beside them, every time."""
@@ -329,7 +368,8 @@ def test_two_threads_hand_over_one_after_the_other():
         except BaseException as error:  # noqa: BLE001 - shown after the join
             errors.append(error)
 
-    threads = [threading.Thread(target=work, args=(at,)) for at in (0, 1)]
+    # Daemons: one that hangs fails the test and does not keep pytest from ending.
+    threads = [threading.Thread(target=work, args=(at,), daemon=True) for at in (0, 1)]
     for thread in threads:
         thread.start()
     for thread in threads:
