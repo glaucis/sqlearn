@@ -73,16 +73,61 @@ the findings are kept. Questions, each shown by a run on macOS, Linux arm64
 - Modify, on `g4-hand-overs`: this plan (a section "The trial's findings"), the
   spec where a finding changes it
 
-- [ ] **Step 1:** Write one test a question in `test_trial.py`, each asserting
+- [x] **Step 1:** Write one test a question in `test_trial.py`, each asserting
   the answer the spec needs, and the private binding they call.
-- [ ] **Step 2:** `just test local python library`, then
+- [x] **Step 2:** `just test local python`, then
   `just test linux-vm python`, then `just test windows-vm python`. Record each
   answer and each place's output, a failure included.
-- [ ] **Step 3:** On `g4-hand-overs`, write the findings T1 to T6 here, each in
+- [x] **Step 3:** On `g4-hand-overs`, write the findings T1 to T6 here, each in
       a line or two with the way chosen for holding rows (T2). **If T1, T4 or T6
       fails, or T2 fails both ways, stop: the design goes back to Tomas** (spec
       §6).
-- [ ] **Step 4:** Delete `trial-g4`; commit `docs: the trial of G4 (#82)`.
+- [x] **Step 4:** Delete `trial-g4`; commit `docs: the trial of G4 (#82)`.
+
+#### The trial's findings
+
+Run on 2026-12-21 on macOS (8 threads), Linux arm64 (7) and Windows arm64 (6);
+the answers are the same on all three. Linux x64 and Windows x64 were not tried.
+
+- **T1: yes.** A stream (`Connection::Submit`, then `QueryResultStream`) read in
+  batches of 65,536 rows while a second connection makes and fills a table in
+  `__sqlearn_feed`: 1,000,000 rows, none lost, in order. A query of 10¹² rows
+  gives its first batches at once and closes when the callback raises. The
+  stream is closed with the GIL released.
+- **T2: yes, both ways.** `RegisterTableRef` links under MSVC on arm64, and
+  `.df()` equals DuckDB's direct conversion with pyarrow blocked, for 11 types,
+  text, `ENUM` and nested ones among them. **The way chosen: the registered
+  collection**, held by a `shared_ptr` (DuckDB copies a uniquely owned one at
+  each lookup); the small table works too.
+- **T3: not seen** after one read of `__sqlearn_feed` in the transaction
+  (`CatalogException`); seen when the transaction had not read it yet. So the
+  refusal stands.
+- **T4: never a deadlock in the way chosen, never a wrong row**, over 13 calls
+  from a joined thread, a looping thread and the callback's own thread. DuckDB
+  refuses the other call and the read goes on; `interrupt()` is not refused and
+  ends the read with an error. How the connection is held decides it:
+  - **Its `ConnectionLockGuard` held while the model runs hangs** a joined
+    thread that calls `con.execute()`. It must be let go before the model's
+    code.
+  - The lock taken for each fetch alone: no hang, but another thread's call may
+    make the next fetch fail, and `con.close()` ends the read.
+  - duckdb-python's `ConnectionClaim` held for the read: every call but
+    `interrupt()`, `query_progress()` and `cursor()` is refused at once,
+    `close()` included, and the read is not disturbed. The better way; it links
+    on Windows. `RunConnection` cannot be made under it (its `GetConnection()`
+    refuses): mark with a `CallbackScope` on the context taken before.
+  - A thread that calls `learn` in a loop with no pause, each call refused,
+    starved the main thread of the GIL: one read took 18 s, another had not
+    ended after 45 s. It is no deadlock, and a loop with no DuckDB in it does
+    the same to Python; with a pause of 0.5 ms the read finishes as usual.
+- **T5: yes**, in the stream and in `fetchnumpy`, with
+  `preserve_insertion_order` on and off. **But a batch read back is not in order
+  when the user has set `preserve_insertion_order = false`** (a global setting):
+  registered or in a table, up to every batch came back shuffled. So whatever
+  C++ holds and DuckDB converts, a batch or the target set aside, carries a row
+  number and is read with `ORDER BY` it: in order every time.
+- **T6: yes.** Writable, C-contiguous, the vector's own address (no copy), freed
+  once, after the last view; also with no rows or no columns.
 
 ### Task 2: The matrix, in C++
 
