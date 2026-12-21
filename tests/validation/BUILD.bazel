@@ -172,6 +172,8 @@ sq_pytest_files(
         "test__module.py": {"data": ["//:justfiles"]},
         # Mull's settings, of the engine's sources.
         "test__mutate.py": {"data": ["//engine:mull.yml"]},
+        # The clean after a merge, on scratch repositories, its parts faked.
+        "test__merged.py": {},
         "test__places.py": {"data": ["//:justfiles"]},
         # The record of passes, on scratch repositories of its own.
         "test__passes.py": {},

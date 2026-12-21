@@ -3,6 +3,7 @@
 #
 #   just [dry=yes] clean local <type ...>
 #   just [dry=yes] clean linux-vm | windows-vm
+#   just [dry=yes] clean merged
 #
 #   stale   what CMake's build, the old selection and the old commands left
 #           (engine/build/, build/cpython-*/, .venvs/, the old records; once,
@@ -22,6 +23,14 @@
 # cache root and Bazel's output root inside it (D:), puts it back as it was, and
 # compacts its disks with prl_disk_tool when it was stopped
 # (docs/architecture/stores.md, "The Windows machine").
+#
+# clean merged is the clean after a merge into main (validation/_merged.py, ADR
+# 0105): refused unless main is checked out, its working files are its last
+# commit's and that tree passed just loop on all three machines; then Bazel's
+# disk cache is emptied on the Mac, in the Linux machine (its volume trimmed
+# after) and in Windows (restarted, retrimmed, shut down, its disks compacted),
+# each output base, main's build, kept; last a table of the sizes before and
+# after. It takes no place, type or depth, so clean local all never runs it.
 #
 # uv keeps one built copy of sqlearn for every commit built. A `verify` that
 # passes leaves the newest alone; until then at most ten stay, the failed ones
