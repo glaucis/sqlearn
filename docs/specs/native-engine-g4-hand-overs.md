@@ -7,7 +7,7 @@ related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, do
 # Native engine, Phase 4, G4: the hand-overs
 
 Status: the design approved by Tomas in conversation (2026-12-21, "Yes"); this
-document awaits his approval. Issue
+document approved by him the same day ("Yes"). Issue
 [#82](https://github.com/glaucis/sqlearn/issues/82). The fourth group of Phase 4
 of the [native engine spec](native-engine.md) (§4), as the
 [inventory](../architecture/engine-inventory.md) orders the groups.

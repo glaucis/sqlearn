@@ -19,13 +19,14 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G4 (#82), the hand-overs: the spec written, waiting on Tomas's
-approval** (2026-12-21, branch `g4-hand-overs`):
-`docs/specs/native-engine-g4-hand-overs.md`, designed with him the same day
-(numpy leaves the required packages, C++ fills numpy's matrix and reads the
-batches, DuckDB's converters make pandas, Polars and Arrow) and read by a fresh
-reviewer, its findings settled. Next: his approval, then the index plan, whose
-first task is the trial (§6).
+**Phase 4's G4 (#82), the hand-overs: the spec approved, Part 1 being built**
+(2026-12-21, branch `g4-hand-overs`, not pushed). Spec
+`docs/specs/native-engine-g4-hand-overs.md` (his "Yes"; its §7 lists five calls
+of the agent's, his to overrule), index plan
+`docs/plans/2026-12-21-native-engine-g4.md`, Part 1
+`docs/plans/2026-12-21-native-engine-g4-part-1.md` (its ticks say where it
+stands). Next: Task 1, the trial on the three machines; if it fails, the design
+goes back to him.
 
 **Phase 4's G3 (#82), steps, the compositor and the planner: built, Parts 1
 to 4 and the step contract's work (#126); Parts 1 to 3 merged into `main` and
@@ -772,8 +773,8 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): the spec's approval,
-   then its plan ("In progress"). Phase 3b's follow-ups filed
+2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): being built
+   ("In progress"). Phase 3b's follow-ups filed
    earlier: #104 (the review's later items), #105 (a check that `mull.yml`
    parses).
 3. **The audit of what still runs twice**
