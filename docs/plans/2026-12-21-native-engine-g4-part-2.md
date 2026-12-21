@@ -83,7 +83,7 @@ The [index plan](2026-12-21-native-engine-g4.md)'s, all of them, and from Part
   window the review found (a column that arrives after the bind and that DuckDB
   renames to the name asked for).
 
-- [ ] **Step 1: Write the failing tests** in `test_reader.cpp`:
+- [x] **Step 1: Write the failing tests** in `test_reader.cpp`:
   - `every batch holds the rows asked for but the last`: 100,000 rows by 1; 7;
     2,048; 65,536; 100,000; 200,000 → sizes, sum and order.
   - `batches of any size hold the rows of one` (RapidCheck: rows 0 to 10,000, a
@@ -95,12 +95,12 @@ The [index plan](2026-12-21-native-engine-g4.md)'s, all of them, and from Part
   - `a reader dropped half-way leaves the connection usable`.
   - `a failure in a later batch is refused as in the first`: 400,000 good rows,
     then an error; the interrupt flag is clear after.
-- [ ] **Step 2:** `tools/bin/bazel test --config=release
+- [x] **Step 2:** `tools/bin/bazel test --config=release
       //engine/tests/feed:all` → fails to build.
-- [ ] **Step 3: Implement.** A chunk that crosses a batch's end is split; its
+- [x] **Step 3: Implement.** A chunk that crosses a batch's end is split; its
       rest is kept for the next batch.
-- [ ] **Step 4:** the same → PASS, the sanitized twin included.
-- [ ] **Step 5: Commit** `feat: prepared rows read in batches by C++ (#82)`.
+- [x] **Step 4:** the same → PASS, the sanitized twin included.
+- [x] **Step 5: Commit** `feat: prepared rows read in batches by C++ (#82)`.
 
 ### Task 2: pandas, Polars and Arrow, whole
 

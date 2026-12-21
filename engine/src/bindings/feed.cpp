@@ -138,7 +138,8 @@ void refuse_reading_back(const PyConnection &con, const nb::python_error &error)
         message.erase(0, kind.size());
     }
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-    query::refuse(con->con.GetConnection(), duckdb::ErrorData(type, message), std::string());
+    query::refuse(con->con.GetConnection(), duckdb::ErrorData(type, message), std::string(),
+                  query::memory_fixes);
 }
 
 /// Return the target as DuckDB's `fetchnumpy` gives it, its rows in the
