@@ -43,7 +43,9 @@ sqlearn/
                          expressions, DuckDB's own trees, no group:
                          it needs DuckDB); feed/ (the hand-overs: a
                          query's rows as a model's matrix, no group
-                         either); session/ (sizes and the memory
+                         either); query/ (what the session's estimate
+                         and feed/ share about a bound query: whose
+                         failure it is, a column by name); session/ (sizes and the memory
                          limit as DuckDB reads them, no group
                          either); step/ (the step contract and the
                          learned values, no group either); compose/

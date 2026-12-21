@@ -460,5 +460,9 @@ TEST_CASE("an interrupt while the query runs is no mistake of the user's", "[fee
                          "range(10000000) b(i)",
                          Names{"s"}, {}, 1),
                     duckdb::InterruptException);
-    CHECK(began().load());
+    // Had the query failed before `begins` ran, the thread would wait for
+    // ever: let it go, so a regression fails here instead of timing out.
+    const bool ran = began().exchange(true);
+    began().notify_all();
+    CHECK(ran);
 }

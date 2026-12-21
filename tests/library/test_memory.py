@@ -134,7 +134,6 @@ def test_the_estimate_counts_a_number_twice_over():
     """A number is 8 bytes, counted twice: the fetch's peak holds two copies."""
     sql = "SELECT i::DOUBLE AS a, i AS b FROM range(1000) t(i)"
     assert estimate(sql, ["a", "b"], "pandas") == 1000 * 2 * 16
-    assert estimate(sql, ["a", "b"], "numpy") == 1000 * 2 * 8
 
 
 def test_the_estimate_counts_text_by_its_average_length():
@@ -161,13 +160,15 @@ def test_the_estimate_of_no_columns_or_no_rows_is_zero():
 
 def test_the_estimate_counts_a_numpy_feature_once_and_a_target_with_a_mask_byte():
     """The matrix holds a feature once, 8 bytes, NULL or not; a column set aside
-    is counted twice with a mask byte, as the other forms count every column."""
+    is counted twice with a mask byte."""
     sql = "SELECT * FROM (VALUES (1.0, 1.0), (NULL, 2.0), (3.0, 3.0)) v(a, b)"
     for feed in ("numpy", "stream"):
         assert estimate(sql, ["a", "b"], feed) == 3 * 8 * 2
         assert estimate(sql, ["a"], feed, aside=["b"]) == 3 * (8 + 16 + 1)
     assert estimate(sql, ["a", "b"], "arrow") == 3 * 16 * 2
     assert estimate(sql, ["a"], "arrow", aside=["b"]) == 3 * 16 * 2
+    thousand = "SELECT i::DOUBLE AS a, i AS b FROM range(1000) t(i)"
+    assert estimate(thousand, ["a", "b"], "numpy") == 1000 * 2 * 8
 
 
 def test_a_column_is_found_ignoring_case():

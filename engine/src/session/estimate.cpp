@@ -3,28 +3,23 @@
 /// the row count and the text columns' lengths, then the rules of `memory`.
 #include "session/session.hpp"
 
-#include "core/error.hpp"
 #include "memory/memory.hpp"
+#include "query/query.hpp"
 
-#include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
-#include "duckdb/common/error_data.hpp"
-#include "duckdb/common/exception.hpp"
+#include "duckdb/common/enum_util.hpp"  // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
-#include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
-#include "duckdb/common/vector.hpp"
-#include "duckdb/main/client_context.hpp"
+#include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <span>
 // std::default_delete, the deleter of a query result: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -51,54 +46,6 @@ bool held_as_text(const duckdb::LogicalType &type) {
            id == LogicalTypeId::VARIANT;
 }
 
-/// Return the first line of DuckDB's error: an internal one carries a stack
-/// trace after it, and one of memory pages of advice.
-/// @param error DuckDB's error.
-/// @return Its first line.
-std::string first_line(const duckdb::ErrorData &error) {
-    const std::string &message = error.Message();
-    return message.substr(0, message.find('\n'));
-}
-
-/// Raise what DuckDB failed with as whose it is: the user's interrupt, too
-/// little memory, a bug, or the data's. The same rule as `feed`'s `refuse`
-/// (engine/src/feed/matrix.cpp); the two libraries share no code, as neither
-/// depends on the other and `core` and `memory` know no DuckDB.
-/// @param con The connection it ran on. The task that finds an error stops
-///        the others by the connection's interrupt flag, which is cleared
-///        here, or the next read would take it for the user's interrupt.
-/// @param error DuckDB's error.
-/// @throws duckdb::InterruptException When it is an interrupt.
-/// @throws core::Error When it is DuckDB's internal error.
-/// @throws core::UserError Otherwise, always.
-[[noreturn]] void refuse(duckdb::Connection &con, const duckdb::ErrorData &error) {
-    if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
-        throw duckdb::InterruptException();
-    }
-    con.context->ClearInterrupt();
-    if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
-        throw core::UserError(
-            "DuckDB ran out of memory while reading the data for the model.",
-            "DuckDB's memory_limit is too small for the data and the query that makes it.",
-            std::format("give DuckDB more memory with sq.set_config(memory=...), or with SET "
-                        "memory_limit = '...' on the connection passed to "
-                        "sq.set_config(connection=...), hand over fewer rows or columns, or use "
-                        "feed=\"stream\" on a model with partial_fit. DuckDB says: {}",
-                        first_line(error)));
-    }
-    if (error.Type() == duckdb::ExceptionType::INTERNAL) {
-        throw core::Error(
-            "DuckDB failed with an internal error while reading the data for the model",
-            std::format("a bug in DuckDB or in sqlearn, not a mistake in your code. DuckDB says: "
-                        "{}",
-                        first_line(error)),
-            core::report_line() + " with this message");
-    }
-    throw core::UserError(
-        "DuckDB refused the query that reads the data's size.", error.Message(),
-        "check the columns asked for, the data, and the query, view or file it comes from.");
-}
-
 /// Run a query, or refuse it.
 /// @param con The connection.
 /// @param sql The query.
@@ -109,28 +56,10 @@ std::string first_line(const duckdb::ErrorData &error) {
 duckdb::unique_ptr<duckdb::QueryResult> run(duckdb::Connection &con, const std::string &sql) {
     auto result = con.Query(sql);
     if (result->HasError()) {
-        refuse(con, result->GetErrorObject());
+        query::refuse(con, result->GetErrorObject(),
+                      "DuckDB refused the query that reads the data's size.");
     }
     return result;
-}
-
-/// Find a column of a query by name.
-/// @param names The query's column names.
-/// @param name The name asked for, matched ignoring case, as DuckDB does; the
-///        first match, as `feed`'s matrix finds it. Not asked of DuckDB by
-///        name: a name the data lacks, DuckDB may find elsewhere (`t`, the
-///        query's alias, is the whole row; `t.user` a field of a STRUCT).
-/// @return Its position.
-/// @throws core::UserError When the query has no such column.
-std::size_t find(const duckdb::vector<duckdb::Identifier> &names, const std::string &name) {
-    for (std::size_t at = 0; at < names.size(); ++at) {
-        if (duckdb::StringUtil::CIEquals(names.at(at).GetIdentifierName(), name)) {
-            return at;
-        }
-    }
-    throw core::UserError(std::format("the column '{}' is not in the data.", name),
-                          "a column handed to the model must be one the data holds.",
-                          "name a column the data has, or check how it is spelt.");
 }
 
 } // namespace
@@ -144,8 +73,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     const bool matrix = feed == "numpy" || feed == "stream";
     const std::string source = "(" + std::string(from_sql) + ") AS t";
     const auto described = run(con, "SELECT * FROM " + source + " LIMIT 0");
-    const auto &names = described->GetNames();
-    const auto &types = described->GetTypes();
+    const query::Columns data{.names = described->GetNames(), .types = described->GetTypes()};
     std::string select = "SELECT count(*)";
     // A number held once is a feature of a matrix; every other column is
     // counted twice, with a mask where the form has one.
@@ -153,8 +81,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     std::size_t numbers = 0;
     std::size_t texts = 0;
     const auto add = [&](const std::string &column, bool feature) {
-        const std::size_t at = find(names, column);
-        if (held_as_text(types.at(at))) {
+        if (held_as_text(data.type_of(column))) {
             select += ", coalesce(avg(strlen(CAST(t." +
                       duckdb::SQLQuotedIdentifier::ToString(column) + " AS VARCHAR))), 0)";
             ++texts;

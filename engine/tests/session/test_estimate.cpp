@@ -286,5 +286,9 @@ TEST_CASE("an interrupt while the estimate runs is no mistake of the user's", "[
                              "WHERE begins(a.i) + b.i >= 0",
                              Names{"s"}, "numpy"),
                     duckdb::InterruptException);
-    CHECK(began().load());
+    // Had the query failed before `begins` ran, the thread would wait for
+    // ever: let it go, so a regression fails here instead of timing out.
+    const bool ran = began().exchange(true);
+    began().notify_all();
+    CHECK(ran);
 }

@@ -356,6 +356,7 @@
 //engine/tests/steps:test_steps_includes_test_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/feed:feed_includes_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/query:query_includes_query include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/feed:test_feed_includes_test_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -739,6 +740,7 @@
 //engine/tests/steps:test_steps_includes_test_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/feed:feed_includes_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/query:query_includes_query include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/feed:test_feed_includes_test_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
