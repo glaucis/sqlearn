@@ -3,6 +3,8 @@ type: adr
 tags: [native-engine, hand-over, models, numpy, dependencies, packaging, licensing]
 summary: "ADR 0104, G4's decisions on the hand-overs, incomplete until G4's Part 3: so far one, that sqlearn requires no package at all, numpy included; numpy is used only when the user asks for a form made with it."
 related: [docs/specs/native-engine-g4-hand-overs.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0089-the-linear-algebra-functions.md, docs/adr/0017-models-from-other-libraries.md]
+qmd: {metadata: {type: adr, tags: [native-engine, hand-over, models, numpy, dependencies, packaging, licensing], archived: false}}
+mdindex: [qmd=10633f]
 ---
 # 0104: G4, the hand-overs in C++
 

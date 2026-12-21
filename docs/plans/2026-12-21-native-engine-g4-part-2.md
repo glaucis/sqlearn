@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, hand-over, models, pandas, polars, arrow, predictions, cpp, nanobind, duckdb]
 summary: "Part 2 of the G4 plan: a reader of batches under the matrix, the pandas, Polars and Arrow forms with their categories, a read held open while a model's code runs, the predictions table, and predicting in batches."
 related: [docs/plans/2026-12-21-native-engine-g4.md, docs/plans/2026-12-21-native-engine-g4-part-1.md, docs/specs/native-engine-g4-hand-overs.md, docs/adr/0041-the-hand-over.md, engine/src/feed/feed.hpp, engine/src/query/query.hpp]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, hand-over, models, pandas, polars, arrow, predictions, cpp, nanobind, duckdb], archived: false}}
+mdindex: [qmd=99e657]
 ---
 # Native engine, G4, Part 2: the other forms and predicting
 

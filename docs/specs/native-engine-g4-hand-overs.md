@@ -3,6 +3,8 @@ type: spec
 tags: [native-engine, phase4, hand-over, models, feed, streaming, numpy, cpp]
 summary: "Design spec for Phase 4 group G4 of the native C++ engine: sq.Model, the numpy matrix filled by C++, batches read without pyarrow, predictions streamed back into DuckDB, training through partial_fit, and numpy leaving the runtime dependencies."
 related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0041-the-hand-over.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, HANDOFF.md]
+qmd: {metadata: {type: spec, tags: [native-engine, phase4, hand-over, models, feed, streaming, numpy, cpp], archived: false}}
+mdindex: [qmd=ed23ec]
 ---
 # Native engine, Phase 4, G4: the hand-overs
 

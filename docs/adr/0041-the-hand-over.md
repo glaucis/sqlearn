@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [feed, hand-over, pandas, polars, arrow, streaming, memory, categorical]
-summary: "Decides how sq.Model hands prepared rows to external models via feed= (numpy, pandas, polars, arrow, stream), including categorical text handling, stable category lists, streaming through partial_fit, and a memory budget that refuses folds that would swap."
-related: [docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0073-the-old-python-moves-to-old-python.md]
-mdindex: [type=0fc814, tags=e70278, summary=d2f057, related=e51e56, qmd=08edd3]
-qmd: {metadata: {type: adr, tags: [feed, hand-over, pandas, polars, arrow, streaming, memory, categorical], archived: false}}
+tags: [feed, hand-over, numpy, pandas, polars, arrow, streaming, memory-budget]
+summary: "Decides how prepared rows are handed to external models via sq.Model(feed=...) in numpy, pandas, polars, arrow or stream forms, with text as categories, per-column category lists from training, and a memory budget that refuses folds that won't fit."
+related: [docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/specs/native-engine-g4-hand-overs.md]
+mdindex: [type=0fc814, tags=68f42a, summary=f95859, related=8f07af, qmd=e8fc27]
+qmd: {metadata: {type: adr, tags: [feed, hand-over, numpy, pandas, polars, arrow, streaming, memory-budget], archived: false}}
 ---
 # 0041: The hand-over
 

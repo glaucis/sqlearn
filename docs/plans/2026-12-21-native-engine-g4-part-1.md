@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, hand-over, models, numpy, trial, cpp, nanobind, duckdb]
 summary: "Part 1 of the G4 plan: the trial of reading and converting batches without pyarrow on three machines, the numpy matrix filled by C++, its memory estimate, the private hand-over, sq.Model, and numpy leaving the required packages."
 related: [docs/plans/2026-12-21-native-engine-g4.md, docs/specs/native-engine-g4-hand-overs.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0066-permissive-licences-never-copyleft.md]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, hand-over, models, numpy, trial, cpp, nanobind, duckdb], archived: false}}
+mdindex: [qmd=4f444e]
 ---
 # Native engine, G4, Part 1: the trial, the matrix and `sq.Model`
 

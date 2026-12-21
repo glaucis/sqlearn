@@ -3,7 +3,7 @@ type: adr
 tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice]
 summary: "Decides that runtime dependencies may carry any OSI-approved permissive licence but never copyleft, with amendments allowing Unicode data, and libstdc++, libgcc and glibc's start files by name."
 related: [docs/specs/native-engine.md, docs/adr/0004-apache-2-licence.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0104-the-hand-overs-in-cpp.md]
-mdindex: [type=0fc814, tags=c4366e, summary=707166, related=707c47, qmd=dc565f]
+mdindex: [type=0fc814, tags=c4366e, qmd=dc565f, summary=707166, related=707c47]
 qmd: {metadata: {type: adr, tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice], archived: false}}
 ---
 # 0066: Permissive licences, never copyleft

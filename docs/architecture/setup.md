@@ -1,10 +1,10 @@
 ---
 type: guide
-tags: [setup, just, bazel, tooling, git-hooks, linux-vm, windows-vm, caches]
-summary: "Developer setup guide covering a new-laptop install, locked tools, cache root, Linux and Windows build machines, Bazel usage, the just recipe grammar, git hooks and editor tools."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md, docs/architecture/stores.md, docs/architecture/testing.md]
-mdindex: [type=83ca68, tags=e5d3d2, summary=923a4b, related=3eddca, qmd=fea569]
-qmd: {metadata: {type: guide, tags: [setup, just, bazel, tooling, git-hooks, linux-vm, windows-vm, caches], archived: false}}
+tags: [setup, onboarding, bazel, just, git-hooks, tooling, linux-vm, windows-vm]
+summary: "Developer guide for setting up a sqlearn clone: locked tools, cache root, Linux and Windows build machines, Bazel, the just recipes, git hooks, editor tools, and where work runs."
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/architecture/python-versions.md, docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/bazel.md, docs/specs/archived/justfile.md]
+mdindex: [type=83ca68, tags=a7fed4, summary=7fdd19, related=17849b, qmd=5b8663]
+qmd: {metadata: {type: guide, tags: [setup, onboarding, bazel, just, git-hooks, tooling, linux-vm, windows-vm], archived: false}}
 ---
 # Setting up
 

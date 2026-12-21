@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed]
-summary: "Decides that apply returns a lazy DuckDB relation by default, with out= choosing the output form (pandas, polars, numpy, arrow, or files) and feed= choosing the data form (numpy default, arrow table, arrow stream) handed to a model, carried by sq.Model."
+tags: [lazy-evaluation, api-design, duckdb, output-formats, numpy, arrow, scikit-learn]
+summary: "Decides that sqlearn's apply returns a lazy DuckDB relation by default, with out= choosing the output format and feed= choosing how data is handed to a model (numpy default), carried by sq.Model."
 related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0005-runtime-dependencies.md]
-mdindex: [type=0fc814, tags=0d71c3, summary=432fcb, related=83ba8a, qmd=e3bcb5]
-qmd: {metadata: {type: adr, tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed], archived: false}}
+mdindex: [type=0fc814, tags=698bf0, summary=a9308b, qmd=3d54bf, related=83ba8a]
+qmd: {metadata: {type: adr, tags: [lazy-evaluation, api-design, duckdb, output-formats, numpy, arrow, scikit-learn], archived: false}}
 ---
 # 0023: Lazy results, `out=` and `feed=`
 

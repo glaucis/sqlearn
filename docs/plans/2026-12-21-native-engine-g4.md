@@ -3,6 +3,8 @@ type: task
 tags: [native-engine, phase4, hand-over, models, feed, streaming, cpp, nanobind, duckdb]
 summary: "Index plan for G4 of the native engine's Phase 4: the trial of batches without pyarrow, sq.Model and the numpy matrix, the other forms and predicting, training in pieces, in three parts."
 related: [docs/specs/native-engine-g4-hand-overs.md, docs/plans/2026-12-21-native-engine-g4-part-1.md, docs/architecture/engine-inventory.md, engine/src/session/session.hpp, engine/src/bindings/session.hpp, docs/agents/background-work.md]
+qmd: {metadata: {type: task, tags: [native-engine, phase4, hand-over, models, feed, streaming, cpp, nanobind, duckdb], archived: false}}
+mdindex: [qmd=0d9c83]
 ---
 # Native engine, G4: the hand-overs — index plan
 

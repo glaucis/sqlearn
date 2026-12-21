@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [validation, testing, numerical-precision, reference-libraries, duckdb, ci]
-summary: "Decides that all SQL is validated against high-precision canonical values and compared with every comparable library, enforced in the checks, with measured bounds and generated validation pages."
+tags: [validation, testing, numerical-precision, reference-libraries, ci, reproducibility]
+summary: "Decides that every sqlearn SQL formula is validated against high-precision canonical values and against comparable libraries like numpy and scikit-learn, enforced in CI, measured in ULPs, and published as generated pages."
 related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempts/README.md, docs/adr/0006-local-and-offline.md]
-mdindex: [type=0fc814, tags=f5e09d, summary=e4ec2c, related=65e1cd, qmd=6beaae]
-qmd: {metadata: {type: adr, tags: [validation, testing, numerical-precision, reference-libraries, duckdb, ci], archived: false}}
+mdindex: [type=0fc814, tags=c0a500, summary=3ab3fd, related=65e1cd, qmd=fccfc2]
+qmd: {metadata: {type: adr, tags: [validation, testing, numerical-precision, reference-libraries, ci, reproducibility], archived: false}}
 ---
 # 0016: Validation against the mathematics and every comparable library
 

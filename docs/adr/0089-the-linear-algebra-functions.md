@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy]
-summary: "Decides the four DuckDB scalar functions sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv: their forms, refusal rules, LAPACK drivers and libraries, and the numpy proposal."
+tags: [linear-algebra, lapack, duckdb, eigh, cholesky, accuracy, pca, openblas]
+summary: "Decides the four DuckDB scalar functions sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv: their matrix form, return shapes, refusal rules, LAPACK drivers, libraries and memory handling."
 related: [docs/specs/native-engine-phase-3a.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order]
-mdindex: [type=0fc814, tags=a42054, summary=785f59, related=dd74d7, qmd=b263b4]
-qmd: {metadata: {type: adr, tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy], archived: false}}
+mdindex: [type=0fc814, tags=4df3b3, summary=bde35b, qmd=8d4234, related=dd74d7]
+qmd: {metadata: {type: adr, tags: [linear-algebra, lapack, duckdb, eigh, cholesky, accuracy, pca, openblas], archived: false}}
 ---
 # 0089: The linear algebra functions
 
