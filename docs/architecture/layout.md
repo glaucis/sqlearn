@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [repository-layout, directory-structure, bazel, cpp, duckdb, tests, build]
-summary: "Describes the sqlearn repository's directory tree, the reasons behind its layout (src/, docs/, old_python/, mirrored tests), what never enters the repo, and what arrives later."
+tags: [repository-layout, directory-structure, bazel, cpp-engine, tests, docs, duckdb]
+summary: "Describes the repository's directory tree for sqlearn, what each folder holds and why, how tests mirror the root, what never enters the repo, and what arrives later in the C++ rebuild."
 related: [docs/specs/archived/foundation.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0025-results-stored-as-data-in-mirrored-folders.md, docs/architecture/testing.md]
-mdindex: [type=4ca303, tags=d126fa, summary=661b2e, related=94987f, qmd=5f8628]
-qmd: {metadata: {type: architecture, tags: [repository-layout, directory-structure, bazel, cpp, duckdb, tests, build], archived: false}}
+mdindex: [type=4ca303, tags=937afb, summary=352c78, related=94987f, qmd=7bc916]
+qmd: {metadata: {type: architecture, tags: [repository-layout, directory-structure, bazel, cpp-engine, tests, docs, duckdb], archived: false}}
 ---
 # The repository's layout
 

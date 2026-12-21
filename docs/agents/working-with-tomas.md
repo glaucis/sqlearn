@@ -1,10 +1,10 @@
 ---
 type: guide
-tags: [collaboration, workflow, agents, communication, documentation, process]
-summary: "Guidelines for AI agents on working with the maintainer Tomas: explaining design questions with examples, tracking state in HANDOFF.md and issues, using one branch and one writer, and keeping everything in repository files."
+tags: [workflow, collaboration, agents, process, handoff, adr, documentation]
+summary: "Guide describing how AI agents should work with Tomas on sqlearn: explain design questions with concrete examples, track state in HANDOFF.md and issues, work on one branch with one writer, ask before moving past what was approved, and keep everything in repo files."
 related: [HANDOFF.md, CLAUDE.md, docs/adr/index.md, tools/fetch.sh]
-mdindex: [type=83ca68, tags=7df8c1, summary=5ddd68, related=c1c98c, qmd=5d8784]
-qmd: {metadata: {type: guide, tags: [collaboration, workflow, agents, communication, documentation, process], archived: false}}
+mdindex: [type=83ca68, tags=2f8f98, summary=39ee6c, related=c1c98c, qmd=316cf7]
+qmd: {metadata: {type: guide, tags: [workflow, collaboration, agents, process, handoff, adr, documentation], archived: false}}
 ---
 # Working with Tomas
 
