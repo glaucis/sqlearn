@@ -479,6 +479,8 @@ state="$VM_STATE"
 [ -e "$state/forbid" ] && exit 99
 case "${@: -1}" in
 *"--trim-root"*) exit "$(cat "$state/trim" 2>/dev/null || echo 0)" ;;
+*"--empty-disk-cache"*) exit "$(cat "$state/empty" 2>/dev/null || echo 0)" ;;
+*"-EncodedCommand "*) exit "$(cat "$state/retrim" 2>/dev/null || echo 0)" ;;
 *"taskkill "*)
     code="$(cat "$state/kill" 2>/dev/null || echo 128)"
     case "$code" in
@@ -1551,3 +1553,95 @@ def test_a_compaction_still_running_is_found(tmp_path: Path) -> None:
         child.kill()
         child.wait()
     assert _windows_vm.compacting(DISKS) == []
+
+
+def _merged_order(state: Path) -> list[str]:
+    """The clean after a merge's steps, in order: each ``prlctl`` change of
+    state, the empty and the retrim in the machine, each compaction."""
+    names = []
+    for words in calls(state):
+        if words[0] == "prlctl" and words[1] in ("resume", "start", "stop", "suspend"):
+            names.append(words[1])
+        elif words[0] == "ssh" and "--empty-disk-cache" in words[-1]:
+            names.append("empty")
+        elif words[0] == "ssh" and "-EncodedCommand " in words[-1]:
+            names.append("retrim")
+        elif words[:2] == ["prl_disk_tool", "compact"]:
+            names.append("compact")
+    return names
+
+
+def test_empty_and_compact_shuts_a_suspended_vm_down_and_compacts_both_disks(
+    tmp_path: Path, vm: Path
+) -> None:
+    """A suspended machine is resumed, its disk cache emptied in its clone,
+    shut down and started (ReFS frees the deleted blocks only then), both
+    drives retrimmed, shut down, and both disks compacted: left stopped."""
+    assert _windows_vm.empty_and_compact(tmp_path) == 0
+    assert _merged_order(vm) == [
+        *("resume", "empty", "stop", "start", "retrim", "stop"),
+        *("compact", "compact"),
+    ]
+    assert compacted(vm) == DISKS
+    assert (vm / "vm-state").read_text() == "stopped\n"
+    spec = _windows_vm.vm_spec("10.211.55.5")
+    (empty,) = [w[-1] for w in calls(vm) if "--empty-disk-cache" in w[-1]]
+    assert empty == _windows_vm.remote_command(
+        spec, [*_windows_vm.EMPTY, "--empty-disk-cache"]
+    )
+    script = _windows_vm.RETRIM_SCRIPT
+    assert script == (
+        "Optimize-Volume -DriveLetter D -ReTrim; Optimize-Volume -DriveLetter C -ReTrim"
+    )
+
+
+def test_empty_and_compact_leaves_a_running_vm_running(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine found running may hold the user's work: its disk cache is
+    emptied, but it is neither restarted, shut down nor compacted, said with
+    a ``Fix:`` line."""
+    (vm / "vm-state").write_text("running\n")
+    assert _windows_vm.empty_and_compact(tmp_path) == 0
+    assert _merged_order(vm) == ["empty"]
+    assert (vm / "vm-state").read_text() == "running\n"
+    assert "Fix: " in capfd.readouterr().err
+
+
+def test_empty_and_compact_gives_a_failed_emptys_code(tmp_path: Path, vm: Path) -> None:
+    """A refused empty (another checkout's server) is the clean's code: the
+    machine is put back as found, suspended, and nothing is compacted."""
+    (vm / "empty").write_text("2")
+    assert _windows_vm.empty_and_compact(tmp_path) == 2
+    assert _merged_order(vm) == ["resume", "empty", "suspend"]
+    assert (vm / "vm-state").read_text() == "suspended\n"
+
+
+def test_empty_and_compact_stopped_by_a_signal(
+    tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ctrl-C during the empty gives 130 and puts the machine back as it was
+    found, suspended, nothing compacted."""
+    real = _windows_vm._step
+
+    def step(args: list[str]) -> int:
+        if "--empty-disk-cache" in args[-1]:
+            raise KeyboardInterrupt
+        return real(args)
+
+    monkeypatch.setattr(_windows_vm, "_step", step)
+    assert _windows_vm.empty_and_compact(tmp_path) == 130
+    assert (vm / "vm-state").read_text() == "suspended\n"
+    assert compacted(vm) == []
+
+
+def test_empty_and_compact_dry_asks_nothing(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry says what would run and asks nothing of the machine."""
+    assert _windows_vm.empty_and_compact(tmp_path, dry=True) == 0
+    assert calls(vm) == []
+    out = capfd.readouterr().out
+    assert "--empty-disk-cache" in out
+    assert "Optimize-Volume" in out
+    assert "prl_disk_tool compact" in out
