@@ -81,7 +81,12 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     std::size_t numbers = 0;
     std::size_t texts = 0;
     const auto add = [&](const std::string &column, bool feature) {
-        if (held_as_text(data.type_of(column))) {
+        const auto &type = data.type_of(column);
+        // `feed::take` casts an ENUM set aside to VARCHAR, so a matrix's
+        // receiver is given text: counted as the text it becomes. Every other
+        // form holds an ENUM as it always did.
+        const bool becomes_text = matrix && !feature && type.id() == duckdb::LogicalTypeId::ENUM;
+        if (held_as_text(type) || becomes_text) {
             select += ", coalesce(avg(strlen(CAST(t." +
                       duckdb::SQLQuotedIdentifier::ToString(column) + " AS VARCHAR))), 0)";
             ++texts;

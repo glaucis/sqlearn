@@ -19,6 +19,7 @@
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
@@ -119,6 +120,28 @@ TEST_CASE("a nested or text feature of a numpy fetch is counted as text", "[sess
     const std::string query = "SELECT [1, 2, 3] AS l, 1.0 AS a FROM range(10)";
     // [1, 2, 3] is 9 characters: twice with its mask byte, beside 8 once.
     CHECK(estimate(f.con, query, Names{"l", "a"}, "numpy") == 10 * (8 + (2 * (64 + 9) + 1)));
+}
+
+TEST_CASE("an ENUM set aside is counted as the text numpy receives", "[session]") {
+    Fixture f;
+    CHECK(!f.con.Query("CREATE TYPE mood AS ENUM ('happy', 'sad', 'in between')")->HasError());
+    const std::string rows = "FROM (VALUES ('happy'), ('sad'), ('in between'), ('happy')) v(m)";
+    const std::string as_enum = "SELECT 1.0 AS a, m::mood AS m " + rows;
+    const std::string as_text = "SELECT 1.0 AS a, m::VARCHAR AS m " + rows;
+    for (const std::string_view feed : {"numpy", "stream"}) {
+        INFO(feed);
+        const auto text = estimate(f.con, as_text, Names{"a"}, Names{"m"}, feed);
+        // Text of 5, 3, 10 and 5 characters averages 5.75: 8 + 2 * 69.75 + 1 = 148.5 a row.
+        CHECK(text == 594);
+        CHECK(estimate(f.con, as_enum, Names{"a"}, Names{"m"}, feed) == text);
+    }
+    // The other forms hold an ENUM as they always did: as a number.
+    for (const std::string_view feed : {"pandas", "arrow"}) {
+        INFO(feed);
+        CHECK(estimate(f.con, as_enum, Names{"a"}, Names{"m"}, feed) == 4 * 2 * 16);
+    }
+    // As a feature of the other forms it is a number as well.
+    CHECK(estimate(f.con, as_enum, Names{"m"}, "pandas") == 4 * 2 * 8);
 }
 
 TEST_CASE("a text column counts its average length", "[session]") {

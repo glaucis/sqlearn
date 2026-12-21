@@ -72,7 +72,8 @@ struct Size {
 /// @param feed The form fetched into. For `"numpy"` and `"stream"` a feature
 ///        held as a number is one 8-byte value, as the matrix holds it
 ///        (`feed::take`); everything else, and every column set aside, is
-///        counted twice with a mask byte. For the other forms the columns
+///        counted twice with a mask byte, an ENUM among them as the text it
+///        becomes (`feed::take` sets it aside as VARCHAR). For the other forms the columns
 ///        set aside count as features.
 /// @return The estimate and the rows; 0 bytes for no columns.
 /// @throws core::UserError When a column is not in the query, or DuckDB
