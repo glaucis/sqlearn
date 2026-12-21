@@ -2,7 +2,7 @@
 type: adr
 tags: [steps, compositor, planner, static-dynamic-steps, inspection, diagnosis, step-contract, g3, native-engine]
 summary: "ADR 0103 records G3's decisions: the compositor on DuckDB's trees, constants that read back, the planner's runs and passes, a step alone, a user's step inspected in levels and frozen at learn, its declarations checked, the diagnosis of a failed run, the depth and stack bounds, out of memory, the departures from the old Python, every ruling with its reason and cost (Tomas's to overrule), the known cases and the open questions."
-related: [docs/specs/native-engine-g3-steps.md, docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-18-native-engine-g3-part-4.md, docs/plans/2026-12-18-native-engine-g3-part-4-contract.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/0102-the-apis-names.md, engine/src/compose/compose.hpp, engine/src/compose/diagnose.hpp, engine/src/compose/plan.hpp, engine/src/bindings/steps.cpp]
+related: [docs/specs/archived/native-engine-g3-steps.md, docs/plans/archived/2026-12-17-native-engine-g3.md, docs/plans/archived/2026-12-18-native-engine-g3-part-4.md, docs/plans/archived/2026-12-18-native-engine-g3-part-4-contract.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/0102-the-apis-names.md, engine/src/compose/compose.hpp, engine/src/compose/diagnose.hpp, engine/src/compose/plan.hpp, engine/src/bindings/steps.cpp]
 qmd: {metadata: {type: adr, tags: [steps, compositor, planner, static-dynamic-steps, inspection, diagnosis, step-contract, g3, native-engine], archived: false}}
 mdindex: [qmd=002130]
 ---
@@ -15,12 +15,13 @@ this static and dynamic processing and especially detecting users steps in most
 extreme and edge cases, even such ones that makes no sense... but users are
 users and we have to eliminate any gaps", "Add it to Part 4", "if you need to
 run mutations... do so"; on finishing: "No. You merge". The spec:
-[native-engine-g3-steps.md](../specs/native-engine-g3-steps.md); the index plan:
-[2026-12-17-native-engine-g3.md](../plans/2026-12-17-native-engine-g3.md); Part
-4's plans:
-[the diagnosis and the close](../plans/2026-12-18-native-engine-g3-part-4.md)
+[native-engine-g3-steps.md](../specs/archived/native-engine-g3-steps.md); the
+index plan:
+[2026-12-17-native-engine-g3.md](../plans/archived/2026-12-17-native-engine-g3.md);
+Part 4's plans:
+[the diagnosis and the close](../plans/archived/2026-12-18-native-engine-g3-part-4.md)
 and
-[the step contract under every input](../plans/2026-12-18-native-engine-g3-part-4-contract.md).
+[the step contract under every input](../plans/archived/2026-12-18-native-engine-g3-part-4-contract.md).
 
 Amends [ADR 0074](0074-how-a-pipeline-learns.md) (the mechanics),
 [ADR 0075](0075-the-contract-of-a-users-own-step.md) (declarations checked,
@@ -386,7 +387,9 @@ sort", no text read), else "DuckDB's memory_limit is too small for what the
 step learns."; then the Parquet row groups' sentence when it applies; Fix
 more memory (`sq.set_config(memory=...)` or `SET memory_limit` on a passed
 connection), fewer threads (left out at one thread), smaller row groups,
-`approx=True` for the median (only when a sort is learning); then "DuckDB
+`approx=True` for the median (only when a step learning in the failed run
+asks for an exact median by its own settings,
+`step::Step::learns_exact_median`); then "DuckDB
 says: <first line>". The old `_diagnose.py` is deleted (ADR 0073).
 
 ## Departures from the old Python
@@ -897,7 +900,9 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   first statement reads the data, and a user's `after_learn` runs last step
   first. A user sees one fault while an earlier step's waits for the next
   run. A step with two faults of its own may be named for either, the same
-  type.
+  type. The refusals are checked once, after every run, so a later run's
+  step meeting an earlier run's refused values (a dynamic step's `to_apply`
+  given infinity, a user's SQL failing on it) may be named first (#139).
 - **The metamorphic properties hold a refused base only to "the changed
   chain refuses too"**, not at the same position. Why: which fault a chain
   names first moves with insertions and renames, by the ruling above. Cost:
@@ -963,9 +968,12 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
 - **A frame hand-over running out of memory is "applying"**, as the old
   pipeline's fetch said. Cost: it may be the input's own query, and the user
   may read it as the steps'.
-- **`approx=True` is offered whenever a sort is learning**, an iqr scaler's
-  quantiles included, as the old message did. Cost: a user with no median
-  told to pass `approx=True` to one.
+- **`approx=True` is offered only when a step learning in the failed run
+  asks for an exact median by its own settings**
+  (`step::Step::learns_exact_median`), not for an IQR's or a quantile's
+  sort, which take no `approx` (the final review; the old message offered it
+  whenever a sort was learning). Cost: a user's own Python step calling
+  `sq.agg.median` gets no hint, though `approx=True` there would help.
 - **Out of memory is never diagnosed**: no reruns after it. Why: a rerun
   would run out of memory again. Cost: none found.
 
@@ -1069,8 +1077,8 @@ then, today's behaviour stands.
 - G3 is built: `sq.Step`, `sq.scale.standard`, `sq.impute` with its
   shortcuts, `sq.encode.onehot`, `sq.out`, each validated against
   scikit-learn, the chain impute, scale, one-hot against its `Pipeline`. The
-  old `_diagnose.py` is deleted from `old_python/`, and `_step.py` and
-  `_compose.py` go at G3's close (ADR 0073).
+  old `_diagnose.py`, `_step.py` and `_compose.py` are deleted from
+  `old_python/` (ADR 0073).
 - A user's step can no longer give a silent wrong answer by lying about its
   kind or its declarations, by changing after `learn`, by being placed twice,
   or by sharing a remembered kind through a misleading `repr`: each is

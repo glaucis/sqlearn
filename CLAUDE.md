@@ -111,18 +111,19 @@ built.
      (knowing that data changed without a hash: a write count and file facts,
      parts 1 to 6) is built: spec `docs/specs/archived/change-detection.md`,
      plan `docs/plans/archived/2026-12-16-change-detection.md`, ADR 0101,
-     issue #115. Phase 4's G3 (#82; steps, the compositor, the planner): spec
-     `docs/specs/native-engine-g3-steps.md`, index plan
-     `docs/plans/2026-12-17-native-engine-g3.md`, ADR 0102 (the API's names);
-     Parts 1, 2 and 3 built, merged into `main` and pushed (2026-12-18, his
-     "merge all to main and push all"; Part 3, dynamic steps and the
-     planner: `docs/plans/2026-12-17-native-engine-g3-part-3.md`).
-     **Next:** G3 Part 4, the diagnosis and the close
-     (`docs/plans/2026-12-18-native-engine-g3-part-4.md`), in a fresh
-     session, on a plain branch, one writing agent at a time; the audit of what
-     still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the
-     review of the tooling's size between phases, on Tomas's word; from
-     `HANDOFF.md`'s "Next up".
+     issue #115. Phase 4's G3 (#82; steps, the compositor, the planner:
+     `sq.Step`, `sq.scale.standard`, `sq.impute`, `sq.encode.onehot`,
+     `sq.out`) is built, Parts 1 to 4 and the step contract's work (#126):
+     spec `docs/specs/archived/native-engine-g3-steps.md`, index plan
+     `docs/plans/archived/2026-12-17-native-engine-g3.md` and its part plans
+     in `docs/plans/archived/`, ADRs 0102 (the API's names) and 0103 (G3's
+     decisions, rulings and questions); Parts 1 to 3 merged into `main` and
+     pushed (2026-12-18), Part 4 built on the branch `g3-part-4`, its merge
+     into `main` pending, not pushed. **Next:** G4, the hand-overs (one
+     spec); the audit of what still runs twice
+     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
+     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s
+     "Next up".
 
 Rules from the ADRs:
 

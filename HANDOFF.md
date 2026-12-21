@@ -3,12 +3,12 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-18 · Branch: `main`, pushed with G3 Parts 1 to 3 at
-`ce1489a1` (Tomas, 2026-12-18: "after that merge all to main and push all";
-GitHub green on the five places); ahead of GitHub by docs alone (Part 4's
-plan in full, the docs index), pushed with Part 4; the branches
-`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept
-until he says to delete them
+Updated: 2026-12-21 · Branch: `g3-part-4` (G3 Part 4 and the step
+contract's work, #126), built, its merge into `main` the controller's, not
+pushed; `main` was pushed with G3 Parts 1 to 3 at `ce1489a1` (Tomas,
+2026-12-18: "after that merge all to main and push all"; GitHub green on the
+five places); the branches `g3-part-1` to `g3-part-3` and
+`change-detection-part-2` to `-part-6` kept until he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -17,40 +17,80 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G3 (#82), steps, the compositor and the planner: Parts 1 to 3
-built, merged into `main` and pushed (2026-12-18); Part 4, the diagnosis and
-the close, next, in a fresh session**
-(`docs/plans/2026-12-18-native-engine-g3-part-4.md`). His words: "yes lets do
-g3", "yes i approve", "Subagent-driven"; for Part 3, "run it all with
-subagents in new branch. after that merge all to main and push all".
+**Phase 4's G3 (#82), steps, the compositor and the planner: built, Parts 1
+to 4 and the step contract's work (#126); Parts 1 to 3 merged into `main` and
+pushed (2026-12-18), Part 4 built on `g3-part-4` (2026-12-18 to 2026-12-21),
+merged into `main` by the controller after `just loop`, not pushed.** His
+words: "yes lets do g3", "yes i approve", "Subagent-driven"; for Part 3, "run
+it all with subagents in new branch. after that merge all to main and push
+all"; for Part 4's merge, "No. You merge" (2026-12-18). The push waits on his
+word.
 
-- Spec `docs/specs/native-engine-g3-steps.md` (§4.2 amended 2026-12-18: a
-  dynamic Python step's `to_apply` gets Python values), index plan
-  `docs/plans/2026-12-17-native-engine-g3.md` (its "Carried to later parts",
-  Part 4, lists everything Parts 1 to 3's reviews left, and the rulings for
-  ADR 0103), the part plans `docs/plans/2026-12-17-native-engine-g3-part-1.md`
-  to `-part-3.md` (all ticked).
-- **Part 1** (2026-12-17): ADR 0102 (the API's names), the C++ step contract
+- Spec `docs/specs/archived/native-engine-g3-steps.md`, index plan
+  `docs/plans/archived/2026-12-17-native-engine-g3.md`, the part plans
+  `docs/plans/archived/2026-12-17-native-engine-g3-part-1.md` to `-part-3.md`,
+  `docs/plans/archived/2026-12-18-native-engine-g3-part-4.md` and the contract
+  plan `docs/plans/archived/2026-12-18-native-engine-g3-part-4-contract.md`
+  (all ticked but Part 4's Task 7 Step 3, the merge, and the index plan's Part
+  4 line, ticked at the merge). ADRs 0102 (the API's names) and 0103 (G3's
+  decisions: the departures, 130 rulings each with its cost, the known
+  cases, nine questions); ADRs 0074, 0075, 0078, 0098 and 0099 amended; the
+  glossary's ten terms; the inventory's G3 rows done, `_step.py` and
+  `_compose.py` deleted from `old_python/` (with `test__step.py`,
+  `test__compose.py` and Part 3's leftover `test__plan.py`).
+- **Part 1** (2026-12-17): ADR 0102, the C++ step contract
   (`engine/src/step`), the compositor on DuckDB's own trees
   (`engine/src/compose`), `sq.Step`, `out=` and `sq.out`, `sq.scale.standard`
   validated (worst 1 ULP). Filed: #118, #119.
 - **Part 2** (2026-12-17): the exact quantiles by one sort, the mode, nested
   aggregates in levels, the scaler's `center`, `spread` and `feature_range`,
   hidden learned values, `sq.impute` without the indicator. Filed: #121, #122.
-- **Part 3** (2026-12-17 to 2026-12-18, on `g3-part-3`): a step's
-  declarations and the inspection of undeclared steps (`compose::kind_of`,
-  remembered per class and settings in the session); the planner's runs on a
-  graph of columns (`engine/src/compose/plan.*`); a chain learned in runs, one
-  statement each, its passes reported with their reasons and checked against
-  DuckDB's physical plan; the private chain runner (`chain_learn`,
-  `chain_apply`); `sq.encode.onehot`; the imputer's indicator and
-  `sq.impute.indicator`; the chain impute → scale → one-hot validated against
-  scikit-learn's `Pipeline`; the compositor's and the bindings' carried items.
-  Subagent-driven: every task reviewed (fix rounds on Tasks 1, 2, 4 and 6),
-  the branch reviewed whole (a differential fuzzer of 790 random chains
-  against step-by-step learning found one bug, fixed), its fix wave
-  re-reviewed. Filed: #124 (DuckDB copies the input when a run reads it
-  twice).
+- **Part 3** (2026-12-17 to 2026-12-18): the declarations and the inspection
+  of undeclared steps, the planner's runs on a graph of columns, a chain
+  learned in runs with its passes reported, the private chain runner,
+  `sq.encode.onehot`, the imputer's indicator, the chain impute → scale →
+  one-hot validated against scikit-learn's `Pipeline`. Filed: #124.
+- **Part 4** (2026-12-18 to 2026-12-21, on `g3-part-4`): the diagnosis
+  (`engine/src/compose/diagnose.*`: the failing step named with why and fix,
+  a built-in step's failure as sqlearn's bug, the data failing while read
+  named as the data's, running out of memory explained with the median's
+  hint only for an exact median); the refusals made consistent (selectors'
+  names must match, DuckDB's case rule); Part 3's tests (the planner's
+  property); and the step contract under every input (#126, its own plan of
+  14 tasks): a user's step detected in levels and frozen at learn, its
+  declarations checked against what it makes, re-entry refused, a failed
+  learn changing no step, one step object once a chain, created columns
+  keeping their learned names, an aggregate in `to_apply` refused, a chain
+  too deep to bind refused at learn (the stack's bounds measured on every
+  place), a real Ctrl-C stopping a learn or a write, a fuzzer of users'
+  steps with five metamorphic properties, and Mull over the compositor and
+  the steps (2,046 mutants, 1,874 killed, 172 kept with reasons). The final
+  review's differential fuzzer (16,000 chains) found no crash, no
+  `InternalError` and no silent wrong answer; its one Important (the later
+  of two refusing steps named) fixed by checking built-in steps' data
+  refusals in the chain's order, re-reviewed clean. Every task reviewed,
+  its fix rounds re-reviewed; Windows arm64 green after each.
+- **Filed in Part 4**: #127 (learning over many columns quadratic in DuckDB's
+  binder), #128 (a column of the data named as a step's output read in its
+  place), #129 (`isinstance` or `is None` on a static step's learned value),
+  #130 (a Ctrl-C during a learn or a write: fixed in Part 4, to close at the
+  merge),
+  #131 (a long chain of dependent static steps super-linear in DuckDB's
+  optimizer), #132 (about 1,000 steps pass `max_expression_depth`), #133 (a
+  `KeyboardInterrupt` raised by hand inside a Python function DuckDB runs),
+  #134 (a step nondeterministic only on its real values frozen, not
+  refused), #135 (`test_contract_lies` exited −1 once on Windows arm64, not
+  reproduced), #136 (the mutate, lsan and coverage rows fail to build
+  `raw/lapack.cpp` and `blas.cpp` under the locked LLVM with SDK 27.3), #137
+  (nested DuckDB macros crash a 1 MiB thread at the default depth), #138
+  (Mull's 172 kept survivors), #139 (a later run's step meeting an earlier
+  run's refused values named first). #126 stays open until the merge.
+- **Checks on `g3-part-4` at the close** (Task 7): `just build local module`,
+  `just check local all`, `just validate local preprocessing` and
+  `just verify local` passed (2026-12-21); the first `just verify local` failed
+  on `//:docs_test`, the public `sqlearn.Selector` (since `5e2e791c`) absent
+  from the reference, fixed by documenting it on the `sq.cols` page. `just loop`
+  is the controller's, before the merge; #135 must pass in it.
 
 **#115, knowing that data changed without a hash: all six parts built,
 merged, pushed and green; the issue closed (2026-12-17)** (Tomas,
@@ -334,49 +374,23 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **G3 Part 1's rulings, his to overrule** (2026-12-17): one process-wide
-  lock serialises sqlearn's runs (the session's one connection refuses two
-  threads at once; revisit in G5); a step's name for a kept output is its
-  `default_name()`, `"step"` for `sq.Step`; `suffix` without `keep`, and an
-  empty `suffix`, refused (the old Python ignored them); the old messages for
-  no rows, all missing and infinity now in the what/Why/Fix form; input with
-  two columns of exactly one name refused; a subclass of a built-in step
-  refused when made, and its inherited `to_apply`/`after_learn` refuse;
-  `learn` reads its input unkeyed (`read(..., keyed=False)`), G2's refusals
-  and warnings kept. (`infinite` in `.learned`: answered 2026-12-17, hidden.)
-  (since 2026-12-17)
-
-- **G3 Part 3's rulings, his to overrule** (2026-12-18; each listed with
-  its reason in the index plan's "Carried to later parts", Part 4, "For ADR
-  0103"). The ones that most need his word: a dynamic Python step's
-  `to_apply` gets Python values and a static one exact-typed constants (spec
-  §4.2 and ADR 0075 amended); a lone dynamic step counts 2 runs (its learn,
-  then the run its output is read in); the inspections' memory unbounded,
-  keyed by class and settings (bound it at 4096 as #115's?); boolean
-  category labels `True`/`False`, other types DuckDB's text; the chain's
-  scaled outputs bounded at 16 units of 2⁻⁵²; `indicator` refused unless
-  `True` or `False`; and #124, DuckDB copying the input when a run reads it
-  twice (a measurement, on his go-ahead, decides). (since 2026-12-18)
-
-- **G3 Part 2's rulings, his to overrule** (2026-12-17; the index plan's
-  "Carried to later parts", Part 4, lists each for ADR 0103):
-  `after_learn` runs last step first, so a later step's refusal leaves no
-  earlier step told (an earlier step's refusal finds later ones told); an
-  interrupt pending before `learn` fails that learn once (DuckDB's lookup
-  transaction would clear it silently); a deep nested constant's cost
-  bounded at 6× a doubling, not linear (DuckDB's own `FromValue` and
-  `ToString`; 250 levels 0.12 s against G2's 7.4 s); the quantile sort holds
-  a second, small window over its per-tag counts; every column a step reads
-  keeps an entry when learned (a fix: a column that learned nothing was
-  never applied), so a dict imputer's constant column shows an empty row in
-  `.learned` and `.learned["city"]` says "impute learns nothing.": keep
-  the row, word it, or leave it out?; the scaler's `feature_range` in
-  doubles; the imputer takes a numpy integer as a constant; the messages
-  keep "sq.scale got …"; a scaler with neither centre nor spread learns
-  nothing, as before; an ENUM's mode tie goes to its declared order;
-  the validation results written by the preprocessing runner alone, so
-  `gram.results.json` (which changes every run) stays out. (since
-  2026-12-17)
+- **G3's rulings and questions, his to overrule** (2026-12-21): every
+  ruling of Parts 1 to 4 and #126, each with its reason and cost, is in ADR
+  0103's "The rulings, by theme" (130), its departures from the old Python
+  in "Departures from the old Python", what stays silent, slow or unsolved in
+  "Known cases" (#127 to #139), and **nine questions** in "Questions for
+  Tomas": the dict imputer's constant column in `.learned`; bound the
+  inspections' memory at 4096; #122, the quantiles' gather; #124, a
+  measurement on his go-ahead; Mull's whole run (below); doubt's breadth;
+  #134; #129; the first line of DuckDB's error in an `InternalError`. Until
+  he answers, today's behaviour stands. (since 2026-12-17)
+- **The whole `mutate_steps_test` takes about 8½ hours under load** (2,046
+  mutants; its timeout 12 hours; not a row of the full tier, run by hand):
+  shard it, narrow its default scope to what a change touches, or keep it
+  whole? His call (ADR 0103's question 5). (since 2026-12-21)
+- **Deferred from #126's review**: `engine/tests/compose/test_inspect.cpp`
+  split at its seams (it grew with the contract's work); a plan note or an
+  issue when G4 starts. (since 2026-12-21)
 
 - **#115 part 6: the agent's rulings, his to overrule** (2026-12-17). A Task 0
   of code came first in a documents part, because parts 3 to 5 parked the
@@ -468,10 +482,9 @@ run; both stay unarchived until it runs), ADR 0089.
   without `ORDER BY` re-learning each read (his "do what is best for now",
   #116); a second targeted fix wave after the final review (stale answers
   and a crash left by the first). (since 2026-12-16)
-- **For G3's spec, from G2's build**: a nested constant whose text does not
-  read back (a `TINYINT` leaf) is tried as a constant at every level, cubic
-  in its depth (250 deep 7.4 s), older than G2 and bounded by the bridge's
-  256-level cap on constants; `session.cpp`'s `set_config(connection=…)`
+- **For the later groups, from G2's build** (the nested constant's cost,
+  cubic in its depth, was taken by G3 Part 2: 250 levels 0.12 s, ADR 0103):
+  `session.cpp`'s `set_config(connection=…)`
   casts a type name unchecked (an `InternalError` for a lone surrogate, not a
   crash); G4's `memory_check` runs its queries holding the GIL (release it,
   as `hash_object` does); stream copies never ran on Windows (no pyarrow on
@@ -548,11 +561,12 @@ run; both stay unarchived until it runs), ADR 0089.
   deep-copy (`KeyError`), and one named like a built-in unpickles as the
   built-in (G11's to decide); equality by name and params only. (since
   2026-12-15)
-- **For G3's spec** (the fix wave's review): never drop an `agg::Aggregate`
-  while holding a C++ lock a thread holding the GIL may wait for (deadlock),
-  and mind finalisation on 3.12 (`PyGILState_Ensure` from a non-main thread);
-  the bridge's `to_python` is recursive, bounded by DuckDB's 1000 levels (999
-  nested calls passed on Windows' 1 MB stack). (since 2026-12-15)
+- **For the later groups** (G1's fix wave's review): never drop an
+  `agg::Aggregate` while holding a C++ lock a thread holding the GIL may wait
+  for (deadlock), and mind finalisation on 3.12 (`PyGILState_Ensure` from a
+  non-main thread); the bridge's `to_python` is recursive, bounded by DuckDB's
+  1000 levels (999 nested calls passed on Windows' 1 MB stack). (since
+  2026-12-15)
 - **The Mac never compiles our C++ with the locked LLVM**: its stages use
   Apple clang, the locked LLVM only for clang-tidy without `-Werror`, so a
   warning only the locked Clang has (`-Wlifetime-safety-invalidation`) shows
@@ -750,26 +764,20 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G3 Part 4** (#82), in a fresh session, subagent-driven, on a plain
-   branch `g3-part-4` from `main`, no worktrees, one writing agent at a time
-   (`docs/agents/working-with-tomas.md`, "One branch, one writer"):
-   `docs/plans/2026-12-18-native-engine-g3-part-4.md` (7 tasks: the failing
-   step named, a built-in step's failure, out of memory, the refusals made
-   consistent, Part 3's tests and small code, ADR 0103, G3's close). G4 to
-   G12 after G3, one spec each. Phase 3b's
-   follow-ups filed earlier: #104 (the review's later items), #105 (a check
-   that `mull.yml` parses).
+2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): one spec, designed
+   with him first (superpowers brainstorming), after G3's merge and his
+   word on the push. Phase 3b's follow-ups filed earlier: #104 (the
+   review's later items), #105 (a check that `mull.yml` parses).
 3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
    step, is moot since part 5 removed the step), and **the review of the
    tooling's size**, piece by piece, what each saves and costs (71,776 lines of
    tooling against 5,231 of C++ in `engine/src`; the archived index plan,
    "Part 7, the tooling counted"). Between phases, on his word.
-4. **Phase 4 (#82), G2 to G12, one spec each**, in the inventory's order: G3
-   brings `scale.standard`, `impute` and `encode.onehot` with it (the agent's
-   call, left to it by Tomas, 2026-12-03). C++23 stays, `std::mdspan` and
-   `std::flat_map` allowed (ADR 0097, 2026-12-14). The seams for G2's and G3's
-   specs are on #82, #99 and #100.
+4. **Phase 4 (#82), G5 to G12, one spec each**, in the inventory's order
+   after G4. C++23 stays, `std::mdspan` and `std::flat_map` allowed (ADR
+   0097, 2026-12-14). The seams for the later specs are on #82, #99 and
+   #100; #120 (users extending sqlearn's own steps) its own spec before G6.
 
 Ideas filed 2026-12-13: #108 (`precision=` medium, high, strict, later ultra,
 and `device=`), #109 (sqlearn measured against every alternative library on the
@@ -937,20 +945,26 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
+- **G3 Part 4 and #126, built on `g3-part-4`** (2026-12-18 to 2026-12-21;
+  under "In progress" above): Tasks 1 to 6 of Part 4's plan and the contract
+  plan's 14 tasks, ADR 0103, the final review and its fix wave, G3's close
+  (`docs: G3 built (#82)`).
+
 - **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all to
   main and push all"): on the branch, `just check local all`,
   `just validate local preprocessing`, `just verify local` and `just loop`
   (macOS, Linux arm64, Windows arm64) passed before the merge; after the push
   the Checks, Site and Push runs (50207692622, the five places) were green. Part
-  4's plan written in full (`docs/plans/2026-12-18-native-engine-g3-part-4.md`,
-  his "Yes. Write plan."), from the code as Part 3 built it.
+  4's plan written in full
+  (`docs/plans/archived/2026-12-18-native-engine-g3-part-4.md`, his "Yes. Write
+  plan."), from the code as Part 3 built it.
 
 - **G3 Part 2, merged into `main`** (2026-12-17, `77f517e5`, his "merge all
   to main ... do NOT push"): after the merge, on `main`, `just check local
   all`, `just validate local preprocessing`, `just verify local` and `just
   loop` passed (macOS, Linux arm64, Windows arm64; the machines stopped and
   suspended after). Not pushed. Part 3's plan written
-  (`docs/plans/2026-12-17-native-engine-g3-part-3.md`, 9 tasks: the
+  (`docs/plans/archived/2026-12-17-native-engine-g3-part-3.md`, 9 tasks: the
   declarations and the inspection, the planner's runs, learning in runs with
   the passes reported, `sq.encode.onehot`, the imputer's indicator, the
   whole chain validated, the compositor's and the bindings' carried items,
