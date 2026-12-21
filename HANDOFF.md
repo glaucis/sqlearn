@@ -410,8 +410,11 @@ run; both stay unarchived until it runs), ADR 0089.
   `sq.cols.numeric()` leaves it out; `shuffle` and `seed` checked with every
   form; an object's own `__sklearn_clone__` copies it; a model's thread calling
   sqlearn in a loop without a pause slows a read as it slows any Python program;
-  a change of the table's columns at the very moment of a hand-over can still go
-  unseen when two columns share a name. (since 2026-12-21)
+  a change of a query's columns at the very moment of a hand-over can still go
+  unseen when two columns share a name, or come to share one then
+  (`engine/src/query/query.hpp`, whose comment lacks the last case: a column
+  arriving that DuckDB renames to the name asked for; add it in Part 2). (since
+  2026-12-21)
 - **#140**: a learn, an apply or a hand-over hangs when the user's own code, run
   during it, waits on a thread that calls sqlearn; it needs a decision on the
   run lock. (since 2026-12-21)

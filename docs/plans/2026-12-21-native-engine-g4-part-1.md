@@ -374,10 +374,10 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
 
 ### Task 7: Part 1's close
 
-- [ ] **Step 1:** A fresh reviewer reads the whole part against the spec; its
+- [x] **Step 1:** A fresh reviewer reads the whole part against the spec; its
   fixes are re-reviewed.
-- [ ] **Step 2:** `just check local all`, `just verify local`, then `just loop`
+- [x] **Step 2:** `just check local all`, `just verify local`, then `just loop`
   on macOS, Linux arm64 and Windows arm64 → all pass.
-- [ ] **Step 3:** Tick this plan and the index, update `HANDOFF.md` and #82;
+- [x] **Step 3:** Tick this plan and the index, update `HANDOFF.md` and #82;
   commit `docs: G4 Part 1 built (#82)`.
 - [ ] **Step 4:** Write Part 2's plan from the code as built.
