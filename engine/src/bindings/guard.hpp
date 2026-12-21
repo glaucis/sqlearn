@@ -61,6 +61,23 @@ namespace sq::bindings {
 void need_module(std::string_view module, std::string_view form, std::string why,
                  std::string_view other);
 
+/// Return an attribute of a module already loaded, looked up through
+/// `sys.modules` alone: nothing is imported, so a module the user never loaded
+/// has none. The GIL must be held.
+/// @param module The module's name.
+/// @param name The attribute's name.
+/// @return It, or none.
+[[nodiscard]] nanobind::object loaded_attribute(const char *module, const char *name);
+
+/// Say whether an object is an instance of a class of a module already loaded.
+/// The GIL must be held.
+/// @param object The user's object.
+/// @param module The module's name.
+/// @param name The class's name in it.
+/// @return Whether it is one; false when the module is not loaded.
+[[nodiscard]] bool is_instance_of_loaded(nanobind::handle object, const char *module,
+                                         const char *name);
+
 /// Return a Python str as UTF-8, every byte kept, a NUL included: the one
 /// way every binding reads a user's text. The GIL must be held.
 /// @param text The str.

@@ -45,11 +45,16 @@ inline constexpr Doing reading{
     .too_small = "DuckDB's memory_limit is too small for the data and the query that makes it.",
 };
 
-/// Return the first line of DuckDB's error: an internal one carries a stack
-/// trace after it, one of memory pages of advice, and one of the data a piece
-/// of the query.
+/// What the user may do about any other failure of a query over their data.
+inline constexpr std::string_view data_fix =
+    "check the columns asked for, the data, and the query, view or file it comes from.";
+
+/// Return the line of DuckDB's error that says what failed, its first: an
+/// internal one carries a stack trace after it, one of memory pages of advice,
+/// and one of the data a piece of the query. Of a Python exception DuckDB met,
+/// which it gives as a traceback, it is the last: `ValueError: broken`.
 /// @param error DuckDB's error.
-/// @return Its first line.
+/// @return The line.
 [[nodiscard]] std::string first_line(const duckdb::ErrorData &error);
 
 /// Raise what DuckDB failed with when it is not the data's: the user's
@@ -78,11 +83,13 @@ void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std:
 ///        error's message when it is neither of the others.
 /// @param fixes What the user may do when DuckDB ran out of memory, at least
 ///        one, the caller's own: one already streaming is not told to stream.
+/// @param mend What the user may do otherwise.
 /// @throws duckdb::InterruptException When it is an interrupt.
 /// @throws core::Error When it is DuckDB's internal error.
 /// @throws core::UserError Otherwise, always.
 [[noreturn]] void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error,
-                         std::string what, std::span<const std::string_view> fixes);
+                         std::string what, std::span<const std::string_view> fixes,
+                         std::string_view mend = data_fix);
 
 /// Raise what DuckDB failed with as the other does, touching no connection:
 /// for a failure of a query that has ended, whose connection may be running
@@ -90,11 +97,12 @@ void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std:
 /// @param error DuckDB's error.
 /// @param what What failed, as the other takes it.
 /// @param fixes What the user may do when DuckDB ran out of memory.
+/// @param mend What the user may do otherwise.
 /// @throws duckdb::InterruptException When it is an interrupt.
 /// @throws core::Error When it is DuckDB's internal error.
 /// @throws core::UserError Otherwise, always.
 [[noreturn]] void refuse(const duckdb::ErrorData &error, std::string what,
-                         std::span<const std::string_view> fixes);
+                         std::span<const std::string_view> fixes, std::string_view mend = data_fix);
 
 /// A query's columns, as the query itself gives them, and how a query wrapped
 /// around it reads them. The query is bound here and run by a later statement,
@@ -121,12 +129,13 @@ public:
     /// @param what What failed when DuckDB refuses it, as `refuse` takes it.
     /// @param fixes What the user may do when it runs out of memory, as `refuse`
     ///        takes it.
+    /// @param mend What the user may do otherwise, as `refuse` takes it.
     /// @throws core::UserError When DuckDB refuses the query, or the data
     ///         changed between the two binds of one with repeated names.
     /// @throws core::Error When DuckDB fails with an internal error.
     /// @throws duckdb::InterruptException When the connection is interrupted.
     Columns(duckdb::Connection &con, std::string_view sql, const std::string &what,
-            std::span<const std::string_view> fixes);
+            std::span<const std::string_view> fixes, std::string_view mend = data_fix);
 
     /// Return the type of a column. It is looked up here, not by asking DuckDB
     /// for the name: a name the data lacks, DuckDB may find elsewhere (the

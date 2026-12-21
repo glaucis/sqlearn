@@ -7,6 +7,7 @@
 #include "bindings/feed.hpp"
 #include "bindings/frames.hpp"
 #include "bindings/guard.hpp"
+#include "bindings/held.hpp"
 #include "bindings/session.hpp"
 #include "bindings/sigint.hpp"
 #include "core/expects.hpp"
@@ -16,9 +17,9 @@
 #include "duckdb/common/allocator.hpp"
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/optionally_owned_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
+#include "duckdb/common/typedefs.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/column/column_data_collection_iterators.hpp"
@@ -28,7 +29,6 @@
 #include "duckdb/main/client_config.hpp"
 #include "duckdb/main/connection.hpp"    // IWYU pragma: keep
 #include "duckdb/main/user_settings.hpp" // IWYU pragma: keep
-#include "duckdb/parser/tableref/column_data_ref.hpp"
 #include "duckdb_python/engine/connection.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/pyconnection/seam.hpp"
@@ -61,19 +61,23 @@ using Rows = duckdb::ColumnDataCollection;
 /// batch: all but streaming, which it does already.
 constexpr auto batch_fixes = std::span(query::memory_fixes).first<2>();
 
-/// Copy the last two columns held: the caller's row and the reader's count.
+/// Copy the columns held after the features: the caller's row, what is kept
+/// beside it, and the reader's count.
 /// @param rows The batch held.
+/// @param features How many features it holds.
 /// @return They alone, in memory of their own.
-duckdb::shared_ptr<Rows> numbers_of(const Rows &rows) {
-    const auto &types = rows.Types();
-    const std::size_t row = types.size() - 2;
-    auto numbers = duckdb::make_shared_ptr<Rows>(
-        duckdb::Allocator::DefaultAllocator(),
-        duckdb::vector<duckdb::LogicalType>{types.at(row), types.at(row + 1)});
-    for (auto &chunk : rows.Chunks({row, row + 1})) {
-        numbers->Append(chunk);
+duckdb::shared_ptr<Rows> aside_of(const Rows &rows, std::size_t features) {
+    duckdb::vector<duckdb::LogicalType> types;
+    duckdb::vector<duckdb::column_t> places;
+    for (std::size_t at = features; at < rows.ColumnCount(); ++at) {
+        types.push_back(rows.Types().at(at));
+        places.push_back(at);
     }
-    return numbers;
+    auto aside = duckdb::make_shared_ptr<Rows>(duckdb::Allocator::DefaultAllocator(), types);
+    for (auto &chunk : rows.Chunks(places)) {
+        aside->Append(chunk);
+    }
+    return aside;
 }
 
 } // namespace
@@ -134,9 +138,11 @@ void OpenRead::open(duckdb::DuckDBPyConnection &con, const std::string &sql) {
     const RunConnection marked(scope());
     const nb::gil_scoped_release release;
     stop_if_interrupted();
-    reader_ = std::make_unique<feed::Reader>(
-        connection, sql, reading_.features, std::span(&reading_.row, 1),
-        matrix ? feed::Features::matrix : feed::Features::held, batch_fixes);
+    std::vector<std::string> aside{reading_.row};
+    aside.insert(aside.end(), reading_.beside.begin(), reading_.beside.end());
+    reader_ = std::make_unique<feed::Reader>(connection, sql, reading_.features, aside,
+                                             matrix ? feed::Features::matrix : feed::Features::held,
+                                             batch_fixes);
 }
 
 std::optional<feed::Taken> OpenRead::fetch() {
@@ -166,7 +172,6 @@ std::optional<Batch> OpenRead::next() {
             close();
             return std::nullopt;
         }
-        // Shared, as DuckDB copies rows it owns alone at each lookup.
         duckdb::shared_ptr<Rows> held(std::move(taken->aside));
         if (reading_.form == "numpy") {
             return Batch{.features = numpy_matrix(std::move(taken->features)),
@@ -200,16 +205,15 @@ Batch OpenRead::framed(duckdb::shared_ptr<Rows> rows) const {
         names.emplace_back(name);
     }
     names.emplace_back("row");
+    for (std::size_t at = 0; at < reading_.beside.size(); ++at) {
+        names.emplace_back(std::format("beside{}", at));
+    }
     names.emplace_back("count");
-    Batch batch{.features = nb::object(), .rows = numbers_of(*rows)};
+    Batch batch{.features = nb::object(), .rows = aside_of(*rows, reading_.features.size())};
     nb::object held;
     {
         // Kept until the rows are read; dropped, the name is forgotten.
-        const auto handle = duckdb::DuckDBPySeam::RegisterTableRef(
-            *context_,
-            duckdb::make_uniq<duckdb::ColumnDataRef>(
-                duckdb::optionally_owned_ptr<Rows>(std::move(rows)), names),
-            std::string());
+        const auto handle = held_source(*context_, std::move(rows), std::move(names));
         query.sql = std::format("SELECT {} FROM {} ORDER BY \"count\" ASC",
                                 items.empty() ? "0 AS nothing" : items,
                                 duckdb::SQLQuotedIdentifier::ToString(handle->Name()));
@@ -268,6 +272,7 @@ void read_batches(const nb::object &relation, const std::string &form, const nb:
     guarded([&] {
         Reading reading{.features = {},
                         .row = row,
+                        .beside = {},
                         .form = form,
                         .categories = known_categories(categories),
                         .rows = rows};

@@ -14,8 +14,8 @@
 #include "bindings/sigint.hpp"
 #include "bindings/turn.hpp"
 #include "core/error.hpp"
-#include "feed/front.hpp"
 #include "feed/predictions.hpp"
+#include "feed/row_numbers.hpp"
 #include "feed/tables.hpp"
 #include "query/query.hpp"
 
@@ -23,7 +23,6 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
-#include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp" // IWYU pragma: keep
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/client_context.hpp"
@@ -149,7 +148,7 @@ struct Asked {
     std::string sql;                   ///< the prepared rows
     std::vector<std::string> features; ///< their features' names
     std::string row;                   ///< the column numbering them
-    nb::object front;                  ///< the relation of the columns handed back, or None
+    std::vector<std::string> front;    ///< the columns handed back first
     nb::object estimator;              ///< the user's model
     std::string form;                  ///< the form it takes
     nb::dict categories;               ///< the lists of categories known
@@ -181,7 +180,12 @@ Asked asked_for(const nb::object &relation, const nb::list &columns, const std::
                     .shown = std::format("{}.{}", type_kind(asked.estimator), method),
                     .probabilities = method == "predict_proba"};
     asked.sql = utf8(relation.attr("sql_query")(), "query");
-    asked.front = front;
+    if (!front.is_none()) {
+        for (const nb::handle column : nb::cast<nb::list>(front)) {
+            asked.front.push_back(utf8(column, "column name"));
+        }
+    }
+    feed::refuse_front(asked.front, asked.method.probabilities);
     asked.rows = rows;
     return asked;
 }
@@ -218,6 +222,7 @@ feed::RowNumbers predict_batches(const PyConnection &con, duckdb::ClientContext 
     OpenRead read(con, asked.sql,
                   {.features = asked.features,
                    .row = asked.row,
+                   .beside = asked.front,
                    .form = asked.form,
                    .categories = asked.categories,
                    .rows = asked.rows});
@@ -243,32 +248,6 @@ feed::RowNumbers predict_batches(const PyConnection &con, duckdb::ClientContext 
     return numbers;
 }
 
-/// Copy the columns to hand back first. Called with sqlearn's turn and the GIL.
-/// @param con The session's connection.
-/// @param asked What is asked.
-/// @return Their copy.
-FrontColumns front_columns(duckdb::DuckDBPyConnection &con, const Asked &asked) {
-    FrontColumns front;
-    const nb::object columns = asked.front.attr("columns");
-    for (const nb::handle column : columns) {
-        auto name = utf8(column, "column name");
-        if (!duckdb::StringUtil::CIEquals(name, asked.row)) {
-            front.names.push_back(std::move(name));
-        }
-    }
-    const auto sql = utf8(asked.front.attr("sql_query")(), "query");
-    std::unique_ptr<feed::FeedTable> table;
-    {
-        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
-        auto &connection = con.con.GetConnection();
-        const RunConnection marked(con);
-        const nb::gil_scoped_release release;
-        table = feed::copy_front(connection, sql, asked.row, front.names);
-    }
-    front.table = std::make_shared<OwnedTable>(std::move(table));
-    return front;
-}
-
 /// Predict a relation's rows in batches.
 /// @param asked What is asked.
 /// @return The predictions.
@@ -285,10 +264,9 @@ std::unique_ptr<Predicted> predicted(const Asked &asked) {
         con = session().connection();
     }
     duckdb::shared_ptr<duckdb::ClientContext> context;
-    const FrontColumns front = on_its_turn(con, [&] {
+    on_its_turn(con, [&] {
         context = con->con.GetConnection().context;
         refuse_transaction(*context);
-        return asked.front.is_none() ? FrontColumns() : front_columns(*con, asked);
     });
     const nb::object call = method_of(asked);
     Keeping keeping(*context->db, asked.method.shown);
@@ -297,12 +275,9 @@ std::unique_ptr<Predicted> predicted(const Asked &asked) {
     keeping.run([&](feed::Predictions &kept) {
         numbers.check(kept.connection(), kept.table());
         outputs = kept.outputs();
-        if (front.table) {
-            feed::check_front(kept.connection(), front.table->name(), front.names, kept.table(),
-                              outputs);
-        }
     });
-    return std::make_unique<Predicted>(nb::cast(con), keeping.release(), std::move(outputs), front);
+    return std::make_unique<Predicted>(nb::cast(con), keeping.release(), std::move(outputs),
+                                       asked.front);
 }
 
 /// Register a table under a name that keeps it, for a relation to read.
@@ -324,7 +299,7 @@ std::shared_ptr<duckdb::SourceHandle> kept_source(duckdb::ClientContext &context
 } // namespace
 
 Predicted::Predicted(nb::object con, std::shared_ptr<OwnedTable> table,
-                     std::vector<std::string> outputs, FrontColumns front)
+                     std::vector<std::string> outputs, std::vector<std::string> front)
     : con_(std::move(con)), table_(std::move(table)), outputs_(std::move(outputs)),
       front_(std::move(front)) {
     ++live_predictions;
@@ -336,9 +311,6 @@ Predicted::~Predicted() {
 
 nb::object Predicted::relation() const {
     const auto con = nb::cast<PyConnection>(con_);
-    const auto quoted = [](const duckdb::SourceHandle &source) {
-        return duckdb::SQLQuotedIdentifier::ToString(source.Name());
-    };
     return on_its_turn(con, [&] {
         nb::list sources;
         std::string sql;
@@ -347,13 +319,8 @@ nb::object Predicted::relation() const {
             auto &context = *con->con.GetConnection().context;
             const auto answers = kept_source(context, table_);
             sources.append(nb::cast(answers));
-            std::string beside;
-            if (front_.table) {
-                const auto front = kept_source(context, front_.table);
-                sources.append(nb::cast(front));
-                beside = quoted(*front);
-            }
-            sql = feed::predictions_query(quoted(*answers), outputs_, beside, front_.names);
+            sql = feed::predictions_query(duckdb::SQLQuotedIdentifier::ToString(answers->Name()),
+                                          outputs_, front_);
         }
         // As duckdb-python makes a relation over a source of its own, which
         // it, and whatever is derived from it, holds.

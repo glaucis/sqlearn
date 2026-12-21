@@ -416,6 +416,56 @@ TEST_CASE("the columns of probabilities widen apart", "[predictions]") {
           "0|2|1.0|INTEGER|DOUBLE\n1|3|0.5|INTEGER|DOUBLE\n");
 }
 
+TEST_CASE("columns beside the rows are kept with them, of their own types", "[predictions]") {
+    Fixture f;
+    run(f.con, "CREATE SCHEMA own");
+    run(f.con, "CREATE TYPE own.mood AS ENUM ('sad', 'ok', 'never')");
+    run(f.con, "SET GLOBAL preserve_insertion_order = false");
+    run(f.con, "SET threads = 8");
+    constexpr std::size_t count = 200'000;
+    run(f.con, std::format("CREATE TABLE t AS SELECT {0} - i AS given, "
+                           "(CASE WHEN i % 2 = 0 THEN 'ok' ELSE 'sad' END)::own.mood AS m, "
+                           "('N' || i) COLLATE NOCASE AS n, [i, NULL] AS l, i AS number "
+                           "FROM range({0}) t(i)",
+                           count));
+    const Names front{"__sqlearn_row", "A name", "__sqlearn_front_0"};
+    Predictions kept(*f.db.instance, method);
+    for (const std::size_t batch : std::array<std::size_t, 2>{0, 1}) {
+        // The rows held out of the order they are counted in.
+        const auto rows = f.held(
+            std::format("SELECT * FROM t WHERE number % 2 = {} ORDER BY hash(number) ASC", batch));
+        kept.append(*rows,
+                    std::format("(SELECT number * 3 AS prediction FROM t WHERE number % 2 = {} "
+                                "ORDER BY number ASC)",
+                                batch),
+                    Names{"prediction"});
+    }
+    CHECK(kept.outputs() == Names{"prediction"});
+    run(f.con, "SET default_order = 'DESC'");
+    const auto sql = sq::feed::predictions_query(kept.table(), kept.outputs(), front);
+    CHECK(shown(f.con, "DESCRIBE " + sql).contains("ENUM('sad', 'ok', 'never')"));
+    // The collation is the column's still.
+    CHECK(number(f.con, "SELECT count(*) FROM (" + sql + ") WHERE \"A name\" = 'n7'") == 1);
+    CHECK(number(f.con, "SELECT count(*) FROM (" + sql +
+                            ") WHERE \"A name\" <> 'N' || (prediction // 3) OR "
+                            "__sqlearn_front_0[1] <> prediction // 3 OR "
+                            "(__sqlearn_row = 'ok') <> (prediction % 2 = 0)") == 0);
+    // Sorted by the rows' numbers, though a column handed back has their name.
+    CHECK(shown(f.con, "SELECT prediction FROM (" + sql + ") LIMIT 2") ==
+          std::format("{}\n{}\n", (count - 1) * 3, (count - 2) * 3));
+}
+
+TEST_CASE("a front asked twice, or of a prediction's name, is refused", "[predictions]") {
+    CHECK_NOTHROW(sq::feed::refuse_front(Names{"a", "__sqlearn_proba_0"}, false));
+    CHECK_NOTHROW(sq::feed::refuse_front(Names{"a", "prediction"}, true));
+    CHECK(refusal<UserError>([] { sq::feed::refuse_front(Names{"a", "PREDICTION"}, false); }) ==
+          "the column 'PREDICTION' cannot be handed back with the predictions.");
+    CHECK(refusal<UserError>([] { sq::feed::refuse_front(Names{"__SQLEARN_Proba_7"}, true); }) ==
+          "the column '__SQLEARN_Proba_7' cannot be handed back with the predictions.");
+    CHECK(refusal<sq::core::Error>([] { sq::feed::refuse_front(Names{"a", "A"}, false); }) ==
+          "sqlearn was asked to hand the column 'A' back twice");
+}
+
 TEST_CASE("another count of predictions than of rows is refused", "[predictions]") {
     Fixture f;
     for (const std::string count : {"0", "2", "4"}) {

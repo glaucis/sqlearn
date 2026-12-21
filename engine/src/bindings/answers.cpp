@@ -6,6 +6,7 @@
 #include "bindings/answers.hpp"
 
 #include "bindings/guard.hpp"
+#include "bindings/held.hpp"
 #include "core/error.hpp"
 #include "feed/predictions.hpp"
 #include "raw/borrowed.hpp"
@@ -14,9 +15,8 @@
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
-#include "duckdb/common/helper.hpp"
+#include "duckdb/common/helper.hpp" // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/optionally_owned_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/type_util.hpp" // IWYU pragma: keep
@@ -28,7 +28,6 @@
 #include "duckdb/common/vector/flat_vector.hpp"
 #include "duckdb/common/vector_size.hpp"
 #include "duckdb/main/connection.hpp"
-#include "duckdb/parser/tableref/column_data_ref.hpp"
 #include "duckdb/planner/bound_statement.hpp" // IWYU pragma: keep
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/pyconnection/seam.hpp"
@@ -53,6 +52,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -123,6 +123,47 @@ void check_shape(const Method &method, const Shape &shape, std::size_t rows) {
                              method.name, shown,
                              method.probabilities ? "one row of class probabilities" : "one value",
                              rows));
+}
+
+/// Say whether an item of a list is a row of several values: a list, a tuple or
+/// an array.
+/// @param item The item.
+/// @param array numpy's array class, or None when it is not loaded.
+bool is_row(nb::handle item, const nb::object &array) {
+    if (nb::isinstance<nb::list>(item) || nb::isinstance<nb::tuple>(item)) {
+        return true;
+    }
+    return !array.is_none() && PyObject_IsInstance(item.ptr(), array.ptr()) == 1 &&
+           nb::cast<std::size_t>(item.attr("ndim")) > 0;
+}
+
+/// Refuse a list that is neither all values nor all rows of one length, which
+/// numpy refuses in words of its own and Python's values alone would hide.
+/// @param method The method.
+/// @param listed The list or the tuple.
+/// @param rows The rows the method was given.
+void check_items(const Method &method, const nb::object &listed, std::size_t rows) {
+    const nb::object array = loaded_attribute("numpy", "ndarray");
+    std::optional<std::size_t> width;
+    std::size_t several = 0;
+    bool even = true;
+    for (const nb::handle item : listed) {
+        if (!is_row(item, array)) {
+            continue;
+        }
+        ++several;
+        even = even && nb::len(item) == width.value_or(nb::len(item));
+        width = nb::len(item);
+        const bool plain = nb::isinstance<nb::list>(item) || nb::isinstance<nb::tuple>(item);
+        for (const nb::handle value : plain ? nb::borrow(item) : nb::object(nb::list())) {
+            even = even && !is_row(value, array);
+        }
+    }
+    if (several > 0 && (!even || several != nb::len(listed))) {
+        refuse_shape(method, std::format("the model's {} returned a list that is neither one "
+                                         "value nor one row of values for each of the {} rows.",
+                                         method.name, rows));
+    }
 }
 
 /// Name the columns of answers.
@@ -308,11 +349,8 @@ Answers held(duckdb::shared_ptr<Rows> rows, std::vector<std::string> outputs,
     for (const std::string &output : outputs) {
         names.emplace_back(output);
     }
-    auto source = duckdb::DuckDBPySeam::RegisterTableRef(
-        *registrar.con.GetConnection().context,
-        duckdb::make_uniq<duckdb::ColumnDataRef>(
-            duckdb::optionally_owned_ptr<Rows>(std::move(rows)), names),
-        std::string());
+    auto source =
+        held_source(*registrar.con.GetConnection().context, std::move(rows), std::move(names));
     std::string from = duckdb::SQLQuotedIdentifier::ToString(source->Name());
     return {.source = std::move(source), .from = std::move(from), .outputs = std::move(outputs)};
 }
@@ -422,47 +460,168 @@ std::pair<nb::object, bool> in_duckdbs_unit(const nb::object &numpy, const nb::o
     return {as("s"), days};
 }
 
+/// Return the classes whose objects DuckDB's reader has a type for: any other
+/// object it keeps as its text.
+nb::tuple typed_classes() {
+    struct Classes {
+        const char *module;
+        std::vector<const char *> names;
+    };
+    const std::vector<Classes> known{
+        {.module = "builtins",
+         .names = {"str", "int", "float", "bytes", "bytearray", "memoryview", "list", "tuple",
+                   "dict"}},
+        {.module = "decimal", .names = {"Decimal"}},
+        {.module = "uuid", .names = {"UUID"}},
+        {.module = "datetime", .names = {"datetime", "date", "time", "timedelta"}},
+        {.module = "numpy", .names = {"ndarray", "datetime64"}},
+        {.module = "duckdb", .names = {"Value"}},
+    };
+    nb::list classes;
+    classes.append(nb::none().type());
+    for (const Classes &one : known) {
+        for (const char *const name : one.names) {
+            if (const nb::object found = loaded_attribute(one.module, name); !found.is_none()) {
+                classes.append(found);
+            }
+        }
+    }
+    if (const nb::object missing = loaded_attribute("pandas", "NA"); !missing.is_none()) {
+        classes.append(missing.type());
+    }
+    return nb::tuple(classes);
+}
+
+/// Say whether an object is an instance of one of some classes.
+bool is_one_of(nb::handle object, const nb::tuple &classes) {
+    const int found = PyObject_IsInstance(object.ptr(), classes.ptr());
+    if (found < 0) {
+        throw nb::python_error();
+    }
+    return found == 1;
+}
+
+/// Say whether DuckDB's reader has a type for a value and everything in it.
+/// @param value The value.
+/// @param classes What it has one for, `typed_classes`.
+bool is_typed(nb::handle value, const nb::tuple &classes) {
+    if (!is_one_of(value, classes)) {
+        return false;
+    }
+    // Any depth, and a list that holds itself: walked with a stack.
+    std::vector<nb::object> left;
+    std::unordered_set<const void *> seen;
+    const auto enter = [&](nb::handle one) {
+        const bool holds = nb::isinstance<nb::list>(one) || nb::isinstance<nb::tuple>(one) ||
+                           nb::isinstance<nb::dict>(one);
+        if (holds && seen.insert(one.ptr()).second) {
+            left.push_back(nb::borrow(one));
+        }
+    };
+    enter(value);
+    while (!left.empty()) {
+        const nb::object one = std::move(left.back());
+        left.pop_back();
+        const nb::list inside(nb::isinstance<nb::dict>(one) ? nb::object(one.attr("values")())
+                                                            : one);
+        for (const nb::handle item : inside) {
+            if (!is_one_of(item, classes)) {
+                return false;
+            }
+            enter(item);
+        }
+    }
+    return true;
+}
+
+/// Replace the objects DuckDB keeps as their text by that text: their own
+/// `__str__` is the model's code, run here, where what it raises is the
+/// caller's, and not by a thread of DuckDB's.
+/// @param column An array of objects, one dimension.
+/// @return It, or a copy with the text in their place.
+nb::object with_text(const nb::object &column) {
+    const nb::tuple classes = typed_classes();
+    nb::object made;
+    std::size_t at = 0;
+    for (const nb::handle value : column) {
+        if (!is_typed(value, classes)) {
+            if (!made.is_valid()) {
+                made = column.attr("copy")();
+            }
+            made.attr("__setitem__")(at, nb::str(value));
+        }
+        ++at;
+    }
+    return made.is_valid() ? made : column;
+}
+
+/// An array as DuckDB's reader takes it.
+struct Readable {
+    nb::object array;
+    std::string kind;  ///< numpy's letter for its type's kind, before
+    bool days = false; ///< whether its values are days, kept as DATE
+};
+
+/// Make an array one DuckDB's reader takes: text as objects, times in its
+/// units, numbers in the machine's byte order.
+/// @param numpy The module.
+/// @param array The array.
+/// @param listed The list or the tuple it was made of, or None.
+Readable readable(const nb::object &numpy, nb::object array, const nb::object &listed) {
+    Readable made{.array = std::move(array), .kind = {}};
+    made.kind = nb::cast<std::string>(nb::str(nb::object(made.array.attr("dtype").attr("kind"))));
+    if (made.kind == "M" || made.kind == "m") {
+        std::tie(made.array, made.days) = in_duckdbs_unit(numpy, made.array, made.kind);
+    }
+    const nb::object type = made.array.attr("dtype");
+    if (made.kind == "U" || made.kind == "T") {
+        // As Python's own text, which DuckDB reads as VARCHAR, never as an ENUM
+        // of the batch's. Of a list, from the list: numpy wrote its NaN as text.
+        made.array = listed.is_none() ? made.array.attr("astype")("O")
+                                      : numpy.attr("asarray")(listed, nb::arg("dtype") = "O");
+    } else if (!nb::cast<bool>(type.attr("isnative"))) {
+        made.array = made.array.attr("astype")(type.attr("newbyteorder")("="));
+    }
+    return made;
+}
+
 /// Read what a method returned through numpy.
 /// @param numpy The module.
 /// @param returned What it returned.
 /// @param rows The rows the method was given.
 /// @param method The method.
 /// @param registrar The connection.
+/// @param masked Whether it is numpy's masked array: DuckDB's reader keeps a
+///        masked value as missing, where `asarray` gives what is under the mask.
 /// @return The answers.
 Answers through_numpy(const nb::object &numpy, const nb::object &returned, std::size_t rows,
-                      const Method &method, duckdb::DuckDBPyConnection &registrar) {
-    nb::object array = numpy.attr("asarray")(returned);
+                      const Method &method, duckdb::DuckDBPyConnection &registrar, bool masked) {
+    const bool listed = nb::isinstance<nb::list>(returned) || nb::isinstance<nb::tuple>(returned);
+    if (listed) {
+        check_items(method, returned, rows);
+    }
+    nb::object array = masked ? returned : nb::object(numpy.attr("asarray")(returned));
     const Shape shape = shape_of(array);
     check_shape(method, shape, rows);
-    const auto kind = nb::cast<std::string>(nb::str(nb::object(array.attr("dtype").attr("kind"))));
-    bool days = false;
-    if (kind == "M" || kind == "m") {
-        std::tie(array, days) = in_duckdbs_unit(numpy, array, kind);
-    }
-    if (kind == "U" || kind == "T") {
-        // As Python's own text, which DuckDB reads as VARCHAR, never as an ENUM
-        // of the batch's. Of a list, from the list: numpy wrote its NaN as text.
-        const bool listed =
-            nb::isinstance<nb::list>(returned) || nb::isinstance<nb::tuple>(returned);
-        array = listed ? numpy.attr("asarray")(returned, nb::arg("dtype") = "O")
-                       : array.attr("astype")("O");
-    } else if (!nb::cast<bool>(array.attr("dtype").attr("isnative"))) {
-        array = array.attr("astype")(array.attr("dtype").attr("newbyteorder")("="));
-    }
-    if (auto numbers = numbers_of(array, rows, method, registrar)) {
-        return *std::move(numbers);
+    const Readable made = readable(numpy, std::move(array), listed ? returned : nb::none());
+    if (!masked) {
+        if (auto numbers = numbers_of(made.array, rows, method, registrar)) {
+            return *std::move(numbers);
+        }
     }
     auto outputs = outputs_of(method, shape.back());
-    const nb::object columns = array.attr("T");
+    const nb::object columns = made.array.attr("T");
     nb::dict by_name;
     for (std::size_t at = 0; at < outputs.size(); ++at) {
         const std::string &output = outputs.at(at);
+        const nb::object column =
+            method.probabilities ? nb::object(columns.attr("__getitem__")(at)) : made.array;
         by_name[nb::str(output.data(), output.size())] =
-            method.probabilities ? nb::object(columns.attr("__getitem__")(at)) : array;
+            made.kind == "O" ? with_text(column) : column;
     }
     auto source = registered(by_name, method, registrar);
     std::string from = duckdb::SQLQuotedIdentifier::ToString(source->Name());
-    if (days) {
+    if (made.days) {
         from = std::format("(SELECT CAST(COLUMNS(*) AS DATE) FROM {})", from);
     }
     return {.source = std::move(source), .from = std::move(from), .outputs = std::move(outputs)};
@@ -503,29 +662,26 @@ struct Table {
 
 /// Return a list's values a row each: a list or a tuple in it is a row of
 /// several.
-/// @param listed The list.
-/// @return Them. A list of lists of one length has two sizes, any other one.
+/// @param listed The list, its items all values or all rows of one length.
+/// @return Them; rows of several values have two sizes.
 Table table_of(const nb::object &listed) {
     Table table;
-    std::size_t width = 0;
-    bool square = nb::len(listed) > 0;
+    std::optional<std::size_t> width;
     for (const nb::handle value : nb::borrow<nb::list>(listed)) {
         nb::list row;
         if (nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value)) {
             for (const nb::handle one : nb::borrow(value)) {
                 row.append(given_or_none(one));
             }
-            width = table.rows.size() == 0 ? row.size() : width;
-            square = square && row.size() == width;
+            width = row.size();
         } else {
             row.append(given_or_none(value));
-            square = false;
         }
         table.rows.append(nb::tuple(row));
     }
     table.shape.push_back(table.rows.size());
-    if (square) {
-        table.shape.push_back(width);
+    if (width) {
+        table.shape.push_back(*width);
     }
     return table;
 }
@@ -548,6 +704,7 @@ Answers as_values(const nb::object &returned, std::size_t rows, const Method &me
             "it is no array of numbers, nor a list, nor has it to_list() or tolist().",
             "install numpy (uv add numpy), or make the model return a list.");
     }
+    check_items(method, listed, rows);
     const auto [table, shape] = table_of(listed);
     check_shape(method, shape, rows);
     auto outputs = outputs_of(method, shape.back());
@@ -584,11 +741,15 @@ Answers as_values(const nb::object &returned, std::size_t rows, const Method &me
 
 Answers answers_of(const nb::object &returned, std::size_t rows, const Method &method,
                    duckdb::DuckDBPyConnection &registrar) {
-    if (auto numbers = numbers_of(returned, rows, method, registrar)) {
-        return *std::move(numbers);
+    // Its buffer is what is under the mask too.
+    const bool masked = is_instance_of_loaded(returned, "numpy.ma", "MaskedArray");
+    if (!masked) {
+        if (auto numbers = numbers_of(returned, rows, method, registrar)) {
+            return *std::move(numbers);
+        }
     }
     const nb::object numpy = numpy_or_null();
-    return numpy.is_valid() ? through_numpy(numpy, returned, rows, method, registrar)
+    return numpy.is_valid() ? through_numpy(numpy, returned, rows, method, registrar, masked)
                             : as_values(returned, rows, method, registrar);
 }
 

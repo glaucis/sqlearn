@@ -5,6 +5,7 @@ and §4.7 of docs/specs/native-engine-g4-hand-overs.md)."""
 
 import array
 import datetime
+import decimal
 import gc
 import importlib.util
 import subprocess
@@ -405,9 +406,15 @@ def test_a_models_own_memory_is_read_before_it_is_used_again():
         (np.array(["a", pd.NA, float("nan")], object), ["a", None, None]),
         (pd.Series([1, pd.NA, 3], dtype="Int64"), [1, None, 3]),
         (np.array([np.nan] * 3), [None] * 3),
-        # As the old Python, whose `numpy.asarray` drops a mask: the values under
-        # it are the predictions.
-        (np.ma.array([1.0, 2.0, 3.0], mask=[0, 1, 0]), [1.0, 2.0, 3.0]),
+        # A masked value is a missing one, whatever is under the mask.
+        (np.ma.array([1.0, 2.0, np.nan], mask=[0, 1, 0]), [1.0, None, None]),
+        (np.ma.array([1, 2, 3], "int8", mask=[0, 1, 0]), [1, None, 3]),
+        (np.ma.array([1, 2, 3], ">i4", mask=[1, 0, 0])[::-1], [3, 2, None]),
+        (np.ma.array([True, False, True], mask=[1, 0, 0]), [None, False, True]),
+        (np.ma.array(["a", "b", "c"], mask=[0, 0, 1]), ["a", "b", None]),
+        (np.ma.array(["a", 1, None], object, mask=[0, 1, 0]), ["a", None, None]),
+        (np.ma.array([DAY] * 3, "M8[D]", mask=[0, 1, 0]), [DAY, None, DAY]),
+        (np.ma.array([1.0, 2.0, 3.0]), [1.0, 2.0, 3.0]),
     ],
     ids=str,
 )
@@ -415,6 +422,16 @@ def test_a_nan_prediction_is_missing(returned, values):
     """A NaN, a None, a NaT and pandas' NA are a missing prediction."""
     out = predict(ROWS.format(3), lambda x: returned)
     assert answers(out) == values
+
+
+@pytest.mark.parametrize("kind", ["float32", "int16", bool, object])
+def test_a_masked_probability_is_missing(kind):
+    """A mask is each column's own, and the type is the array's."""
+    masked = np.ma.array([[1, 0], [0, 1], [1, 1]], kind, mask=[[0, 1], [0, 0], [1, 0]])
+    out = predict(ROWS.format(3), lambda x: masked, method="predict_proba")
+    plain = predict(ROWS.format(3), lambda x: masked.data, method="predict_proba")
+    assert out.types == plain.types
+    assert out.fetchall() == [(1, None), (0, 1), (None, 1)]
 
 
 @pytest.mark.parametrize("batch", [1, 2])
@@ -476,15 +493,43 @@ def test_a_changing_number_of_classes_is_refused():
 
 @pytest.mark.parametrize(
     "returned",
-    [np.zeros(3, complex), np.zeros(3, [("a", int)])],
-    ids=["complex", "records"],
+    [
+        np.zeros(3, complex),
+        np.zeros(3, [("a", int)]),
+        np.array([b"a", b"b", b"c"]),
+        np.zeros(3, "datetime64[ps]"),
+    ],
+    ids=["complex", "records", "bytes", "picoseconds"],
 )
 def test_answers_duckdb_has_no_type_for_are_refused(returned):
     """What DuckDB cannot hold is the model's to mend, never sqlearn's bug."""
     with pytest.raises(SqlearnError) as caught:
         predict(ROWS.format(3), lambda x: returned)
     assert not isinstance(caught.value, InternalError)
-    assert "Answering.predict returned" in str(caught.value)
+    message = str(caught.value)
+    assert message.startswith("DuckDB could not read what Answering.predict returned.")
+    assert message.endswith(
+        "Fix: make the model return one kind of value, one DuckDB can hold."
+    )
+    assert tables() == []
+
+
+@pytest.mark.parametrize("method", ["predict", "predict_proba"])
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda n: [1, [2], *[3] * (n - 2)],
+        lambda n: [[1, 2], [3], *[[4, 5]] * (n - 2)],
+        lambda n: [[1, [2]]] * n,
+        lambda n: [np.zeros(2), 1, *[1] * (n - 2)],
+    ],
+    ids=["mixed", "uneven", "deeper", "arrays"],
+)
+def test_a_list_of_values_and_rows_is_the_wrong_shape(make, method):
+    """A list that is neither a value a row nor a row a row: refused by the
+    error the wrong shape has, not numpy's own."""
+    with pytest.raises(WrongShapeError, match="for each of the 3 rows"):
+        predict(ROWS.format(3), lambda x: make(len(x)), method=method)
     assert tables() == []
 
 
@@ -527,7 +572,7 @@ def test_predicting_in_an_open_transaction_is_refused():
     """Refused before the model is asked, saying to commit; the transaction goes
     on, and predicting works once it is over."""
     con = engine._connection()
-    con.execute("CREATE TABLE t AS SELECT 1 AS row, 2 AS a")
+    con.execute("CREATE TABLE t AS SELECT 1::BIGINT AS row, 2 AS a")
     con.execute("BEGIN")
     con.execute("INSERT INTO t VALUES (2, 3)")
     model = Answering(lambda x: x[:, 0])
@@ -763,7 +808,7 @@ def test_dropping_predictions_waits_for_nothing():
         seen.append(tables())
         return x[:, 0]
     seen = []
-    assert len(predict("SELECT 1 AS row, 2 AS a", answer).fetchall()) == 1
+    assert len(predict("SELECT 1::BIGINT AS row, 2 AS a", answer).fetchall()) == 1
     assert tables() == 0
 
     held = [made()]
@@ -867,93 +912,144 @@ def test_no_rows_asks_the_model_once():
 
 
 def test_front_columns_come_first():
-    """The columns asked for come before the predictions, under their own names
-    and types, each beside its own row's: the front's rows come in another
-    order, and hold more rows than were predicted."""
+    """The columns asked for come before the predictions, under the names asked
+    for and with the types the relation gives them, each beside its own row's,
+    whatever settings let DuckDB reorder; a feature or the row column may be
+    among them."""
     con = engine._connection()
+    con.execute("CREATE TYPE mood AS ENUM ('sad', 'ok', 'never')")
     con.execute(
         "CREATE TABLE t AS SELECT i AS row, i * 1.5 AS a, "
         "CASE WHEN i <> 3 THEN 'v' || i END AS \"The target\", "
-        "DATE '2026-12-21' + i::INTEGER AS day FROM range(200000) r(i)"
+        "DATE '2026-12-21' + i::INTEGER AS day, "
+        "(CASE WHEN i % 2 = 0 THEN 'ok' ELSE 'sad' END)::mood AS m, "
+        "i::VARCHAR::JSON AS j, ('N' || i)::VARCHAR COLLATE NOCASE AS n, "
+        "{'x': [i], 'y': i::DECIMAL(9, 1)} AS s "
+        "FROM range(100000) r(i) ORDER BY hash(i)"
     )
     con.execute("SET preserve_insertion_order = false")
     con.execute("SET default_order = 'DESC'")
-    front = con.sql(
-        'SELECT day, "The target", row FROM t WHERE row < 150000 ORDER BY hash(row) ASC'
-    )
+    relation = con.sql("FROM t")
+    front = ["day", "The target", "m", "j", "n", "s", "a", "row"]
     out = engine._predict(
-        con.sql("SELECT row, a FROM t WHERE row < 100000"),
+        relation,
         ["a"],
         "row",
         sq.Model(Answering(lambda x: np.column_stack([x[:, 0], -x[:, 0]]))),
         "predict_proba",
         front=front,
     )
-    assert out.columns == [
-        "day",
-        "The target",
-        "__sqlearn_proba_0",
-        "__sqlearn_proba_1",
-    ]
+    assert out.columns == [*front, "__sqlearn_proba_0", "__sqlearn_proba_1"]
+    kinds = dict(zip(relation.columns, map(str, relation.types), strict=True))
+    assert [str(t) for t in out.types[:-2]] == [kinds[name] for name in front]
+    assert kinds["m"] == "ENUM('sad', 'ok', 'never')"
+    assert kinds["j"] == "JSON"
+    # The collation is the column's still.
+    assert out.filter("n = 'n7'").project("row").fetchall() == [(7,)]
     rows = out.fetchall()
     assert len(rows) == 100_000
     day = datetime.timedelta(days=1)
-    for i, (when, target, up, down) in enumerate(rows):
-        assert when == DAY + i * day
-        assert target == (None if i == 3 else f"v{i}")
-        assert (up, down) == (i * 1.5, -i * 1.5)
+    for i, row in enumerate(rows):
+        assert row == (
+            DAY + i * day,
+            None if i == 3 else f"v{i}",
+            "sad" if i % 2 else "ok",
+            str(i),
+            f"N{i}",
+            {"x": [i], "y": decimal.Decimal(i)},
+            i * 1.5,
+            i,
+            i * 1.5,
+            -i * 1.5,
+        )
     del out
     assert tables() == []
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT a, row_number() OVER () AS row FROM (SELECT a FROM t GROUP BY a)",
+        "SELECT a, row_number() OVER () AS row FROM (SELECT a FROM t USING SAMPLE 50%)",
+        "SELECT a, row_number() OVER () AS row FROM (FROM t ORDER BY random())",
+    ],
+    ids=["GROUP BY", "SAMPLE", "random"],
+)
+def test_the_front_is_beside_its_own_row_whatever_numbers_the_rows(sql):
+    """A numbering that differs from one run of the query to the next, with
+    nothing written to the data: the columns handed back are of the very rows
+    predicted, since one run reads them all."""
+    con = engine._connection()
+    con.execute(
+        "CREATE TABLE t AS SELECT (i % 400000)::DOUBLE AS a FROM range(600000) r(i)"
+    )
+    model = sq.Model(Answering(lambda x: x[:, 0]))
+    out = engine._predict(con.sql(sql), ["a"], "row", model, front=["a"])
+    wrong, rows = out.aggregate(
+        "count(*) FILTER (a IS DISTINCT FROM prediction), count(*)"
+    ).fetchall()[0]
+    assert wrong == 0
+    assert rows > 200_000
+
+
 def test_the_front_is_the_data_predicted_whatever_is_written_after():
-    """The columns handed back are read once, with the prediction: rows deleted
-    from the data afterwards move none of them."""
+    """Rows deleted from the data after the prediction move no column handed
+    back."""
     con = engine._connection()
     con.execute("CREATE TABLE t AS SELECT i AS a, 'v' || i AS y FROM range(5) r(i)")
-    numbered = con.sql("SELECT *, row_number() OVER () AS row FROM t")
     out = engine._predict(
-        numbered,
+        con.sql("SELECT *, row_number() OVER () AS row FROM t"),
         ["a"],
         "row",
         sq.Model(Answering(lambda x: x[:, 0])),
-        front=numbered.project("row, y"),
+        front=["y"],
     )
     con.execute("DELETE FROM t WHERE a < 2")
     assert out.fetchall() == [(f"v{i}", float(i)) for i in range(5)]
 
 
-@pytest.mark.parametrize(
-    ("front", "said"),
-    [
-        ("SELECT i AS row, i AS y FROM range(4) r(i)", "1 of the 5 rows predicted"),
-        (
-            "SELECT i % 5 AS row, i AS y FROM range(6) r(i)",
-            "have 6 rows for the 5 rows predicted",
-        ),
-        # As many rows as were predicted, one twice and one not at all.
-        (
-            "SELECT least(i, 3) AS row, i AS y FROM range(5) r(i)",
-            "1 of the 5 rows predicted",
-        ),
-        (
-            "SELECT nullif(i, 2) AS row, i AS y FROM range(5) r(i)",
-            "1 of the 5 rows predicted",
-        ),
-        (
-            "SELECT i AS row, i AS Prediction FROM range(5) r(i)",
-            "column 'Prediction' cannot be handed back",
-        ),
-    ],
-    ids=["missing", "twice", "both", "NULL", "a prediction's name"],
-)
-def test_a_front_that_does_not_fit_the_rows_is_refused(front, said):
-    """Columns that lack a predicted row, have it twice, or have the
-    predictions' name: refused, never a wrong or a lost row."""
-    with pytest.raises(SqlearnError) as caught:
-        predict(
-            ROWS.format(5), lambda x: x[:, 0], front=engine._connection().sql(front)
+@pytest.mark.parametrize("feed", ["pandas", *(["polars", "arrow"] if ARROW else [])])
+def test_the_front_is_beside_its_row_in_every_form(feed):
+    """A model given frames: the columns handed back are no part of what it is
+    given, and are beside their rows in every batch, of no rows too."""
+    seen = []
+
+    def answer(x):
+        seen.append(x.column_names if feed == "arrow" else list(x.columns))
+        return np.asarray(x["a"]) * 2
+
+    for count in (0, 7):
+        out = predict(
+            f"SELECT 9 - i AS row, i AS a, 'v' || i AS y FROM range({count}) r(i)",
+            answer,
+            feed=feed,
+            rows=3,
+            front=["y"],
         )
+        assert out.columns == ["y", "prediction"]
+        assert out.fetchall() == [(f"v{i}", 2 * i) for i in reversed(range(count))]
+    assert set(map(tuple, seen)) == {("a",)}
+
+
+@pytest.mark.parametrize(
+    ("front", "method", "said"),
+    [
+        (["Prediction"], "predict", "column 'Prediction' cannot be handed back"),
+        (["__SQLEARN_proba_1"], "predict_proba", "'__SQLEARN_proba_1' cannot be"),
+        (["z"], "predict", "the column 'z' is not in the data"),
+        (["B"], "predict", "the name 'B' fits more than one column"),
+    ],
+)
+def test_a_front_that_cannot_be_handed_back_is_refused(front, method, said):
+    """A name the predictions have, one the data lacks and one that fits two of
+    its columns: refused before the model is asked."""
+    model = Answering(lambda x: pytest.fail("asked"))
+    relation = engine._connection().sql(
+        "SELECT i AS row, i AS a, i AS Prediction, i AS __SQLEARN_proba_1, i AS b, "
+        "i AS B FROM range(5) r(i)"
+    )
+    with pytest.raises(SqlearnError) as caught:
+        engine._predict(relation, ["a"], "row", sq.Model(model), method, front=front)
     assert said in str(caught.value)
     assert not isinstance(caught.value, InternalError)
     assert tables() == []
@@ -966,7 +1062,9 @@ def test_a_front_that_does_not_fit_the_rows_is_refused(front, said):
         ("i % 4", r"share a number \(numbers shared: 1\)"),
         # The last row of the first batch and the first of the second.
         ("i - (i >= 65536)::BIGINT", r"share a number \(numbers shared: 1\)"),
-        ("(i % 4)::VARCHAR", r"share a number \(numbers shared: 4\)"),
+        # Only a BIGINT tells every row from the next: 2^53 + 1 is no DOUBLE.
+        ("i::DOUBLE", "BIGINT"),
+        ("i::INTEGER", "BIGINT"),
     ],
 )
 def test_rows_not_numbered_apart_are_refused(numbers, said):
@@ -993,13 +1091,10 @@ def test_names_of_the_users_meet_none_of_sqlearns():
         ["__sqlearn_row", "c0"],
         "prediction",
         sq.Model(Answering(lambda x: x[:, 0] + x[:, 1])),
-        front=con.sql(
-            "SELECT 3 - i AS prediction, i AS c0, -i AS __sqlearn_row "
-            "FROM range(3) r(i)"
-        ),
+        front=["c0", "__sqlearn_row"],
     )
     assert out.columns == ["c0", "__sqlearn_row", "prediction"]
-    assert out.fetchall() == [(2, -2, 22.0), (1, -1, 11.0), (0, 0, 0.0)]
+    assert out.fetchall() == [(20, 2, 22.0), (10, 1, 11.0), (0, 0, 0.0)]
 
 
 def test_a_stream_model_is_given_numpy():
@@ -1017,7 +1112,7 @@ def test_a_model_is_given_its_form_with_the_columns_own_names(feed):
     category keeping its code."""
     model = Answering(lambda x: [1] * x.shape[0])
     engine._predict(
-        engine._connection().sql("SELECT 1 AS row, 2 AS \"A b\", 'z' AS c"),
+        engine._connection().sql("SELECT 1::BIGINT AS row, 2 AS \"A b\", 'z' AS c"),
         ["c", "A b"],
         "row",
         sq.Model(model, feed=feed),
@@ -1074,7 +1169,6 @@ def test_without_numpy_python_values_are_read():
         ([1, 2], "predict", "(2,)"),
         ([[1], [2], [3]], "predict", "(3, 1)"),
         ([1, 2, 3], "predict_proba", "(3,)"),
-        ([[1, 2], [3], [4, 5]], "predict_proba", "(3,)"),
         ([[1, 2], [3, 4]], "predict_proba", "(2, 2)"),
     ]:
         try:
@@ -1083,6 +1177,14 @@ def test_without_numpy_python_values_are_read():
             assert f"of shape {shape}, not one" in str(error), error
         else:
             raise AssertionError(returned)
+    for returned in ([1, [2], 3], [[1, 2], [3], [4, 5]], [[1, [2]]] * 3):
+        for method in ("predict", "predict_proba"):
+            try:
+                answered(returned, method)
+            except WrongShapeError as error:
+                assert "for each of the 3 rows" in str(error), error
+            else:
+                raise AssertionError(returned)
     try:
         answered(pl.DataFrame({"a": [1, 2, 3]}), "predict_proba")
     except sq.errors.SqlearnError as error:
@@ -1135,6 +1237,89 @@ def test_a_models_property_and_objects_are_its_own_code():
     with pytest.raises(ZeroDivisionError) as caught:
         predict(ROWS.format(3), lambda x: Converted(fail))
     assert caught.value is raised
+    assert sq.get_config().out is None
+    assert tables() == []
+
+
+class Shown:
+    """An answer of the model's own class, kept as its text."""
+
+    def __init__(self, show):
+        self.show = show
+
+    def __str__(self):
+        """Whatever the test's own function does."""
+        return self.show()
+
+    __repr__ = __str__
+
+
+def test_an_answers_own_text_is_the_models_code():
+    """Objects DuckDB has no type for are kept as their text: what giving it
+    raises is the caller's, the very object, and sqlearn called from it is
+    refused naming the method."""
+    raised = ZeroDivisionError("mine")
+
+    def fail():
+        raise raised
+
+    def objects(show):
+        return lambda x: np.array(["a", Shown(show), None], object)
+
+    out = predict(ROWS.format(3), objects(lambda: "shown"))
+    assert answers(out) == ["a", "shown", None]
+    del out
+    with pytest.raises(ZeroDivisionError) as caught:
+        predict(ROWS.format(3), objects(fail))
+    assert caught.value is raised
+    with pytest.raises(SqlearnError, match=r"Answering\.predict ran sqlearn"):
+        predict(ROWS.format(3), objects(lambda: sq.set_config(out="numpy")))
+    assert sq.get_config().out is None
+
+    # Inside a list, at any depth, too.
+    def nested(show):
+        def answer(x):
+            made = np.empty(3, object)
+            made[:] = [[1, {"a": (Shown(show),)}]] * 3
+            return made
+
+        return answer
+
+    out = predict(ROWS.format(3), nested(lambda: "shown"))
+    assert answers(out) == ["[1, {'a': (shown,)}]"] * 3
+    del out
+    with pytest.raises(ZeroDivisionError) as caught:
+        predict(ROWS.format(3), nested(fail))
+    assert caught.value is raised
+    with pytest.raises(SqlearnError, match=r"Answering\.predict ran sqlearn"):
+        predict(ROWS.format(3), nested(lambda: sq.set_config(out="numpy")))
+    assert sq.get_config().out is None
+    assert tables() == []
+
+
+def test_a_typed_answers_own_code_fails_in_words():
+    """An object of a type DuckDB has whose own code raises when DuckDB reads
+    it: the exception's own line is said, not a traceback's first; sqlearn
+    called from it is refused naming the method."""
+
+    def answer(use):
+        class Odd(datetime.time):
+            @property
+            def tzinfo(self):
+                return use()
+
+        return lambda x: np.array([Odd(1)] * 3, object)
+
+    def fail():
+        raise ZeroDivisionError("mine")
+
+    with pytest.raises(SqlearnError) as caught:
+        predict(ROWS.format(3), answer(fail))
+    message = str(caught.value)
+    assert "Why: ZeroDivisionError: mine" in message
+    assert "Traceback" not in message
+    with pytest.raises(SqlearnError, match=r"Answering\.predict ran sqlearn"):
+        predict(ROWS.format(3), answer(lambda: sq.set_config(out="numpy")))
     assert sq.get_config().out is None
     assert tables() == []
 

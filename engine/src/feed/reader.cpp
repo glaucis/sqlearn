@@ -205,7 +205,7 @@ private:
 /// @param columns The features' names, each cast to DOUBLE for a matrix.
 /// @param aside The names of the columns set aside.
 /// @param features Where the features go.
-/// @param data The query's columns: an ENUM set aside is cast to VARCHAR.
+/// @param data The query's columns.
 /// @return The list; a constant when nothing is asked, so the rows count.
 /// @throws core::UserError When a column is not in the data, or its name fits
 ///         more than one.
@@ -221,9 +221,7 @@ std::string items_of(std::span<const std::string> columns, std::span<const std::
         add(features == Features::matrix ? std::format("CAST({} AS DOUBLE)", item) : item);
     }
     for (const std::string &column : aside) {
-        const std::string item = data.item(column);
-        const bool is_enum = data.type_of(column).id() == duckdb::LogicalTypeId::ENUM;
-        add(is_enum ? std::format("CAST({} AS VARCHAR)", item) : item);
+        add(data.item(column));
     }
     return items.empty() ? "0" : items;
 }

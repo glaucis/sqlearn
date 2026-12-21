@@ -19,6 +19,12 @@ namespace sq::feed {
 /// need.
 inline constexpr std::string_view feed_database = "__sqlearn_feed";
 
+/// Quote a name for SQL where it must be. Not `quoted`: for a std::string the
+/// compiler may find the standard library's own.
+/// @param name The name.
+/// @return It, as SQL reads it.
+[[nodiscard]] std::string quoted_name(std::string_view name);
+
 /// Attach the private database to a connection's instance, unless it is.
 /// @param con Any connection to the instance, in no transaction of the user's.
 /// @return DuckDB's error; none when the database is attached.

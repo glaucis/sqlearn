@@ -60,29 +60,6 @@ namespace {
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::size_t> live_sources{0};
 
-/// Say whether `data` is an instance of a class of a module already loaded,
-/// looked up through `sys.modules` alone: nothing is imported, so a module the
-/// user never loaded classifies nothing.
-/// @param data The user's object.
-/// @param module The module's name.
-/// @param name The class's name in it.
-/// @return Whether `data` is an instance of it.
-bool is_instance_of_loaded(const nb::handle &data, const char *module, const char *name) {
-    const nb::dict modules = nb::borrow<nb::dict>(nb::module_::import_("sys").attr("modules"));
-    if (!modules.contains(module)) {
-        return false;
-    }
-    const nb::object type = nb::getattr(modules[module], name, nb::none());
-    if (type.is_none()) {
-        return false;
-    }
-    const int found = PyObject_IsInstance(data.ptr(), type.ptr());
-    if (found < 0) {
-        throw nb::python_error();
-    }
-    return found == 1;
-}
-
 /// Say whether `data` can be read only once, by what duckdb-python's
 /// classification names (`ClassifyArrowObject` and the scan's single-use
 /// check): an Arrow stream capsule, a pyarrow `RecordBatchReader` and a

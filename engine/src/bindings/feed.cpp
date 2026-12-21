@@ -13,6 +13,7 @@
 // bindings/session.cpp).
 #include "bindings/frames.hpp"
 #include "bindings/guard.hpp"
+#include "bindings/held.hpp"
 #include "bindings/session.hpp"
 #include "bindings/turn.hpp"
 #include "compose/compose.hpp"
@@ -20,15 +21,13 @@
 #include "feed/feed.hpp"
 
 #include "duckdb/common/exception.hpp"
-#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/optionally_owned_ptr.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
+#include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
-#include "duckdb/common/vector.hpp"
+#include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
-#include "duckdb/parser/tableref/column_data_ref.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
 #include "duckdb_python/pyconnection/seam.hpp"
 
@@ -133,21 +132,18 @@ feed::Taken taken_from(const PyConnection &con, const std::string &sql,
 ///         order.
 /// @throws core::Error When DuckDB fails with an internal error.
 nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
-    // Shared, as DuckDB copies rows it owns alone at each lookup.
-    const duckdb::shared_ptr<duckdb::ColumnDataCollection> rows(std::move(taken.aside));
-    const duckdb::vector<duckdb::Identifier> names{duckdb::Identifier("target"),
-                                                   duckdb::Identifier(taken.row)};
+    duckdb::shared_ptr<duckdb::ColumnDataCollection> rows(std::move(taken.aside));
+    // An ENUM reaches numpy as text (spec §4.2).
+    const bool is_enum = rows->Types().front().id() == duckdb::LogicalTypeId::ENUM;
     // Kept until the rows are read; dropped, the name is forgotten.
     std::shared_ptr<duckdb::SourceHandle> handle;
     {
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        handle = duckdb::DuckDBPySeam::RegisterTableRef(
-            *con->con.GetConnection().context,
-            duckdb::make_uniq<duckdb::ColumnDataRef>(
-                duckdb::optionally_owned_ptr<duckdb::ColumnDataCollection>(rows), names),
-            std::string());
+        handle = held_source(*con->con.GetConnection().context, std::move(rows),
+                             {duckdb::Identifier("target"), duckdb::Identifier(taken.row)});
     }
-    const auto sql = std::format("SELECT target FROM {} ORDER BY {} ASC",
+    const auto sql = std::format("SELECT {} AS target FROM {} ORDER BY {} ASC",
+                                 is_enum ? "CAST(target AS VARCHAR)" : "target",
                                  duckdb::SQLQuotedIdentifier::ToString(handle->Name()),
                                  duckdb::SQLQuotedIdentifier::ToString(taken.row));
     try {

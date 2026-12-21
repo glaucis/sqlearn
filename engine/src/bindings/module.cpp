@@ -67,6 +67,23 @@ std::string utf8(nb::handle text, std::string_view what) {
     return {data, static_cast<std::size_t>(size)};
 }
 
+nb::object loaded_attribute(const char *module, const char *name) {
+    const nb::dict modules = nb::borrow<nb::dict>(nb::module_::import_("sys").attr("modules"));
+    return modules.contains(module) ? nb::getattr(modules[module], name, nb::none()) : nb::none();
+}
+
+bool is_instance_of_loaded(nb::handle object, const char *module, const char *name) {
+    const nb::object type = loaded_attribute(module, name);
+    if (type.is_none()) {
+        return false;
+    }
+    const int found = PyObject_IsInstance(object.ptr(), type.ptr());
+    if (found < 0) {
+        throw nb::python_error();
+    }
+    return found == 1;
+}
+
 std::string printable(nb::handle text) {
     const auto encoded =
         nb::steal<nb::bytes>(PyUnicode_AsEncodedString(text.ptr(), "utf-8", "backslashreplace"));

@@ -15,7 +15,7 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
-#include "duckdb/common/sql_identifier.hpp"
+#include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/value.hpp" // IWYU pragma: keep
@@ -25,11 +25,14 @@
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/parsed_data/create_info.hpp" // IWYU pragma: keep
+#include "duckdb/parser/parsed_data/create_table_info.hpp"
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/query_node.hpp" // IWYU pragma: keep
 #include "duckdb/parser/query_node/insert_query_node.hpp"
 #include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/sql_statement.hpp"
+#include "duckdb/parser/statement/create_statement.hpp"
 #include "duckdb/parser/statement/insert_statement.hpp"
 #include "duckdb/parser/statement/select_statement.hpp" // IWYU pragma: keep
 #include "duckdb/parser/tableref.hpp"                   // IWYU pragma: keep
@@ -54,15 +57,13 @@ namespace sq::feed {
 
 namespace {
 
-/// Quote a name for SQL. Not `quoted`: for a std::string the compiler may find
-/// the standard library's own.
-std::string quoted_name(std::string_view name) {
-    return duckdb::SQLIdentifier::ToString(std::string(name));
-}
-
 /// What the user may do when the predictions do not fit.
 constexpr std::array<std::string_view, 2> room_fixes{
     "give DuckDB more memory with sq.set_config(memory=...)", "predict fewer rows at a time"};
+
+/// What the user may do about answers DuckDB cannot read or convert.
+constexpr std::string_view answers_fix =
+    "make the model return one kind of value, one DuckDB can hold.";
 
 /// Say whether a type is text.
 bool is_text(const duckdb::LogicalType &type) {
@@ -135,8 +136,20 @@ std::uint64_t count_in(duckdb::QueryResult &result, std::size_t column) {
     return result.Collection().GetRows().GetValue(column, 0).GetValue<std::uint64_t>();
 }
 
-/// Write the statement that inserts a batch: the rows in the order of their
-/// count, each beside the answer at its place.
+/// Name a column kept beside a row by its place.
+std::string beside(std::size_t place) {
+    return std::format("__sqlearn_front_{}", place);
+}
+
+/// The kind of statement a batch is written by.
+enum class Writes : std::uint8_t {
+    table, ///< makes the table, of no rows
+    rows,  ///< inserts the batch
+};
+
+/// Write the statement that makes the table a batch needs, or inserts the
+/// batch: the rows in the order of their count, each beside the answer at its
+/// place.
 ///
 /// The pairing rests on DuckDB's positional join, which is neither a parallel
 /// sink nor a parallel operator: one thread reads each side, in that side's
@@ -144,35 +157,94 @@ std::uint64_t count_in(duckdb::QueryResult &result, std::size_t column) {
 /// are set to. Every row then carries its number, so how the rows are inserted
 /// does not matter.
 /// @param con The connection, for its parser's settings.
+/// @param writes Which.
 /// @param table The table.
-/// @param items The answers, as the query selects them.
+/// @param items The answers, as the query selects them, named.
 /// @param from The answers' source.
-/// @param rows The rows: the caller's number, then their count.
+/// @param rows The rows: the caller's number, what is kept beside it, their
+///        count.
 /// @return The statement; it reads `rows`, which must outlive it.
-duckdb::unique_ptr<duckdb::SQLStatement>
-insert_of(duckdb::Connection &con, const std::string &table, const std::string &items,
-          const std::string &from, duckdb::ColumnDataCollection &rows) {
+duckdb::unique_ptr<duckdb::SQLStatement> batch_statement(duckdb::Connection &con, Writes writes,
+                                                         const std::string &table,
+                                                         const std::string &items,
+                                                         const std::string &from,
+                                                         duckdb::ColumnDataCollection &rows) {
+    duckdb::vector<duckdb::Identifier> names{duckdb::Identifier(row_column)};
+    for (std::size_t at = 0; at + 2 < rows.ColumnCount(); ++at) {
+        names.emplace_back(beside(at));
+    }
+    std::string kept;
+    for (const auto &name : names) {
+        kept += std::format("__sqlearn_rows.{}, ", quoted_name(name.GetIdentifierName()));
+    }
+    names.emplace_back("number");
+    const std::string query =
+        std::format("SELECT {}{} FROM (SELECT * FROM held ORDER BY number ASC) AS __sqlearn_rows "
+                    "POSITIONAL JOIN {}",
+                    kept, items, from);
+    const bool makes = writes == Writes::table;
     duckdb::Parser parser(*con.context);
-    parser.ParseQuery(std::format("INSERT INTO {} SELECT __sqlearn_rows.given{} FROM (SELECT given "
-                                  "FROM held ORDER BY number ASC) AS __sqlearn_rows "
-                                  "POSITIONAL JOIN {}",
-                                  table, items, from));
+    // The table takes the types of the query's own columns: no type is written
+    // as text, which another schema's ENUM or an extension's type may not be
+    // read back from.
+    parser.ParseQuery(makes ? std::format("CREATE TABLE {} AS {} WITH NO DATA", table, query)
+                            : std::format("INSERT INTO {} {}", table, query));
     auto statement = std::move(parser.statements.at(0));
+    auto &select = makes ? *statement->Cast<duckdb::CreateStatement>()
+                                .info->Cast<duckdb::CreateTableInfo>()
+                                .query
+                         : *statement->Cast<duckdb::InsertStatement>().node->select_statement;
     // `held` is no name: the collection takes its place in the tree.
-    auto &insert = statement->Cast<duckdb::InsertStatement>();
-    auto &join = insert.node->select_statement->node->Cast<duckdb::SelectNode>()
-                     .from_table->Cast<duckdb::JoinRef>();
+    auto &join = select.node->Cast<duckdb::SelectNode>().from_table->Cast<duckdb::JoinRef>();
     auto &ordered =
         join.left->Cast<duckdb::SubqueryRef>().subquery->node->Cast<duckdb::SelectNode>();
-    auto held = duckdb::make_uniq<duckdb::ColumnDataRef>(
-        rows, duckdb::vector<duckdb::Identifier>{duckdb::Identifier("given"),
-                                                 duckdb::Identifier("number")});
+    auto held = duckdb::make_uniq<duckdb::ColumnDataRef>(rows, std::move(names));
     held->alias = duckdb::Identifier("held");
     ordered.from_table = std::move(held);
     return statement;
 }
 
 } // namespace
+
+void refuse_front(std::span<const std::string> front, bool probabilities) {
+    using duckdb::StringUtil;
+    std::vector<std::string> seen;
+    for (const std::string &column : front) {
+        const bool taken = probabilities ? StringUtil::StartsWith(StringUtil::Lower(column),
+                                                                  std::string(proba_prefix))
+                                         : StringUtil::CIEquals(column, std::string(prediction));
+        if (taken) {
+            throw core::UserError(
+                std::format("the column '{}' cannot be handed back with the predictions.", column),
+                "sqlearn gives the predictions a column of that name.", "rename it in the data.");
+        }
+        if (std::ranges::any_of(seen, [&column](const std::string &other) {
+                return StringUtil::CIEquals(column, other);
+            })) {
+            throw core::Error(
+                std::format("sqlearn was asked to hand the column '{}' back twice", column),
+                "a relation holds each name once", core::report_line());
+        }
+        seen.push_back(column);
+    }
+}
+
+std::string predictions_query(std::string_view table, std::span<const std::string> outputs,
+                              std::span<const std::string> front) {
+    // Each by the table's own name: a column handed back may be called as one of
+    // the table's, and SQL would order by that one.
+    std::string items;
+    std::size_t place = 0;
+    for (const std::string &column : front) {
+        items += std::format("__sqlearn_kept.{} AS {}, ", beside(place++), quoted_name(column));
+    }
+    for (const std::string &output : outputs) {
+        items += std::format("__sqlearn_kept.{}, ", quoted_name(output));
+    }
+    items.resize(items.size() - 2); // the last comma
+    return std::format("SELECT {} FROM {} AS __sqlearn_kept ORDER BY __sqlearn_kept.{} ASC", items,
+                       table, quoted_name(row_column));
+}
 
 Predictions::Predictions(duckdb::DatabaseInstance &database, std::string method)
     : method_(std::move(method)), con_(database), name_(new_feed_table("predictions")) {
@@ -205,7 +277,7 @@ std::unique_ptr<FeedTable> Predictions::release() {
 
 void Predictions::write(duckdb::ColumnDataCollection &rows, std::string_view source,
                         std::span<const std::string> outputs) {
-    SQ_EXPECTS(rows.ColumnCount() == 2 && rows.Types().back() == duckdb::LogicalType::BIGINT);
+    SQ_EXPECTS(rows.ColumnCount() >= 2 && rows.Types().back() == duckdb::LogicalType::BIGINT);
     SQ_EXPECTS(!outputs.empty());
     SQ_EXPECTS(!made_ || std::ranges::equal(outputs, outputs_));
 
@@ -214,7 +286,7 @@ void Predictions::write(duckdb::ColumnDataCollection &rows, std::string_view sou
     run("BEGIN TRANSACTION");
     const query::Columns data(con_, std::format("SELECT * FROM {}", source),
                               std::format("DuckDB could not read what {} returned.", method_),
-                              query::memory_fixes);
+                              query::memory_fixes, answers_fix);
     std::vector<Answers> batch;
     std::string counts = "count(*)";
     for (const std::string &output : outputs) {
@@ -241,28 +313,32 @@ void Predictions::write(duckdb::ColumnDataCollection &rows, std::string_view sou
     }
 
     if (!made_) {
-        outputs_.assign(outputs.begin(), outputs.end());
-        std::string columns = std::format("CAST(NULL AS {}) AS {}", rows.Types().front().ToString(),
-                                          quoted_name(row_column));
-        for (std::size_t at = 0; at < batch.size(); ++at) {
-            const Answers &answers = batch.at(at);
-            columns += std::format(", {} AS {}", answers.item, quoted_name(outputs_.at(at)));
-            kept_.push_back({.type = answers.type, .missing = answers.missing});
-        }
-        run(std::format("CREATE TABLE {} AS SELECT {} FROM {} WITH NO DATA", name_, columns,
-                        data.from()));
+        make(rows, data.from(), outputs, batch);
     }
     std::string items;
     for (std::size_t at = 0; at < batch.size(); ++at) {
         const Answers &answers = batch.at(at);
         widen(outputs_.at(at), kept_.at(at), answers);
         // Missing values alone may be of a type no cast takes to the column's.
-        items += std::format(", {}", answers.missing ? "NULL" : answers.item);
+        items += std::format("{}{}", at == 0 ? "" : ", ", answers.missing ? "NULL" : answers.item);
     }
-    const auto inserted = run(insert_of(con_, name_, items, data.from(), rows));
+    const auto inserted = run(batch_statement(con_, Writes::rows, name_, items, data.from(), rows));
     SQ_EXPECTS(count_in(*inserted, 0) == rows.Count());
     run("COMMIT");
     made_ = true;
+}
+
+void Predictions::make(duckdb::ColumnDataCollection &rows, const std::string &from,
+                       std::span<const std::string> outputs, const std::vector<Answers> &batch) {
+    outputs_.assign(outputs.begin(), outputs.end());
+    std::string columns;
+    for (std::size_t at = 0; at < batch.size(); ++at) {
+        const Answers &answers = batch.at(at);
+        columns += std::format("{}{} AS {}", at == 0 ? "" : ", ", answers.item,
+                               quoted_name(outputs_.at(at)));
+        kept_.push_back({.type = answers.type, .missing = answers.missing});
+    }
+    run(batch_statement(con_, Writes::table, name_, columns, from, rows));
 }
 
 void Predictions::widen(const std::string &output, Kept &kept, const Answers &answers) {
@@ -324,8 +400,7 @@ void Predictions::fail(const duckdb::ErrorData &error) const {
     const bool converting = error.Type() == CONVERSION || error.Type() == OUT_OF_RANGE;
     throw core::UserError(
         std::format("DuckDB could not keep what {} returned.", method_), query::first_line(error),
-        converting ? "make the model return one kind of value, one DuckDB can hold."
-                   : "mend what DuckDB names, then predict again.");
+        converting ? std::string(answers_fix) : "mend what DuckDB names, then predict again.");
 }
 
 void Predictions::abandon() noexcept {

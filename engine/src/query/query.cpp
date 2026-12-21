@@ -49,19 +49,24 @@ std::string either(std::span<const std::string_view> fixes) {
     return list;
 }
 
+/// Say whether DuckDB's message is a Python exception it met, as a traceback.
+bool is_traceback(std::string_view message) {
+    return message.substr(0, message.find('\n')).ends_with("Traceback (most recent call last):");
+}
+
 /// Bind a query, without running it.
 /// @param con The connection.
 /// @param sql The query.
 /// @param what What failed when DuckDB refuses it, as `refuse` takes it.
 /// @param fixes What the user may do when it runs out of memory.
+/// @param mend What the user may do otherwise.
 /// @return It, prepared.
-duckdb::unique_ptr<duckdb::PreparedStatement> bound_query(duckdb::Connection &con,
-                                                          const std::string &sql,
-                                                          const std::string &what,
-                                                          std::span<const std::string_view> fixes) {
+duckdb::unique_ptr<duckdb::PreparedStatement>
+bound_query(duckdb::Connection &con, const std::string &sql, const std::string &what,
+            std::span<const std::string_view> fixes, std::string_view mend) {
     auto prepared = con.Prepare(sql);
     if (prepared->HasError()) {
-        refuse(*con.context, prepared->GetErrorObject(), what, fixes);
+        refuse(*con.context, prepared->GetErrorObject(), what, fixes, mend);
     }
     return prepared;
 }
@@ -69,16 +74,21 @@ duckdb::unique_ptr<duckdb::PreparedStatement> bound_query(duckdb::Connection &co
 } // namespace
 
 std::string first_line(const duckdb::ErrorData &error) {
-    const std::string &message = error.Message();
-    return message.substr(0, message.find('\n'));
+    const std::string_view message = error.Message();
+    if (!is_traceback(message)) {
+        return std::string(message.substr(0, message.find('\n')));
+    }
+    const auto end = message.find_last_not_of('\n');
+    const std::string_view told = message.substr(0, end + 1);
+    return std::string(told.substr(told.rfind('\n') + 1));
 }
 
 void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error, std::string what,
-            std::span<const std::string_view> fixes) {
+            std::span<const std::string_view> fixes, std::string_view mend) {
     if (error.Type() != duckdb::ExceptionType::INTERRUPT) {
         context.ClearInterrupt();
     }
-    refuse(error, std::move(what), fixes);
+    refuse(error, std::move(what), fixes, mend);
 }
 
 void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std::string_view> fixes,
@@ -102,17 +112,17 @@ void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std:
 }
 
 void refuse(const duckdb::ErrorData &error, std::string what,
-            std::span<const std::string_view> fixes) {
+            std::span<const std::string_view> fixes, std::string_view mend) {
     refuse_apart_from_data(error, fixes);
-    throw core::UserError(
-        std::move(what), error.Message(),
-        "check the columns asked for, the data, and the query, view or file it comes from.");
+    throw core::UserError(std::move(what),
+                          is_traceback(error.Message()) ? first_line(error) : error.Message(),
+                          std::string(mend));
 }
 
 Columns::Columns(duckdb::Connection &con, std::string_view sql, const std::string &what,
-                 std::span<const std::string_view> fixes)
+                 std::span<const std::string_view> fixes, std::string_view mend)
     : sql_(sql), alias_("__sqlearn_data") {
-    const auto bound = bound_query(con, sql_, what, fixes);
+    const auto bound = bound_query(con, sql_, what, fixes, mend);
     names_ = bound->GetNames();
     types_ = bound->GetTypes();
     for (std::size_t at = 0; at < names_.size(); ++at) {
@@ -124,7 +134,7 @@ Columns::Columns(duckdb::Connection &con, std::string_view sql, const std::strin
     if (places_.size() == names_.size()) {
         return;
     }
-    inside_ = bound_query(con, "SELECT * FROM " + from(), what, fixes)->GetNames();
+    inside_ = bound_query(con, "SELECT * FROM " + from(), what, fixes, mend)->GetNames();
     if (inside_.size() != names_.size()) {
         throw core::UserError(
             std::format("the data changed while sqlearn was reading its columns: it had {}, then "

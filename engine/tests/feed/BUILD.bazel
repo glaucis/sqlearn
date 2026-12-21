@@ -55,10 +55,10 @@ cc_binary(
     name = "test_feed",
     testonly = True,
     srcs = [
-        "test_front.cpp",
         "test_matrix.cpp",
         "test_predictions.cpp",
         "test_reader.cpp",
+        "test_row_numbers.cpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
@@ -161,10 +161,10 @@ sq_launched_test(
 # through the transition to release, the one flavour it is built in.
 sq_tidy_tests(
     srcs = [
-        "test_front.cpp",
         "test_matrix.cpp",
         "test_predictions.cpp",
         "test_reader.cpp",
+        "test_row_numbers.cpp",
     ],
     in_release = True,
     target = ":test_feed",

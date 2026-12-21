@@ -276,7 +276,8 @@ TEST_CASE("the columns' types are known before the first batch", "[feed]") {
         const Reader matrix(f.con, sql, Names{"A"}, Names{"y"}, Features::matrix);
         CHECK(matrix.types() == duckdb::child_list_t<duckdb::LogicalType>{
                                     {duckdb::Identifier("A"), duckdb::LogicalType::DOUBLE},
-                                    {duckdb::Identifier("y"), duckdb::LogicalType::VARCHAR}});
+                                    {duckdb::Identifier("y"), matrix.types().at(1).second}});
+        CHECK(matrix.types().at(1).second.ToString() == "ENUM('sad', 'ok')");
     }
     const Reader held(f.con, sql, Names{"mood", "a"}, Names{"y"}, Features::held);
     const auto &types = held.types();
@@ -284,7 +285,7 @@ TEST_CASE("the columns' types are known before the first batch", "[feed]") {
     CHECK(types.at(0).first == duckdb::Identifier("mood"));
     CHECK(types.at(0).second.ToString() == "ENUM('sad', 'ok')");
     CHECK(types.at(1).second == duckdb::LogicalType::INTEGER);
-    CHECK(types.at(2).second == duckdb::LogicalType::VARCHAR);
+    CHECK(types.at(2).second.ToString() == "ENUM('sad', 'ok')");
 }
 
 TEST_CASE("a held batch keeps DuckDB's types", "[feed]") {
@@ -301,8 +302,7 @@ TEST_CASE("a held batch keeps DuckDB's types", "[feed]") {
           "CASE WHEN i % 11 > 0 THEN {'x': i, 'y': [i::VARCHAR]} END AS r, "
           "CASE WHEN i % 11 > 0 THEN [i, i + 1]::BIGINT[2] END AS p FROM range(5000) t(i)");
     const Names columns{"s", "e", "d", "l", "n", "r", "p"};
-    const auto expected =
-        f.run("SELECT s, e, d, l, n, r, p, e::VARCHAR, i FROM t")->Collection().GetRows();
+    const auto expected = f.run("SELECT s, e, d, l, n, r, p, e, i FROM t")->Collection().GetRows();
     Reader reader(f.con, "SELECT * FROM t", columns, Names{"e"}, Features::held);
     std::size_t read = 0;
     std::size_t different = 0;
@@ -324,8 +324,8 @@ TEST_CASE("a held batch keeps DuckDB's types", "[feed]") {
         CHECK(types.at(4) == duckdb::LogicalType::DECIMAL(20, 2));
         CHECK(types.at(5).ToString() == "STRUCT(x BIGINT, y VARCHAR[])");
         CHECK(types.at(6).ToString() == "BIGINT[2]");
-        // Set aside, an ENUM is text, as beside a matrix.
-        CHECK(types.at(7) == duckdb::LogicalType::VARCHAR);
+        // Set aside, an ENUM is one too.
+        CHECK(types.at(7).ToString() == "ENUM('sad', 'ok')");
         const auto given = batch->aside->GetRows();
         for (std::size_t row = 0; row < given.size(); ++row) {
             for (std::size_t at = 0; at < types.size(); ++at) {

@@ -30,8 +30,29 @@ inline constexpr std::string_view prediction = "prediction";
 /// The prefix of the columns `predict_proba` fills, one a class, from 0.
 inline constexpr std::string_view proba_prefix = "__sqlearn_proba_";
 
+/// Refuse columns that cannot be handed back before a model's predictions:
+/// asked twice, or of a name the predictions have, ignoring case as DuckDB
+/// does.
+/// @param front The columns' names.
+/// @param probabilities Whether the predictions are `predict_proba`'s.
+/// @throws core::Error For one asked twice.
+/// @throws core::UserError For one of a prediction's name.
+void refuse_front(std::span<const std::string> front, bool probabilities);
+
+/// Write the query that hands predictions back, sorted by their rows' numbers
+/// whatever the user's `default_order`.
+/// @param table The predictions' table, or a name it is read by, quoted.
+/// @param outputs Its outputs.
+/// @param front The names its columns kept beside the rows are handed back
+///        under, before the outputs, in their order.
+/// @return The query.
+[[nodiscard]] std::string predictions_query(std::string_view table,
+                                            std::span<const std::string> outputs,
+                                            std::span<const std::string> front);
+
 /// The table a model's predictions are kept in: `row_column`, the caller's
-/// row number, then the outputs. It works on a connection of its own to the
+/// row number, then the columns kept beside it, `__sqlearn_front_0` and on, of
+/// the types they came with, then the outputs. It works on a connection of its own to the
 /// user's instance, so it neither waits for the user's transaction, nor is seen
 /// by it, nor changes a setting. DuckDB spills the table as any other.
 ///
@@ -68,8 +89,9 @@ public:
     /// batch, fits any type. An ENUM is kept as text. A DOUBLE holds a whole
     /// number, or a DECIMAL, to the nearest it has: whole numbers exactly up to
     /// 2^53.
-    /// @param rows The batch's rows: the caller's row number, then a BIGINT that
-    ///        counts them in the answers' order. Only read.
+    /// @param rows The batch's rows: the caller's row number, then any columns
+    ///        kept beside it, the same for every batch, then a BIGINT that
+    ///        counts the rows in the answers' order. Only read.
     /// @param source The answers, as SQL names them after FROM, quoted where it
     ///        must be; a table or a view, read more than once.
     /// @param outputs The answers' columns, the same for every batch.
@@ -118,6 +140,10 @@ private:
     /// Write a batch, in a transaction of its own.
     void write(duckdb::ColumnDataCollection &rows, std::string_view source,
                std::span<const std::string> outputs);
+
+    /// Make the table for the first batch, of no rows.
+    void make(duckdb::ColumnDataCollection &rows, const std::string &from,
+              std::span<const std::string> outputs, const std::vector<Answers> &batch);
 
     /// Make a column wide enough for a batch's values.
     void widen(const std::string &output, Kept &kept, const Answers &answers);

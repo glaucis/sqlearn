@@ -15,27 +15,20 @@
 
 namespace sq::bindings {
 
-/// Columns handed back before the predictions: a table of their own, `c0`,
-/// `c1` and on beside the rows' numbers, and the names they are given.
-struct FrontColumns {
-    std::shared_ptr<OwnedTable> table; ///< null for none
-    std::vector<std::string> names;
-};
-
 /// A model's predictions, kept in a table of sqlearn's private database: the
-/// row's number in `__sqlearn_row` (`feed::row_column`), then the outputs. The
-/// table is dropped once this and every relation of it are gone, a view made
-/// over one included. Made, used and dropped with the GIL held.
+/// row's number in `__sqlearn_row` (`feed::row_column`), then any columns handed
+/// back before the outputs, then the outputs. The table is dropped once this and every relation of
+/// it are gone, a view made over one included. Made, used and dropped with the GIL held.
 class Predicted {
 public:
     /// Hold the predictions made.
     /// @param con The connection they were made on, a
     ///        `duckdb.DuckDBPyConnection`; its relations are of it.
     /// @param table Their table.
-    /// @param outputs Its columns but the numbers.
-    /// @param front What is handed back before them.
+    /// @param outputs The predictions' columns.
+    /// @param front The names of the columns handed back before them.
     Predicted(nanobind::object con, std::shared_ptr<OwnedTable> table,
-              std::vector<std::string> outputs, FrontColumns front);
+              std::vector<std::string> outputs, std::vector<std::string> front);
     Predicted(const Predicted &) = delete;
     Predicted(Predicted &&) = delete;
     Predicted &operator=(const Predicted &) = delete;
@@ -58,7 +51,7 @@ private:
     nanobind::object con_;
     std::shared_ptr<OwnedTable> table_;
     std::vector<std::string> outputs_;
-    FrontColumns front_;
+    std::vector<std::string> front_;
 };
 
 /// Add `_predict_into` and `_predict`, the private seams of the search and the

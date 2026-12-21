@@ -68,11 +68,14 @@ bool drop_table(duckdb::DatabaseInstance &database, const std::string &table) no
 
 } // namespace
 
+std::string quoted_name(std::string_view name) {
+    return duckdb::SQLIdentifier::ToString(std::string(name));
+}
+
 duckdb::ErrorData attach_feed(duckdb::Connection &con) {
     // READ_WRITE: a database opened read-only would attach it read-only.
-    const std::string sql =
-        std::format("ATTACH IF NOT EXISTS ':memory:' AS {} (READ_WRITE)",
-                    duckdb::SQLIdentifier::ToString(std::string(feed_database)));
+    const std::string sql = std::format("ATTACH IF NOT EXISTS ':memory:' AS {} (READ_WRITE)",
+                                        quoted_name(feed_database));
     auto result = con.Query(sql);
     if (result->HasError()) {
         // Another connection may have attached it between DuckDB's look and
@@ -83,8 +86,8 @@ duckdb::ErrorData attach_feed(duckdb::Connection &con) {
 }
 
 std::string new_feed_table(std::string_view kind) {
-    return std::format("{}.main.{}", duckdb::SQLIdentifier::ToString(std::string(feed_database)),
-                       duckdb::SQLIdentifier::ToString(std::format("{}_{}", kind, ++tables_named)));
+    return std::format("{}.main.{}", quoted_name(feed_database),
+                       quoted_name(std::format("{}_{}", kind, ++tables_named)));
 }
 
 FeedTable::FeedTable(duckdb::weak_ptr<duckdb::DatabaseInstance> database, std::string name)

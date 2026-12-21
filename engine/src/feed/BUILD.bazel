@@ -5,7 +5,7 @@
 # columns set aside beside them; and the matrix of all the rows (matrix.cpp),
 # one batch of them; the tables sqlearn keeps in its private database
 # (tables.cpp), the one a model's predictions go into (predictions.cpp), and
-# the rows' numbers and the columns handed back beside them (front.cpp).
+# the check that the rows predicted are numbered apart (row_numbers.cpp).
 # No Python in it. A model's settings (model.cpp) are a library of their own,
 # :model, which needs no DuckDB, so it and its test build on every place,
 # Windows included. Compiled by Bazel file by file against DuckDB's headers,
@@ -73,16 +73,16 @@ sq_args_test(
 cc_library(
     name = "feed",
     srcs = [
-        "front.cpp",
         "matrix.cpp",
         "predictions.cpp",
         "reader.cpp",
+        "row_numbers.cpp",
         "tables.cpp",
     ],
     hdrs = [
         "feed.hpp",
-        "front.hpp",
         "predictions.hpp",
+        "row_numbers.hpp",
         "tables.hpp",
     ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
@@ -108,10 +108,10 @@ cc_library(
 # flavour it is built in.
 sq_tidy_tests(
     srcs = [
-        "front.cpp",
         "matrix.cpp",
         "predictions.cpp",
         "reader.cpp",
+        "row_numbers.cpp",
         "tables.cpp",
     ],
     in_release = True,

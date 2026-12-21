@@ -110,8 +110,8 @@ public:
     ///        needs of it: the connection may be dropped first.
     /// @param sql A query, as `relation.sql_query()` gives one.
     /// @param columns The features' names, in the order they are given.
-    /// @param aside The names of the columns set aside; an ENUM is set aside as
-    ///        VARCHAR, wherever the features go.
+    /// @param aside The names of the columns set aside, as DuckDB's own types,
+    ///        wherever the features go.
     /// @param features Where the features go.
     /// @param fixes What the user may do when DuckDB runs out of memory, as
     ///        `query::refuse` takes it; it outlives the reader.
@@ -192,8 +192,8 @@ private:
 /// @param con The connection `sql` is computed in.
 /// @param sql A query, as `relation.sql_query()` gives one.
 /// @param columns The features' names, in the matrix's order.
-/// @param aside The names of the columns set aside, such as the target; an
-///        ENUM is set aside as VARCHAR.
+/// @param aside The names of the columns set aside, such as the target, as
+///        DuckDB's own types.
 /// @param expected_rows The rows counted before, a hint: room is made for as
 ///        many, up to the machine's memory, and the matrix holds those the
 ///        query gives, fewer or more.

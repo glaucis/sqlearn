@@ -234,9 +234,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 - Create: `engine/src/bindings/predict.cpp`, `predict.hpp`; as built, also
   `answers.cpp`, `answers.hpp` (what a model returned, read),
   `owned_table.hpp` (Python's hold on a feed table, a stream's copy's too) and
-  `engine/src/feed/front.cpp`, `front.hpp` (the rows' numbers, the columns
-  handed back first)
-- Test: `tests/library/test_predict.py`, `engine/tests/feed/test_front.cpp`
+  `held.hpp`, `turn.hpp` and `engine/src/feed/row_numbers.cpp`,
+  `row_numbers.hpp` (each row numbered apart)
+- Test: `tests/library/test_predict.py`,
+  `engine/tests/feed/test_row_numbers.cpp`
 
 **Interfaces:**
 - Produces:
@@ -244,10 +245,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
     categories=None)`, an object with `table`, `outputs` and `relation()`, whose
     table is dropped when it and every relation of it are gone (for G10).
   - `_native._predict(…, front=None)`: the lazy relation of spec §4.4, sorted by
-    `row`; `front` a relation of `row` and the columns handed back first.
+    `row`, a BIGINT; `front` a list of names of `relation`'s own columns, read
+    in the same run and handed back first.
   - `_native.WrongShapeError`, private, a `SqlearnError`.
-  - As built: both take `rows=65_536`, a batch's rows, for the tests; `front` is
-    copied once into a feed table, so a later write to the data moves no row.
+  - As built: both take `rows=65_536`, a batch's rows, for the tests.
 - What a model returns: spec §4.4's rule. The refusal, by the old text: `the
   model's predict returned an array of shape (3, 2), not one value for each of
   the 3 rows.`

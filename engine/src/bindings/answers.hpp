@@ -43,7 +43,7 @@ struct Answers {
 /// @param method The method.
 /// @param registrar A connection to register it on, in no query: a cursor, not
 ///        the one being read.
-/// @return The answers, a NaN or a None missing.
+/// @return The answers, a NaN, a None or a masked value missing.
 /// @throws nanobind::python_error `WrongShapeError` when it is not one answer a
 ///         row; or what the model's own objects, or numpy, raise.
 /// @throws core::UserError When it cannot be read.

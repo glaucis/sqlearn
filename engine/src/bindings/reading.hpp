@@ -31,10 +31,10 @@ namespace sq::bindings {
 struct Batch {
     /// The features: a numpy matrix, or a frame, its own memory.
     nanobind::object features;
-    /// Two columns: the caller's row column, as the query gives it, then a
-    /// BIGINT counting the rows of the whole read from 0, in the features'
-    /// order. DuckDB may shuffle a held collection it reads back, so it is
-    /// read in the count's order.
+    /// The caller's row column and those kept beside it (`Reading::beside`), as
+    /// the query gives them, then a BIGINT counting the rows of the whole read from 0, in the
+    /// features' order. DuckDB may shuffle a held collection it reads back, so it is read in the
+    /// count's order.
     duckdb::shared_ptr<duckdb::ColumnDataCollection> rows;
 };
 
@@ -42,6 +42,7 @@ struct Batch {
 struct Reading {
     std::vector<std::string> features; ///< their names, for a frame each once
     std::string row;                   ///< the column numbering the rows
+    std::vector<std::string> beside;   ///< columns read with the rows, no part of the features
     std::string form;                  ///< "numpy", "pandas", "polars" or "arrow"
     /// Lists of categories known, as `known_categories` gives them; no batch
     /// changes them, so what one adds is not in the next.
@@ -122,6 +123,10 @@ public:
             return done;
         } catch (const nanobind::python_error &error) {
             refuse_models_reentry(method, &error);
+            throw;
+        } catch (...) {
+            // DuckDB reading what the method returned met its objects' own code.
+            refuse_models_reentry(method, nullptr);
             throw;
         }
     }

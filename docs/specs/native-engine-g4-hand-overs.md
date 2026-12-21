@@ -154,15 +154,17 @@ A missing package is refused before anything runs, naming it and
   is dropped when the relation is gone.
 - **The columns** are `prediction`, or `__sqlearn_proba_0`, `_1`, … one per
   class. The caller may name columns to hand back before them (ADR 0050's
-  target), joined by row number inside DuckDB. They are copied once, beside
-  the predictions: read again later, the data may have changed, and its rows
-  be numbered otherwise.
+  target): columns of the same query, read in the one run that reads the
+  features and the row numbers, and kept beside each prediction with the types
+  they have. No second run of the query is joined to them: its rows may be
+  numbered otherwise (a `GROUP BY`, a sample), with nothing written. The row
+  column is a BIGINT, which tells every row from the next.
 - **What the model returns**: a numeric or boolean array is read through its
   buffer. Anything else (text, objects, dates, a data frame) goes through
   `numpy.asarray` and DuckDB's own numpy reader when numpy is installed, as the
   old did; without numpy, a list, or an object with `to_list` or `tolist`, is
-  read as Python values. A NaN or `None` becomes NULL, a missing prediction, as
-  the old gave.
+  read as Python values. A NaN, `None` or a value numpy masks becomes NULL, a
+  missing prediction.
 - **The shape**: one value per row, or one row of probabilities per row, else it
   is refused, naming both shapes, by an error type the search can tell apart
   (the old `WrongShapeError`, private).
