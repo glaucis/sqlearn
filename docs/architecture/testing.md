@@ -594,9 +594,9 @@ share one cache of results, made empty for the run and removed after it, so a
 later program runs only what the earlier ones left alive, and nothing outlives
 the run (`no-cache`). The compositor, the step contract, the built-in steps and
 the selectors have their own test, `//engine:mutate_steps_test`, outside the row
-and run by hand, a few hours
+and run by hand, about 8½ hours under load for its 2,046 mutants
 (`tools/bin/bazel test --config=llvm --config=mutate` with
-`--test_tag_filters= --test_timeout=14400` on `//engine:mutate_steps_test`):
+`--test_tag_filters= --test_timeout=43200` on `//engine:mutate_steps_test`):
 their tests link DuckDB, so in `mutate` their programs link the sanitized
 DuckDB, the one the locked LLVM builds (`engine/bazel/duckdb/library.bzl`), with
 its sanitizers' runtime (`SQ_MUTATE_DUCKDB_LINKOPTS`) and AddressSanitizer's

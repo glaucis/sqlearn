@@ -211,8 +211,9 @@ sq_mutate_test(
 # `[slow]` ones, then those on the mutants the others left alive. Every survivor
 # of its scope is killed or kept with its reason in engine/mull.yml (Tasks 10 to
 # 14 of docs/plans/2026-12-18-native-engine-g3-part-4-contract.md). Not a row of
-# the full tier: a few hours on this Mac's 8 cores, by hand:
-#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=14400 //engine:mutate_steps_test
+# the full tier: about 8 1/2 hours on this Mac's 8 cores under load, 2,046
+# mutants of its scope (Task 14), by hand, with room in the timeout:
+#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=43200 //engine:mutate_steps_test
 sq_mutate_test(
     name = "mutate_steps_test",
     size = "enormous",

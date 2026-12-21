@@ -326,8 +326,22 @@ recorded. Each task its own implementer, reviewer and Windows run.
   in the inspection (#126)`.
 - [x] **Task 12: `compose/plan.cpp`** (26). Commit `test: Mull's survivors in
   the planner (#126)`.
-- [ ] **Task 13: `compose/learn.cpp`** (226). Commit `test: Mull's survivors in
+- [x] **Task 13: `compose/learn.cpp`** (226). Commit `test: Mull's survivors in
   learning (#126)`.
-- [ ] **Task 14: `levels`, `sort`, `mode`, `input`** (31), then the whole
+- [x] **Task 14: `levels`, `sort`, `mode`, `input`** (31), then the whole
   compositor's scope run once to confirm no unlisted survivor (its numbers in
   this plan). Commit `test: Mull's last survivors in the compositor (#126)`.
+
+The whole scope's run (Task 14, 2026-12-20, at `273be0ce`): Mull over
+`src/compose` (every file), `src/select`, `src/step` and `src/steps`, the
+target `//engine:mutate_steps_test` as written. 2,046 mutants, 1,873 killed,
+173 kept with their reasons, none unlisted, none stale. Wall time 8 h 34 min:
+the target ran from 14:52 to 22:53 and was ended by its 8-hour timeout inside
+its last pass (the compositor's `[slow]` tests on the 165 mutants its other
+tests left alive; the pass before it took 7 h 30 min alone), and that pass was
+then run by hand on the same programs with the run's own kept cache of results
+(1,616 reused), 32 min 50 s. Load (1-minute average) 11.0 before; about 15 to
+32 during, the Mac shared; 6.9 after. The documented timeout is now 12 hours.
+After the review of `273be0ce`, one kept entry (`levels.cpp:163:27`) was
+killed by a test instead (a reference to a level's stage not built stays
+DuckDB's binder error), shown by a run scoped to `levels.cpp`, so 172 are kept.
