@@ -179,7 +179,7 @@ encode it with a step (sq.encode.onehot()), hand the model text as categories
 
 (one line, broken here for the page).
 
-- [ ] **Step 1: Write the failing tests** in `test_matrix.cpp`:
+- [x] **Step 1: Write the failing tests** in `test_matrix.cpp`:
   - `a matrix is row by row, in the columns' order`: `SELECT * FROM (VALUES
     (1, 2.5), (3, 4.5)) v(a, b)`, columns `{"b", "a"}` → `{2.5, 1, 4.5, 3}`,
     2 × 2.
@@ -206,14 +206,14 @@ encode it with a step (sq.encode.onehot()), hand the model text as categories
     `preserve_insertion_order = false` and 500,000 rows, each aside value equals
     the feature of its row number; a column named `__sqlearn_row` is still read.
   - `a query DuckDB refuses while it runs is a UserError with its reason`.
-- [ ] **Step 2:** `tools/bin/bazel test --config=release
+- [x] **Step 2:** `tools/bin/bazel test --config=release
   //engine/tests/feed:all` → fails to build (no `feed.hpp`).
-- [ ] **Step 3: Implement** `take`: `SELECT CAST(<column> AS DOUBLE), …, <aside>
+- [x] **Step 3: Implement** `take`: `SELECT CAST(<column> AS DOUBLE), …, <aside>
   FROM (<sql>) AS t` with quoted identifiers, a streaming result, each chunk's
   vectors read through `UnifiedVectorFormat` into the rows appended; the aside
   vectors appended to the collection.
-- [ ] **Step 4:** the same command → PASS, the sanitized twin included.
-- [ ] **Step 5: Commit** `feat: the hand-over's matrix, filled by C++ (#82)`.
+- [x] **Step 4:** the same command → PASS, the sanitized twin included.
+- [x] **Step 5: Commit** `feat: the hand-over's matrix, filled by C++ (#82)`.
 
 ### Task 3: The numpy estimate
 
