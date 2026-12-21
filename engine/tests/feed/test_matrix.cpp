@@ -5,6 +5,8 @@
 #include "feed/feed.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/column/column_data_collection_iterators.hpp" // IWYU pragma: keep
@@ -14,15 +16,19 @@
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/common/vector/vector_iterator.hpp"
+#include "duckdb/execution/expression_executor_state.hpp"
+#include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
+#include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <bit>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -31,7 +37,6 @@
 // used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
 #include <span>   // IWYU pragma: keep
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -88,6 +93,21 @@ std::string not_a_number(std::string_view column, std::string_view type) {
            ", not as a number. Why: a numpy matrix holds numbers only. Fix: encode it with a "
            "step (sq.encode.onehot()), hand the model text as categories (feed=\"pandas\"), or "
            "leave it out of the data.";
+}
+
+/// Say whether `begins`, a function of a test's query, has run.
+std::atomic<bool> &began() {
+    static std::atomic<bool> flag{false};
+    return flag;
+}
+
+/// Add a scalar function from BIGINT to BIGINT to a connection's DuckDB.
+void add_function(duckdb::Connection &con, const std::string &name,
+                  const duckdb::scalar_function_t &run) {
+    duckdb::ScalarFunction function(duckdb::Identifier(name), {duckdb::LogicalType::BIGINT},
+                                    duckdb::LogicalType::BIGINT, run);
+    duckdb::CreateScalarFunctionInfo info(function);
+    con.context->RegisterFunction(info);
 }
 
 } // namespace
@@ -169,7 +189,9 @@ TEST_CASE("no features is a matrix of rows with no columns", "[feed]") {
 
 TEST_CASE("the rows counted may be too few or too many", "[feed]") {
     Fixture f;
-    for (const std::uint64_t expected : {0U, 10U, 1'000'000U}) {
+    for (const std::uint64_t expected :
+         {std::uint64_t{0}, std::uint64_t{10}, std::uint64_t{1'000'000},
+          std::numeric_limits<std::uint64_t>::max()}) {
         INFO(expected);
         const auto taken =
             take(f.con, "SELECT i, -i AS n FROM range(5000) t(i)", Names{"i", "n"}, {}, expected);
@@ -202,6 +224,10 @@ TEST_CASE("quoted names and names differing in case", "[feed]") {
              Names{"a b", R"(say "hi")", R"(y "x")"}, Names{"Y"}, 1);
     CHECK(taken.features.values == std::vector<double>{1, 2, 3});
     CHECK(read<std::int64_t>(taken, 0) == std::vector<std::int64_t>{4});
+    // A name in another case is the column, as DuckDB finds it.
+    const auto upper = take(f.con, "SELECT 5 AS a, 6::BIGINT AS y", Names{"A"}, Names{"Y"}, 1);
+    CHECK(upper.features.values == std::vector<double>{5});
+    CHECK(read<std::int64_t>(upper, 0) == std::vector<std::int64_t>{6});
 }
 
 TEST_CASE("text, dates and lists are refused, naming the column and its type", "[feed]") {
@@ -319,33 +345,120 @@ TEST_CASE("a query DuckDB refuses while it runs is a UserError with its reason",
     } catch (const UserError &error) {
         CHECK(std::string(error.what()) == "DuckDB failed while it read the data for the model.");
         CHECK(error.why().contains("Could not convert string 'x' to INT32"));
-        CHECK(error.fix() == "Fix the query the data comes from.");
+        CHECK(error.fix() == "check the columns asked for, the data, and the query, view or file "
+                             "it comes from.");
     }
+    // The task that failed stopped the others by the connection's interrupt
+    // flag: left set, a later learn would report a Ctrl-C nobody pressed.
+    CHECK_FALSE(f.con.context->IsInterrupted());
     // The connection reads on.
     CHECK(take(f.con, "SELECT 7 AS a", Names{"a"}, {}, 1).features.values ==
           std::vector<double>{7});
 }
 
-TEST_CASE("a column the query lacks is refused with DuckDB's reason", "[feed]") {
+TEST_CASE("running out of memory is refused with the memory's fixes", "[feed]") {
     Fixture f;
-    const std::string sql = "SELECT 1 AS a";
-    CHECK(f.refusal(sql, {"nope"}).contains("\"nope\" not found"));
-    CHECK(f.refusal(sql, {"a"}, {"nope"}).contains("\"nope\" not found"));
+    // Nothing spilled: the sort holds every row, far more than the limit.
+    f.run("SET threads = 1");
+    f.run("SET temp_directory = ''");
+    f.run("SET memory_limit = '64MB'");
+    try {
+        (void)take(f.con, "SELECT i FROM range(10000000) t(i) ORDER BY hash(i)", Names{"i"}, {}, 0);
+        FAIL("not refused");
+    } catch (const UserError &error) {
+        CHECK(std::string(error.what()) ==
+              "DuckDB ran out of memory while reading the data for the model.");
+        CHECK(error.why() ==
+              "DuckDB's memory_limit is too small for the data and the query that makes it.");
+        const std::string fix =
+            "give DuckDB more memory with sq.set_config(memory=...), or with SET memory_limit = "
+            "'...' on the connection passed to sq.set_config(connection=...), hand over fewer rows "
+            "or columns, or use feed=\"stream\" on a model with partial_fit. DuckDB says: ";
+        CHECK(error.fix().starts_with(fix));
+        CHECK(error.fix().size() > fix.size());
+    }
+    CHECK_FALSE(f.con.context->IsInterrupted());
 }
 
-TEST_CASE("an interrupt is no mistake of the user's", "[feed]") {
+TEST_CASE("DuckDB's internal error is no mistake of the user's", "[feed]") {
     Fixture f;
-    // DuckDB forgets an interrupt when a statement begins, so it is asked
-    // again until one meets the query, which would not end by itself.
-    const std::jthread asking([&f](const std::stop_token &stop) {
-        while (!stop.stop_requested()) {
-            f.con.Interrupt();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
+    add_function(f.con, "breaks",
+                 [](duckdb::DataChunk &, duckdb::ExpressionState &, duckdb::Vector &) {
+                     throw duckdb::InternalException("a broken promise");
+                 });
+    try {
+        (void)take(f.con, "SELECT breaks(i) AS a FROM range(10) t(i)", Names{"a"}, {}, 0);
+        FAIL("not refused");
+    } catch (const sq::core::Error &error) {
+        CHECK(std::string(error.what()) ==
+              "DuckDB failed with an internal error while reading the data for the model");
+        CHECK(error.why().contains("a broken promise"));
+        CHECK(error.fix().starts_with(sq::core::report_line()));
+    } catch (const UserError &error) {
+        FAIL("blamed on the user: " << error.message());
+    }
+}
+
+TEST_CASE("a column the data lacks is refused, whatever else has its name", "[feed]") {
+    Fixture f;
+    // Asked of DuckDB by name alone, these would answer: the whole row (`t`),
+    // the user's name, today's date.
+    for (const std::string name : {"nope", "t", "user", "current_date"}) {
+        INFO(name);
+        const std::string message =
+            "the column '" + name +
+            "' is not in the data. Why: a column handed to the model must be one the data holds. "
+            "Fix: name a column the data has, or check how it is spelt.";
+        CHECK(f.refusal("SELECT 1 AS a, 2 AS b", {name}) == message);
+        CHECK(f.refusal("SELECT 1 AS a, 2 AS b", {"a"}, {name}) == message);
+        // Nor is a field of a STRUCT column named as the query's alias.
+        CHECK(f.refusal("SELECT 1 AS a, {'nope': 1, 't': 2, 'user': 3, 'current_date': 4} AS s",
+                        {"a"}, {name}) == message);
+    }
+    const std::string fields = "SELECT 1 AS a, {'user': 3, 'nope': 4} AS t";
+    CHECK(f.refusal(fields, {"user"}).starts_with("the column 'user' is not in the data."));
+    CHECK(f.refusal(fields, {"a"}, {"nope"}).starts_with("the column 'nope' is not in the data."));
+}
+
+TEST_CASE("columns named as SQL's own names are read", "[feed]") {
+    Fixture f;
+    const auto plain = take(f.con, "SELECT 1::BIGINT AS t, 2::BIGINT AS user, 3 AS current_date",
+                            Names{"user", "t", "current_date"}, Names{"t", "user"}, 1);
+    CHECK(plain.features.values == std::vector<double>{2, 1, 3});
+    CHECK(read<std::int64_t>(plain, 0) == std::vector<std::int64_t>{1});
+    CHECK(read<std::int64_t>(plain, 1) == std::vector<std::int64_t>{2});
+    // A STRUCT column named t, with a field named as a column beside it.
+    const auto nested = take(f.con, "SELECT {'user': 9::BIGINT} AS t, 2::BIGINT AS user",
+                             Names{"user"}, Names{"user", "t"}, 1);
+    CHECK(nested.features.values == std::vector<double>{2});
+    CHECK(read<std::int64_t>(nested, 0) == std::vector<std::int64_t>{2});
+    CHECK(nested.aside->GetValue(1, 0).ToString() == "{'user': 9}");
+}
+
+TEST_CASE("a query DuckDB does not bind is refused with its reason", "[feed]") {
+    Fixture f;
+    CHECK(f.refusal("SELECT a FROM no_such_table", {"a"}).contains("no_such_table"));
+}
+
+TEST_CASE("an interrupt while the query runs is no mistake of the user's", "[feed]") {
+    Fixture f;
+    began().store(false);
+    add_function(f.con, "begins",
+                 [](duckdb::DataChunk &args, duckdb::ExpressionState &, duckdb::Vector &result) {
+                     began().store(true);
+                     began().notify_all();
+                     result.Reference(args.data.at(0));
+                 });
+    // Asked once the query's first rows are computed; it would not end by
+    // itself.
+    const std::jthread asking([&f] {
+        began().wait(false);
+        f.con.Interrupt();
     });
     CHECK_THROWS_AS(take(f.con,
-                         "SELECT sum(a.i + b.i) AS s FROM range(10000000) a(i), "
+                         "SELECT sum(begins(a.i) + b.i) AS s FROM range(10000000) a(i), "
                          "range(10000000) b(i)",
                          Names{"s"}, {}, 1),
                     duckdb::InterruptException);
+    CHECK(began().load());
 }

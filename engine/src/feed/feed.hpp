@@ -59,8 +59,9 @@ struct Taken {
 /// @param con The connection `sql` is computed in.
 /// @param sql A query, as `relation.sql_query()` gives one.
 /// @param columns The features' names.
-/// @throws core::UserError For the first such column, naming its type, or
-///         when DuckDB refuses the query.
+/// @throws core::UserError For the first such column, naming its type, for a
+///         column the query lacks, or when DuckDB refuses the query.
+/// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
                         std::span<const std::string> columns);
@@ -72,11 +73,14 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
 /// @param columns The features' names, in the matrix's order.
 /// @param aside The names of the columns set aside, such as the target; an
 ///        ENUM is set aside as VARCHAR.
-/// @param expected_rows The rows counted before: room is made for as many,
-///        and the matrix holds those the query gives, fewer or more.
+/// @param expected_rows The rows counted before, a hint: room is made for as
+///        many, up to the machine's memory, and the matrix holds those the
+///        query gives, fewer or more.
 /// @return The matrix and what was set aside.
-/// @throws core::UserError When `refuse_not_numbers` refuses, or DuckDB
-///         refuses the query or fails while it runs.
+/// @throws core::UserError When `refuse_not_numbers` refuses, a column set
+///         aside is not in the query, or DuckDB refuses the query, fails
+///         while it runs or runs out of memory.
+/// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 [[nodiscard]] Taken take(duckdb::Connection &con, std::string_view sql,
                          std::span<const std::string> columns, std::span<const std::string> aside,

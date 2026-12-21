@@ -5,13 +5,15 @@
 #include "feed/feed.hpp"
 
 #include "core/error.hpp"
+#include "memory/memory.hpp"
 #include "select/select.hpp"
 
 #include "duckdb/common/allocator.hpp"
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
-#include "duckdb/common/identifier.hpp" // IWYU pragma: keep
+#include "duckdb/common/identifier.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
@@ -22,6 +24,7 @@
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/common/vector/vector_iterator.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -35,6 +38,7 @@
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
 // counts it used, misc-include-cleaner does not.
 #include <memory> // IWYU pragma: keep
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -46,16 +50,53 @@ namespace sq::feed {
 
 namespace {
 
-/// Raise DuckDB's error on the user's query.
+/// Return the first line of DuckDB's error: an internal one carries a stack
+/// trace after it, and one of memory pages of advice.
 /// @param error DuckDB's error.
-/// @param what What failed.
+/// @return Its first line.
+std::string first_line(const duckdb::ErrorData &error) {
+    const std::string &message = error.Message();
+    return message.substr(0, message.find('\n'));
+}
+
+/// Raise what DuckDB failed with as whose it is: the user's interrupt, too
+/// little memory, a bug, or the data's.
+/// @param con The connection it ran on. The task that finds an error stops
+///        the others by the connection's interrupt flag, which a stream does
+///        not clear, so it is cleared here, or the next lookup would read it
+///        as the user's interrupt.
+/// @param error DuckDB's error.
+/// @param what What failed, for the data's error.
 /// @throws duckdb::InterruptException When it is an interrupt.
+/// @throws core::Error When it is DuckDB's internal error.
 /// @throws core::UserError Otherwise, always.
-[[noreturn]] void refuse(const duckdb::ErrorData &error, std::string what) {
+[[noreturn]] void refuse(duckdb::Connection &con, const duckdb::ErrorData &error,
+                         std::string what) {
     if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
         throw duckdb::InterruptException();
     }
-    throw core::UserError(std::move(what), error.Message(), "Fix the query the data comes from.");
+    con.context->ClearInterrupt();
+    if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
+        throw core::UserError(
+            "DuckDB ran out of memory while reading the data for the model.",
+            "DuckDB's memory_limit is too small for the data and the query that makes it.",
+            std::format("give DuckDB more memory with sq.set_config(memory=...), or with SET "
+                        "memory_limit = '...' on the connection passed to "
+                        "sq.set_config(connection=...), hand over fewer rows or columns, or use "
+                        "feed=\"stream\" on a model with partial_fit. DuckDB says: {}",
+                        first_line(error)));
+    }
+    if (error.Type() == duckdb::ExceptionType::INTERNAL) {
+        throw core::Error(
+            "DuckDB failed with an internal error while reading the data for the model",
+            std::format("a bug in DuckDB or in sqlearn, not a mistake in your code. DuckDB says: "
+                        "{}",
+                        first_line(error)),
+            core::report_line() + " with this message");
+    }
+    throw core::UserError(
+        std::move(what), error.Message(),
+        "check the columns asked for, the data, and the query, view or file it comes from.");
 }
 
 /// Write the query selecting items of another.
@@ -66,24 +107,76 @@ std::string select_from(const std::string &items, std::string_view sql) {
     return std::format("SELECT {} FROM ({}) AS t", items, sql);
 }
 
-/// Bind columns of a query, without running it.
+/// A query's columns: their names and types, in order.
+struct Columns {
+    duckdb::vector<duckdb::Identifier> names;
+    duckdb::vector<duckdb::LogicalType> types;
+
+    /// Return the type of a column. It is looked up here, not by asking DuckDB
+    /// for the name: a name the data lacks, DuckDB may find elsewhere (`t`,
+    /// the query's alias, is the whole row; `t.user` a field of a STRUCT
+    /// column `t`; `user` SQL's own).
+    /// @param name Its name, matched ignoring case, as DuckDB does.
+    /// @return Its type.
+    /// @throws core::UserError When the query has no such column.
+    [[nodiscard]] const duckdb::LogicalType &type_of(const std::string &name) const {
+        for (std::size_t at = 0; at < names.size(); ++at) {
+            if (duckdb::StringUtil::CIEquals(names.at(at).GetIdentifierName(), name)) {
+                return types.at(at);
+            }
+        }
+        throw core::UserError(std::format("the column '{}' is not in the data.", name),
+                              "a column handed to the model must be one the data holds.",
+                              "name a column the data has, or check how it is spelt.");
+    }
+};
+
+/// Bind a query, without running it.
 /// @param con The connection.
 /// @param sql The query.
-/// @param columns The columns' names, one at least.
-/// @return Their types, in the order asked.
-/// @throws core::UserError When DuckDB refuses the query or a name.
-duckdb::vector<duckdb::LogicalType> types_of(duckdb::Connection &con, std::string_view sql,
-                                             std::span<const std::string> columns) {
-    std::string items;
-    for (const std::string &column : columns) {
-        items += items.empty() ? "" : ", ";
-        items += duckdb::SQLQuotedIdentifier::ToString(column);
-    }
-    const auto prepared = con.Prepare(select_from(items, sql));
+/// @return Its columns.
+/// @throws core::UserError When DuckDB refuses the query.
+Columns columns_of(duckdb::Connection &con, std::string_view sql) {
+    const auto prepared = con.Prepare(select_from("*", sql));
     if (prepared->HasError()) {
-        refuse(prepared->GetErrorObject(), "DuckDB refused the query that reads the data.");
+        refuse(con, prepared->GetErrorObject(), "DuckDB refused the query that reads the data.");
     }
-    return prepared->GetTypes();
+    return {.names = prepared->GetNames(), .types = prepared->GetTypes()};
+}
+
+/// Refuse the columns a matrix of numbers cannot hold.
+/// @param data The query's columns.
+/// @param columns The features' names.
+/// @throws core::UserError For the first that is missing or no number.
+void refuse_not_numbers(const Columns &data, std::span<const std::string> columns) {
+    for (const std::string &column : columns) {
+        const std::string type = data.type_of(column).ToString();
+        if (!select::is_numeric(type) && type != "BOOLEAN") {
+            throw core::UserError(
+                std::format("column '{}' reaches the model as {}, not as a number.", column, type),
+                "a numpy matrix holds numbers only.",
+                "encode it with a step (sq.encode.onehot()), hand the model text as categories "
+                "(feed=\"pandas\"), or leave it out of the data.");
+        }
+    }
+}
+
+/// Make room for the rows counted. Only a hint: at most as many as the
+/// machine's memory holds, and none when they cannot be had.
+/// @param values The matrix's values.
+/// @param rows The rows counted.
+/// @param columns The matrix's columns.
+void make_room(std::vector<double> &values, std::uint64_t rows, std::size_t columns) {
+    if (columns == 0) {
+        return;
+    }
+    const std::uint64_t most = memory::physical() / sizeof(double) / columns;
+    try {
+        values.reserve(static_cast<std::size_t>(std::min(rows, most)) * columns);
+        // NOLINTNEXTLINE(bugprone-empty-catch)
+    } catch (const std::bad_alloc &) {
+        // The rows that come make their own room.
+    }
 }
 
 /// Say whether a name is among others, ignoring case as DuckDB does.
@@ -171,21 +264,22 @@ private:
 /// Write the SELECT list of the query `take` runs.
 /// @param columns The features' names, each cast to DOUBLE.
 /// @param aside The names of the columns set aside.
-/// @param types Their types: an ENUM is cast to VARCHAR.
+/// @param data The query's columns: an ENUM set aside is cast to VARCHAR.
 /// @return The list; a constant when nothing is asked, so the rows count.
+/// @throws core::UserError When a column set aside is not in the data.
 std::string items_of(std::span<const std::string> columns, std::span<const std::string> aside,
-                     const duckdb::vector<duckdb::LogicalType> &types) {
+                     const Columns &data) {
     std::string items;
     const auto add = [&items](const std::string &item) {
         items += items.empty() ? "" : ", ";
         items += item;
     };
     for (const std::string &column : columns) {
-        add(std::format("CAST({} AS DOUBLE)", duckdb::SQLQuotedIdentifier::ToString(column)));
+        add(std::format("CAST(t.{} AS DOUBLE)", duckdb::SQLQuotedIdentifier::ToString(column)));
     }
-    for (std::size_t at = 0; const std::string &column : aside) {
-        const std::string name = duckdb::SQLQuotedIdentifier::ToString(column);
-        const bool is_enum = types.at(at++).id() == duckdb::LogicalTypeId::ENUM;
+    for (const std::string &column : aside) {
+        const std::string name = "t." + duckdb::SQLQuotedIdentifier::ToString(column);
+        const bool is_enum = data.type_of(column).id() == duckdb::LogicalTypeId::ENUM;
         add(is_enum ? std::format("CAST({} AS VARCHAR)", name) : name);
     }
     return items.empty() ? "0" : items;
@@ -198,34 +292,23 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
     if (columns.empty()) {
         return;
     }
-    const auto types = types_of(con, sql, columns);
-    for (std::size_t at = 0; const std::string &column : columns) {
-        const std::string type = types.at(at++).ToString();
-        if (!select::is_numeric(type) && type != "BOOLEAN") {
-            throw core::UserError(
-                std::format("column '{}' reaches the model as {}, not as a number.", column, type),
-                "a numpy matrix holds numbers only.",
-                "encode it with a step (sq.encode.onehot()), hand the model text as categories "
-                "(feed=\"pandas\"), or leave it out of the data.");
-        }
-    }
+    refuse_not_numbers(columns_of(con, sql), columns);
 }
 
 Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::string> columns,
            std::span<const std::string> aside, std::uint64_t expected_rows) {
     constexpr std::string_view failed = "DuckDB failed while it read the data for the model.";
-    refuse_not_numbers(con, sql, columns);
-    const auto types =
-        aside.empty() ? duckdb::vector<duckdb::LogicalType>() : types_of(con, sql, aside);
+    const Columns data = columns_of(con, sql);
+    refuse_not_numbers(data, columns);
 
     Taken taken;
     taken.row = row_name(columns, aside);
     taken.features.columns = columns.size();
-    taken.features.values.reserve(expected_rows * columns.size());
+    make_room(taken.features.values, expected_rows, columns.size());
 
-    auto submitted = con.Submit(select_from(items_of(columns, aside, types), sql));
+    auto submitted = con.Submit(select_from(items_of(columns, aside, data), sql));
     if (submitted->HasError()) {
-        refuse(submitted->GetErrorObject(), std::string(failed));
+        refuse(con, submitted->GetErrorObject(), std::string(failed));
     }
     duckdb::QueryResultStream<> stream(std::move(submitted));
     std::optional<Aside> held;
@@ -239,7 +322,7 @@ Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::s
         }
     }
     if (stream.HasError()) {
-        refuse(stream.GetErrorObject(), std::string(failed));
+        refuse(con, stream.GetErrorObject(), std::string(failed));
     }
     if (held) {
         taken.aside = held->release();

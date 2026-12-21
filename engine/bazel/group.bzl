@@ -203,9 +203,9 @@ _WINDOWS_ALONE_KEYS = ("srcs", "tests")
 # The module's copies are for the other groups' module copies, the four
 # packages of part 2 that build the one binary from them, and the test
 # programs of the expression, hand-over, session, step, compositor and built-in
-# steps' libraries, which link the copies the module ships, as the libraries they
-# test do (engine/tests/expr, engine/tests/feed, engine/tests/session, engine/tests/step,
-# engine/tests/compose, engine/tests/steps).
+# steps' libraries, which link the copies the module ships, as the libraries
+# they test do (engine/tests/expr, engine/tests/feed, engine/tests/session,
+# engine/tests/step, engine/tests/compose, engine/tests/steps).
 _MODULE_VISIBILITY = [
     "//engine/extension:__pkg__",
     "//engine/module:__pkg__",

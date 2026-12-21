@@ -48,8 +48,8 @@ KINDS = ("lines", "regions", "branches")
 LEFT_OUT = ("bindings", "compose", "expr", "feed", "session", "step", "steps")
 """The folders of ``engine/src`` the report leaves out, as
 engine/bazel/coverage.bzl's ``_LEFT_OUT`` does: the bindings and the
-compositor, expression, session, step and built-in steps' libraries, whose
-code no coverage program runs."""
+compositor, expression, hand-over, session, step and built-in steps'
+libraries, whose code no coverage program runs."""
 
 VIRTUAL = re.compile(
     r"^(?P<built>.*/engine/src/(?P<group>[^/]+)/_virtual_includes/[^/]+/(?P=group))/"
