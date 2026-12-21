@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [pipeline, static-dynamic-steps, planner, learn-apply, runs, sql, consolidation]
-summary: "Consolidated ADR stating the rules for how pipeline steps are classed static or dynamic, how the planner groups learning into runs by column dependencies, and what a step with no columns works on."
+tags: [pipeline, static-steps, dynamic-steps, planner, learning-runs, duckdb, compositor]
+summary: "Consolidates the rules for how a pipeline learns from data: static vs dynamic steps, the planner placing each step in the earliest possible run, how many runs result, and the C++ compositor mechanics."
 related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0026-a-step-without-cols-works-on-every-column.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0020-column-selectors.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/architecture/overview.md, old_python/src/sqlearn/_compose.py]
-mdindex: [type=0fc814, tags=ff312e, qmd=c6bebd, summary=039091, related=32e174]
-qmd: {metadata: {type: adr, tags: [pipeline, static-dynamic-steps, planner, learn-apply, runs, sql, consolidation], archived: false}}
+mdindex: [type=0fc814, tags=9faaf3, qmd=72ab0f, summary=61850a, related=32e174]
+qmd: {metadata: {type: adr, tags: [pipeline, static-steps, dynamic-steps, planner, learning-runs, duckdb, compositor], archived: false}}
 ---
 # 0074: How a pipeline learns: static and dynamic steps, and its runs
 

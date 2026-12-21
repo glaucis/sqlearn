@@ -3,6 +3,8 @@ type: adr
 tags: [steps, compositor, planner, static-dynamic-steps, inspection, diagnosis, step-contract, g3, native-engine]
 summary: "ADR 0103 records G3's decisions: the compositor on DuckDB's trees, constants that read back, the planner's runs and passes, a step alone, a user's step inspected in levels and frozen at learn, its declarations checked, the diagnosis of a failed run, the depth and stack bounds, out of memory, the departures from the old Python, every ruling with its reason and cost (Tomas's to overrule), the known cases and the open questions."
 related: [docs/specs/native-engine-g3-steps.md, docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-18-native-engine-g3-part-4.md, docs/plans/2026-12-18-native-engine-g3-part-4-contract.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0098-no-limits-of-sqlearns-own-and-shallow-expressions.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/adr/0102-the-apis-names.md, engine/src/compose/compose.hpp, engine/src/compose/diagnose.hpp, engine/src/compose/plan.hpp, engine/src/bindings/steps.cpp]
+qmd: {metadata: {type: adr, tags: [steps, compositor, planner, static-dynamic-steps, inspection, diagnosis, step-contract, g3, native-engine], archived: false}}
+mdindex: [qmd=002130]
 ---
 # 0103: G3, steps, the compositor and the planner
 
@@ -139,9 +141,10 @@ Whatever cannot be shown static is dynamic.
 A user's step is decided in levels, the cheapest first (Tomas's item of
 2026-12-18):
 
-1. **Declared.** A step declared dynamic, or a built-in step, is trusted for
-   its kind. A user's step declared `static = True` goes through levels 3
-   and 4 like an undeclared one, and is refused if they show it is not.
+1. **Declared.** A built-in step is trusted for its kind. A user's step
+   declared dynamic skips levels 3 to 5 (see 6). A user's step declared
+   `static = True` goes through levels 3 and 4 like an undeclared one, and is
+   refused if they show it is not.
 2. **Remembered.** One answer per class and settings, per session.
 3. **Two sets of stand-ins** (#126 G5, G7). `to_apply` is called twice: once
    with references to the learned values' slots, once with constants of the
@@ -175,7 +178,9 @@ times: the learn-time check (level 5), every run that applies the step while
 the chain learns, and the copy `apply` builds from. `apply` builds from the
 kept trees and runs no code of the user's. A step changed after `learn` (a
 global, its own setting, the clock) applies what it learned; a column
-retyped or missing at `apply` is refused by DuckDB's binder, naming the step.
+missing, or retyped so the kept tree no longer binds, is refused by DuckDB's
+binder, naming the step; a widening retype that binds is applied (see the
+rulings).
 Built-in steps keep calling their C++ `to_apply` at apply: no user code, one
 answer for one set of values. `learn` binds the whole apply statement (never
 runs it), so a chain that learns can apply, and a `to_apply` that raises with
@@ -247,9 +252,10 @@ A column name written in `cols=` (alone, in a list, or inside `|`, `&`, `-`
 and `~` of a selector) must match a column of the data: exactly, or by
 DuckDB's case-insensitive rule when exactly one column matches. No match:
 refused with the missing-column message naming the step. A name matching two
-columns by case alone is refused as ambiguous, never picked. Only type
-selectors (`sq.cols.numeric()`) may match nothing. A name excluded (the right
-of `-`, under `~`) may be absent, silently. This changes G1's semantics, in
+columns by case alone is refused as ambiguous, never picked, even when
+excluded. Only type selectors (`sq.cols.numeric()`) may match nothing. A name
+excluded (the right of `-`, under `~`) may be absent, silently; a double `~`
+writes the name in again. This changes G1's semantics, in
 which a written name that matched nothing was dropped (ADR 0099 amended).
 `sq.cols(...)` resolved on its own still matches silently; the rule is the
 steps'.
@@ -275,7 +281,9 @@ reads DuckDB's error type and extra info, never its text.
   to_apply() with ValueError: <first line>", the original exception its
   `__cause__`.
 - **A statement DuckDB refuses or that fails while running**
-  (`compose::first_failing`): the input is read alone first; if it fails the
+  (`compose::first_failing`): the input is read alone first, only the
+  columns the failed run reads (so an unrelated broken column does not hide
+  the step's error); if it fails the
   error is the data's, a `SqlearnError` naming no step ("the data fails while
   it is read, before any step."; at bind, "the data cannot be read: DuckDB
   refuses its query, before any step."). Then the chain is rebuilt one step
@@ -322,7 +330,11 @@ meets it:
   stack binds: "takes the chain deeper than this thread's stack can bind: N
   levels, where about M fit in the K KiB left", the Fix a larger stack
   (`threading.stack_size`) or the chain split before that step. `apply`
-  checks again on its own thread.
+  checks again on its own thread. A single stage holding an expression as
+  deep as `max_expression_depth`, as DuckDB's expression binder counts it,
+  is refused the same way (`refuse_expression_past_limit`): "{s} (step {p})
+  writes an expression deeper than DuckDB's max_expression_depth", the Fix
+  the setting at twice the levels on a passed connection.
 - **The constants** (`engine/src/compose/compose.hpp`, with the table of
   measurements): 7 KiB a level and a 512 KiB reserve in release, 28 KiB and
   2 MiB under AddressSanitizer (found by the compiler's own feature test).
@@ -415,6 +427,18 @@ From spec §5 and the index plan; each Tomas's to overrule.
 
 Each: what, why, the cost if wrong. Tomas's to overrule, every one.
 
+### Names and the public API
+
+- **Four new public names: `sqlearn.Impute`, `OneHot`, `Scale` and
+  `Selector`**, in `__all__` and `tests/public_api.txt`. Why: the public
+  signatures name these types, and pickling finds a step by its module, so
+  they must resolve under `sqlearn`, never `sqlearn._steps` or
+  `sqlearn._native`. Cost: four public names to keep.
+- **The quantile and mode refusals say "of N arguments"** for a quantile or
+  mode given DISTINCT, FILTER or ORDER BY, not only for a wrong count. Why:
+  one message for every shape `sq.agg` does not build. Cost: wording only; a
+  user who wrote DISTINCT reads about arguments.
+
 ### The compositor and the constants
 
 - **One sort for every quantile of a stage, with a second small window** over
@@ -422,16 +446,19 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   sort's values are numbered by one window alone; the tally is tiny. Cost:
   none measured.
 - **A deep nested constant costs about 3 times its work when its depth
-  doubles**, bounded in the test at 6 times (DuckDB's own `FromValue` and
-  `ToString`; 250 levels 0.12 s against G2's 7.4 s). Cost: a constant
-  thousands of levels deep is slow to print.
-- **A file output does not check that its text reads back**: it never uses
-  the text, it runs the tree inside `COPY`. Cost: none.
+  doubles**, bounded in the test at 6 times. Why: DuckDB's own `FromValue`
+  and `ToString` look at a level's whole type or text (250 levels 0.12 s,
+  against G2's 7.4 s). Cost: a constant thousands of levels deep is slow to
+  print.
+- **A file output does not check that its text reads back.** Why: it never
+  uses the text; it runs the tree inside `COPY`. Cost: none found.
 - **The chain's scaled outputs are bounded at 16 units of 2⁻⁵²** on values of
   spread near 1 in the chain's validation against scikit-learn's `Pipeline`.
-  Cost: a looser bound than a step alone's 2 ULPs.
-- **Only the preprocessing runner writes the validation results**, so
-  `gram.results.json`, which changes every run, stays out of G3's commits.
+  Why: three steps' rounding adds up. Cost: a looser bound than a step
+  alone's 2 ULPs, so a regression smaller than it goes unseen.
+- **Only the preprocessing runner writes the validation results.** Why:
+  `gram.results.json` changes every run and has nothing of G3's. Cost: none
+  found.
 
 ### The planner and the runs
 
@@ -444,16 +471,21 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   unless it returns the column unchanged. Why: its output's type is
   DuckDB's to bind. Cost: a later type selector waits, one run at most.
 - **The relearn runs under the next run's number**, and the steps learned
-  before the step found dynamic keep the attempt's run number. Passes of
-  learning that a mismatch discarded stay in the report, as reads that
-  happened.
+  before the step found dynamic keep the attempt's run number; passes a
+  mismatch discarded stay in the report. Why: runs and passes count what
+  ran. Cost: a step's learn run may name the earlier attempt, though its
+  values stand.
 - **An empty chain is no refusal**: it learns nothing (no statement) and
-  applies its input unchanged; its report counts 1 run.
+  applies its input unchanged; its report counts 1 run. Why: as any chain of
+  steps learning nothing. Cost: an empty list passed by mistake is not
+  flagged.
 - **Learning one step of a learned chain alone** does not learn again the
-  steps after it: no chain object exists to know.
+  steps after it. Why: no chain object exists to know them. Cost: the later
+  steps apply values learned from the step's old output.
 - **A dynamic step over no columns** plans its apply in run 1 while its
-  output, of no column, is fed in run 0 (count 1): the planner's rule, the
-  feed the latest run any column is ready in.
+  output, of no column, is fed in run 0 (count 1). Why: the planner's rule,
+  the feed the latest run any column is ready in. Cost: none found; the
+  oddity is only in the report.
 
 ### The inspection and the levels
 
@@ -468,111 +500,164 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   Cost: a step nondeterministic only under constants is caught later, at
   learn.
 - **A raise on one call and not the other is nondeterminism, refused; two
-  raises are one answer, dynamic.** Cost: a step failing intermittently for
-  an outside reason (a flaky resource) is refused instead of left to raise.
+  raises are one answer, dynamic.** Why: a raise is an answer like any
+  other. Cost: a step failing intermittently for an outside reason (a flaky
+  resource) is refused instead of left to raise.
 - **`to_learn` failing, or aggregates DuckDB will not bind, end the levels**
   before any `to_apply` call: dynamic, or for a declared step, unchecked;
-  learning raises the failure. Since the binding is over every column
-  reaching the step, only aggregates that also fail when the chain learns
-  are left. Cost: a nondeterministic step whose aggregates do not bind is not
-  refused at inspection.
+  learning raises the failure. Why: there is no learned type to make
+  constants of. Since the binding is over every column reaching the step,
+  only aggregates that also fail when the chain learns are left. Cost: a
+  nondeterministic step whose aggregates do not bind is not refused at
+  inspection.
 - **No extra call at learn for nondeterminism** of steps planned static or
-  undeclared. Why: the freeze leaves apply no second answer to drift to.
-  Cost: #134 (below).
+  undeclared. Why: the freeze leaves apply no second answer to drift to, and
+  a call per column per learn buys little. Cost: #134 (below).
 - **The extremes per type** as listed above; dates, times, INTERVAL, UUID,
   BOOLEAN and nested types get NULL only; "a huge value" is the type's
   largest finite value (`MaximumValue`), not +inf, not its smallest. An
   extreme set changes every slot its type allows at once, the others keeping
-  their typed constants. Cost: a branch on a type's smallest value, a date
-  extreme, `False`, or on one value extreme while another is ordinary is
-  caught only at learning, on real values.
+  their typed constants. Why: one call an extreme, and these are the values
+  branches such as `if std == 0`, `isnan`, `if not text` test. Cost: a
+  branch on a type's smallest value, a date extreme, `False`, or on one value
+  extreme while another is ordinary is caught only at learning, on real
+  values.
 - **The extremes see the text and tree of what `to_apply` builds, and
   `.value` only where a constant crosses to Python as a literal**: NaN
   crosses as a cast, the infinities as written SQL, the zeros of HUGEINT,
   UHUGEINT, DECIMAL and FLOAT as casts, none with `.value` (pinned by an
-  `ASSUMPTION` test). Learn and apply cross the same way, so no answer is
-  wrong. Cost: a static step branching on `.value` of an infinite or NaN
-  learned value is decided on the real value only where learn's check sees a
-  difference.
-- **A step that learns nothing is asked once** (no learned value can change
-  its answer), plus the repeat when it reads or raises; declared static and
-  learning nothing, it is not asked at all.
+  `ASSUMPTION` test). Why: that is how the bridge hands such constants over,
+  and learn and apply cross the same way, so no answer is wrong. Cost: a
+  static step branching on `.value` of an infinite or NaN learned value is
+  decided on the real value only where learn's check sees a difference.
+- **A step that learns nothing is asked once**, plus the repeat when it reads
+  or raises; declared static and learning nothing, it is not asked at all.
+  Why: no learned value can change its answer. Cost: such a step branching
+  on something else entirely is missed, as before.
 - **An undeclared step returning a mapping or pairs stays dynamic** even when
   both answers agree. Why: the planner types an undeclared step's labelled
   outputs only from `creates`. Cost: one extra run for such a step.
 - **A LIST learned value's typed stand-in is an empty list**, so a static
-  step reading a learned LIST in practice plans dynamic. Cost: one extra run
-  for steps learning lists; the answer is unchanged.
+  step reading a learned LIST in practice plans dynamic. Why: static steps
+  already get LIST values as Python lists. Cost: one extra run for steps
+  learning lists; the answer is unchanged.
 - **A declared static step that raises on a stand-in is left unchecked** and
-  not remembered: a failure on a stand-in is no proven lie; learning raises
-  it. The G5 refusal names the first learned value whose constant alone
-  changes the answer, else the first learned name. Cost: for a step of
-  several values, the message may name another value than the one that lies.
+  not remembered. Why: a failure on a stand-in is no proven lie; learning
+  raises it. Cost: the check repeats at each planning of such a step.
+- **The G5 refusal names the first learned value whose constant alone
+  changes the answer**, else the first learned name. Why: comparing trees
+  cannot tell which value was read. Cost: for a step of several values, the
+  message may name another value than the one that lies.
 - **The declared-static, declared-dynamic and undeclared answers are
-  remembered under separate keys** in the session's memory.
+  remembered under separate keys** in the session's memory. Why: an
+  undeclared "dynamic" (for a mapping) means something else than a checked
+  declaration. Cost: none found.
 - **`step::Nondeterministic` is its own exception**, turned into a
-  `StepError` with the position by whoever placed the step.
+  `StepError` with the position by whoever placed the step. Why: the
+  inspection does not know the position. Cost: none found; a caller missing
+  the catch would show an internal error.
 - **The stand-ins' column name depends on the step's place**: alone, the real
-  name; later in a chain, `x`. No wrong answer seen; a step branching on
-  `str(x)` is inspected differently by where it stands.
-- **The inspection lets `core::Error` through**: a bug of sqlearn's never
-  reads as "dynamic". Cost: an internal error where a step was silently
+  name; later in a chain, `x`. Why: a later step's real column is not known
+  at planning. Cost: a step branching on `str(x)` is inspected differently by
+  where it stands; no wrong answer seen.
+- **The inspection lets `core::Error` through.** Why: a bug of sqlearn's must
+  never read as "dynamic". Cost: an internal error where a step was silently
   counted dynamic before.
 - **An inspection started before `_reset_session` stores nothing** into the
-  new session (a session generation checked before the store).
-- **An instance attribute overrides the class's declaration**; setting
-  `static` and `dynamic` both on one step, by class and instance together,
-  is "both", refused.
+  new session (a session generation checked before the store). Why: a stale
+  answer must not reach a new session. Cost: none found.
+- **An instance attribute overrides the class's declaration**; `static` and
+  `dynamic` both true, by class and instance together, is "both", refused.
+  Why: a setting may decide the kind (ADR 0074). Cost: none found.
+
+### The inspection's identity
+
+- **The type is part of a setting's identity**: 1, True and 1.0 are three
+  identities. Why: a step may behave differently on each. Cost: extra
+  inspections only.
+- **−0.0 and 0.0 are two identities; every NaN is one.** Why: a step may
+  divide by its setting, and NaN settings behave alike. Cost: extra
+  inspections only; a wrong split repeats one.
+- **No identity for numpy scalars, sets, subclasses (IntEnum, namedtuple),
+  datetimes with a tzinfo other than `datetime.timezone`, aggregates and
+  expressions.** Why: their `repr` is no promise. Cost: a step holding one is
+  inspected on every use.
+- **A dict keeps its insertion order in its identity; a frozenset of plain
+  leaves is sorted, one holding containers keeps its iteration order.** Why:
+  sorting containers has no total order. Cost: a missed cache hit at worst.
+- **A container met twice (shared or cyclic) is a back-reference** to its
+  first place, walked with an explicit stack (ADR 0098). Cost: equal values
+  shared differently get two identities, extra inspections only.
+- **A step whose `__init__` takes `*args` or `**kwargs`, or a setting whose
+  `repr` raises, has no identity.** Why: such a setting was left out of the
+  identity and two steps of one class shared a kind (a bug, `3a212699`).
+  Cost: such steps are inspected on every use. Every NaN setting, and a 1 MB
+  text, is one identity.
 
 ### The freeze and learning
 
-- **A step's output is fixed at learn time.** Cost: a step meant to read
-  state at apply (today's date, a global) must be learned again to change;
-  a `to_apply` that raises with the real values fails `learn`, not `apply`.
-- **One real-values call per step per column**, used three times. A static
+- **A step's output is fixed at learn time.** Why: apply then runs no user
+  code, and learn and apply cannot disagree. Cost: a step meant to read state
+  at apply (today's date, a global) must be learned again to change; a
+  `to_apply` that raises with the real values fails `learn`, not `apply`.
+- **One real-values call per step per column**, used three times; a static
   step's check compares the run's own reference answer, rebased to the
-  inspection's references, not a fresh call, so a step drifting between calls
-  cannot pass on an answer no step learned on.
+  inspection's references, not a fresh call. Why: a step drifting between
+  calls cannot pass on an answer no step learned on. Cost: none found.
 - **A declared step whose check call raised is refused at learn** with its
-  own error; an undeclared one stays dynamic and relearns.
+  own error; an undeclared one stays dynamic and relearns. Why: a fresh call
+  could answer otherwise than the one later steps learned on. Cost: one more
+  run for the undeclared step.
 - **A step that learns nothing is frozen too once learned**, on the columns
   it was applied to; one never learned still calls `to_apply` at apply
-  (`ASSUMPTION`). Cost: such a step learned on `a` no longer touches a new
-  column `b` at apply.
+  (`ASSUMPTION`). Why: otherwise apply would still run user code. Cost: such
+  a step learned on `a` no longer touches a new column `b` at apply.
 - **The freeze makes the one real-values call for a column learning never
-  asked** (a dynamic step no later run walks).
+  asked** (a dynamic step no later run walks). Why: it is that column's
+  first and only call with the real values. Cost: none found.
 - **A kept answer survives across runs by column name**, though the column
-  may reach the step from another stage.
+  may reach the step from another stage. Why: the step's `to_apply` sees only
+  the name and the learned values. Cost: a step branching on anything else
+  is out of contract.
 - **A widening retype the kept tree binds to is applied, not refused**
-  (`ASSUMPTION`): the tree is never decided again and DuckDB's binder
+  (`ASSUMPTION`). Why: the tree is never decided again and DuckDB's binder
   decides. Cost: an INTEGER-learned step applied to DOUBLE data gives
   DuckDB's widened answer.
-- **A kept tree is found by column case-insensitively**, as DuckDB finds a
-  column.
-- **`copy.copy` of a learned step shares its frozen trees** (immutable);
-  `copy.deepcopy` and `pickle` of a learned step raise `TypeError`, as
-  before; saving is G11's.
+- **A kept tree is found by column case-insensitively.** Why: as DuckDB
+  finds a column. Cost: none found.
+- **`copy.copy` of a learned step shares its frozen trees**; `copy.deepcopy`
+  and `pickle` of a learned step raise `TypeError`, as before. Why: the trees
+  are immutable; saving is G11's. Cost: none found.
 - **`learn` binds the whole apply statement once** (never runs it), also for
-  a chain of built-in steps alone, for the created names. Cost: about 0.5 ms
-  on a 3-step learn, nothing measurable at 50 steps; a stage that does not
-  bind fails `learn`.
+  a chain of built-in steps alone, for the created names. Why: a chain that
+  learns must apply. Cost: about 0.5 ms on a 3-step learn, nothing
+  measurable at 50 steps; a stage that does not bind fails `learn`.
 - **`to_learn` returning `{}` on every column** learns nothing on each column
-  read and applies to them (each column read keeps an empty entry). This was
-  a bug: the step applied to nothing (`df2b65d4`).
-- **Every column a step reads keeps an entry when learned**, so a dict
-  imputer's constant column shows an empty row in `.learned`. See the
-  questions.
-- **`after_learn` runs last step first**, so a later step's refusal leaves no
-  earlier step told; an earlier step's refusal finds later ones told.
-- **An interrupt pending before `learn` fails that learn once**: DuckDB's
-  lookup transaction would otherwise clear it silently.
+  read and applies to them. Why: this was a bug, the step applied to nothing
+  (`df2b65d4`). Cost: none found.
+- **Every column a step reads keeps an entry when learned.** Why: a column
+  that learned nothing was never applied. Cost: a dict imputer's constant
+  column shows an empty row in `.learned`; see the questions.
+- **`after_learn` runs last step first.** Why: as Part 2 built the telling.
+  Cost: a later step's refusal leaves no earlier step told; an earlier
+  step's refusal finds later ones told.
+- **An interrupt pending before `learn` fails that learn once.** Why:
+  DuckDB's lookup transaction would otherwise clear it silently. Cost: a
+  stale Ctrl-C fails the next learn.
 - **`learn` reads its input unkeyed** (`read(..., keyed=False)`); G2's
-  refusals and warnings kept; G5 reads with the key.
+  refusals and warnings kept. Why: G3 computes no data key; G5 does. Cost:
+  none until G5.
 - **The `to_learn` calls, pinned**: the first learn in a session, 1 for the
-  inspection (first column) and 1 a column for the learned types and 1 a
-  column for the run; learned again, 2 a column. Documented in `sq.Step`'s
-  Notes.
-- **Settings changed during `to_learn` take effect at the next learn.**
+  inspection (first column), 1 a column for the learned types and 1 a column
+  for the run; learned again, 2 a column; documented in `sq.Step`'s Notes.
+  Why: the contract makes them. Cost: a `to_learn` with side effects sees
+  each call.
+- **Settings changed during `to_learn` take effect at the next learn.** Why:
+  the settings are read once a wrap. Cost: none found.
+- **The imputer's check of its own settings moved out of its constructor**
+  into the chain's settings check, so the refusal names its position. Cost:
+  a C++ caller building an `Impute` outside `learn` and `apply` gets no early
+  refusal.
 
 ### Declarations
 
@@ -581,239 +666,308 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   planner should be able to trust. Cost: a user whose declaration was a near
   miss (a DECIMAL width) gets an error instead of a slower, correct learn.
 - **Types compared as parsed `LogicalType`s**, never text: `INT`, `integer`
-  and `int4` are INTEGER, DECIMAL widths and nested types must match exactly.
-  Cost: a near-miss type is refused.
+  and `int4` are INTEGER; DECIMAL widths and nested types must match exactly.
+  Why: a looser compare lets through a lie a later selector can see. Cost: a
+  near-miss type is refused.
 - **Over-declaration is refused too** (`keeps_inputs = True` with a column
-  not written back, `copies_inputs = True` with no copy).
+  not written back, `copies_inputs = True` with no copy). Why: a lie either
+  way. Cost: harmless over-declarations, which cost only a run, are now
+  errors.
 - **`keeps_inputs` unset is no statement**: a column written back counts as
-  created and is checked against `creates`. Why: refusing would break every
-  undeclared in-place dynamic step. `copies_inputs` is checked only with
-  `keep`, `keeps_inputs` only without it (the planner reads them so); copies
-  matched by type, one a read column.
+  created and is checked against `creates`; `copies_inputs` is checked only
+  with `keep`, `keeps_inputs` only without it; copies matched by type, one a
+  read column. Why: refusing would break every undeclared in-place dynamic
+  step, and the planner reads them so. Cost: none known.
 - **Only steps the planner made dynamic are checked**, and only when a later
-  step reads them (a lie no step reads costs nothing: `ASSUMPTION`).
+  step reads them (a lie no step reads: `ASSUMPTION`). Why: nothing learns on
+  an unread lie. Cost: such a lie goes unnoticed, harmlessly.
 - **A C++ step may state the type it writes a kept or copied column back as**
   (`kept_type`: the imputer writes numeric fills as DOUBLE). A Python step
-  cannot: its `keeps_inputs` and `copies_inputs` mean the same type. Cost: a
-  Python step writing back a retyped column must leave `keeps_inputs` unset.
+  cannot: its `keeps_inputs` and `copies_inputs` mean the same type. Why: the
+  imputer's numeric fills were found refused as lies. Cost: a Python step
+  writing back a retyped column must leave `keeps_inputs` unset.
 - **A built-in step's lie is a bug caught by tests, never an error for the
-  user.** Cost: a built-in lie no test exercises costs a user a hidden run.
+  user.** Why: the user cannot fix it. Cost: a built-in lie no test exercises
+  costs a user a hidden run.
 - **A declaration is read by its truth** (Python's `if`): None is no
   declaration; `static` false declares dynamic; `dynamic` false declares
-  nothing. It is read as `getattr(step, name, None)`: AttributeError means
+  nothing. Why: as ADR 0075's "not static means dynamic". Cost: a value such
+  as `"no"` reads as true.
+- **A declaration, `to_learn`, `to_apply`, `default_name` and the learned
+  values are read as `getattr(step, name, None)`**: AttributeError means
   absent, any other error refuses the step naming the attribute ("Raising.
-  static raised ValueError when read"), an interrupt stops as raised. The
-  same for `to_learn`, `to_apply`, `default_name` and the learned values; a
-  `default_name` read error passes through unchanged (the step has no name
-  to give).
-- **Declarations are read once a wrap**; `apply` uses the kind learned.
-  Two bases: Python's MRO decides.
+  static raised ValueError when read"), an interrupt stops as raised; a
+  `default_name` read error passes through unchanged. Why: nanobind's
+  default swallowed every error, interrupts included (a bug). Cost: a step
+  whose property raises by design is refused.
+- **Declarations are read once a wrap; `apply` uses the kind learned; with
+  two bases, Python's MRO decides.** Why: one answer for one learn. Cost:
+  none found.
 - **A static step's `creates` is parsed** and an invalid one refused, though
   the planner ignores it; `keeps_inputs` and `copies_inputs` on a static step
-  are ignored.
-- **A mixin defining `learn` is refused** after `sq.Step` in the MRO, as the
-  guard of ADR 0102.
+  are ignored. Why: a broken declaration is refused wherever it sits. Cost:
+  none found.
+- **A mixin defining `learn` is refused** after `sq.Step` in the MRO. Why: as
+  the guard of ADR 0102, every class in the MRO checked. Cost: none found.
 
 ### Columns and names
 
-- **Case matching is ASCII-lowercase**, as DuckDB's identifier compare: names
-  in another alphabet differing by case alone are refused as missing.
-- **The case rule covers a step's `inputs` names, the learned-values lookup
-  and the apply-time learned-column check**, and a written name in `cols=`.
+- **Case matching is ASCII-lowercase**, as DuckDB's identifier compare. Cost:
+  names in another alphabet differing by case alone are refused as missing.
+- **The case rule covers a step's `inputs` names, the learned-values lookup,
+  the apply-time learned-column check and a written name in `cols=`.** Why:
+  `cols=["age"]` on `Age` must not apply to nothing silently. Cost: a
+  pipeline relying on a name silently matching nothing now refuses
+  (intended).
 - **A chain of steps that learn nothing is refused at `apply`** for a missing
-  name, not at `chain_learn`: such steps are not walked at learn.
+  name, not at `chain_learn`. Why: such steps are not walked at learn. Cost:
+  the user finds the refusal one call later.
 - **A clash at apply is judged output by output** against learn's, never
   when the number of outputs differs; outputs learn did not make are
-  numbered past every name.
+  numbered past every name. Why: matching by position refused correct,
+  reordered data. Cost: a changed number of outputs is not compared.
 - **Boolean category labels are `True` and `False`**; TIMESTAMPTZ, FLOAT and
   BLOB categories keep DuckDB's text; `''` is named `x_`; categories `a`,
-  `A`, `a_2` are named `x_A`, `x_a_2`, `x_a_2_2` (ADR 0035).
+  `A`, `a_2` are named `x_A`, `x_a_2`, `x_a_2_2` (ADR 0035). Why: Python's
+  spelling for booleans, DuckDB's text for the rest, the naming rule for
+  clashes. Cost: names differ from scikit-learn's (`x_True`, not `x_1`).
 - **A step's name for a kept output is its `default_name()`**, `"step"` for
-  `sq.Step`.
+  `sq.Step`. Why: one name a step. Cost: two `sq.Step`s with `keep` name
+  outputs alike, numbered by the naming rule.
 - **`cols` selecting nothing by type is no refusal; a name twice is one
-  column; an empty group waited for is no refusal.** Drift: an extra column
-  passes through; a new category gets no column.
+  column; an empty group waited for is no refusal; an extra column at apply
+  passes through; a new category gets no column.** Why: as scikit-learn and
+  ADR 0020. Cost: a selector that matches nothing by mistake is silent.
 - **A step never calling `sq.Step.__init__`** reads as `cols=None`,
-  `keep=False`, `suffix=None`.
+  `keep=False`, `suffix=None`. Why: the defaults. Cost: none found.
 - **What a step learned lives on the step**: it applies after
   `_reset_session`; a reset from another thread does not wait for a run,
-  which ends on the connection it began on, with the right values.
+  which ends on the connection it began on, with the right values. Why: the
+  step owns its values. Cost: none found.
 
 ### `to_learn` and `to_apply` answers
 
 - **A learned value that is a Python value is refused**, not wrapped as a
   constant; a learned name equal to a Python attribute of `Learned`
   (`__class__`) is learned, but `learned.<name>` reads Python's attribute.
+  Why: a constant learns nothing from the data; Python's attributes win on
+  attribute access. Cost: such a name is read by `learned["<column>"]` only.
 - **What `to_learn` and `to_apply` return is read as the step's**: a lone
   surrogate in a name, an expression past `max_expression_depth`, a mapping
   whose iteration raises, an expression nested past Python's recursion limit
-  (duckdb-python's printer recursing) are each a `StepError` naming the step.
+  are each a `StepError` naming the step. Why: each was a bare error naming
+  no step (a bug, `bbb840dc`). Cost: none found.
 - **`to_apply`'s `*` expands in place; `{}` drops the column** (refused when
   nothing is left); a window reads DuckDB's row order; `random()` in
   `to_apply` draws on each read of a lazy relation, while `random()` and
-  `now()` in `to_learn` are learned once.
+  `now()` in `to_learn` are learned once. Why: DuckDB's own meaning. Cost: a
+  lazy relation with `random()` gives other values on each read.
 - **Order-dependent aggregates (`first`, `list`) are pinned as
-  order-dependent** (#116).
+  order-dependent** (#116). Why: order-free keys are #116's. Cost: their
+  learned values follow DuckDB's row order.
 - **An exception's message is kept whole** (1 MB included); every
-  BaseException that is no Exception, and MemoryError, stops as raised.
+  BaseException that is no Exception, and MemoryError, stops as raised. Why:
+  the user's own error, unchanged. Cost: a very long message.
 - **Python steps hide no learned value**: a name with a leading underscore
-  reads back.
+  reads back. Why: hidden values are built-in steps' (`infinite`). Cost:
+  none found.
 - **A step answering by identity** (`hash()` of an expression) is refused as
   nondeterministic: the previous call's arguments are held until the next
-  call so the allocator cannot reuse their memory.
+  call. Why: the allocator reused their memory and identity hashes agreed by
+  chance (a bug, `3e6588b6`). Cost: one call's arguments kept alive a little
+  longer.
 
 ### Re-entry and threads
 
 - **A nested query the step catches and swallows is not refused**
-  (`ASSUMPTION`): duckdb-python refused it before it ran, so nothing happened.
+  (`ASSUMPTION`). Why: duckdb-python refused it before it ran, so nothing
+  happened. Cost: the run succeeds where a stricter rule would refuse.
 - **`get_config` is allowed inside a run**; `_connection()`, the memory
-  seams, `set_config` and `_reset_session` are refused.
+  seams, `set_config` and `_reset_session` are refused. Why: the first only
+  reads; the others reach or change what the run uses. Cost: none found.
 - **A `ResourceInUseException` raised from a step's method while the run's
   connection is marked is read as a nested query**, by type only. Cost: one
   from another busy connection of the user's is misnamed.
 - **A refusal from a step's code outside its three methods** (its name,
-  declarations, an attribute read), and one from wrapping the steps at
-  learn, is generic, without the step's name: the method is unknown there.
+  declarations, an attribute read), and one from wrapping the steps at learn,
+  is generic, without the step's name. Why: the method is unknown there.
+  Cost: the user finds the step from the traceback.
 - **A thread a step starts and joins that calls sqlearn hangs**, waiting for
   the run lock the step's thread holds; likewise a Python UDF calling
-  sqlearn on a DuckDB worker thread. The run lock is per process, and only
-  the same thread is refused: a deadlock the user's own code makes.
-- **One process-wide lock serialises sqlearn's runs** (the session's one
-  connection refuses two threads at once); revisit in G5.
+  sqlearn on a DuckDB worker thread. Why: the run lock is per process, and
+  only the same thread is refused. Cost: a deadlock the user's own code
+  makes.
+- **One process-wide lock serialises sqlearn's runs.** Why: the session's one
+  connection refuses two threads at once. Cost: no parallel learns in one
+  process; revisit in G5.
 - **"A failed learn changes no step" restores only `.learned`**, past the
-  step's own `__setattr__`: a step keeping its own copy elsewhere is not told
-  of the put-back, and its own side effects are not undone.
+  step's own `__setattr__`. Why: sqlearn owns only that. Cost: a step keeping
+  its own copy elsewhere is not told of the put-back, and its own side
+  effects are not undone.
 
 ### The diagnosis
 
-- **`first_failing` takes a callback** giving each step's statements, so one
-  driver serves learn and apply.
+- **`first_failing` takes a callback** giving each step's statements. Why:
+  one driver serves learn and apply. Cost: an interface rename only.
 - **A prefix's probe reads only what the step adds** (its learn stage, its
-  data stage through `max(hash(...))`): the step is blamed for its own
-  stages and one row comes back. The input's own failure is caught first,
-  so it is never blamed on a step.
+  data stage through `max(hash(...))`); the input is read first, only the
+  columns the failed run reads. Why: a step is blamed for its own stages, one
+  row comes back, and the input's own failure is never blamed on a step.
+  Cost: a step whose data stage fails on a column no later step reads is
+  still named (its output does fail on the data).
 - **Binding is `ClientContext::BindStatement`, running `Connection::Query`**,
-  giving "builds SQL that DuckDB refuses" and "fails while running".
-- **Why is "DuckDB says: <first line>" for every refusal.** Cost: DuckDB's
-  "Did you mean …" hint line is no longer shown.
+  giving "builds SQL that DuckDB refuses" and "fails while running". Cost:
+  wording only.
+- **Why is "DuckDB says: <first line>" for every refusal.** Why: one form.
+  Cost: DuckDB's "Did you mean …" hint line is no longer shown.
 - **Frames and arrays handed over are diagnosed**, matched by Python
   exception type (`duckdb.Error` but not `InterruptException` or
-  `OutOfMemoryException`).
-- **DuckDB's interrupt mark is cleared after a tree statement fails**, as
-  DuckDB's own text path does. Cost: a Ctrl-C landing between the failure and
+  `OutOfMemoryException`). Why: sqlearn runs them itself. Cost: none found.
+- **DuckDB's interrupt mark is cleared after a tree statement fails.** Why:
+  DuckDB's own text path does; leaving it made the next learn raise a
+  spurious interrupt (a bug). Cost: a Ctrl-C landing between the failure and
   the clear is lost (a tiny window; the SIGINT watcher's own flag covers a
   real signal).
 - **An undeclared step's own bug in `to_apply` on references surfaces one
-  call later**: a raise on references is the inspection's dynamic signal and
-  cannot be told from a bug; the call with values then names the step with
-  its cause.
+  call later.** Why: a raise on references is the inspection's dynamic
+  signal and cannot be told from a bug; the call with values then names the
+  step with its cause. Cost: none new.
 - **The data family** is CONVERSION, INVALID_INPUT, OUT_OF_RANGE,
   DIVIDE_BY_ZERO, DECIMAL, OBJECT_SIZE, each raised by a value while running;
   MISMATCH_TYPE and INVALID_TYPE are left out, decided while binding,
-  sqlearn's to get right. Cost: a bug of sqlearn's that shows as one of these
-  while running reads as the user's data. Its Fix is one wording for learn
-  and apply.
+  sqlearn's to get right. Its Fix is one wording for learn and apply. Cost: a
+  bug of sqlearn's that shows as one of these while running reads as the
+  user's data.
 - **Kept diagnosable on purpose**: MISSING_EXTENSION and AUTOLOAD (a step may
   call a function of an extension not loaded) and INTERNAL (a step's SQL can
-  trigger DuckDB's bug). IO is never a step's: a step whose `to_apply` reads
-  a missing file is not named, and gets DuckDB's error.
+  trigger DuckDB's bug). IO is never a step's. Cost: a step whose `to_apply`
+  reads a missing file is not named, and gets DuckDB's error.
 - **Every other case a built-in step reaches DuckDB with is sqlearn's bug**,
-  a missing column and a bind refusal included: a missing column is refused
-  before the chain is built.
+  a missing column and a bind refusal included. Why: a missing column is
+  refused before the chain is built. Cost: a user's mistake that slips past
+  the earlier refusals reads as a bug report.
 - **The report's columns** are the step's input columns as `name TYPE`,
   "none" when it has none; an ENUM anywhere in a type prints as its top
-  kind, so no value leaks.
+  kind. Why: an ENUM's values are the data's. Cost: a report less precise
+  for ENUM columns.
 - **sqlearn's version reaches the report** through the private
   `_native.set_report_version`, set by `sqlearn/__init__.py` once
-  `__version__` exists. Cost: importing `sqlearn._native` without `sqlearn`
-  reports "unknown".
+  `__version__` exists. Why: the report is built in C++ without Python.
+  Cost: importing `sqlearn._native` without `sqlearn` reports "unknown".
 - **`Step::call()` defaults to the step's name**; the bindings give a C++
-  step its `repr`'s call, read lazily with the GIL taken.
+  step its `repr`'s call, read lazily with the GIL taken. Why: the `repr`
+  needs Python. Cost: a C++ step used outside the bindings reports only its
+  name.
 - **Every "please report" copy is one `core::report_line()`** (15, not the
-  plan's three).
+  plan's three). Cost: none (texts unchanged).
 - **The imputer's refusal of `suffix` with `keep`, an indicator and no value
-  names its step and position**, says the literal `impute` in its what (the
-  plan's text), while `.step` is the step's own name (`indicator`).
+  names its step and position**, and says the literal `impute` in its what
+  (the plan's text). Cost: a user sees "impute has …" beside `.step ==
+  "indicator"`.
 - **A `COPY` refused at bind with no step named** gets a Fix not about the
   folder; one failing while running gets its own Fix, chosen by the error's
-  family.
-- **The diagnosis's reruns call a user's `to_learn` and `to_apply` again**:
-  a step with side effects sees extra calls, only after a failure. Rebuilding
-  the apply chain once a prefix is quadratic in the steps, on the failure
-  path only.
+  family. Cost: an error type DuckDB uses differently gives a slightly wrong
+  sentence, never a wrong action.
+- **The diagnosis's reruns call a user's `to_learn` and `to_apply` again**,
+  and rebuild the apply chain once a prefix. Why: that is how the failing
+  step is found, only after a failure. Cost: a step with side effects sees
+  extra calls; the rebuild is quadratic in the steps, on the failure path
+  only.
 - **`apply_chain` refuses in learn's order** (a step declaring both kinds
-  named first, then the rest).
+  named first, then the rest). Why: learn and apply should name the same
+  fault. Cost: none found.
 - **A chain may name a later step's refusal before an earlier one's**: every
   step's methods are asked before the first statement reads the data, and
   `after_learn` runs last step first. Cost: a user sees one fault while an
   earlier step's waits for the next run. A step with two faults of its own
   may be named for either, the same type.
+- **The metamorphic properties hold a refused base only to "the changed
+  chain refuses too"**, not at the same position. Why: which fault a chain
+  names first moves with insertions and renames, by the ruling above. Cost:
+  a refusal moved to another genuine fault is not caught.
 - **A built-in step's data refusals** ("every value is missing", infinity)
   name step and position by `StepError`'s attributes, the old text kept.
+  Cost: none found.
 
 ### Depth, stack and interrupts
 
 - **A refusal from sqlearn's own count, not a thread of a big stack.** Why:
   `apply` hands back a lazy relation duckdb-python binds again on whichever
-  thread reads it, which no thread of sqlearn's covers. Making the chain
-  shallow (#132) needs statements split apart, a copy of the data (ADR 0074).
+  thread reads it, which no thread of sqlearn's covers; making the chain
+  shallow (#132) needs statements split apart, a copy of the data (ADR
+  0074). Cost: chains past the bound are refused until #132.
 - **The calling thread's stack is the bound at learn and apply**, not a fixed
   1 MiB. Why: a fixed bound cut capacity eightfold on places with 8 MiB
-  stacks. The 1 MiB case is the warning's.
+  stacks. Cost: a chain learned on a big thread and read lazily on a small
+  one is warned of, not refused (#132's residual).
 - **The stack constants from long-range slopes times about 1.5, totals
-  checked**: DuckDB's fixed cost grows over a short chain and then saturates,
-  so a slope of two short lengths measures the fixed cost. Cost: a deep read
-  on a small thread nearer the edge than measured.
+  checked.** Why: DuckDB's fixed cost grows over a short chain and then
+  saturates, so a slope of two short lengths measures the fixed cost. Cost: a
+  deep read on a small thread nearer the edge than measured.
 - **AddressSanitizer's own pair**, by the compiler's feature test, not a
-  flag: a pair covering both would refuse a 1 MiB thread's chain at a handful
-  of levels in release. Windows' module binds with the release pair.
+  flag; Windows' module binds with the release pair. Why: a pair covering
+  both would refuse a 1 MiB thread's chain at a handful of levels in
+  release. Cost: a sanitized build the test misses would use the release
+  pair.
 - **The warning's threshold is the bound's own answer on a 1 MiB thread**
-  less a 32 KiB empirical margin for its guard page and first frames, so it
-  is never more generous than the refusal.
+  less a 32 KiB empirical margin for its guard page and first frames. Why: it
+  is never more generous than the refusal. Cost: a 1 MiB reader spending more
+  before the check sees the warning a level late.
 - **The safety net rebinds at the default on a 64 MiB thread**, its stack
   reserved, not committed, on Windows, and painted once on macOS and Linux,
   on the failure path only; when no such thread can be made the statement is
-  blamed as refused. A failure while running is never the setting's. The
-  setting is restored as it was. DuckDB's macros are deeper than counted,
-  left to the net (#137).
+  blamed as refused; a failure while running is never the setting's; the
+  setting is restored as it was. Why: the rebind itself crashed a 1 MiB
+  thread with nested macros. Cost: 64 MiB of address space touched once,
+  after a failure; DuckDB's macros are deeper than counted, left to the net
+  (#137).
 - **`read_by` refuses an unknown node kind** (`core::Error`) instead of
-  skipping it, so a DuckDB bump adding one is seen.
+  skipping it. Why: a DuckDB bump adding one must be seen, not undercounted.
+  Cost: an internal error after such a bump until the walk learns it.
 - **The SIGINT watcher on Windows goes through Python's C runtime**
-  (`PyOS_setsig`; sqlearn's static runtime differs from Python's). A stop
-  asked outside a watched run is ignored, so a later unwatched run cannot
-  fail on it.
+  (`PyOS_setsig`; sqlearn's static runtime differs from Python's); a stop
+  asked outside a watched run is ignored. Why: the C runtime's own `signal`
+  never reached the run; a stale stop failed a later unwatched run. Cost: a
+  Ctrl-C between runs is Python's alone.
 
 ### Out of memory
 
-- **Spilling is turned off in the tests by `SET temp_directory = ''`**:
+- **Spilling is turned off in the tests by `SET temp_directory = ''`.** Why:
   `max_temp_directory_size = '0B'` still makes DuckDB create `.tmp` in the
-  working folder, an IO error in Bazel's sandbox.
-- **The row groups weigh every column of the files**, as the old code did. A
-  hint may show for columns the step does not read.
+  working folder, an IO error in Bazel's sandbox. Cost: none known.
+- **The row groups weigh every column of the files**, as the old code did.
+  Why: no column list is read. Cost: a hint may show for columns the step
+  does not read.
 - **The hint's files are those DuckDB's readers read locally**
   (`session::resolve`), one `parquet_metadata` over all of them; any failure
-  (a CSV among them, a remote file) gives no hint.
-- **A frame hand-over running out of memory is "applying"**, though it may be
-  the input's own query, as the old pipeline's fetch said.
+  gives no hint. Why: no text read. Cost: a mixed Parquet and CSV input, or a
+  remote Parquet file, gets no hint.
+- **A frame hand-over running out of memory is "applying"**, as the old
+  pipeline's fetch said. Cost: it may be the input's own query, and the user
+  may read it as the steps'.
 - **`approx=True` is offered whenever a sort is learning**, an iqr scaler's
   quantiles included, as the old message did. Cost: a user with no median
   told to pass `approx=True` to one.
-- **Out of memory is never diagnosed**: no reruns after it.
+- **Out of memory is never diagnosed**: no reruns after it. Why: a rerun
+  would run out of memory again. Cost: none found.
 
 ### Mull, the mutation testing
 
 - **Scope**: `src/compose` whole, `src/select`, `src/step`, `src/steps`
   (`//engine:mutate_steps_test`); the bindings stay out, built only into the
-  release module Python loads, which Mull cannot mutate. Survivors that
+  release module Python loads, which Mull cannot mutate; survivors that
   Python tests alone kill get C++ tests, never a "Python kills it" reason.
-- **The sanitized DuckDB is reused** for the mutate build, so no third DuckDB
-  compile, at the price of ASan's runtime in the programs.
-- **`--timeout` bounds only Mull's warm-up.**
+  Cost: the bindings' step code has no mutation evidence.
+- **The sanitized DuckDB is reused** for the mutate build. Why: no third
+  DuckDB compile. Cost: ASan's runtime in the programs, the container
+  overflow check off.
+- **`--timeout` bounds only Mull's warm-up.** Cost: none found.
 - **No kept reason rests on a small count, size, index or depth** (ADR 0098):
-  each was reached with a test past it or reworded size-free.
-- **The whole run**: 2,046 mutants, 1,873 killed, 172 kept, each with its
+  each was reached with a test past it or reworded size-free. Cost: none.
+- **The whole run**: 2,046 mutants, 1,874 killed, 172 kept, each with its
   reason in `engine/mull.yml` (#138); about 8½ hours under load, its timeout
-  now 12 hours; not a row of the full tier, run by hand.
+  now 12 hours; not a row of the full tier, run by hand. Cost: a change can
+  leave a survivor until someone runs it.
 
 ## Known cases: silent, slow or unsolved
 
@@ -843,7 +997,7 @@ Each has its issue and a test pinning today's behaviour.
   (`BindAggregate` compares every aggregate with every other): 1,000
   columns 3.3 s, 4,000 43 s.
 - **#131: a long chain of dependent static steps is super-linear** in
-  DuckDB's optimizer (`ProjectionPullup`): 250 steps 35.5 s.
+  DuckDB's optimiser (`ProjectionPullup`): 250 steps 35.5 s.
 - **#135: `test_contract_lies` exited −1 with an empty log once** on Windows
   arm64, not reproduced in 30 runs alone nor in 10 runs of the whole
   library's tests; watched in the final runs.

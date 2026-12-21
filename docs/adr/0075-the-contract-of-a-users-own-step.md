@@ -50,7 +50,8 @@ runs follow from them, is
   class may depend on settings: `max_parts=3` static, `max_parts="auto"`
   dynamic (ADR 0019).
 - **A user's step may declare itself static or dynamic, and the declaration
-  is trusted:** sqlearn does not inspect it. Declaring it not static means
+  is trusted:** sqlearn does not inspect it (amended 2026-12-21: checked,
+  see below). Declaring it not static means
   the same as declaring it dynamic. Declaring it both static and dynamic is
   refused with a `StepError` (ADR 0019, ADR 0027).
 - **A user's step that declares nothing is inspected,** and whatever the

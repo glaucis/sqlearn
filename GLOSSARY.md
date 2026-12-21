@@ -169,18 +169,18 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   it learned (`to_apply`). `step.learn(data)` computes its learned values,
   `step.apply(data)` uses them; a step alone is a chain of one (ADR 0102,
   0103).
-- **Learned values:** what a step computed from the data when it learned,
-  read as `step.learned` (one value over every column as a dict,
-  `step.learned["age"]` one column's), Python values outside the step; inside
+- **Learned values:** what a step computed from the data when it learned, read
+  by name (`step.learned.<name>`, one value over every column as a dict) or by
+  column (`step.learned["<column>"]`), Python values outside the step; inside
   `to_apply`, a static step gets them as constant expressions of their exact
-  types and a dynamic step as Python values (ADR 0102, 0103).
-  _Avoid_: attributes ending in `_` (scikit-learn's `center_`).
+  types and a dynamic step as Python values (ADR 0102, 0103). _Avoid_:
+  attributes ending in `_` (scikit-learn's `center_`).
 - **Stage:** one named part of a run's statement, a CTE: `source` (the
   input's query), a step's data stage (its output) and, for a step learning
   in the run, its one-row learn stage, beside the stages of its levels (the
   quantiles' sort, the mode's counts, the standard deviation's passes). Its
-  name carries the step's position and name, so a failure is located (ADR
-  0074, 0078).
+  name carries the step's position and name, so the SQL shows whose stage
+  it is (ADR 0074, 0078).
 - **Compositor:** the one place sqlearn builds SQL (`engine/src/compose/`):
   it turns a chain of steps into a run's statement of DuckDB's own trees,
   never text, and writes the apply statement with each learned value as a
