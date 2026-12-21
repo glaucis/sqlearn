@@ -1,6 +1,6 @@
 /// @file
 /// A step alone in Python (spec §4.1, §4.2 of
-/// docs/specs/native-engine-g3-steps.md): `sq.Step`'s `learn`, `apply`,
+/// docs/specs/archived/native-engine-g3-steps.md): `sq.Step`'s `learn`, `apply`,
 /// `.learned` and printing, the class guard, and the output kinds `apply`
 /// hands a result back in (§4.5), each handed to the engine
 /// here. A Python step reaches the compositor through a `step::Step` that

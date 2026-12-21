@@ -1,5 +1,5 @@
 """The one-hot encoder, ``sq.encode.onehot`` (spec §4.6 of
-docs/specs/native-engine-g3-steps.md): a built-in dynamic step, in C++,
+docs/specs/archived/native-engine-g3-steps.md): a built-in dynamic step, in C++,
 learned and applied through the same `learn`, `apply` and `.learned` as a
 user's step.
 """

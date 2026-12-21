@@ -1,5 +1,5 @@
 /// @file
-/// The compositor (spec §4.3 of docs/specs/native-engine-g3-steps.md, ADR
+/// The compositor (spec §4.3 of docs/specs/archived/native-engine-g3-steps.md, ADR
 /// 0015): the one place sqlearn builds a run's SQL, as DuckDB's own trees.
 /// A chain of steps over an input learns in runs (the planner's, plan.hpp),
 /// each one statement, a CTE map of stages: `source`, the input's query; a

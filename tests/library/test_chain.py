@@ -1,5 +1,5 @@
 """The private chain runner, ``chain_learn`` and ``chain_apply`` (spec §4.4 of
-docs/specs/native-engine-g3-steps.md): a list of steps learned in runs, its
+docs/specs/archived/native-engine-g3-steps.md): a list of steps learned in runs, its
 runs and passes reported, and applied as one query; `learn` and `apply` of a
 step alone are a chain of one.
 """

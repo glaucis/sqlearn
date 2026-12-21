@@ -1,6 +1,6 @@
 """Validate the chain impute (median), scale, one-hot whole, against
 scikit-learn's pipeline of the same three (spec §4.6 of
-docs/specs/native-engine-g3-steps.md; ADR 0016: whole pipelines are
+docs/specs/archived/native-engine-g3-steps.md; ADR 0016: whole pipelines are
 validated, not only single steps).
 
 sqlearn: ``sq.impute.median() → sq.scale.standard() → sq.encode.onehot()``,

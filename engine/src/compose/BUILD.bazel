@@ -1,5 +1,5 @@
 # The compositor (sq::compose, spec §4.3 of
-# docs/specs/native-engine-g3-steps.md): the one place sqlearn builds a run's
+# docs/specs/archived/native-engine-g3-steps.md): the one place sqlearn builds a run's
 # SQL, a chain of steps as one statement of DuckDB's own trees, and runs it.
 # Compiled by Bazel file by file against DuckDB's headers, apart from
 # DuckDB's libraries, as the expression library is (engine/src/expr). It

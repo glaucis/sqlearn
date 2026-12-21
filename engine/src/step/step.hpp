@@ -1,5 +1,5 @@
 /// @file
-/// The step contract (spec §4.2 of docs/specs/native-engine-g3-steps.md, ADR
+/// The step contract (spec §4.2 of docs/specs/archived/native-engine-g3-steps.md, ADR
 /// 0075): what a C++ or Python step implements so the compositor can build
 /// its SQL. `to_learn` describes, for one column, the aggregates to learn;
 /// `to_apply` the expression that applies them, reading each learned value

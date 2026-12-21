@@ -1,6 +1,6 @@
 /// @file
 /// The one-hot encoder, `sq.encode.onehot` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it learns each column's sorted
+/// docs/specs/archived/native-engine-g3-steps.md): it learns each column's sorted
 /// categories, NULL apart and NaN among them, and whether NULL occurs; it
 /// replaces the column by one 0/1 INTEGER column a category, in sorted label
 /// order, then `<column>_NULL` where NULL was seen; an unseen value gives

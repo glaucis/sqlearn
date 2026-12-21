@@ -1,6 +1,6 @@
 /// @file
 /// The planner's runs on a graph of columns (spec §4.4 of
-/// docs/specs/native-engine-g3-steps.md, ADR 0074; the old `_plan.py`'s
+/// docs/specs/archived/native-engine-g3-steps.md, ADR 0074; the old `_plan.py`'s
 /// meaning). The planner follows each column through the chain: its name
 /// (unknown for the columns a dynamic step creates, until it learns), its
 /// type (any, when the step declares none), the run it is ready in, and the

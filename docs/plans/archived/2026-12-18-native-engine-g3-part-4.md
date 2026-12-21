@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, phase4, steps, diagnosis, errors, out-of-memory, adr, glossary, cpp, implementation-plan]
 summary: "Part 4 implementation plan for native engine G3: the failing step located and reported, a built-in step's failure as an internal error, the out-of-memory messages, the refusals made consistent, the tests and small code Part 3's reviews left, ADR 0103 with the amended ADRs and the glossary, and G3's close."
-related: [docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-17-native-engine-g3-part-3.md, docs/specs/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md]
+related: [docs/plans/archived/2026-12-17-native-engine-g3.md, docs/plans/archived/2026-12-17-native-engine-g3-part-3.md, docs/specs/archived/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0078-how-aggregates-learn.md]
 qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, diagnosis, errors, out-of-memory, adr, glossary, cpp, implementation-plan], archived: false}}
 mdindex: [qmd=dc5d23]
 ---
@@ -35,7 +35,7 @@ its words where the case still exists, in the what/Why/Fix form.
 pytest, Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g3-steps.md](../specs/native-engine-g3-steps.md)
+[docs/specs/native-engine-g3-steps.md](../../specs/archived/native-engine-g3-steps.md)
 (§4.4.1 the diagnosis, §5 records, §6 item 4); ADRs 0075 (a user's step's
 diagnosis), 0078 (out of memory while learning), 0074, 0102.
 
@@ -358,10 +358,10 @@ fuzzer and metamorphic properties, then Mull, on his go-ahead).
 - Move (`git mv`, links fixed): the spec to `docs/specs/archived/`, the index
   plan and the four part plans to `docs/plans/archived/`
 
-- [ ] **Step 1: Run** `just check local all`, `just validate local
+- [x] **Step 1: Run** `just check local all`, `just validate local
   preprocessing`, `just verify local`, then `just loop` → PASS on the three
   platforms; name every failure.
-- [ ] **Step 2: Review** the whole branch (superpowers:requesting-code-review,
+- [x] **Step 2: Review** the whole branch (superpowers:requesting-code-review,
   the most capable model, with a differential fuzzer of chains as Part 3's);
   one fix wave, re-reviewed.
 - [ ] **Step 3: Commit** `docs: G3 built (#82)`; merge into `main`, his word

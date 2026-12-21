@@ -1,6 +1,6 @@
 /// @file
 /// The imputer, `sq.impute` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it fills each column's missing
+/// docs/specs/archived/native-engine-g3-steps.md): it fills each column's missing
 /// values (NULL, and NaN in a floating column alone) with an aggregate
 /// learned from it or a constant; picks by default the columns its value
 /// suits, and refuses the others with the old messages; refuses an

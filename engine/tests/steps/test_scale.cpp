@@ -1,6 +1,6 @@
 /// @file
 /// The standard scaler, `sq.scale.standard` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it learns each numeric column's
+/// docs/specs/archived/native-engine-g3-steps.md): it learns each numeric column's
 /// mean, its population standard deviation (1 where scikit-learn's test finds
 /// the column constant) and, kept to itself, whether it holds infinity;
 /// refuses an all-missing column and infinity at learn, and applies

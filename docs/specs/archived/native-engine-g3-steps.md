@@ -9,10 +9,11 @@ mdindex: [qmd=85db13]
 # Native engine, Phase 4, G3: steps, the compositor and the planner
 
 Status: approved by Tomas (2026-12-17: "yes i approve"); designed with him on
-2026-12-17.
+2026-12-17. Built (Parts 1 to 4, 2026-12-17 to 2026-12-21) and archived: the
+decisions as built are ADR 0103.
 Issue [#82](https://github.com/glaucis/sqlearn/issues/82). The third group of
-Phase 4 of the [native engine spec](native-engine.md) (§4), as the
-[inventory](../architecture/engine-inventory.md) orders the groups.
+Phase 4 of the [native engine spec](../native-engine.md) (§4), as the
+[inventory](../../architecture/engine-inventory.md) orders the groups.
 
 ## 1. Why
 
@@ -403,8 +404,10 @@ reported: a user's step as a `StepError` with its name, position, what went
 wrong, why, and a `Fix:` (a declared static step re-inspected to name the
 learned value it needed); a built-in step as an `InternalError` with what
 reproduces it. Running out of memory while learning is ADR 0078's message
-(the median blamed and `approx=True` offered only when a sort is learning in
-the failed query; the memory and thread fixes; the Parquet row-group hint).
+(the median's sort blamed only when a sort is learning in the failed query,
+and `approx=True` offered only when a step learning there asks for an exact
+median by its own settings: a user's own Python step calling `sq.agg.median`
+gets no hint; the memory and thread fixes; the Parquet row-group hint).
 `InternalError` reads the version from the bindings.
 
 ### 4.5 Output

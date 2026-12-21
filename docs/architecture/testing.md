@@ -607,9 +607,9 @@ alive (`program::<Catch2 test spec>`). It runs and judges `src/select`,
 `src/step`, `src/steps` and the whole compositor, `src/compose` (`--scope`,
 which narrows the `includePaths` mull-runner reads); every survivor of that
 scope is killed or kept with its reason (Tasks 10 to 14 of
-[the plan](../plans/2026-12-18-native-engine-g3-part-4-contract.md)). The
-bindings stay out: Mull runs programs, and the bindings are built only into the
-module Python loads. A mutant run that takes too long is ended as timed out,
+[the plan](../plans/archived/2026-12-18-native-engine-g3-part-4-contract.md)).
+The bindings stay out: Mull runs programs, and the bindings are built only into
+the module Python loads. A mutant run that takes too long is ended as timed out,
 which counts as killed: that is how a mutant that loops for ever dies. Mull's
 own limit is ten times a baseline run, under half a second for our programs, and
 a stall on a busy machine exceeds it, so each run asks for a floor of ten

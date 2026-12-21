@@ -111,10 +111,10 @@ runs follow from them, is
   `dynamic` class attributes, `learn(self, x)`, `apply(self, x, learned)`,
   `apply_row(xs, learned, values)` and the `Step.learned(values)` hook, and
   located a failure that came while DuckDB ran from the stage name in its
-  error, each stage named after its step; that code is now in
-  `old_python/src/sqlearn/` (`_step.py`, `_errors.py`; `_diagnose.py`
-  deleted when G3 Part 4 rebuilt the diagnosis in C++,
-  `engine/src/compose/diagnose.*`).
+  error, each stage named after its step; that code (`_step.py`,
+  `_errors.py`, `_diagnose.py`) was deleted from `old_python/src/sqlearn/`
+  when G1 and G3 rebuilt it in C++ (the diagnosis in
+  `engine/src/compose/diagnose.*`); git history keeps it.
 - **Amended 2026-12-18 (G3 Part 3, #82): how learned values reach
   `to_apply`.** A dynamic step's `to_apply` is called once, with its learned
   values as Python values (`if learned.std == 0` works there); a static

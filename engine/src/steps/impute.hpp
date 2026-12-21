@@ -1,6 +1,6 @@
 /// @file
 /// The imputer, `sq.impute` and its shortcuts (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md; the old `Impute`): the missing
+/// docs/specs/archived/native-engine-g3-steps.md; the old `Impute`): the missing
 /// values of each column (NULL, and NaN in a FLOAT or DOUBLE column alone)
 /// are replaced by a fill value,
 /// learned with an aggregate (the median, the mean, the mode...) or given as

@@ -1,5 +1,5 @@
 /// @file
-/// The planner (spec §4.4 of docs/specs/native-engine-g3-steps.md, ADR 0074):
+/// The planner (spec §4.4 of docs/specs/archived/native-engine-g3-steps.md, ADR 0074):
 /// the run each step of a chain learns in, from a graph of columns, before
 /// any SQL is built or run. Each step goes in the earliest run its own inputs
 /// allow; a run is split only where a dynamic step's learned values decide

@@ -1,6 +1,6 @@
 /// @file
 /// The standard scaler, `sq.scale.standard` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md; the old `Scale` with
+/// docs/specs/archived/native-engine-g3-steps.md; the old `Scale` with
 /// `method="standard"`): each numeric column becomes
 /// `(x::DOUBLE - center) / scale`, then `* (b - a) + a` with a feature range
 /// `(a, b)`; by default its mean and its population standard deviation

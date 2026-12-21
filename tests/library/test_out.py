@@ -1,5 +1,5 @@
 """The output kinds of ``apply(data, out=None)`` and the files of ``sq.out``
-(spec §4.5 of docs/specs/native-engine-g3-steps.md, ADR 0023, ADR 0100).
+(spec §4.5 of docs/specs/archived/native-engine-g3-steps.md, ADR 0023, ADR 0100).
 
 None hands back DuckDB's lazy relation; a name converts it by DuckDB's own
 conversions; ``sq.out.parquet(path)`` and its kin have DuckDB write a file

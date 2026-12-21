@@ -1,5 +1,5 @@
 """Running out of memory while steps learn or a file or frame is handed over
-(ADR 0078, spec §4.4.1 of docs/specs/native-engine-g3-steps.md): an
+(ADR 0078, spec §4.4.1 of docs/specs/archived/native-engine-g3-steps.md): an
 `SqlearnError` naming the steps learning in the failed run, why, the fixes
 for the connection, and DuckDB's own first line; the median blamed, and
 ``approx=True`` offered, only when a step learning in that run sorts.

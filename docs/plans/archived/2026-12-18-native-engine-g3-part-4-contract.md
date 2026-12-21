@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, phase4, steps, contract, inspection, fuzzing, property-based-testing, implementation-plan]
 summary: "Part 4's second plan for native engine G3: the step contract tested under every input, however senseless (#126): the seven gaps found by reading the code fixed test-first, the catalogue's groups A to H as example tests, a grammar fuzzer of users' steps and five metamorphic properties."
-related: [docs/plans/2026-12-18-native-engine-g3-part-4.md, docs/plans/2026-12-17-native-engine-g3.md, docs/specs/native-engine-g3-steps.md, docs/adr/0075-the-contract-of-a-users-own-step.md]
+related: [docs/plans/archived/2026-12-18-native-engine-g3-part-4.md, docs/plans/archived/2026-12-17-native-engine-g3.md, docs/specs/archived/native-engine-g3-steps.md, docs/adr/0075-the-contract-of-a-users-own-step.md]
 ---
 # Native engine, G3, Part 4: the step contract under every input — plan
 
@@ -29,9 +29,10 @@ class and settings (`keyed_by_repr`); the planner is
 pytest, Hypothesis (already a dev dependency), Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g3-steps.md](../specs/native-engine-g3-steps.md) (§4.2
-the contract, §4.4 the planner, §4.4.1 the diagnosis); ADR 0075. Index plan:
-[2026-12-17-native-engine-g3.md](2026-12-17-native-engine-g3.md); Part 4's plan:
+[docs/specs/native-engine-g3-steps.md](../../specs/archived/native-engine-g3-steps.md)
+(§4.2 the contract, §4.4 the planner, §4.4.1 the diagnosis); ADR 0075. Index
+plan: [2026-12-17-native-engine-g3.md](2026-12-17-native-engine-g3.md); Part 4's
+plan:
 [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md).
 
 **How it runs:** on the branch `g3-part-4`, after Part 4's Task 5; one

@@ -1,6 +1,6 @@
 """A step alone, ``sq.Step``: `learn` computes its values, `apply` writes them
 in, and `.learned` gives them (spec §4.1, §4.2 of
-docs/specs/native-engine-g3-steps.md).
+docs/specs/archived/native-engine-g3-steps.md).
 
 Each step here is a user's own, in Python; its `to_learn` and `to_apply`
 are called by the engine through the bindings, which build the SQL in C++.

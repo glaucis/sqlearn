@@ -1,5 +1,5 @@
 # The step contract (sq::step, spec §4.2 of
-# docs/specs/native-engine-g3-steps.md): what a C++ or Python step implements
+# docs/specs/archived/native-engine-g3-steps.md): what a C++ or Python step implements
 # so the compositor builds its SQL, the learned values as to_apply sees them,
 # and the guard on a step's class. Compiled by Bazel file by file against
 # DuckDB's headers, apart from DuckDB's libraries, as the expression library

@@ -100,9 +100,9 @@ classed static or dynamic is
   learning stages to DuckDB's default or marked them `MATERIALIZED` (never
   `NOT MATERIALIZED`, never chained lazy relation objects, whose cost doubled
   with each step), and wrote steps' SQL with `duckdb.FunctionExpression` and
-  the other expression objects; its compositor is now in
-  `old_python/src/sqlearn/_compose.py`, its planner (`_plan.py`) deleted
-  once G3 rebuilt it in C++ (`engine/src/compose/plan.*`).
+  the other expression objects; its compositor (`_compose.py`) and planner
+  (`_plan.py`) were deleted from `old_python/src/sqlearn/` once G3 rebuilt
+  them in C++ (`engine/src/compose/`); git history keeps them.
 - **Amended 2026-12-21 (G3, #82;
   [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)): the mechanics as
   built.** The compositor (`engine/src/compose/`) builds each run as one

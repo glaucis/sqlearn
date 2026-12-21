@@ -1,5 +1,5 @@
 /// @file
-/// Static or dynamic (spec §4.2 of docs/specs/native-engine-g3-steps.md, ADR
+/// Static or dynamic (spec §4.2 of docs/specs/archived/native-engine-g3-steps.md, ADR
 /// 0075, ADR 0028, #126 G5 and G7): a declared dynamic step and a built-in
 /// step's declaration are trusted; an undeclared step is inspected, its
 /// `to_apply` asked with two sets of stand-ins for its learned values

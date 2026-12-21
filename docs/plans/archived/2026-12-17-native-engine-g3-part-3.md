@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, phase4, steps, compositor, planner, dynamic-steps, onehot, impute, cpp, implementation-plan]
 summary: "Part 3 implementation plan for native engine G3: step declarations and the inspection of undeclared steps, the planner's runs and passes on a column graph, learning a chain in runs, sq.encode.onehot, the imputer's indicator, the private chain runner, and the whole chain validated against scikit-learn."
-related: [docs/plans/2026-12-17-native-engine-g3.md, docs/plans/2026-12-17-native-engine-g3-part-2.md, docs/specs/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0078-how-aggregates-learn.md]
+related: [docs/plans/archived/2026-12-17-native-engine-g3.md, docs/plans/archived/2026-12-17-native-engine-g3-part-2.md, docs/specs/archived/native-engine-g3-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0078-how-aggregates-learn.md]
 qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, planner, dynamic-steps, onehot, impute, cpp, implementation-plan], archived: false}}
 mdindex: [qmd=88156f]
 ---
@@ -36,7 +36,7 @@ real values. The private chain runner is a binding over the same code;
 pytest, scikit-learn and numpy (validation only), Bazel under `just`.
 
 **Spec:**
-[docs/specs/native-engine-g3-steps.md](../specs/native-engine-g3-steps.md)
+[docs/specs/native-engine-g3-steps.md](../../specs/archived/native-engine-g3-steps.md)
 (§4.2 static or dynamic, §4.4 the planner, §4.6 the three steps, §4.8);
 ADRs 0074 (runs), 0075 (declarations, inspection), 0035 (names), 0078
 (passes).
