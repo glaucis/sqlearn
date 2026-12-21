@@ -1427,7 +1427,7 @@ def clean(root: Path, *, dry: bool = False) -> int:
 
 def empty_and_compact(root: Path, *, dry: bool = False) -> int:
     """Empty the machine's Bazel disk cache and give the freed space back to
-    the Mac: the Windows part of ``just clean local merged``.
+    the Mac: the Windows part of ``just clean merged``.
 
     As ``clean``, under the machines' one lock, the Linux machine stopped if
     it runs: the machine woken, a ``LEFTOVER`` ended, ``EMPTY`` run in its
@@ -1526,9 +1526,7 @@ def _cleaned(
             if woke["found"] != "stopped" or not back:
                 if woke["found"] not in (None, "stopped"):
                     again = (
-                        "just clean local merged"
-                        if shut_down
-                        else "just clean windows-vm"
+                        "just clean merged" if shut_down else "just clean windows-vm"
                     )
                     _say(
                         f"The machine's disks were not compacted: it was "

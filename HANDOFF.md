@@ -425,13 +425,23 @@ run; both stay unarchived until it runs), ADR 0089.
 ## Waiting on the user
 
 - **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
-- **The clean after a merge** (`just clean local merged`, his idea): plan
-  `docs/plans/2026-12-21-clean-after-merge.md`, written on his "Yes, write the
-  plan" and reviewed; its Task 0 trial run (his "Yes, run the trial"): about
-  46.7 GB freed (the Linux volume 39.1 to 18.0 GB by a one-off `fstrim` with
-  `CAP_SYS_ADMIN`; Windows `D:` 53.7 to 35.8 and `C:` 51.9 to 46.7 GB, ReFS
-  giving its space up only after a restart), both machines left stopped, the
-  results in the plan. Tasks 1 to 6 on his word. (since 2026-12-21)
+- **The clean after a merge, built on `clean-after-merge`, not merged**
+  (2026-12-21, his "yes"; ADR 0105, plan
+  `docs/plans/2026-12-21-clean-after-merge.md`, Tasks 1 to 5 ticked):
+  `just clean merged` empties Bazel's disk cache on the Mac, in the Linux
+  machine (its volume trimmed after) and in Windows (restarted, retrimmed, its
+  disks compacted), `main`'s build kept, refused unless `main` passed `just
+  loop` on the three. The name is not the plan's `clean local merged`
+  (`clean local all` would run it). Its trial and the Mac's empty, by hand,
+  freed about 59.6 GB; both machines left stopped. Waits on him: the merge,
+  then Task 6, the first real run. (since 2026-12-21)
+- **Slimming the machines** (his, before the night): plan
+  `docs/plans/2026-12-21-slimming-the-machines.md`; its findings in
+  `docs/questions/slimming-the-machines.md` once Part 1's subagents report.
+  uv and pixi: keep both (Bazel's `pip.parse` reads `uv.lock` alone, pixi
+  resolves PyPI with uv inside, and only pixi gives the locked Clang 23), so
+  his "move all to pixi" was not done, its condition not met. Nothing is
+  uninstalled before his word. (since 2026-12-21)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as

@@ -23,6 +23,10 @@ each kind of document goes, and which agents and skills do the work.
    per task, then a final review.
 4. **Merge.** Tomas approves the merge
    (`superpowers:finishing-a-development-branch`).
+5. **Clean.** On his word, once the merge passed `just loop` on the three
+   machines: `just clean merged` empties Bazel's disk caches and gives the
+   machines' space back, `main`'s build kept
+   ([ADR 0105](../adr/0105-the-clean-after-a-merge.md)).
 
 Small work outside a plan runs on `main`, done by one agent.
 

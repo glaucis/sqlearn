@@ -887,7 +887,7 @@ EMPTY = ["uv", "run", "--locked", "python", "-m", "validation._stores"]
 
 def empty_inside(root: Path, *, dry: bool = False) -> int:
     """Empty the machine's Bazel disk cache and give the freed space back to
-    the Mac: the Linux part of ``just clean local merged``.
+    the Mac: the Linux part of ``just clean merged``.
 
     As ``run_words`` does, under the machine's lock: the machine started,
     ``EMPTY`` run in it (the output base, ``main``'s build, kept), the

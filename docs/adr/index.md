@@ -39,6 +39,9 @@ How sqlearn is built, licensed and checked.
   five places by change on every branch push, the full tier weekly, `main`'s
   caches kept, a trim in place of the prune, superseding ADR 0083's "started by
   hand".
+- [0105: The clean after a merge](0105-the-clean-after-a-merge.md):
+  `just clean merged` empties Bazel's disk cache on the three machines once
+  `main` passed the loop, keeping its build; amends 0082.
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)
