@@ -31,6 +31,10 @@ inline constexpr std::array<std::string_view, 3> memory_fixes{
     "use feed=\"stream\" on a model with partial_fit",
 };
 
+/// What the user may do when a batch does not fit: all but streaming, which a
+/// read in batches does already.
+inline constexpr auto batch_fixes = std::span(memory_fixes).first<2>();
+
 /// The words of a refusal that say what DuckDB was doing.
 struct Doing {
     /// After "while": `reading the data for the model`.

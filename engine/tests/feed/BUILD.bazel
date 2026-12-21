@@ -96,7 +96,9 @@ sq_in_release(
 
 sq_launched_test(
     name = "feed_test",
-    size = "small",
+    # GitHub's slower places take several times this machine's 9 s, and a
+    # small test has 60 s in all.
+    size = "medium",
     programs = [":test_feed_release"],
     run = ":test_feed_release",
     target_compatible_with = SQ_NOT_ON_WINDOWS,

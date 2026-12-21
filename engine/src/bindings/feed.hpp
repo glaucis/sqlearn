@@ -7,6 +7,7 @@
 #include <nanobind/nanobind.h>
 
 #include <string>
+#include <vector>
 
 namespace sq::bindings {
 
@@ -16,6 +17,15 @@ namespace sq::bindings {
 ///         "pandas", "polars" or "arrow".
 /// @throws core::UserError Naming the library and how to install it.
 void need_library(const std::string &form);
+
+/// Read the features' names a model is to be given.
+/// @param columns A list of str.
+/// @param form The form it takes them in.
+/// @return Them.
+/// @throws core::Error When a frame is asked for a feature twice: it holds a
+///         name once.
+[[nodiscard]] std::vector<std::string> features_of(const nanobind::list &columns,
+                                                   const std::string &form);
 
 /// Stop when a Ctrl-C came: DuckDB forgets one that arrives between two
 /// statements, or before a bound one starts, so it is asked after each.

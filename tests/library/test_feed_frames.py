@@ -397,7 +397,8 @@ def test_collated_text_is_text(form):
     sql = (
         "SELECT unnest(['b', 'B', 'a']) COLLATE NOCASE AS c, "
         "unnest(['[1]', '2', '[1]'])::JSON AS j, unnest(['v', NULL, 'u'])::word AS w, "
-        "unnest(['huge', NULL, 'small'])::size AS e"
+        "unnest(['huge', NULL, 'small'])::size AS e, "
+        "unnest([7, 8, 9]) AS y, unnest([true, NULL, false]) AS hole"
     )
     for setting in (
         "threads = 1",
@@ -407,9 +408,13 @@ def test_collated_text_is_text(form):
         "produce_arrow_string_view = true",
     ):
         con.execute(f"SET {setting}").fetchall()
-        x, _, lists = hand_over(
-            form, sql, ["c", "j", "w", "e"], categories={"e": ["large", "small"]}
+        x, y, lists = hand_over(
+            form, sql, ["c", "j", "w", "e"], "y", categories={"e": ["large", "small"]}
         )
+        assert plain(form, y) == [7, 8, 9]
+        with pytest.raises(SqlearnError, match="'hole'") as caught:
+            hand_over(form, sql, ["c"], "hole")
+        assert not isinstance(caught.value, InternalError)
         assert lists == {
             "c": ["B", "a", "b"],
             "j": ["2", "[1]"],
@@ -421,6 +426,22 @@ def test_collated_text_is_text(form):
         assert codes(form, x, "c") == [2, 0, 1]
         assert codes(form, x, "j") == [1, 0, 1]
         assert codes(form, x, "w") == [1, None, 0]
+
+
+@pytest.mark.parametrize("form", ["numpy", *FORMS])
+def test_a_locked_configuration_hands_over(form):
+    """No hand-over changes a setting: with the configuration locked the
+    features and the target arrive all the same."""
+    engine._connection().execute("SET lock_configuration = true")
+    x, y, _ = hand_over(
+        form, "SELECT i AS a, 2 * i AS y FROM range(3) r(i)", ["a"], "y"
+    )
+    if form == "numpy":
+        assert x.tolist() == [[0.0], [1.0], [2.0]]
+        assert y.tolist() == [0, 2, 4]
+    else:
+        assert plain(form, column(form, x, "a")) == [0, 1, 2]
+        assert plain(form, y) == [0, 2, 4]
 
 
 @each_form

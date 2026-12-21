@@ -13,23 +13,27 @@
 #include "bindings/session.hpp"
 #include "bindings/sigint.hpp"
 #include "bindings/turn.hpp"
-#include "core/error.hpp"
+#include "core/expects.hpp"
 #include "feed/predictions.hpp"
 #include "feed/row_numbers.hpp"
 #include "feed/tables.hpp"
-#include "query/query.hpp"
 
-#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"
+#include "duckdb/common/optional_idx.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp" // IWYU pragma: keep
 #include "duckdb/main/external_dependencies.hpp"
-#include "duckdb/main/query_result.hpp"
+#include "duckdb/main/setting_info.hpp"
+#include "duckdb/main/user_settings.hpp" // IWYU pragma: keep
 #include "duckdb/parser/qualified_name.hpp"
 #include "duckdb/parser/tableref/basetableref.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
@@ -93,13 +97,16 @@ public:
         const nb::gil_scoped_release release;
         kept_ = std::make_unique<feed::Predictions>(database, method);
         // Every object of a batch is looked at for its type, not DuckDB's
-        // thousand: a value the sample missed would fail to convert.
-        const auto set = kept_->connection().Query(
-            std::format("SET SESSION pandas_analyze_sample = {}", batch_rows));
-        if (set->HasError()) {
-            query::refuse_apart_from_data(set->GetErrorObject(), query::memory_fixes);
-            set->GetErrorObject().Throw();
-        }
+        // thousand: a value the sample missed would fail to convert. Written
+        // into the connection's own settings: a SET is refused once the user has
+        // locked the configuration (`lock_configuration`).
+        auto &context = *kept_->connection().context;
+        duckdb::ExtensionOption sample;
+        const bool known = duckdb::DBConfig::GetConfig(context).TryGetExtensionOption(
+            duckdb::Identifier("pandas_analyze_sample"), sample);
+        SQ_EXPECTS(known); // duckdb-python gives it to every instance it opens
+        duckdb::ClientConfig::GetConfig(context).user_settings.SetUserSetting(
+            sample.setting_index.GetIndex(), duckdb::Value::UBIGINT(batch_rows));
     }
     Keeping(const Keeping &) = delete;
     Keeping(Keeping &&) = delete;
@@ -165,9 +172,6 @@ Asked asked_for(const nb::object &relation, const nb::list &columns, const std::
                           "it reads what predict and predict_proba return", core::report_line());
     }
     Asked asked;
-    for (const nb::handle column : columns) {
-        asked.features.push_back(utf8(column, "column name"));
-    }
     asked.row = row;
     asked.estimator = model.attr("estimator");
     asked.form = nb::cast<std::string>(model.attr("feed"));
@@ -175,6 +179,7 @@ Asked asked_for(const nb::object &relation, const nb::list &columns, const std::
         asked.form = "numpy"; // what its batches are trained on
     }
     need_library(asked.form);
+    asked.features = features_of(columns, asked.form);
     asked.categories = known_categories(categories);
     asked.method = {.name = method,
                     .shown = std::format("{}.{}", type_kind(asked.estimator), method),

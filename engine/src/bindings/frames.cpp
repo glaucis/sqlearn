@@ -278,7 +278,10 @@ FrameQuery frame_query(duckdb::Connection &con, std::string_view sql,
         add(item, "y");
         // Counted by SQL for every form: pandas reads a NULL and a NaN alike,
         // and an Arrow union has no missing value to count.
-        add(std::format("{} IS NULL", item), "missing");
+        // As whole numbers: `arrow_lossless_conversion` makes a BOOLEAN a type
+        // of Arrow's that neither it nor Polars sums. The smallest: both sum
+        // them as BIGINT.
+        add(std::format("CAST({} IS NULL AS TINYINT)", item), "missing");
     }
     if (items.empty()) {
         add("0", "nothing"); // so that the rows count

@@ -61,10 +61,6 @@ namespace {
 constexpr std::array<std::string_view, 2> room_fixes{
     "give DuckDB more memory with sq.set_config(memory=...)", "predict fewer rows at a time"};
 
-/// What the user may do about answers DuckDB cannot read or convert.
-constexpr std::string_view answers_fix =
-    "make the model return one kind of value, one DuckDB can hold.";
-
 /// Say whether a type is text.
 bool is_text(const duckdb::LogicalType &type) {
     return type.id() == duckdb::LogicalTypeId::VARCHAR;

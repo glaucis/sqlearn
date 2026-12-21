@@ -30,6 +30,10 @@ inline constexpr std::string_view prediction = "prediction";
 /// The prefix of the columns `predict_proba` fills, one a class, from 0.
 inline constexpr std::string_view proba_prefix = "__sqlearn_proba_";
 
+/// What the user may do about answers DuckDB cannot read or convert.
+inline constexpr std::string_view answers_fix =
+    "make the model return one kind of value, one DuckDB can hold.";
+
 /// Refuse columns that cannot be handed back before a model's predictions:
 /// asked twice, or of a name the predictions have, ignoring case as DuckDB
 /// does.

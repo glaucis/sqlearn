@@ -57,10 +57,6 @@ namespace {
 
 using Rows = duckdb::ColumnDataCollection;
 
-/// What the user may do when DuckDB runs out of memory while it computes a
-/// batch: all but streaming, which it does already.
-constexpr auto batch_fixes = std::span(query::memory_fixes).first<2>();
-
 /// Copy the columns held after the features: the caller's row, what is kept
 /// beside it, and the reader's count.
 /// @param rows The batch held.
@@ -142,7 +138,7 @@ void OpenRead::open(duckdb::DuckDBPyConnection &con, const std::string &sql) {
     aside.insert(aside.end(), reading_.beside.begin(), reading_.beside.end());
     reader_ = std::make_unique<feed::Reader>(connection, sql, reading_.features, aside,
                                              matrix ? feed::Features::matrix : feed::Features::held,
-                                             batch_fixes);
+                                             query::batch_fixes);
 }
 
 std::optional<feed::Taken> OpenRead::fetch() {
@@ -217,7 +213,7 @@ Batch OpenRead::framed(duckdb::shared_ptr<Rows> rows) const {
         query.sql = std::format("SELECT {} FROM {} ORDER BY \"count\" ASC",
                                 items.empty() ? "0 AS nothing" : items,
                                 duckdb::SQLQuotedIdentifier::ToString(handle->Name()));
-        held = frame_rows(converter_, query, reading_.form, batch_fixes);
+        held = frame_rows(converter_, query, reading_.form, query::batch_fixes);
     }
     // A batch's own lists: what it adds is not kept for the next.
     const auto categories = nb::steal<nb::dict>(PyDict_Copy(reading_.categories.ptr()));
@@ -228,7 +224,7 @@ Batch OpenRead::framed(duckdb::shared_ptr<Rows> rows) const {
         batch.features =
             frame_of(std::move(held), query, reading_.form, std::string(), categories).features;
     } catch (const nb::python_error &error) {
-        refuse_duckdbs(error, batch_fixes);
+        refuse_duckdbs(error, query::batch_fixes);
         throw;
     }
     return batch;
@@ -270,15 +266,12 @@ void read_batches(const nb::object &relation, const std::string &form, const nb:
                   const std::string &row, std::size_t rows, const nb::object &call,
                   const nb::object &categories, const nb::object &after) {
     guarded([&] {
-        Reading reading{.features = {},
+        Reading reading{.features = features_of(columns, form),
                         .row = row,
                         .beside = {},
                         .form = form,
                         .categories = known_categories(categories),
                         .rows = rows};
-        for (const nb::handle column : columns) {
-            reading.features.push_back(utf8(column, "column name"));
-        }
         const auto sql = utf8(relation.attr("sql_query")(), "query");
         OpenRead read(session().connection(), sql, std::move(reading));
         while (const auto batch = read.next()) {

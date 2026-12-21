@@ -33,10 +33,6 @@ namespace sq::feed {
 
 namespace {
 
-/// What the user may do when DuckDB runs out of memory: all but streaming,
-/// which a prediction does already.
-constexpr auto fixes = std::span(query::memory_fixes).first<2>();
-
 /// Raise row numbers that do not tell the rows apart: sqlearn gives them.
 /// @param what What is wrong with them.
 [[noreturn]] void refuse_numbers(const std::string &what) {
@@ -76,7 +72,7 @@ void RowNumbers::check(duckdb::Connection &con, const std::string &table) const 
                                               quoted_name(row_column), table));
     if (result->HasError()) {
         query::refuse(*con.context, result->GetErrorObject(),
-                      "DuckDB failed while it checked the predictions' rows.", fixes);
+                      "DuckDB failed while it checked the predictions' rows.", query::batch_fixes);
     }
     const auto shared = result->Collection().GetRows().GetValue(0, 0).GetValue<std::uint64_t>();
     if (shared > 0) {

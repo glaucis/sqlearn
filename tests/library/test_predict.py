@@ -547,6 +547,130 @@ def test_objects_past_duckdbs_sample_are_kept():
     assert answers(out)[4320:4323] == [1.0, 0.5, 1.0]
 
 
+def objects(*values):
+    """Return an array of the objects given, a list among them one value."""
+    made = np.empty(len(values), object)
+    for at, value in enumerate(values):
+        made[at] = value
+    return made
+
+
+SHARED = [np.int64(1)]
+TENTH = 13421773 / 2**27  # the float32 nearest 0.1
+
+
+@pytest.mark.parametrize("method", ["predict", "predict_proba"])
+@pytest.mark.parametrize(
+    ("returned", "kind", "values"),
+    [
+        (objects(np.int64(1), None), "INTEGER", [1, None]),
+        (objects(np.uint64(2**64 - 1), None), "UBIGINT", [2**64 - 1, None]),
+        (objects(np.float32("nan"), np.float32(0.1)), "DOUBLE", [None, TENTH]),
+        (objects(np.float16("nan"), np.float16(1.5)), "DOUBLE", [None, 1.5]),
+        (objects(np.int64(1), np.float32("nan")), "INTEGER", [1, None]),
+        (objects(np.bool_(True), np.bool_(False)), "BOOLEAN", [True, False]),
+        (
+            objects(np.timedelta64(5, "s"), np.timedelta64("NaT", "ns")),
+            "INTERVAL",
+            [datetime.timedelta(seconds=5), None],
+        ),
+        # In a list, a tuple, a dict or an array, at any depth, as Python's own.
+        (objects([np.int64(1), 2], None), "INTEGER[]", [[1, 2], None]),
+        (objects((np.bool_(True),), None), "BOOLEAN[]", [[True], None]),
+        (
+            objects({"a": [np.float32(0.5)]}, None),
+            "STRUCT(a DOUBLE[])",
+            [{"a": [0.5]}, None],
+        ),
+        (objects([SHARED, SHARED], None), "INTEGER[][]", [[[1], [1]], None]),
+        (objects(objects(np.int64(1), 2), None), "INTEGER[]", [[1, 2], None]),
+        (
+            np.ma.array(objects(np.int64(1), np.int64(2)), mask=[0, 1]),
+            "INTEGER",
+            [1, None],
+        ),
+        # Beside text, numpy makes the list an array of text.
+        ([np.float32("nan"), "a"], "VARCHAR", [None, "a"]),
+        ([np.int64(1), "a"], "VARCHAR", ["1", "a"]),
+        # No Python value holds these: their text, but a NaN, which is missing.
+        (objects(np.longdouble(1.5), np.longdouble("nan")), "VARCHAR", ["1.5", None]),
+        (objects(np.timedelta64(5, "ns"), None), "VARCHAR", ["5 nanoseconds", None]),
+        (
+            objects(np.array([(1, 2.0)], "i4,f4")[0], None),
+            "VARCHAR",
+            ["(1, 2.0)", None],
+        ),
+    ],
+    ids=str,
+)
+def test_a_numpy_scalar_among_objects_is_its_value(returned, kind, values, method):
+    """numpy's own scalars in an array of objects are the values they hold, a
+    NaN of theirs missing, never their text."""
+    if method == "predict_proba":
+        listed = isinstance(returned, list)
+        returned = [[one] for one in returned] if listed else returned.reshape(-1, 1)
+    out = predict(ROWS.format(2), lambda x: returned, method=method)
+    assert out.types == [kind]
+    assert answers(out) == values
+
+
+def test_a_list_that_holds_itself_is_its_text():
+    """DuckDB would follow it for ever; its text ends."""
+    plain: list[object] = [1]
+    scalars: list[object] = [np.int64(1)]
+    plain.append(plain)
+    scalars.append({"in": scalars})
+    out = predict(ROWS.format(3), lambda x: objects(plain, scalars, None))
+    assert answers(out) == [str(plain), str(scalars), None]
+
+
+FEEDS = ["numpy", "pandas", *(["polars", "arrow"] if ARROW else [])]
+
+
+@pytest.mark.parametrize("feed", FEEDS)
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "lock_configuration = true",
+        "arrow_lossless_conversion = true",
+        "arrow_large_buffer_size = true",
+        "arrow_output_version = '1.4'",
+        "produce_arrow_string_view = true",
+    ],
+)
+def test_predicting_under_the_users_settings(setting, feed):
+    """Whatever the connection is set to, its configuration locked or Arrow's
+    types others: each batch reaches the model and each answer its row."""
+    con = engine._connection()
+    con.execute(f"SET {setting}")
+    columns = ["a"] if feed == "numpy" else ["a", "c"]
+
+    def answer(x):
+        if feed == "numpy":
+            return x[:, 0].astype(int).astype(object)
+        lists = {"pandas": list, "polars": list, "arrow": lambda one: one.to_pylist()}
+        numbers, words = (lists[feed](x[name]) for name in columns)
+        return [f"{word}{int(a)}" for a, word in zip(numbers, words, strict=True)]
+
+    out = predict(
+        "SELECT i AS row, i AS a, 'k' || i % 3 AS c FROM range(10) r(i)",
+        answer,
+        columns,
+        feed=feed,
+        rows=4,
+    )
+    expected = range(10) if feed == "numpy" else [f"k{i % 3}{i}" for i in range(10)]
+    assert answers(out) == list(expected)
+
+
+@pytest.mark.parametrize("feed", FEEDS[1:])
+def test_a_feature_asked_for_twice_is_the_engines_error(feed):
+    """A frame holds a name once: no caller of ours asks for one twice."""
+    with pytest.raises(InternalError, match="asked for the feature 'a' twice"):
+        predict(ROWS.format(3), lambda x: [0] * 3, ["a", "a"], feed=feed)
+    assert tables() == []
+
+
 def test_a_later_batch_widens_the_predictions():
     """Whole numbers in the first batch and fractions in the second are DOUBLE;
     text after numbers is refused naming both."""

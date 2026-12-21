@@ -70,6 +70,21 @@ void need_library(const std::string &form) {
     }
 }
 
+std::vector<std::string> features_of(const nb::list &columns, const std::string &form) {
+    std::vector<std::string> features;
+    features.reserve(nb::len(columns));
+    std::unordered_set<std::string> seen;
+    for (const nb::handle column : columns) {
+        features.push_back(utf8(column, "column name"));
+        if (!seen.insert(features.back()).second && form != "numpy") {
+            throw core::Error(
+                std::format("the hand-over was asked for the feature '{}' twice", features.back()),
+                "a data frame holds each name once", core::report_line());
+        }
+    }
+    return features;
+}
+
 void stop_if_interrupted() {
     if (compose::interrupt_requested()) {
         throw duckdb::InterruptException();
@@ -165,17 +180,7 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
 ///         name once.
 Asked asked_for(const std::string &form, const nb::list &columns, const nb::object &target,
                 const nb::object &named) {
-    Asked asked;
-    asked.features.reserve(columns.size());
-    std::unordered_set<std::string> seen;
-    for (const nb::handle column : columns) {
-        asked.features.push_back(utf8(column, "column name"));
-        if (!seen.insert(asked.features.back()).second && form != "numpy") {
-            throw core::Error(std::format("the hand-over was asked for the feature '{}' twice",
-                                          asked.features.back()),
-                              "a data frame holds each name once", core::report_line());
-        }
-    }
+    Asked asked{.features = features_of(columns, form), .target = {}, .shown = {}};
     if (!target.is_none()) {
         asked.target.push_back(utf8(target, "column name"));
         asked.shown = asked.target.front();

@@ -52,6 +52,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -431,7 +432,7 @@ std::shared_ptr<duckdb::SourceHandle> registered(const nb::object &object, const
     } catch (const duckdb::Exception &error) {
         throw core::UserError(std::format("DuckDB could not read what {} returned.", method.shown),
                               query::first_line(duckdb::ErrorData(error)),
-                              "make the model return one kind of value, one DuckDB can hold.");
+                              std::string(feed::answers_fix));
     }
 }
 
@@ -460,14 +461,33 @@ std::pair<nb::object, bool> in_duckdbs_unit(const nb::object &numpy, const nb::o
     return {as("s"), days};
 }
 
-/// Return the classes whose objects DuckDB's reader has a type for: any other
-/// object it keeps as its text.
-nb::tuple typed_classes() {
-    struct Classes {
+/// Say whether an object is an instance of a class, or of one of a tuple's.
+bool is_one_of(nb::handle object, const nb::object &classes) {
+    const int found = PyObject_IsInstance(object.ptr(), classes.ptr());
+    if (found < 0) {
+        throw nb::python_error();
+    }
+    return found == 1;
+}
+
+/// The classes the reading of objects tells apart. numpy is loaded.
+struct Classes {
+    /// Those whose objects DuckDB's reader has a type for: any other object it
+    /// keeps as its text.
+    nb::tuple typed;
+    nb::object scalar = loaded_attribute("numpy", "generic");
+    nb::object duration = loaded_attribute("numpy", "timedelta64");
+    nb::object fraction = loaded_attribute("numpy", "floating");
+    nb::object array = loaded_attribute("numpy", "ndarray");
+};
+
+/// Return the classes, as the modules loaded have them.
+Classes classes_now() {
+    struct Named {
         const char *module;
         std::vector<const char *> names;
     };
-    const std::vector<Classes> known{
+    const std::vector<Named> known{
         {.module = "builtins",
          .names = {"str", "int", "float", "bytes", "bytearray", "memoryview", "list", "tuple",
                    "dict"}},
@@ -477,78 +497,229 @@ nb::tuple typed_classes() {
         {.module = "numpy", .names = {"ndarray", "datetime64"}},
         {.module = "duckdb", .names = {"Value"}},
     };
-    nb::list classes;
-    classes.append(nb::none().type());
-    for (const Classes &one : known) {
+    nb::list typed;
+    typed.append(nb::none().type());
+    for (const Named &one : known) {
         for (const char *const name : one.names) {
             if (const nb::object found = loaded_attribute(one.module, name); !found.is_none()) {
-                classes.append(found);
+                typed.append(found);
             }
         }
     }
     if (const nb::object missing = loaded_attribute("pandas", "NA"); !missing.is_none()) {
-        classes.append(missing.type());
+        typed.append(missing.type());
     }
-    return nb::tuple(classes);
+    return {.typed = nb::tuple(typed)};
 }
 
-/// Say whether an object is an instance of one of some classes.
-bool is_one_of(nb::handle object, const nb::tuple &classes) {
-    const int found = PyObject_IsInstance(object.ptr(), classes.ptr());
-    if (found < 0) {
-        throw nb::python_error();
+/// Return the Python value a scalar of numpy's holds, a NaN always as Python's.
+/// @param value An object DuckDB's reader has no type for.
+/// @param classes The classes.
+/// @return It; null for any other object, and for a scalar whose `item()` is
+///         another value than it: a duration in nanoseconds or in months gives
+///         a bare count, a long double itself, a record a tuple without names.
+nb::object held_by_scalar(nb::handle value, const Classes &classes) {
+    if (!is_one_of(value, classes.scalar)) {
+        return {};
     }
-    return found == 1;
+    nb::object held = value.attr("item")();
+    if (is_one_of(value, classes.duration)) {
+        return PyLong_Check(held.ptr()) != 0 ? nb::object() : held;
+    }
+    // A bool is an int.
+    if (PyLong_Check(held.ptr()) != 0 || PyFloat_Check(held.ptr()) != 0) {
+        return held;
+    }
+    if (is_one_of(value, classes.fraction)) {
+        nb::object nearest = nb::float_(nb::borrow(value));
+        return std::isnan(PyFloat_AsDouble(nearest.ptr())) ? nearest : nb::object();
+    }
+    return {};
 }
 
-/// Say whether DuckDB's reader has a type for a value and everything in it.
-/// @param value The value.
-/// @param classes What it has one for, `typed_classes`.
-bool is_typed(nb::handle value, const nb::tuple &classes) {
-    if (!is_one_of(value, classes)) {
-        return false;
+/// Say whether a value is an array of objects, which DuckDB's reader reads as a
+/// list.
+bool is_array_of_objects(nb::handle value, const Classes &classes) {
+    return is_one_of(value, classes.array) && nb::cast<std::size_t>(value.attr("ndim")) > 0 &&
+           nb::cast<bool>(value.attr("dtype").attr("hasobject"));
+}
+
+/// Say whether a value holds others: a list, a tuple, a dict or an array of
+/// objects.
+bool holds_values(nb::handle value, const Classes &classes) {
+    return nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value) ||
+           nb::isinstance<nb::dict>(value) || is_array_of_objects(value, classes);
+}
+
+/// Return the values one that holds others holds, a dict's without its keys.
+nb::list values_in(nb::handle value) {
+    if (nb::isinstance<nb::dict>(value)) {
+        return nb::list(value.attr("values")());
     }
-    // Any depth, and a list that holds itself: walked with a stack.
-    std::vector<nb::object> left;
-    std::unordered_set<const void *> seen;
-    const auto enter = [&](nb::handle one) {
-        const bool holds = nb::isinstance<nb::list>(one) || nb::isinstance<nb::tuple>(one) ||
-                           nb::isinstance<nb::dict>(one);
-        if (holds && seen.insert(one.ptr()).second) {
-            left.push_back(nb::borrow(one));
-        }
-    };
-    enter(value);
-    while (!left.empty()) {
-        const nb::object one = std::move(left.back());
-        left.pop_back();
-        const nb::list inside(nb::isinstance<nb::dict>(one) ? nb::object(one.attr("values")())
-                                                            : one);
-        for (const nb::handle item : inside) {
-            if (!is_one_of(item, classes)) {
-                return false;
+    if (nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value)) {
+        return nb::list(value);
+    }
+    return nb::list(nb::object(value.attr("flat")));
+}
+
+/// How a value in an array of objects is given to DuckDB's reader.
+enum class Given : std::uint8_t {
+    as_is,     ///< the reader has a type for it and everything in it
+    by_scalar, ///< once numpy's scalars are the Python values they hold
+    as_text,   ///< the reader would keep it as its text, or never end reading it
+};
+
+/// The look at a value that says how it is given. Any depth is walked with a
+/// stack. A container that holds itself has no end: the reader, which knows
+/// nothing of it, would follow it until the process crashes.
+class Look {
+public:
+    /// Look at a value and everything in it.
+    /// @param value The value.
+    /// @param classes The classes, which must outlive this.
+    Look(nb::handle value, const Classes &classes) : classes_(&classes) {
+        meet(value);
+        while (given_ != Given::as_text && !left_.empty()) {
+            const Step step = std::move(left_.back());
+            left_.pop_back();
+            if (step.leave) {
+                around_.erase(step.container.ptr());
+            } else {
+                enter(step.container);
             }
-            enter(item);
         }
     }
-    return true;
-}
 
-/// Replace the objects DuckDB keeps as their text by that text: their own
-/// `__str__` is the model's code, run here, where what it raises is the
-/// caller's, and not by a thread of DuckDB's.
+    /// Return how it is given.
+    [[nodiscard]] Given given() const { return given_; }
+
+private:
+    /// A container to enter, or to leave once what it holds is walked.
+    struct Step {
+        nb::object container;
+        bool leave;
+    };
+
+    /// Take one value in: what it asks for, or that it is to be entered.
+    void meet(nb::handle one) {
+        if (!is_one_of(one, classes_->typed)) {
+            given_ = held_by_scalar(one, *classes_).is_valid() ? Given::by_scalar : Given::as_text;
+        } else if (holds_values(one, *classes_)) {
+            left_.push_back({.container = nb::borrow(one), .leave = false});
+        }
+    }
+
+    /// Meet the values of a container, once.
+    void enter(const nb::object &container) {
+        if (around_.contains(container.ptr())) {
+            given_ = Given::as_text;
+            return;
+        }
+        if (!walked_.insert(container.ptr()).second) {
+            return;
+        }
+        around_.insert(container.ptr());
+        left_.push_back({.container = container, .leave = true});
+        for (const nb::handle item : values_in(container)) {
+            meet(item);
+            if (given_ == Given::as_text) {
+                return;
+            }
+        }
+    }
+
+    const Classes *classes_;
+    Given given_ = Given::as_is;
+    std::vector<Step> left_;
+    std::unordered_set<const void *> walked_;
+    std::unordered_set<const void *> around_; ///< those that hold the one walked
+};
+
+/// A copy of a value with numpy's scalars in it, at any depth, replaced by the
+/// Python values they hold. What was not a dict is a list, as DuckDB reads it.
+class Copy {
+public:
+    /// Copy a value.
+    /// @param value A value given `by_scalar`.
+    /// @param classes The classes, which must outlive this.
+    Copy(nb::handle value, const Classes &classes) : classes_(&classes), made_(of(value)) {
+        while (!left_.empty()) {
+            const Pair one = std::move(left_.back());
+            left_.pop_back();
+            fill(one);
+        }
+    }
+
+    /// Return the copy.
+    [[nodiscard]] const nb::object &made() const { return made_; }
+
+private:
+    /// A container and its copy, the first kept so that no other takes its
+    /// address meanwhile.
+    struct Pair {
+        nb::object from;
+        nb::object to;
+    };
+
+    /// Return a value's copy: a container's is empty until it is filled.
+    nb::object of(nb::handle one) {
+        if (!is_one_of(one, classes_->typed)) {
+            return held_by_scalar(one, *classes_);
+        }
+        if (!holds_values(one, *classes_)) {
+            return nb::borrow(one);
+        }
+        const auto [found, added] = copies_.try_emplace(one.ptr());
+        if (added) {
+            const bool is_dict = nb::isinstance<nb::dict>(one);
+            found->second = {.from = nb::borrow(one),
+                             .to = is_dict ? nb::object(nb::dict()) : nb::object(nb::list())};
+            left_.push_back(found->second);
+        }
+        return found->second.to;
+    }
+
+    /// Fill a container's copy with the copies of what it holds.
+    void fill(const Pair &one) {
+        if (nb::isinstance<nb::dict>(one.from)) {
+            auto to = nb::borrow<nb::dict>(one.to);
+            for (const auto [key, value] : nb::borrow<nb::dict>(one.from)) {
+                to[key] = of(value);
+            }
+            return;
+        }
+        auto to = nb::borrow<nb::list>(one.to);
+        const bool is_array = is_one_of(one.from, classes_->array);
+        for (const nb::handle item : is_array ? one.from.attr("tolist")() : one.from) {
+            to.append(of(item));
+        }
+    }
+
+    const Classes *classes_;
+    std::vector<Pair> left_;
+    std::unordered_map<const void *, Pair> copies_;
+    nb::object made_; // last: made with the others
+};
+
+/// Make the objects of an array ones DuckDB's reader reads as they are. Those
+/// it would keep as their text are replaced by that text: their own `__str__`
+/// is the model's code, run here, where what it raises is the caller's, and not
+/// by a thread of DuckDB's. numpy's scalars, among them in the reader's eyes,
+/// are replaced by the Python values they hold.
 /// @param column An array of objects, one dimension.
-/// @return It, or a copy with the text in their place.
-nb::object with_text(const nb::object &column) {
-    const nb::tuple classes = typed_classes();
+/// @return It, or a copy with the others in their place.
+nb::object readable_objects(const nb::object &column) {
+    const Classes classes = classes_now();
     nb::object made;
     std::size_t at = 0;
     for (const nb::handle value : column) {
-        if (!is_typed(value, classes)) {
+        const Given given = Look(value, classes).given();
+        if (given != Given::as_is) {
             if (!made.is_valid()) {
                 made = column.attr("copy")();
             }
-            made.attr("__setitem__")(at, nb::str(value));
+            made.attr("__setitem__")(at, given == Given::as_text ? nb::object(nb::str(value))
+                                                                 : Copy(value, classes).made());
         }
         ++at;
     }
@@ -558,8 +729,9 @@ nb::object with_text(const nb::object &column) {
 /// An array as DuckDB's reader takes it.
 struct Readable {
     nb::object array;
-    std::string kind;  ///< numpy's letter for its type's kind, before
-    bool days = false; ///< whether its values are days, kept as DATE
+    std::string kind;     ///< numpy's letter for its type's kind, before
+    bool days = false;    ///< whether its values are days, kept as DATE
+    bool objects = false; ///< whether it holds objects of any kind
 };
 
 /// Make an array one DuckDB's reader takes: text as objects, times in its
@@ -574,6 +746,8 @@ Readable readable(const nb::object &numpy, nb::object array, const nb::object &l
         std::tie(made.array, made.days) = in_duckdbs_unit(numpy, made.array, made.kind);
     }
     const nb::object type = made.array.attr("dtype");
+    // Text of an array holds nothing else; a list's may stand beside numbers.
+    made.objects = made.kind == "O" || (made.kind == "U" && !listed.is_none());
     if (made.kind == "U" || made.kind == "T") {
         // As Python's own text, which DuckDB reads as VARCHAR, never as an ENUM
         // of the batch's. Of a list, from the list: numpy wrote its NaN as text.
@@ -617,7 +791,7 @@ Answers through_numpy(const nb::object &numpy, const nb::object &returned, std::
         const nb::object column =
             method.probabilities ? nb::object(columns.attr("__getitem__")(at)) : made.array;
         by_name[nb::str(output.data(), output.size())] =
-            made.kind == "O" ? with_text(column) : column;
+            made.objects ? readable_objects(column) : column;
     }
     auto source = registered(by_name, method, registrar);
     std::string from = duckdb::SQLQuotedIdentifier::ToString(source->Name());
@@ -724,8 +898,7 @@ Answers as_values(const nb::object &returned, std::size_t rows, const Method &me
         }
         const std::string reason = printable(nb::str(error.value()));
         throw core::UserError(std::format("DuckDB could not read what {} returned.", method.shown),
-                              reason.substr(0, reason.find('\n')),
-                              "make the model return one kind of value, one DuckDB can hold.");
+                              reason.substr(0, reason.find('\n')), std::string(feed::answers_fix));
     }
     std::string items;
     for (std::size_t at = 0; at < outputs.size(); ++at) {

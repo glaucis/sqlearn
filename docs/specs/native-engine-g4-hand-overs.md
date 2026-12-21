@@ -140,7 +140,9 @@ A missing package is refused before anything runs, naming it and
   values, or an `ENUM`'s declared ones in their order; at predict the training
   list comes first and new values follow, sorted; a NULL stays missing.
   Training returns the lists, and the caller (G5) keeps them. Sorting is by
-  Unicode code point.
+  Unicode code point. An ENUM reaches pandas as an unordered category, as text
+  does. A column with a training list that is no longer text at predict is
+  handed over as it is, its list ignored: G5 refuses or handles it.
 - **A missing target is refused in every form**, counted as SQL NULLs: a NaN is
   a value.
 
@@ -174,8 +176,11 @@ A missing package is refused before anything runs, naming it and
 - **Inside the user's open transaction predicting is refused**, with the fix of
   committing first, as G2 refuses a stream there: the predictions are written on
   another connection, and the transaction might not see them.
-- **A later batch of a wider type widens the column**; text after numbers, or
-  numbers after text, is refused; a batch of only missing values fits any type.
+- **A later batch of a wider type widens the column**, the earlier answers kept:
+  a FLOAT beside whole numbers, or two DECIMALs that would lose digits in one,
+  become DOUBLE. Text after numbers, or numbers after text, is refused, and a
+  time with a zone beside one without; a batch of only missing values fits any
+  type.
 - **No rows**: the model is asked once, with an empty batch.
 - **pandas batches need no pyarrow.** Polars and Arrow need it anyway, so the
   old one-fetch fallback and its warning are gone.
@@ -227,8 +232,8 @@ A missing package is refused before anything runs, naming it and
   long prediction blocks no other run, and a thread the model starts and joins
   cannot hang on it. Such a thread using the connection being read gets an
   error, or makes the prediction fail with one: never a deadlock, never wrong
-  rows. (A thread calling in a loop without a pause slows the read as it slows
-  any Python program: they share one interpreter lock.)
+  rows. (A thread calling in a loop without a pause shares the one interpreter
+  lock with the read, as any busy Python thread does, but does not starve it.)
 - The model's own exception passes through unchanged. Whatever ends a run (an
   error, a refusal, Ctrl-C), the read is closed, the predictions table dropped
   and the connection usable. A Ctrl-C while DuckDB runs stops it, as in a learn.
