@@ -364,5 +364,5 @@ fuzzer and metamorphic properties, then Mull, on his go-ahead).
 - [x] **Step 2: Review** the whole branch (superpowers:requesting-code-review,
   the most capable model, with a differential fuzzer of chains as Part 3's);
   one fix wave, re-reviewed.
-- [ ] **Step 3: Commit** `docs: G3 built (#82)`; merge into `main`, his word
+- [x] **Step 3: Commit** `docs: G3 built (#82)`; merge into `main`, his word
   2026-12-18 ("No. You merge"); the push waits on his word.

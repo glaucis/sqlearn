@@ -3,12 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-21 · Branch: `g3-part-4` (G3 Part 4 and the step
-contract's work, #126), built, its merge into `main` the controller's, not
-pushed; `main` was pushed with G3 Parts 1 to 3 at `ce1489a1` (Tomas,
-2026-12-18: "after that merge all to main and push all"; GitHub green on the
-five places); the branches `g3-part-1` to `g3-part-3` and
-`change-detection-part-2` to `-part-6` kept until he says to delete them
+Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
+(#126) merged at `180395fb` (his "No. You merge"), not pushed (the push waits on
+his word); the branch `g3-part-4` kept until he says to delete it; `main` was
+pushed with G3 Parts 1 to 3 at `ce1489a1` (Tomas, 2026-12-18: "after that merge
+all to main and push all"; GitHub green on the five places); the branches
+`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
+he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -20,7 +21,8 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 **Phase 4's G3 (#82), steps, the compositor and the planner: built, Parts 1
 to 4 and the step contract's work (#126); Parts 1 to 3 merged into `main` and
 pushed (2026-12-18), Part 4 built on `g3-part-4` (2026-12-18 to 2026-12-21),
-merged into `main` by the controller after `just loop`, not pushed.** His
+merged into `main` at `180395fb` after `just loop` passed on macOS, Linux
+arm64 and Windows arm64 (2026-12-21), not pushed.** His
 words: "yes lets do g3", "yes i approve", "Subagent-driven"; for Part 3, "run
 it all with subagents in new branch. after that merge all to main and push
 all"; for Part 4's merge, "No. You merge" (2026-12-18). The push waits on his
@@ -31,8 +33,7 @@ word.
   `docs/plans/archived/2026-12-17-native-engine-g3-part-1.md` to `-part-3.md`,
   `docs/plans/archived/2026-12-18-native-engine-g3-part-4.md` and the contract
   plan `docs/plans/archived/2026-12-18-native-engine-g3-part-4-contract.md`
-  (all ticked but Part 4's Task 7 Step 3, the merge, and the index plan's Part
-  4 line, ticked at the merge). ADRs 0102 (the API's names) and 0103 (G3's
+  (all ticked). ADRs 0102 (the API's names) and 0103 (G3's
   decisions: the departures, 130 rulings each with its cost, the known
   cases, nine questions); ADRs 0074, 0075, 0078, 0098 and 0099 amended; the
   glossary's ten terms; the inventory's G3 rows done, `_step.py` and
@@ -945,10 +946,13 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
-- **G3 Part 4 and #126, built on `g3-part-4`** (2026-12-18 to 2026-12-21;
-  under "In progress" above): Tasks 1 to 6 of Part 4's plan and the contract
-  plan's 14 tasks, ADR 0103, the final review and its fix wave, G3's close
-  (`docs: G3 built (#82)`).
+- **G3 Part 4 and #126, merged into `main` at `180395fb`** (2026-12-18 to
+  2026-12-21; under "In progress" above): Tasks 1 to 7 of Part 4's plan and
+  the contract plan's 14 tasks, ADR 0103, the final review (16,000
+  differential chains, no wrong answer or crash) and its fix wave, G3's close.
+  Checks on the branch: `just check local all`, `just validate local
+  preprocessing`, `just verify local`, `just loop` (macOS 46.6 s, Linux arm64
+  541.1 s, Windows arm64 308.2 s; #135's target passed). Not pushed.
 
 - **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all to
   main and push all"): on the branch, `just check local all`,

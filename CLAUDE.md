@@ -112,18 +112,18 @@ built.
      parts 1 to 6) is built: spec `docs/specs/archived/change-detection.md`,
      plan `docs/plans/archived/2026-12-16-change-detection.md`, ADR 0101,
      issue #115. Phase 4's G3 (#82; steps, the compositor, the planner:
-     `sq.Step`, `sq.scale.standard`, `sq.impute`, `sq.encode.onehot`,
-     `sq.out`) is built, Parts 1 to 4 and the step contract's work (#126):
-     spec `docs/specs/archived/native-engine-g3-steps.md`, index plan
-     `docs/plans/archived/2026-12-17-native-engine-g3.md` and its part plans
-     in `docs/plans/archived/`, ADRs 0102 (the API's names) and 0103 (G3's
+     `sq.Step`, `sq.scale.standard`, `sq.impute`, `sq.encode.onehot`, `sq.out`)
+     is built, Parts 1 to 4 and the step contract's work (#126): spec
+     `docs/specs/archived/native-engine-g3-steps.md`, index plan
+     `docs/plans/archived/2026-12-17-native-engine-g3.md` and its part plans in
+     `docs/plans/archived/`, ADRs 0102 (the API's names) and 0103 (G3's
      decisions, rulings and questions); Parts 1 to 3 merged into `main` and
-     pushed (2026-12-18), Part 4 built on the branch `g3-part-4`, its merge
-     into `main` pending, not pushed. **Next:** G4, the hand-overs (one
-     spec); the audit of what still runs twice
+     pushed (2026-12-18), Part 4 built on `g3-part-4` and merged into `main` at
+     `180395fb` (2026-12-21, his "No. You merge"), not pushed. **Next:** G4, the
+     hand-overs (one spec); the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
-     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s
-     "Next up".
+     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
+     up".
 
 Rules from the ADRs:
 
