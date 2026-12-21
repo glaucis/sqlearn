@@ -8,7 +8,6 @@ naming the step and its position, or the user's own interrupt (#126's rule).
 
 import subprocess
 import sys
-import tempfile
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -335,77 +334,71 @@ def test_a_relation_deeper_than_a_small_stack_reads_is_warned_past_it_only(
         assert "Fix: read it on the thread that made it, or pass out= a file" in deep[0]
 
 
+# The bound reads the stack its thread has left, and where a thread's stack
+# starts moves by up to a page from one thread to the next on Windows (about
+# 2 KiB measured there), so near a level's edge two threads of one size allow
+# chains a step apart. Each test below finds the deepest chain and uses it on
+# one thread, where the stack left is the same.
+
+
 def refused_at(work: Callable[[], object]) -> int:
     """Return the position of the step a stack refusal names when `work`
-    runs on a thread of a 1 MiB stack."""
+    runs on this thread."""
     with pytest.raises(StepError) as raised:
-        on_a_small_stack(work)
+        work()
     assert "deeper than this thread's stack can bind" in str(raised.value)
     return raised.value.position
 
 
-def deepest_applied(out: object, source: str) -> int:
-    """Return the most static steps a thread of a 1 MiB stack applies with
-    `out=` (None for a lazy relation): one less than the step its refusal
-    names. The bound reads the stack left where each path checks it, a few
-    frames apart, so a level of the bound may fit on one path and not on
-    another. `source` is the table `numbers` wrote."""
+def too_deep(source: str) -> list[Plus]:
+    """Return a chain past what a thread of a 1 MiB stack binds, learned on
+    a larger one. `source` is the table `numbers` wrote."""
     chain = [Plus(["a"]) for _ in range(400)]
     on_a_large_stack(lambda: engine.chain_learn(chain, source))
-    return refused_at(lambda: engine.chain_apply(chain, source, out=out)) - 1
+    return chain
 
 
-def deepest_allowed() -> int:
-    """Return the most static steps a thread of a 1 MiB stack learns and
-    applies with any output (a lazy relation, a frame, a file), as the bound
-    sees its stack left on each path: one less than the first step a
-    refusal names."""
-    source = numbers()
-    learned = (
-        refused_at(
-            lambda: engine.chain_learn([Plus(["a"]) for _ in range(400)], source)
-        )
-        - 1
+def deepest_allowed(source: str, deep: list[Plus], file: object) -> int:
+    """Return the most static steps this thread learns and applies with any
+    output (a lazy relation, a frame, `file`): one less than the first step
+    a refusal names. The bound reads the stack left where each path checks
+    it, a few frames apart, so a level may fit on one path and not on
+    another. `deep` is `too_deep`'s chain."""
+    learned = refused_at(
+        lambda: engine.chain_learn([Plus(["a"]) for _ in range(400)], source)
     )
-    with tempfile.TemporaryDirectory() as folder:
-        file = sq.out.parquet(Path(folder) / "deepest.parquet")
-        return min(
-            learned, *(deepest_applied(out, source) for out in (None, "numpy", file))
-        )
+    lazy = refused_at(lambda: engine.chain_apply(deep, source))
+    frame = refused_at(lambda: engine.chain_apply(deep, source, out="numpy"))
+    written = refused_at(lambda: engine.chain_apply(deep, source, out=file))
+    return min(learned, lazy, frame, written) - 1
 
 
-def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
+def test_the_deepest_chain_the_bound_allows_learns_and_reads_on_a_small_stack(
+    tmp_path: Path,
+):
     """The deepest chain the bound lets a thread of a 1 MiB stack learn
     learns, applies and is read there, whole, never a crash (the bound
     holds what the stack really takes). Break: a bound looser than the
     stack: the process ends."""
-    steps = deepest_allowed()
-    # The bound's own depth for a 1 MiB thread, the input and DuckDB's two
-    # levels beyond aside, with the same room as the warning's.
-    assert steps >= engine._small_stack_levels() - 3 - 8
-    chain = [Plus(["a"]) for _ in range(steps)]
+    source = numbers()
+    deep = too_deep(source)
+    file = sq.out.parquet(tmp_path / "deepest.parquet")
 
-    def work() -> object:
+    def work() -> tuple[int, object]:
+        steps = deepest_allowed(source, deep, file)
+        chain = [Plus(["a"]) for _ in range(steps)]
         engine.chain_learn(chain, "d")
         # The warning starts at or under the bound's depth, so it may warn.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SqlearnWarning)
             out = relation(engine.chain_apply(chain, "d"))
-        return out.fetchall()[0]
+        return steps, out.fetchall()[0]
 
-    assert on_a_small_stack(work) == (1.0 + steps, 10.0, "oslo")
-
-
-def deepest_sorting() -> int:
-    """Return the most sorting steps a thread of a 1 MiB stack learns: one
-    less than the step its refusal names."""
-    source = numbers()
-    with pytest.raises(StepError) as raised:
-        on_a_small_stack(
-            lambda: engine.chain_learn([Sorting(["a", "b"]) for _ in range(80)], source)
-        )
-    assert "deeper than this thread's stack can bind" in str(raised.value)
-    return raised.value.position - 1
+    steps, first = on_a_small_stack(work)
+    # The bound's own depth for a 1 MiB thread, the input and DuckDB's two
+    # levels beyond aside, with the same room as the warning's.
+    assert steps >= engine._small_stack_levels() - 3 - 8
+    assert first == (1.0 + steps, 10.0, "oslo")
 
 
 def test_the_deepest_sorting_chain_the_bound_allows_learns_and_reads_on_a_small_stack():
@@ -415,28 +408,40 @@ def test_the_deepest_sorting_chain_the_bound_allows_learns_and_reads_on_a_small_
     read there, whole, never a crash: the depth counts those subqueries.
     Break: a depth that counts a stage, not its subqueries: the process
     ends, or DuckDB refuses first."""
-    steps = deepest_sorting()
-    assert steps >= 1
-    chain = [Sorting(["a", "b"]) for _ in range(steps)]
+    source = numbers()
 
-    def work() -> object:
+    def work() -> tuple[int, object]:
+        steps = (
+            refused_at(
+                lambda: engine.chain_learn(
+                    [Sorting(["a", "b"]) for _ in range(80)], source
+                )
+            )
+            - 1
+        )
+        chain = [Sorting(["a", "b"]) for _ in range(steps)]
         engine.chain_learn(chain, "d")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SqlearnWarning)
             out = relation(engine.chain_apply(chain, "d"))
-        return out.fetchall()[0]
+        return steps, out.fetchall()[0]
 
+    steps, first = on_a_small_stack(work)
+    assert steps >= 1
     # a less its median 3 is -2, 0, 2, whose median is 0 after; b less 20.
-    assert on_a_small_stack(work) == (-2.0, -10.0, "oslo")
+    assert first == (-2.0, -10.0, "oslo")
 
 
-def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned():
+def test_a_relation_the_bound_refuses_on_a_small_stack_is_warned(tmp_path: Path):
     """A chain one step deeper than a thread of a 1 MiB stack learns, made
     on a larger thread and handed back as a lazy relation, warns of a 1 MiB
     reader: the warning is never more generous than the bound, and starts
     within a few levels of it. Break: the warning's depth from the whole
     1 MiB: no warning."""
-    steps = deepest_allowed() + 1
+    source = numbers()
+    deep = too_deep(source)
+    file = sq.out.parquet(tmp_path / "deepest.parquet")
+    steps = on_a_small_stack(lambda: deepest_allowed(source, deep, file)) + 1
     _, said = on_a_large_stack(lambda: deep_relation(steps, "d"))
     assert any("1 MiB stack" in one for one in said), said
     # A relation is three levels deeper than its steps (the input and
@@ -454,16 +459,19 @@ def test_the_deepest_chain_handed_over_on_a_small_stack_is_its_answer(
     """The deepest chain a 1 MiB thread learns, applied there with `out=` a
     frame or a file, which sqlearn runs itself: its answer. Break: a bound
     looser than the stack: the process ends."""
-    steps = deepest_allowed()
-    chain = [Plus(["a"]) for _ in range(steps)]
+    source = numbers()
+    deep = too_deep(source)
+    probed = sq.out.parquet(tmp_path / "deepest.parquet")
     path = tmp_path / "deep.parquet"
     target = "numpy" if out == "numpy" else sq.out.parquet(path)
 
-    def work() -> object:
+    def work() -> tuple[int, object]:
+        steps = deepest_allowed(source, deep, probed)
+        chain = [Plus(["a"]) for _ in range(steps)]
         engine.chain_learn(chain, "d")
-        return engine.chain_apply(chain, "d", out=target)
+        return steps, engine.chain_apply(chain, "d", out=target)
 
-    handed = on_a_small_stack(work)
+    steps, handed = on_a_small_stack(work)
     if out == "numpy":
         assert isinstance(handed, dict)
         assert list(handed["a"]) == [1.0 + steps, 3.0 + steps, 5.0 + steps]
@@ -477,15 +485,17 @@ def test_a_chain_deeper_than_the_bound_is_refused_on_a_small_stack_for_any_outpu
     any output: refused naming the step and the stack, never a crash.
     Break: no stack check at apply: the process ends."""
     source = numbers()
+    deep = too_deep(source)
+
+    def work(out: object) -> tuple[int, int]:
+        first = refused_at(lambda: engine.chain_apply(deep, source, out=out))
+        chain = [Plus(["a"]) for _ in range(first)]
+        on_a_large_stack(lambda: engine.chain_learn(chain, source))
+        return first, refused_at(lambda: engine.chain_apply(chain, source, out=out))
+
     for out in (None, "numpy"):
-        steps = deepest_applied(out, source) + 1
-        chain = [Plus(["a"]) for _ in range(steps)]
-        on_a_large_stack(lambda chain=chain: engine.chain_learn(chain, "d"))
-
-        def apply(chain: list[Plus] = chain, out: object = out) -> object:
-            return engine.chain_apply(chain, "d", out=out)
-
-        assert refused_at(apply) == steps, out
+        first, refused = on_a_small_stack(lambda out=out: work(out))
+        assert refused == first, out
 
 
 class Learning(sq.Step):
