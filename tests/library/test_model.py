@@ -8,7 +8,10 @@ import pickle
 
 import numpy as np
 import pytest
+from sklearn import config_context
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import BaggingClassifier
+from sklearn.frozen import FrozenEstimator
 from sklearn.linear_model import LogisticRegression, SGDClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -119,6 +122,22 @@ def test_an_object_without_fit_and_predict_is_refused(given, says):
     )
 
 
+def test_a_class_without_fit_and_predict_is_named_itself():
+    """Not by its metaclass, `type`."""
+    assert refusal(type(_object("fit"))).startswith(
+        "the class Thing is not a model: it has no predict. Why: "
+    )
+
+
+def test_a_model_wrapped_again_by_hand_is_refused_as_one_already():
+    """Its settings are changed by wrapping its estimator again."""
+    assert refusal(sq.Model(Plain()), feed="pandas") == (
+        "a Model is a model already. Why: A model is wrapped once, and its settings "
+        "are read-only. Fix: wrap its estimator again to change them: "
+        "sq.Model(m.estimator, feed=...)."
+    )
+
+
 def test_a_class_in_place_of_a_model_is_refused_saying_to_call_it():
     """The forgotten parentheses."""
     assert refusal(LogisticRegression) == (
@@ -154,12 +173,62 @@ def test_a_setting_of_the_stream_needs_the_stream(name, value):
     assert getattr(sq.Model(Plain(), feed="stream", **{name: value}), name) == value
 
 
-@pytest.mark.parametrize("seed", [False, 0.0, np.int64(0), np.False_])
-def test_a_setting_equal_to_its_default_is_no_setting_of_the_stream(seed):
-    """Equal as Python's numbers are, numpy's scalars among them."""
-    assert repr(sq.Model(LogisticRegression(), seed=seed)) == (
-        "Model(LogisticRegression())"
+@pytest.mark.parametrize(
+    "value", ["no", 1, 0, 1.0, None], ids=["a str", "1", "0", "1.0", "None"]
+)
+def test_a_shuffle_that_is_no_bool_is_refused(value):
+    """Never read by its truth: "no" is true."""
+    assert refusal(Plain(), feed="stream", shuffle=value) == (
+        f"shuffle={value!r} is not True or False. Why: The stream needs to know "
+        "whether each epoch is in a new order. Fix: pass shuffle=True or shuffle="
+        "False, or leave it out."
     )
+
+
+@pytest.mark.parametrize("value", [True, False, np.True_, np.False_])
+def test_a_shuffle_is_pythons_bool_or_numpys(value):
+    """As `keep` and `indicator` of a step."""
+    assert sq.Model(Plain(), feed="stream", shuffle=value).shuffle is value
+
+
+@pytest.mark.parametrize("feed", ["stream", "numpy"])
+@pytest.mark.parametrize(
+    "value", [0.0, False, np.False_], ids=["0.0", "False", "numpy's False"]
+)
+def test_a_seed_that_is_no_int_is_refused(value, feed):
+    """With any form, though it equals the default, as `epochs=True` is."""
+    assert refusal(Plain(), feed=feed, seed=value) == (
+        f"seed={value!r} is not an int. Why: The stream needs a whole number for seed. "
+        "Fix: pass seed= an int, or leave it out."
+    )
+
+
+@pytest.mark.parametrize("value", ["x", None, np.int64(7)], ids=["str", "None", "np"])
+def test_a_seed_of_another_type_is_refused(value):
+    """numpy's whole numbers too, as for `rows`."""
+    assert refusal(Plain(), feed="stream", seed=value).startswith(
+        f"seed={value!r} is not an int."
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [2**63, -(2**63) - 1, 10**400, -(10**400)],
+    ids=["above", "below", "far above", "far below"],
+)
+def test_a_seed_past_64_bits_is_refused(value):
+    """One past each end, and far past."""
+    assert refusal(Plain(), feed="stream", seed=value) == (
+        f"seed={value} does not fit in 64 bits. Why: DuckDB hashes the seed as a "
+        "64-bit signed integer. Fix: pass seed= an int from -9223372036854775808 to "
+        "9223372036854775807, or leave it out."
+    )
+
+
+@pytest.mark.parametrize("value", [2**63 - 1, -(2**63), -1])
+def test_a_seed_may_be_any_64_bit_int(value):
+    """Both ends, and a negative one."""
+    assert sq.Model(Plain(), feed="stream", seed=value).seed == value
 
 
 def test_rows_with_megabytes_is_refused():
@@ -215,6 +284,16 @@ def test_a_model_is_copied_and_pickled_as_any_object(copied):
     assert again is not model
     assert again.rows == 500
     assert repr(again) == repr(model)
+
+
+def test_a_deep_copied_model_stays_trained():
+    """`copy.deepcopy` copies what it is given, as with any object; it is
+    `_copy_model` that unlearns."""
+    fitted = LogisticRegression(C=0.1).fit(X, Y)
+    again = copy.deepcopy(sq.Model(fitted, feed="polars"))
+    assert repr(again) == "Model(LogisticRegression(C=0.1), feed='polars')"
+    assert again.estimator is not fitted
+    np.testing.assert_array_equal(again.estimator.predict(X), fitted.predict(X))
 
 
 # --- what the later groups ask of a model
@@ -275,6 +354,8 @@ class Slotted:
         (_holding(_private_=1), False),
         (_holding(__dunder__=1, coef=1), False),
         (Slotted(), False),
+        (sq.Model(LogisticRegression()), False),
+        (sq.Model(LogisticRegression().fit(X, Y)), True),
     ],
     ids=[
         "scikit-learn before fit",
@@ -288,6 +369,8 @@ class Slotted:
         "_private_",
         "no name ending in one underscore",
         "no __dict__",
+        "a Model before fit",
+        "a Model after fit",
     ],
 )
 def test_a_model_is_trained_by_its_own_rule(model, trained):
@@ -372,6 +455,96 @@ def test_a_container_of_models_keeps_its_type(hold):
         copied = list(copied.values() if isinstance(copied, dict) else copied)[-1]
     assert copied is not inner
     assert not engine._is_trained(copied)
+
+
+def test_a_copy_keeps_what_scikit_learn_s_clone_keeps():
+    """The output `set_output` chose and the metadata requested are no
+    settings, so only scikit-learn's own `__sklearn_clone__` knows them."""
+    scaler = StandardScaler().set_output(transform="pandas")
+    with config_context(enable_metadata_routing=True):
+        model = LogisticRegression().set_fit_request(sample_weight=True)
+        steps = Pipeline([("scale", scaler), ("model", model)])
+        copied = engine._copy_model(sq.Model(steps)).estimator
+        requested = copied.named_steps["model"].get_metadata_routing().fit.requests
+    assert requested["sample_weight"] is True
+    scaled = copied.named_steps["scale"].fit_transform(X)
+    assert type(scaled).__name__ == "DataFrame"
+
+
+def test_a_frozen_model_stays_trained_in_a_copy():
+    """scikit-learn's `FrozenEstimator` is there to stay trained."""
+    x, y = np.arange(20.0).reshape(-1, 1), np.arange(20) % 2
+    frozen = FrozenEstimator(LogisticRegression().fit(x, y))
+    copied = engine._copy_model(sq.Model(CalibratedClassifierCV(frozen))).estimator
+    assert copied.fit(x, y).predict(x).shape == (20,)
+
+
+def test_a_model_s_own_way_to_copy_is_taken():
+    """`__sklearn_clone__` on any object, whatever `get_params` says; on a
+    class it is a method, not a way to copy the class."""
+
+    class Own(Nest):
+        def __sklearn_clone__(self):
+            return Own(kind="its own")
+
+    assert engine._copy_model(sq.Model(Own())).estimator.kind == "its own"
+    held = engine._copy_model(sq.Model(Nest([Own()], Own))).estimator
+    assert held.inner[0].kind == "its own"
+    assert held.kind is Own
+
+
+def test_a_scikit_learn_model_nested_in_itself_ends_in_python_s_error():
+    """scikit-learn's own copy, so its own limit; never a crash."""
+    knot = BaggingClassifier()
+    knot.estimator = knot
+    with pytest.raises(RecursionError):
+        engine._copy_model(sq.Model(knot))
+
+
+def test_a_constructor_that_changes_a_setting_is_refused():
+    """As scikit-learn's `clone`: the copy would differ from the model."""
+
+    class Changing(Nest):
+        def __init__(self, inner=None, kind=None):
+            super().__init__(inner, [kind])
+
+    class Dropping(Nest):
+        def get_params(self):
+            params = super().get_params()
+            return params if self.kind else {}
+
+        def __init__(self, inner=None, kind=None):
+            super().__init__(inner)
+
+    dropping = Dropping()
+    dropping.kind = "set later"
+    for model, kind in [(Changing(), "Changing"), (dropping, "Dropping")]:
+        with pytest.raises(SqlearnError) as caught:
+            engine._copy_model(sq.Model(Nest(model)))
+        name = "kind" if kind == "Changing" else "inner"
+        assert str(caught.value) == (
+            f"a {kind} cannot be copied: its constructor does not keep the setting "
+            f"'{name}' as given. Why: A copy is built from a model's settings, so it "
+            f"would differ from the model. Fix: store {name} unchanged in "
+            f"{kind}.__init__."
+        )
+
+
+def test_a_copy_of_a_subclass_is_of_that_subclass():
+    """Whatever its constructor takes, and what else it holds is kept."""
+
+    class Named(sq.Model):
+        def __init__(self, name):
+            super().__init__(LogisticRegression().fit(X, Y), feed="pandas")
+            vars(self)["name"] = name
+
+    model = Named("mine")
+    copied = engine._copy_model(model)
+    assert type(copied) is Named
+    assert (copied.name, copied.feed) == ("mine", "pandas")
+    assert copied.estimator is not model.estimator
+    assert not engine._is_trained(copied.estimator)
+    assert engine._is_trained(model.estimator)
 
 
 def test_a_class_among_the_settings_stays_that_class():
@@ -472,6 +645,8 @@ class Raising:
         ("is_fitted", False, engine._is_trained),
         ("is_fitted", True, engine._is_trained),
         ("__sklearn_is_fitted__", True, engine._is_trained),
+        ("__sklearn_clone__", False, lambda m: engine._copy_model(sq.Model(m))),
+        ("__sklearn_clone__", True, lambda m: engine._copy_model(sq.Model(m))),
         ("get_params", False, lambda m: engine._copy_model(sq.Model(m))),
         ("get_params", True, lambda m: engine._copy_model(sq.Model(m))),
     ],

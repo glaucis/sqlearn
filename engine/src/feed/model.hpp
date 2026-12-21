@@ -19,15 +19,18 @@ namespace sq::feed {
 struct Setting {
     /// What it is.
     enum class Is : std::uint8_t {
-        none,   ///< Nothing: Python's None.
-        whole,  ///< A whole number of a type for them: an int, no bool.
-        number, ///< Any other number: a float, a bool as 0 or 1.
-        other,  ///< Anything else.
+        none,    ///< Nothing: Python's None.
+        whole,   ///< A whole number of a type for them: an int, no bool.
+        boolean, ///< A bool, as 0 or 1.
+        number,  ///< Any other number: a float.
+        other,   ///< Anything else.
     };
 
     Is is = Is::none;
-    /// Its value, for `whole` and `number`; one too large is an infinity.
+    /// Its value, for a number of any kind; one too large is an infinity.
     double number = 0.0;
+    /// Whether it is a whole number that 64 bits, signed, do not hold.
+    bool wide = false;
     /// Return it as `repr` writes it; asked only when it is shown, so it is
     /// set for every setting given.
     std::function<std::string()> repr;
@@ -40,11 +43,11 @@ struct Stream {
     /// About how large each batch is.
     Setting megabytes;
     /// How many times the rows are streamed.
-    Setting epochs{.is = Setting::Is::whole, .number = 1.0, .repr = {}};
+    Setting epochs{.is = Setting::Is::whole, .number = 1.0, .wide = false, .repr = {}};
     /// Whether each epoch is in a new order: a bool, true as 1.
-    Setting shuffle{.is = Setting::Is::number, .number = 1.0, .repr = {}};
+    Setting shuffle{.is = Setting::Is::boolean, .number = 1.0, .wide = false, .repr = {}};
     /// The seed of that order.
-    Setting seed{.is = Setting::Is::whole, .number = 0.0, .repr = {}};
+    Setting seed{.is = Setting::Is::whole, .number = 0.0, .wide = false, .repr = {}};
 };
 
 /// Say whether a name is a form data is handed to a model in.
@@ -62,8 +65,9 @@ struct Stream {
 /// @param stream The stream's settings.
 /// @throws core::UserError When `feed` is no form; when a setting is not at
 ///         its default and the form is not "stream"; when both `rows` and
-///         `megabytes` are given; or when one of them given, or `epochs`, is
-///         not a whole number of at least 1.
+///         `megabytes` are given; when one of them given, or `epochs`, is not
+///         a whole number of at least 1; when `shuffle` is no bool; or when
+///         `seed` is not a whole number that 64 bits, signed, hold.
 void check_settings(std::string_view feed, const Stream &stream);
 
 /// Return a model's `repr`: the estimator's own, then each setting that is

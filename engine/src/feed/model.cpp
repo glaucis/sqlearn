@@ -43,7 +43,8 @@ std::array<Named, setting_count> named(const Stream &stream) {
 /// @param setting The setting.
 /// @return True for a whole number and any other.
 bool is_number(const Setting &setting) {
-    return setting.is == Setting::Is::whole || setting.is == Setting::Is::number;
+    return setting.is == Setting::Is::whole || setting.is == Setting::Is::boolean ||
+           setting.is == Setting::Is::number;
 }
 
 /// Say whether two settings are equal, as Python's `==` has it: numbers by
@@ -88,6 +89,35 @@ void check_count(std::string_view name, const Setting &setting) {
         std::format("pass {}= a positive int, or leave it out.", name));
 }
 
+/// Refuse a `shuffle` that is no bool: one read by its truth would take "no"
+/// for true.
+/// @param shuffle The setting.
+/// @throws core::UserError When it is not.
+void check_shuffle(const Setting &shuffle) {
+    if (shuffle.is != Setting::Is::boolean) {
+        throw core::UserError(std::format("shuffle={} is not True or False.", shuffle.repr()),
+                              "The stream needs to know whether each epoch is in a new order.",
+                              "pass shuffle=True or shuffle=False, or leave it out.");
+    }
+}
+
+/// Refuse a `seed` that is not a whole number DuckDB's hash takes.
+/// @param seed The setting.
+/// @throws core::UserError When it is not whole, or 64 bits do not hold it.
+void check_seed(const Setting &seed) {
+    if (seed.is != Setting::Is::whole) {
+        throw core::UserError(std::format("seed={} is not an int.", seed.repr()),
+                              "The stream needs a whole number for seed.",
+                              "pass seed= an int, or leave it out.");
+    }
+    if (seed.wide) {
+        throw core::UserError(std::format("seed={} does not fit in 64 bits.", seed.repr()),
+                              "DuckDB hashes the seed as a 64-bit signed integer.",
+                              "pass seed= an int from -9223372036854775808 to "
+                              "9223372036854775807, or leave it out.");
+    }
+}
+
 } // namespace
 
 bool is_form(std::string_view feed) {
@@ -130,6 +160,8 @@ void check_settings(std::string_view feed, const Stream &stream) {
         check_count("megabytes", stream.megabytes);
     }
     check_count("epochs", stream.epochs);
+    check_shuffle(stream.shuffle);
+    check_seed(stream.seed);
 }
 
 std::string model_repr(std::string_view estimator, std::string_view feed, const Stream &stream) {

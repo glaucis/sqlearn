@@ -26,7 +26,9 @@ using sq::feed::Stream;
 
 /// Return a setting given, shown as `text`.
 Setting given(Setting::Is is, double number, std::string_view text) {
-    return {.is = is, .number = number, .repr = [shown = std::string(text)] { return shown; }};
+    return {.is = is, .number = number, .wide = false, .repr = [shown = std::string(text)] {
+                return shown;
+            }};
 }
 
 /// Return a whole number given.
@@ -93,15 +95,10 @@ TEST_CASE("a setting given at its default is no setting of the stream's", "[feed
     Stream stream;
     stream.rows = given(Is::none, 0.0, "None");
     stream.epochs = whole(1);
-    stream.shuffle = given(Is::number, 1.0, "True");
+    stream.shuffle = given(Is::boolean, 1.0, "True");
     stream.seed = whole(0);
     CHECK(refusal("numpy", stream) == "not refused");
     CHECK(model_repr("M()", "numpy", stream) == "Model(M())");
-
-    // Equal as Python's numbers are: `True == 1`, `0.0 == 0`.
-    stream.shuffle = whole(1);
-    stream.seed = given(Is::number, 0.0, "0.0");
-    CHECK(refusal("numpy", stream) == "not refused");
 
     // Nothing is no number: `None != 0`.
     stream.seed = given(Is::none, 0.0, "None");
@@ -129,7 +126,7 @@ TEST_CASE("a count below 1, or no whole number, is refused", "[feed]") {
         given(Is::whole, -std::numeric_limits<double>::infinity(), "-10**400"),
         given(Is::number, 1.5, "1.5"),
         given(Is::number, 2.0, "2.0"),
-        given(Is::number, 1.0, "True"),
+        given(Is::boolean, 1.0, "True"),
         given(Is::other, 0.0, "'5'"),
     };
     for (const auto &[name, held] : counts) {
@@ -165,7 +162,7 @@ TEST_CASE("rows and megabytes may be none, epochs may not", "[feed]") {
 TEST_CASE("a setting's repr is asked only when it is shown", "[feed]") {
     int asked = 0;
     Stream stream;
-    stream.rows = {.is = Setting::Is::whole, .number = 1.0, .repr = [&asked] {
+    stream.rows = {.is = Setting::Is::whole, .number = 1.0, .wide = false, .repr = [&asked] {
                        ++asked;
                        return std::string("1");
                    }};
@@ -181,8 +178,50 @@ TEST_CASE("a model shows what differs from the defaults, in the signature's orde
     Stream stream;
     stream.megabytes = whole(4);
     stream.epochs = whole(3);
-    stream.shuffle = given(Setting::Is::number, 0.0, "False");
+    stream.shuffle = given(Setting::Is::boolean, 0.0, "False");
     stream.seed = whole(2);
     CHECK(model_repr("M()", "stream", stream) ==
           "Model(M(), feed='stream', megabytes=4, epochs=3, shuffle=False, seed=2)");
+}
+
+TEST_CASE("shuffle must be a bool, whatever the form", "[feed]") {
+    using Is = Setting::Is;
+    for (const Setting &setting : {whole(1), whole(0), given(Is::number, 1.0, "1.0"),
+                                   given(Is::none, 0.0, "None"), given(Is::other, 0.0, "'no'")}) {
+        Stream stream;
+        stream.shuffle = setting;
+        CHECK(refusal("stream", stream) ==
+              std::format("shuffle={} is not True or False. Why: The stream needs to know "
+                          "whether each epoch is in a new order. Fix: pass shuffle=True or "
+                          "shuffle=False, or leave it out.",
+                          setting.repr()));
+    }
+    Stream stream;
+    stream.shuffle = whole(1); // equal to the default, as Python's `1 == True`
+    CHECK(refusal("numpy", stream).starts_with("shuffle=1 is not True or False."));
+    stream.shuffle = given(Is::boolean, 0.0, "False");
+    CHECK(refusal("stream", stream) == "not refused");
+}
+
+TEST_CASE("seed must be a whole number of 64 bits, whatever the form", "[feed]") {
+    using Is = Setting::Is;
+    for (const Setting &setting : {given(Is::boolean, 0.0, "False"), given(Is::number, 0.0, "0.0"),
+                                   given(Is::none, 0.0, "None"), given(Is::other, 0.0, "'x'")}) {
+        Stream stream;
+        stream.seed = setting;
+        CHECK(refusal("stream", stream) ==
+              std::format("seed={} is not an int. Why: The stream needs a whole number for "
+                          "seed. Fix: pass seed= an int, or leave it out.",
+                          setting.repr()));
+    }
+    Stream stream;
+    stream.seed = given(Is::boolean, 0.0, "False"); // equal to the default
+    CHECK(refusal("numpy", stream).starts_with("seed=False is not an int."));
+    stream.seed = whole(-1);
+    CHECK(refusal("stream", stream) == "not refused");
+    stream.seed.wide = true;
+    CHECK(refusal("stream", stream) ==
+          "seed=-1 does not fit in 64 bits. Why: DuckDB hashes the seed as a 64-bit signed "
+          "integer. Fix: pass seed= an int from -9223372036854775808 to 9223372036854775807, or "
+          "leave it out.");
 }

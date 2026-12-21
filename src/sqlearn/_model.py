@@ -64,7 +64,8 @@ class Model:
         With ``feed="stream"`` only: whether each epoch streams the rows in
         a new order.
     seed : int, default 0
-        With ``feed="stream"`` only: the seed of that order.
+        With ``feed="stream"`` only: the seed of that order, an int of
+        64 bits, negative or not.
 
     Attributes
     ----------
@@ -78,10 +79,11 @@ class Model:
     Raises
     ------
     SqlearnError
-        If the estimator lacks ``fit`` or ``predict`` or is a class, `feed`
-        is not a form, a setting of the stream is given with another feed,
-        `rows` and `megabytes` are both given, or `rows`, `megabytes` or
-        `epochs` is not a positive int.
+        If the estimator lacks ``fit`` or ``predict``, is a class or is a
+        `Model` already, `feed` is not a form, a setting of the stream is
+        given with another feed, `rows` and `megabytes` are both given,
+        `rows`, `megabytes` or `epochs` is not a positive int, `shuffle` is
+        not a bool, or `seed` is not an int of 64 bits.
 
     Notes
     -----

@@ -60,12 +60,27 @@ bool has_method(nb::handle object, const char *method) {
     return nb::isinstance<nb::callable>(attribute_or_none(object, method));
 }
 
-/// Refuse an estimator that is no model: without `fit` or `predict`, or a
-/// model's class in place of a model.
+/// Return a class's own name, for a message.
+/// @param type The class.
+/// @return `LogisticRegression`.
+std::string class_name(nb::handle type) {
+    return printable(nb::getattr(type, "__name__"));
+}
+
+/// Refuse an estimator that is no model: a `sq.Model`, which wraps one; an
+/// object without `fit` or `predict`; or a model's class in place of a model.
 /// @param estimator The estimator.
-/// @throws core::UserError Naming its type and what it lacks, or saying to
-///         call the class.
+/// @throws core::UserError Naming its type, or the class itself, and what it
+///         lacks; or saying to call the class.
 void check_estimator(nb::handle estimator) {
+    if (is_wrapped(estimator)) {
+        const std::string kind = type_kind(estimator);
+        throw core::UserError(
+            std::format("a{} {} is a model already.", article(kind), kind),
+            "A model is wrapped once, and its settings are read-only.",
+            "wrap its estimator again to change them: sq.Model(m.estimator, feed=...).");
+    }
+    const bool is_class = PyType_Check(estimator.ptr()) != 0;
     std::string lacks;
     for (const char *const method : {"fit", "predict"}) {
         if (!has_method(estimator, method)) {
@@ -74,78 +89,49 @@ void check_estimator(nb::handle estimator) {
         }
     }
     if (!lacks.empty()) {
-        const std::string kind = type_kind(estimator);
-        throw core::UserError(
-            std::format("a{} {} is not a model: it has {}.", article(kind), kind, lacks),
-            "A model needs fit(X, y) and predict(X), as scikit-learn's do.",
-            "pass a model, such as sklearn.linear_model.LogisticRegression().");
+        const std::string kind = is_class ? class_name(estimator) : type_kind(estimator);
+        const std::string shown = is_class ? std::format("the class {}", kind)
+                                           : std::format("a{} {}", article(kind), kind);
+        throw core::UserError(std::format("{} is not a model: it has {}.", shown, lacks),
+                              "A model needs fit(X, y) and predict(X), as scikit-learn's do.",
+                              "pass a model, such as sklearn.linear_model.LogisticRegression().");
     }
-    if (PyType_Check(estimator.ptr()) != 0) {
-        const std::string name = printable(nb::getattr(estimator, "__name__"));
+    if (is_class) {
+        const std::string name = class_name(estimator);
         throw core::UserError(std::format("{} is a class, not a model.", name),
                               "A model is an object made from its class, which holds its settings.",
                               std::format("call it: {}().", name));
     }
 }
 
-/// Return an int's value as a double, an infinity of its sign when it is too
-/// large for one.
-/// @param value An int.
-/// @return The value.
-double int_value(nb::handle value) {
-    const double number = PyLong_AsDouble(value.ptr());
-    if (PyErr_Occurred() == nullptr) {
-        return number;
-    }
-    if (!PyErr_ExceptionMatches(PyExc_OverflowError)) {
-        throw nb::python_error();
-    }
-    PyErr_Clear();
-    constexpr double infinity = std::numeric_limits<double>::infinity();
-    return value < nb::int_(0) ? -infinity : infinity;
-}
-
-/// Return the int a value stands for by its `__index__`, as numpy's whole
-/// numbers do.
-/// @param value The value.
-/// @return The int; nothing when it stands for none.
-std::optional<nb::object> index_of(nb::handle value) {
-    if (PyIndex_Check(value.ptr()) == 0) {
-        return std::nullopt;
-    }
-    nb::object index = nb::steal(PyNumber_Index(value.ptr()));
-    if (!index.is_valid()) {
-        // An array of several numbers: no number.
-        if (!PyErr_ExceptionMatches(PyExc_TypeError)) {
-            throw nb::python_error();
-        }
-        PyErr_Clear();
-        return std::nullopt;
-    }
-    return index;
-}
-
 /// Return a setting of the stream as the engine reads it.
 /// @param value The value given; it must outlive the result.
-/// @return Its classification: a whole number only for an int that is no
-///         bool, as the setting must be one.
+/// @return Its classification: a bool for Python's and numpy's, as a step's
+///         `keep`; a whole number for Python's int alone, so numpy's are
+///         refused.
 feed::Setting setting_of(nb::handle value) {
     using Is = feed::Setting::Is;
-    feed::Setting out{.is = Is::other, .number = 0.0, .repr = [value] { return repr_text(value); }};
+    feed::Setting out{.is = Is::other, .number = 0.0, .wide = false, .repr = [value] {
+                          return repr_text(value);
+                      }};
     if (value.is_none()) {
         out.is = Is::none;
     } else if (is_bool(value)) {
-        out.is = Is::number;
+        out.is = Is::boolean;
         out.number = nb::cast<bool>(nb::bool_(value)) ? 1.0 : 0.0;
     } else if (nb::isinstance<nb::int_>(value)) {
         out.is = Is::whole;
-        out.number = int_value(value);
+        int past = 0; // which way it is past 64 bits, if it is
+        const long long whole = PyLong_AsLongLongAndOverflow(value.ptr(), &past);
+        if (PyErr_Occurred() != nullptr) {
+            throw nb::python_error();
+        }
+        out.wide = past != 0;
+        out.number =
+            out.wide ? past * std::numeric_limits<double>::infinity() : static_cast<double>(whole);
     } else if (nb::isinstance<nb::float_>(value)) {
         out.is = Is::number;
         out.number = PyFloat_AsDouble(value.ptr());
-    } else if (const auto index = index_of(value)) {
-        out.is = Is::number;
-        out.number = int_value(*index);
     }
     return out;
 }
@@ -231,10 +217,12 @@ bool is_learned_name(nb::handle name) {
 /// its `__sklearn_is_fitted__()` when it has one (scikit-learn, LightGBM),
 /// else its `is_fitted()` (CatBoost), else whether it has a public attribute
 /// ending in `_`.
-/// @param estimator The model itself, not the `sq.Model` around it.
+/// @param object The model, or the `sq.Model` around it.
 /// @return True when it is trained.
-bool is_trained(nb::handle estimator) {
+bool is_trained(nb::handle object) {
     return guarded([&] {
+        const nb::object estimator =
+            is_wrapped(object) ? nb::object(object.attr("estimator")) : nb::borrow(object);
         for (const char *const method : {"__sklearn_is_fitted__", "is_fitted"}) {
             const nb::object check = attribute_or_none(estimator, method);
             if (nb::isinstance<nb::callable>(check)) {
@@ -252,6 +240,20 @@ bool is_trained(nb::handle estimator) {
         }
         return false;
     });
+}
+
+/// Return a model's settings, its nested models' left inside them.
+/// @param get_params Its `get_params`.
+/// @return What it gives, asked with `deep=False` when it takes it.
+nb::object settings_from(const nb::object &get_params) {
+    try {
+        return get_params(nb::arg("deep") = false);
+    } catch (const nb::python_error &error) {
+        if (!error.matches(PyExc_TypeError)) {
+            throw;
+        }
+    }
+    return get_params(); // one that takes no `deep`
 }
 
 /// The names a model's settings or a dict's values are held under.
@@ -310,10 +312,37 @@ public:
         if (!built.is_valid()) {
             throw nb::python_error();
         }
+        check_kept(built, *names_);
         return built;
     }
 
 private:
+    /// Refuse a new model that does not hold the very settings it was built
+    /// from, as scikit-learn's `clone`: it would differ from the original.
+    /// @param built The new model.
+    /// @param names The names of the settings it was built from.
+    /// @throws core::UserError Naming the class and the setting.
+    void check_kept(const nb::object &built, const Names &names) const {
+        nb::dict kept;
+        for (const auto &[name, value] :
+             pairs_of(settings_from(built.attr("get_params")).attr("items")())) {
+            kept[name] = value;
+        }
+        for (std::size_t i = 0; i < copies_.size(); ++i) {
+            const nb::object &name = names.at(i);
+            if (kept.contains(name) && nb::object(kept[name]).is(copies_.at(i))) {
+                continue;
+            }
+            const std::string kind = type_kind(built);
+            throw core::UserError(
+                std::format("a{} {} cannot be copied: its constructor does not keep the setting "
+                            "{} as given.",
+                            article(kind), kind, repr_text(name)),
+                "A copy is built from a model's settings, so it would differ from the model.",
+                std::format("store {} unchanged in {}.__init__.", printable(nb::str(name)), kind));
+        }
+    }
+
     nb::object original_;
     std::optional<Names> names_;
     std::vector<nb::object> held_;
@@ -367,16 +396,7 @@ std::optional<HalfCopied> opened(nb::handle value) {
     if (!nb::isinstance<nb::callable>(get_params)) {
         return std::nullopt;
     }
-    nb::object settings;
-    try {
-        settings = get_params(nb::arg("deep") = false);
-    } catch (const nb::python_error &error) {
-        if (!error.matches(PyExc_TypeError)) {
-            throw;
-        }
-        settings = get_params(); // one that takes no `deep`
-    }
-    return half_copied(value, settings);
+    return half_copied(value, settings_from(get_params));
 }
 
 /// What is being copied: each holds the next, the model itself first.
@@ -424,10 +444,25 @@ private:
     std::unordered_set<const void *> inside_;
 };
 
-/// Copy a model untrained, as scikit-learn's `clone`: built again from its
-/// settings, any model among them too, when it has `get_params`; copied by
-/// `copy.deepcopy` otherwise. Walked with a stack of its own, so models may
-/// nest to any depth.
+/// Copy a value the way it says itself, by `__sklearn_clone__`, which every
+/// estimator of scikit-learn's has: only it knows what else than its settings
+/// a copy keeps (what `set_output` chose, the metadata requested), and
+/// whether it stays trained (`FrozenEstimator`).
+/// @param value The value.
+/// @return The copy; not valid when it has no such method, or is a class.
+nb::object own_copy(nb::handle value) {
+    if (PyType_Check(value.ptr()) != 0) {
+        return {};
+    }
+    const nb::object clone = attribute_or_none(value, "__sklearn_clone__");
+    return nb::isinstance<nb::callable>(clone) ? clone() : nb::object();
+}
+
+/// Copy a model untrained, as scikit-learn's `clone`: its own way when it has
+/// one (`own_copy`), then to whatever depth that way goes; else built again
+/// from its settings, any model among them too, when it has `get_params`;
+/// else copied by `copy.deepcopy`. Walked with a stack of its own, so models
+/// that do not copy themselves may nest to any depth.
 /// @param estimator The model.
 /// @return The copy.
 /// @throws core::UserError When it, or something it holds, is nested in
@@ -446,11 +481,13 @@ nb::object untrained(nb::handle estimator) {
                 "here.",
                 "take it out of its own settings.");
         }
-        nb::object copy;
-        if (auto half = opened(value)) {
-            open.push(*std::move(half));
-        } else {
-            copy = deepcopy(value);
+        nb::object copy = own_copy(value);
+        if (!copy.is_valid()) {
+            if (auto half = opened(value)) {
+                open.push(*std::move(half));
+            } else {
+                copy = deepcopy(value);
+            }
         }
         copy = open.hand_on(std::move(copy));
         if (copy.is_valid()) {
@@ -460,17 +497,23 @@ nb::object untrained(nb::handle estimator) {
     }
 }
 
-/// Copy a `sq.Model`: its estimator untrained (`untrained`), its form and the
-/// stream's settings kept.
+/// Copy a `sq.Model`: its estimator untrained (`untrained`), everything else
+/// kept.
 /// @param model The model.
-/// @return A new `sq.Model`.
+/// @return A new one of the same class. No constructor is called, as a
+///         subclass's may take anything, so what else a subclass holds is
+///         shared with the original, as `copy.copy` shares it.
 nb::object copy_model(nb::handle model) {
     return guarded([&] {
-        nb::dict settings;
-        for (const char *const name : {"feed", "rows", "megabytes", "epochs", "shuffle", "seed"}) {
-            settings[name] = model.attr(name);
+        const nb::object estimator = untrained(model.attr("estimator"));
+        check_estimator(estimator); // its own way to copy may give anything
+        nb::object copied = nb::module_::import_("copy").attr("copy")(model);
+        // Past the frozen class's refusal: nobody else holds the copy yet.
+        if (PyObject_GenericSetAttr(copied.ptr(), nb::str("estimator").ptr(), estimator.ptr()) !=
+            0) {
+            throw nb::python_error();
         }
-        return model_type()(untrained(model.attr("estimator")), **settings);
+        return copied;
     });
 }
 
@@ -490,8 +533,8 @@ void add_models(nb::module_ &m) {
           "Return a model wrapped in Model; a Model as it is.");
     m.def("_is_model", &is_model, nb::arg("object").none(),
           "Say whether an object is a Model, or has fit and predict; neither is called.");
-    m.def("_is_trained", &is_trained, nb::arg("estimator").none(),
-          "Say whether a model is trained, by its own rule.");
+    m.def("_is_trained", &is_trained, nb::arg("object").none(),
+          "Say whether a model, or the one inside a Model, is trained, by its own rule.");
     m.def("_copy_model", &copy_model, nb::arg("model"),
           "Copy a Model with its settings, its estimator untrained.");
 }
