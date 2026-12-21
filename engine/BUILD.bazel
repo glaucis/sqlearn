@@ -288,6 +288,7 @@ sq_groups_manifest(
         "engine/src/bindings",
         "engine/src/compose",
         "engine/src/expr",
+        "engine/src/feed",
         "engine/src/session",
         "engine/src/step",
         "engine/src/steps",
