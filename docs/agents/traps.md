@@ -1,10 +1,10 @@
 ---
 type: note
-tags: [traps, dead-ends, build, ci, caches, bazel, duckdb, git]
-summary: "A running log of dead ends, gotchas and lessons from earlier sessions: the release tier and its caches, C++ and tooling traps, DuckDB behaviour, git/worktree and subagent pitfalls, and the move to Bazel."
-related: [docs/specs/archived/bazel.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/engine-compute-libraries.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, tests/engine/test_bound_types.py, engine/bazel/actions.bzl, HANDOFF.md]
-mdindex: [type=edb465, tags=5140c4, summary=5d33bd, related=53f14b, qmd=1874bf]
-qmd: {metadata: {type: note, tags: [traps, dead-ends, build, ci, caches, bazel, duckdb, git], archived: false}}
+tags: [traps, dead-ends, build, ci-cache, bazel, duckdb, git-worktrees, subagents]
+summary: "A running log of traps and dead ends from earlier sessions covering CI caches, builds, C++ tooling, DuckDB quirks, git/worktrees and subagent behaviour, moved out of HANDOFF.md, with a note that the pre-Bazel build parts are historical."
+related: [docs/specs/archived/bazel.md, docs/architecture/setup.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/engine-compute-libraries.md, HANDOFF.md, tests/engine/test_bound_types.py]
+mdindex: [type=edb465, tags=8da475, summary=188cf4, related=16a068, qmd=afd90f]
+qmd: {metadata: {type: note, tags: [traps, dead-ends, build, ci-cache, bazel, duckdb, git-worktrees, subagents], archived: false}}
 ---
 # Traps and dead ends
 

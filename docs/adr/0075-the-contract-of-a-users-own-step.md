@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [custom-steps, static-dynamic, step-contract, learn-apply, inspection, error-diagnosis, cpp-rewrite]
-summary: "Consolidates the contract for user-written steps: how they are classified static or dynamic, declared or inspected, how failures are located, and the extra declarations (keeps_inputs, copies_inputs, hooks, learned-value passing)."
-related: [docs/adr/0102-the-apis-names.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md, tests/public_api.txt]
-mdindex: [type=0fc814, tags=21db10, related=f2badc, qmd=2b1774, summary=a375fe]
-qmd: {metadata: {type: adr, tags: [custom-steps, static-dynamic, step-contract, learn-apply, inspection, error-diagnosis, cpp-rewrite], archived: false}}
+tags: [steps, user-defined, static-dynamic, contract, inspection, diagnosis, declarations]
+summary: "Consolidates the rules of the contract a user-written step must follow: static/dynamic declaration and inspection, learned values reaching to_apply, hooks, keeps_inputs/copies_inputs, and failure diagnosis, with later amendments."
+related: [docs/adr/0102-the-apis-names.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, docs/adr/archived/0019-custom-steps-and-failure-feedback.md, docs/adr/archived/0027-a-user-step-may-declare-itself-dynamic.md, docs/adr/archived/0028-a-step-returning-a-mapping-counts-as-dynamic.md, docs/adr/archived/0037-four-additions-to-the-step-contract.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/0035-names-of-generated-columns.md, docs/adr/0055-a-target-step-need-not-cross-fit.md]
+mdindex: [type=0fc814, tags=944cbf, related=c1ee17, qmd=5f86cb, summary=b853e9]
+qmd: {metadata: {type: adr, tags: [steps, user-defined, static-dynamic, contract, inspection, diagnosis, declarations], archived: false}}
 ---
 # 0075: The contract of a user's own step
 

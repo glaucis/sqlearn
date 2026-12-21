@@ -1,10 +1,9 @@
 ---
 type: spec
-tags: [sqlearn, cols, selectors, api-reference, autodoc, sphinx]
-summary: "API reference page for sq.cols, a callable singleton instance of the private _ColsGroup class used to select columns, documented via Sphinx autodoc directives."
-related: [docs/reference/index.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md]
-mdindex: [type=d4f02e, tags=fd773d, summary=644c86, related=97a786, qmd=16bdb5]
-qmd: {metadata: {type: spec, tags: [sqlearn, cols, selectors, api-reference, autodoc, sphinx], archived: false}}
+tags: [sqlearn, cols, selector, api-reference, autodoc]
+summary: "API reference page documenting the sq.cols column-selection helper, its private _ColsGroup class and call syntax, and the Selector object that step cols= arguments accept."
+mdindex: [type=d4f02e, tags=f286c7, summary=cb40ac, qmd=0a8bdb]
+qmd: {metadata: {type: spec, tags: [sqlearn, cols, selector, api-reference, autodoc], archived: false}}
 ---
 # sq.cols
 

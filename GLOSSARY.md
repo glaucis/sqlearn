@@ -1,8 +1,8 @@
 ---
 type: note
 tags: [glossary, terminology, sqlearn, duckdb, pipeline, engine, steps]
-summary: "A glossary defining the domain terms used in the sqlearn codebase and docs, such as recipe, data key, sign, selector, static and dynamic step, run, pass and native engine."
-mdindex: [type=edb465, tags=431b7c, summary=75ed95, qmd=31d185]
+summary: "Glossary defining sqlearn's domain terms such as steps, recipes, data keys, signs, the compositor, planner, inspection, and the native engine, as used in the code and docs."
+mdindex: [type=edb465, tags=431b7c, summary=6de8ad, qmd=31d185]
 qmd: {metadata: {type: note, tags: [glossary, terminology, sqlearn, duckdb, pipeline, engine, steps], archived: false}}
 ---
 # Glossary

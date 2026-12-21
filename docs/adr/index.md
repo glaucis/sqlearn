@@ -1,10 +1,10 @@
 ---
 type: note
-tags: [adr, index, decisions, sqlearn, duckdb, cpp, bazel, api]
-summary: "Index page listing every sqlearn architecture decision record by topic (tooling, execution, native C++ engine, API, models, numerics) plus an archive of superseded records."
-mdindex: [type=edb465, tags=52925f, summary=5fdd1d, related=2dbe50, qmd=f5af0b]
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0102-the-apis-names.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0077-the-search.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/archived/0012-static-and-dynamic-steps.md]
-qmd: {metadata: {type: note, tags: [adr, index, decisions, sqlearn, duckdb, cpp, bazel, api], archived: false}}
+tags: [adr, index, decisions, architecture, sqlearn, duckdb, api]
+summary: "Index of sqlearn's numbered architecture decision records, grouped by topic (tooling, execution, native engine, API, models, numerics) with an archive of superseded records."
+mdindex: [type=edb465, tags=f3bf8c, summary=b973b9, related=9466ed, qmd=4f2094]
+related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0077-the-search.md, docs/adr/0102-the-apis-names.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, docs/adr/0083-linux-and-windows-on-github-alone.md]
+qmd: {metadata: {type: note, tags: [adr, index, decisions, architecture, sqlearn, duckdb, api], archived: false}}
 ---
 
 # Decision records
