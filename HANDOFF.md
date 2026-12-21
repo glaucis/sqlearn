@@ -36,12 +36,9 @@ and Windows x64 have not run it; `just loop` passed on the three machines at
 - **Fixed on the way, wrong on GitHub's `main` until the push**: any sqlearn
   warning failed the user's call in IPython, the interactive Python, `python -c`
   and stdin (`e761b668`).
-- **Next: Part 2's plan** (the other forms and predicting), from the code as
-  built. It needs: a reader of N rows under `feed::take`; the run lock and the
-  thread's mark split, with a model's wording for the re-entry; the caller
-  giving `query::refuse` its fixes, and a Ctrl-C checked before it clears
-  DuckDB's flag; the read held by duckdb-python's `ConnectionClaim`; the proofs
-  the trial kept no output for (the plan's findings).
+- **Part 2 being built** on `g4-part-2` (the other forms and predicting):
+  `docs/plans/2026-12-21-native-engine-g4-part-2.md`, 6 tasks, its ticks say
+  where it stands.
 - **For Part 3**: `megabytes` times 1,000,000 must saturate; ADR 0104 takes the
   refusal of a repeated name, `sq.Model`'s departures (read-only attributes, a
   class refused, copies as scikit-learn's `clone`) and the known cases (a LIST
