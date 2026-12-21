@@ -120,6 +120,9 @@ A missing package is refused before anything runs, naming it and
   Anything else is refused before the query runs, naming the column, its type
   and an encoding step.
 - **The rows are in the query's order**, for the features and the target alike.
+  What C++ holds and DuckDB converts (the target, a batch) carries a row number
+  and is read back in its order: DuckDB may shuffle it when the user has set
+  `preserve_insertion_order = false` (the trial, T5).
 - **The size counted first may be wrong** by the time the query runs (a sample,
   a table written meanwhile): the matrix holds exactly the rows the query gave.
 - **The target** comes from the same query, never a second one, and arrives as
@@ -216,7 +219,9 @@ A missing package is refused before anything runs, naming it and
 - **G3's process-wide run lock is not held while the model's code runs**, so a
   long prediction blocks no other run, and a thread the model starts and joins
   cannot hang on it. Such a thread using the connection being read gets an
-  error, or makes the prediction fail with one: never a hang, never wrong rows.
+  error, or makes the prediction fail with one: never a deadlock, never wrong
+  rows. (A thread calling in a loop without a pause slows the read as it slows
+  any Python program: they share one interpreter lock.)
 - The model's own exception passes through unchanged. Whatever ends a run (an
   error, a refusal, Ctrl-C), the read is closed, the predictions table dropped
   and the connection usable. A Ctrl-C while DuckDB runs stops it, as in a learn.

@@ -147,8 +147,12 @@ the answers are the same on all three. Linux x64 and Windows x64 were not tried.
   - `struct Matrix { std::vector<double> values; std::size_t rows; std::size_t
     columns; };` — row-major, `values.size() == rows * columns`.
   - `struct Taken`: `Matrix features;` and
-    `duckdb::unique_ptr<duckdb::ColumnDataCollection> aside;`
-    — `aside` null when no column was asked aside.
+    `duckdb::unique_ptr<duckdb::ColumnDataCollection> aside;` — `aside` null
+    when no column was asked aside; else its columns, then `row_column`, a
+    BIGINT numbering the rows from 0 in the matrix's order.
+  - `inline constexpr std::string_view row_column = "__sqlearn_row";`,
+    lengthened with underscores while a column asked for has the name, ignoring
+    case; `Taken::row` holds the name used.
   - `void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
     std::span<const std::string> columns);`
   - `Taken take(duckdb::Connection &con, std::string_view sql,
@@ -192,6 +196,9 @@ encode it with a step (sq.encode.onehot()), hand the model text as categories
   - `a column set aside comes from the same run`: `random()` as both feature and
     aside (one subquery) → equal in every row.
   - `an ENUM set aside is text`.
+  - `the rows set aside are numbered as the matrix's`: with
+    `preserve_insertion_order = false` and 500,000 rows, each aside value equals
+    the feature of its row number; a column named `__sqlearn_row` is still read.
   - `a query DuckDB refuses while it runs is a UserError with its reason`.
 - [ ] **Step 2:** `tools/bin/bazel test --config=release
   //engine/tests/feed:all` → fails to build (no `feed.hpp`).
@@ -268,6 +275,9 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
     3,000,000 rows of one DOUBLE → `SqlearnError` naming `feed="stream"`.
   - `test_the_array_outlives_the_relation_and_the_session`: delete both,
     `_reset_session()`, `gc.collect()`, then write and read the array.
+  - `test_the_target_stays_beside_its_row_whatever_the_users_settings`:
+    `SET preserve_insertion_order = false`, 500,000 rows, the target equal to
+    the feature → equal in every row.
   - `test_a_ctrl_c_while_the_matrix_fills_leaves_the_connection_usable`: a child
     process, as `test_contract_interrupts.py` does.
   - `test_without_numpy_the_refusal_says_to_install_it`: a child with numpy
@@ -278,7 +288,8 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
 - [ ] **Step 2:** `just build local module`, then
   `tools/bin/bazel test //tests/library:test_feed` → fails (no `_hand_over`).
 - [ ] **Step 3: Implement**, the GIL released while DuckDB runs, the vector
-  handed to numpy through a capsule.
+      handed to numpy through a capsule; the rows set aside registered as the
+      trial's T2 chose and read with `ORDER BY` their row number, always (T5).
 - [ ] **Step 4:** the same → PASS.
 - [ ] **Step 5: Commit** `feat: prepared rows handed over as numpy (#82)`.
 
