@@ -24,9 +24,14 @@ rows name it. No other build folder is read:
   Bazel or is the system's (:data:`SYSTEM_LINK`);
 - on Linux, every static library and object the linker took from outside the
   build, read from its map (:data:`MAP`), lies in a row's paths: the compiler
-  adds its runtime to the link itself, and ``link.txt`` does not name it;
-- numpy's ``License-Expression``, the one runtime dependency's, is allowed
-  as a row's is.
+  adds its runtime to the link itself, and ``link.txt`` does not name it.
+
+sqlearn requires no package (ADR 0104), so these rows are every licence its
+runtime carries. This check reads no runtime package because there is none,
+which other tests hold: ``//engine/wheel:metadata_test``,
+``test_the_wheel_requires_nothing`` (tests/test_environment.py) and
+``test_a_wheel_that_needs_a_package_is_refused``
+(tests/validation/test__wheel.py).
 
 A licence term in :data:`ALLOWED_FOR` passes for the rows it names alone,
 as ADR 0066's amendments allow it, printed with the row on every run.
@@ -38,7 +43,6 @@ import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from importlib import metadata
 from pathlib import Path
 
 ALLOWED = frozenset(
@@ -56,26 +60,11 @@ ALLOWED = frozenset(
 )
 """ADR 0066's licences, as SPDX identifiers."""
 
-NUMPY = "numpy"
-"""The name :data:`ALLOWED_FOR` gives numpy's own licence."""
-
 ALLOWED_FOR: dict[str, tuple[frozenset[str], str, str]] = {
     "Unicode-DFS-2015": (
         frozenset({"utf8proc"}),
         "Unicode's data licence counts as permissive (utf8proc's tables, "
         "utf8proc_data.c, inside DuckDB)",
-        "2026-11-24",
-    ),
-    "0BSD": (
-        frozenset({NUMPY}),
-        "allowed for numpy alone until numpy leaves the runtime (numpy "
-        "declares it for pythoncapi-compat)",
-        "2026-11-24",
-    ),
-    "CC0-1.0": (
-        frozenset({NUMPY}),
-        "allowed for numpy alone until numpy leaves the runtime (numpy "
-        "declares it for Highway's random-inl.h)",
         "2026-11-24",
     ),
     "GPL-3.0-or-later WITH GCC-exception-3.1": (
@@ -92,9 +81,9 @@ ALLOWED_FOR: dict[str, tuple[frozenset[str], str, str]] = {
     ),
 }
 """Terms outside :data:`ALLOWED` that ADR 0066's amendments (Tomas) allow for
-some rows alone: each with the rows (THIRD_PARTY.md's names, or :data:`NUMPY`)
-it passes for, the ruling and its date; it fails for any other, and is printed
-with its row on every run."""
+some rows alone: each with the rows (THIRD_PARTY.md's names) it passes for,
+the ruling and its date; it fails for any other, and is printed with its row on
+every run."""
 
 XCODE = r"^/Applications/Xcode[^/]*\.app/"
 """An Xcode's folders: of /Applications an Xcode's ``.app`` alone, so a
@@ -370,18 +359,18 @@ def _allowed_for(name: str) -> frozenset[str]:
     return frozenset(t for t, (names, *_) in ALLOWED_FOR.items() if name in names)
 
 
-def _licence_problem(what: str, name: str, expression: str) -> str | None:
-    """Return the problem with `what`'s licence, or None when it is allowed;
-    `name` is the row the terms of :data:`ALLOWED_FOR` are scoped to."""
-    extra = _allowed_for(name)
+def _licence_problem(row: Row) -> str | None:
+    """Return the problem with `row`'s licence, or None when it is allowed,
+    by :data:`ALLOWED` or by :data:`ALLOWED_FOR` for this row."""
+    extra = _allowed_for(row.name)
     try:
-        if allowed_expression(expression, extra):
+        if allowed_expression(row.spdx, extra):
             return None
     except ValueError as error:
-        return f"{what}: {error}.\nFix: write its licence as an SPDX expression"
-    refused = sorted(_terms(expression) - ALLOWED - extra)
+        return f"{row.name}: {error}.\nFix: write its licence as an SPDX expression"
+    refused = sorted(_terms(row.spdx) - ALLOWED - extra)
     return (
-        f"{what} is under {expression}, and "
+        f"{row.name} is under {row.spdx}, and "
         f"{', '.join(refused)} is not a licence "
         "ADR 0066 allows (permissive and OSI-approved, never copyleft).\n"
         "Fix: leave the library out of the build, or take the permissive "
@@ -521,15 +510,13 @@ def static_inputs(build: Path) -> set[str] | None:
     }
 
 
-def problems(repo: Path, numpy_expression: str | None) -> list[str]:
+def problems(repo: Path) -> list[str]:
     """Return every problem of THIRD_PARTY.md and NOTICE, one message each.
 
     Parameters
     ----------
     repo : Path
         The repository: its THIRD_PARTY.md, NOTICE and :data:`FACTS`.
-    numpy_expression : str or None
-        numpy's ``License-Expression``; None when its metadata has none.
 
     Returns
     -------
@@ -548,7 +535,7 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
             "just build local package"
         ]
     for row in table:
-        problem = _licence_problem(row.name, row.name, row.spdx)
+        problem = _licence_problem(row)
         if problem:
             found.append(problem)
         if (
@@ -604,18 +591,6 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
         )
     if sys.platform == "linux":
         found += _static_problems(facts, table)
-    if numpy_expression is None:
-        found.append(
-            "numpy (the runtime dependency) declares no License-Expression in "
-            "its metadata, so its licence cannot be checked.\nFix: pin a numpy "
-            "whose metadata declares one (numpy 2.3 and later do)"
-        )
-    else:
-        problem = _licence_problem(
-            "numpy (the runtime dependency)", NUMPY, numpy_expression
-        )
-        if problem:
-            found.append(problem)
     return found
 
 
@@ -638,12 +613,7 @@ def _static_problems(build: Path, table: Sequence[Row]) -> list[str]:
     ]
 
 
-def _numpy_expression() -> str | None:
-    """Return numpy's ``License-Expression``, or None when it has none."""
-    return metadata.metadata("numpy").get("License-Expression")
-
-
-def allowed_for_uses(table: Sequence[Row], numpy_expression: str | None) -> list[str]:
+def allowed_for_uses(table: Sequence[Row]) -> list[str]:
     """Return a line for each use of a term allowed for some rows alone: the
     term, the row using it, and the ruling that allows it.
 
@@ -651,23 +621,18 @@ def allowed_for_uses(table: Sequence[Row], numpy_expression: str | None) -> list
     ----------
     table : sequence of Row
         THIRD_PARTY.md's rows.
-    numpy_expression : str or None
-        numpy's ``License-Expression``.
 
     Returns
     -------
     list of str
         One line per term and row, for the terms that row may use.
     """
-    uses = [(row.name, row.spdx) for row in table]
-    if numpy_expression is not None:
-        uses.append((NUMPY, numpy_expression))
     lines = []
-    for name, expression in uses:
-        for term in sorted(_terms(expression) & _allowed_for(name)):
+    for row in table:
+        for term in sorted(_terms(row.spdx) & _allowed_for(row.name)):
             _, ruling, date = ALLOWED_FOR[term]
             lines.append(
-                f"licences: {term} passes for {name}, by ADR 0066 "
+                f"licences: {term} passes for {row.name}, by ADR 0066 "
                 f"(amended {date}): {ruling}"
             )
     return lines
@@ -688,11 +653,10 @@ def cli(argv: Sequence[str]) -> int:
     """
     del argv
     repo = Path.cwd()
-    expression = _numpy_expression()
     table = rows((repo / "THIRD_PARTY.md").read_text(encoding="utf-8"))
-    for line in allowed_for_uses(table, expression):
+    for line in allowed_for_uses(table):
         print(line)  # noqa: T201
-    found = problems(repo, expression)
+    found = problems(repo)
     for problem in found:
         print(problem, file=sys.stderr)  # noqa: T201
     if found:

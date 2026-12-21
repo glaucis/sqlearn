@@ -133,6 +133,26 @@ private:
 /// @param budget The memory budget, in bytes.
 void warn_over_half_once(std::uint64_t limit, std::uint64_t budget);
 
+/// What the memory check needs of a connection, read at one time.
+struct Room {
+    std::uint64_t budget = 0; ///< the memory budget, in bytes
+    std::uint64_t limit = 0;  ///< the connection's `memory_limit`, in bytes
+    bool users = false;       ///< whether the user passed the connection
+};
+
+/// Read the budget and a connection's limit, under the connection's lock; no
+/// Python code of the user's runs. The GIL must be held.
+/// @param con The connection the data is computed in.
+/// @return Them.
+[[nodiscard]] Room room_of(const std::shared_ptr<duckdb::DuckDBPyConnection> &con);
+
+/// Warn, once per process, when a connection is the user's and its limit is
+/// over half the budget (`warn_over_half_once`). It runs the user's own
+/// Python (a `showwarning`, a logging handler), which may run sqlearn: never
+/// call it while holding a lock, `RunLock` among them. The GIL must be held.
+/// @param room What `room_of` read of the connection.
+void warn_if_over_half(const Room &room);
+
 /// Refuse a call that runs sqlearn, or reaches its connection, made on a
 /// thread that is running sqlearn: a step's method calling it in the middle
 /// of a run (#126's G6). Called with the GIL held, before anything is
@@ -152,6 +172,34 @@ public:
     InsideRun &operator=(const InsideRun &) = delete;
     InsideRun &operator=(InsideRun &&) = delete;
     ~InsideRun();
+};
+
+/// Hold the lock every `learn`, `apply` and hand-over holds from its read to
+/// its last call on the session's connection: duckdb-python refuses a
+/// connection used by two threads at once instead of waiting, so sqlearn's
+/// own runs wait for each other here. It is waited for with the GIL
+/// released, so a thread holding the lock can always take the GIL back, and
+/// it marks the thread as running sqlearn (`InsideRun`). A step's method on
+/// the same thread asking for it again is refused first
+/// (`refuse_inside_run`), before anything is locked; another thread waits.
+/// Made and dropped with the GIL held. The user's Python run under it hangs
+/// when it waits for a thread that runs sqlearn, so a hand-over warns before
+/// it takes the lock. A Python function DuckDB calls in a run's own
+/// statement cannot be moved out and still runs under it.
+class RunLock {
+public:
+    /// Wait for the lock and take it.
+    /// @throws core::UserError On a thread inside a run.
+    RunLock();
+    RunLock(const RunLock &) = delete;
+    RunLock(RunLock &&) = delete;
+    RunLock &operator=(const RunLock &) = delete;
+    RunLock &operator=(RunLock &&) = delete;
+    ~RunLock();
+
+private:
+    std::unique_lock<std::mutex> lock_;
+    std::optional<InsideRun> inside_; // after the lock, so dropped before it
 };
 
 /// Mark the run's connection while it lives, so duckdb-python refuses this

@@ -2,7 +2,7 @@
 type: task
 tags: [pca, decomposition, numpy, gram-step, implementation-plan, duckdb, scikit-learn]
 summary: "Task-by-task implementation plan for adding sq.decompose.pca, learning PCA from a Gram matrix built in numpy over streamed DuckDB batches and applying it in SQL, with numpy becoming a runtime dependency."
-related: [docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/index.md, CLAUDE.md, pyproject.toml, tests/test_environment.py]
+related: [docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/index.md, CLAUDE.md, pyproject.toml, tests/test_environment.py]
 mdindex: [type=0ebb42, tags=605123, summary=e4073f, related=fac476, qmd=40e67d]
 qmd: {metadata: {type: task, tags: [pca, decomposition, numpy, gram-step, implementation-plan, duckdb, scikit-learn], archived: true}}
 ---

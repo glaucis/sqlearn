@@ -68,7 +68,6 @@
 #include <exception>
 #include <format>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -450,42 +449,6 @@ private:
     /// The names of the columns the step created at learn; shared by copies.
     std::shared_ptr<const compose::CreatedNames> created_;
 };
-
-/// Return the name of a value's type, for a message.
-/// @param value The value.
-/// @return `list`, `int`, ...
-std::string type_kind(nb::handle value) {
-    return printable(nb::getattr(value.type(), "__name__"));
-}
-
-/// Return what follows "a" before a type's name: "n" before a vowel ("an
-/// int"), else "".
-/// @param type The name.
-/// @return "n" or "".
-std::string_view article(std::string_view type) {
-    constexpr std::string_view vowels = "aeiouAEIOU";
-    return !type.empty() && vowels.contains(type.front()) ? "n" : "";
-}
-
-/// Read an attribute of a step's as Python's `getattr(step, name, None)`
-/// reads it (#126): an AttributeError is none; any other error, the user's
-/// interrupt included, is thrown as Python raised it, for the caller to
-/// name the step or let it stop. The GIL must be held.
-/// @param object The step.
-/// @param attribute The attribute.
-/// @return It, or none when it is missing.
-/// @throws nb::python_error What reading it raised, but an AttributeError.
-nb::object attribute_or_none(nb::handle object, const char *attribute) {
-    nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
-    if (!got.is_valid()) {
-        if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
-            throw nb::python_error();
-        }
-        PyErr_Clear();
-        return nb::none();
-    }
-    return got;
-}
 
 /// Return a step's name, as a pipeline names a step given alone: its
 /// `default_name()`, "step" for `sq.Step` itself (the old
@@ -1758,43 +1721,6 @@ template <class Work> auto placed(int position, const Work &work) -> decltype(wo
     }
 }
 
-/// The lock every `learn` and `apply` holds from its read to its last call
-/// on the session's connection: duckdb-python refuses a connection used by
-/// two threads at once instead of waiting, so sqlearn's own runs wait for
-/// each other here. The same thread never asks twice: a step's method
-/// asking is refused before it (`refuse_inside_run`).
-/// @return The process's one lock.
-std::mutex &runs() {
-    static std::mutex lock;
-    return lock;
-}
-
-/// Hold `runs()`, waited for with the GIL released, so a thread holding the
-/// lock can always take the GIL back, and mark the thread as running sqlearn
-/// (`InsideRun`). A step's method on the same thread asking for it again is
-/// refused first (`refuse_inside_run`), before anything is locked; another
-/// thread waits. Made and dropped with the GIL held.
-class RunLock {
-public:
-    RunLock() : lock_(runs(), std::defer_lock) {
-        refuse_inside_run();
-        {
-            const nb::gil_scoped_release release;
-            lock_.lock();
-        }
-        inside_.emplace();
-    }
-    RunLock(const RunLock &) = delete;
-    RunLock(RunLock &&) = delete;
-    RunLock &operator=(const RunLock &) = delete;
-    RunLock &operator=(RunLock &&) = delete;
-    ~RunLock() = default;
-
-private:
-    std::unique_lock<std::mutex> lock_;
-    std::optional<InsideRun> inside_; // after the lock, so dropped before it
-};
-
 /// Run work that calls a step's own code outside its methods (its name, its
 /// declarations, its attributes read), so that a call to sqlearn it made and
 /// that was refused is the error raised, whatever the code made of it (an
@@ -2439,33 +2365,6 @@ void put_back(const nb::list &steps, const std::vector<nb::object> &previous) {
     }
 }
 
-/// Run `work`, a run of sqlearn's statements: when a Ctrl-C came while it
-/// ran and it failed, raise the user's interrupt in place of its failure,
-/// whatever DuckDB's error says; the user's interrupt raised by a step's
-/// own code passes unchanged (#126, #130). The GIL must be held on return.
-/// @param watch The run's watcher.
-/// @param work The run.
-/// @return What `work` returns.
-template <class Work>
-auto watching(const InterruptWatch &watch, const Work &work) -> decltype(work()) {
-    try {
-        return work();
-    } catch (const core::Stop &) {
-        throw;
-    } catch (const nb::python_error &error) {
-        // The user's interrupt already raised keeps its traceback.
-        if (watch.tripped() && !error.matches(PyExc_KeyboardInterrupt)) {
-            watch.raise();
-        }
-        throw;
-    } catch (...) {
-        if (watch.tripped()) {
-            watch.raise();
-        }
-        throw;
-    }
-}
-
 /// Learn a chain of steps from data, in as few runs as the planner allows,
 /// and keep what each learned on it.
 /// @param steps The steps, in order.
@@ -2758,25 +2657,16 @@ const std::array<Named, 4> &named_kinds() {
                     names));
 }
 
-/// Refuse an output kind whose library is not installed (the old `_library`):
-/// each module it needs is imported, so a missing one is found before a run.
+/// Refuse an output kind whose library is not installed (the old `_library`).
 /// The GIL must be held.
 /// @param named The kind.
 /// @throws core::UserError Naming the module and how to install it.
 void need_modules(const Named &named) {
     for (const auto module : named.modules) {
-        try {
-            (void)nb::module_::import_(std::string(module).c_str());
-        } catch (nb::python_error &error) {
-            if (!error.matches(PyExc_ModuleNotFoundError)) {
-                throw;
-            }
-            throw core::UserError(
-                std::format("out='{}' needs {}, which is not installed.", named.name, module),
-                std::format("DuckDB hands a result over as {} through {} itself.", named.name,
-                            module),
-                std::format("install it (uv add {}), or choose another output.", module));
-        }
+        need_module(
+            module, std::format("out='{}'", named.name),
+            std::format("DuckDB hands a result over as {} through {} itself.", named.name, module),
+            "output");
     }
 }
 

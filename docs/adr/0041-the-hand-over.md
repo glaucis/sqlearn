@@ -15,7 +15,9 @@ model and left every form but numpy for later. Amended by
 logic is the C++ library's, and the bindings only hand Python objects to it.
 Amended by [ADR 0073](0073-the-old-python-moves-to-old-python.md): the Python
 it names, such as `sqlearn._selectors.is_text`, is in `old_python/`, never
-run.
+run. Amended by [ADR 0104](0104-the-hand-overs-in-cpp.md) and §4.6 of
+[G4's spec](../specs/native-engine-g4-hand-overs.md): the estimate counts a
+numpy matrix's features once.
 
 ## Context
 
@@ -108,6 +110,12 @@ had nowhere to go but swap.
   process, that DuckDB and the hand-over together may exceed it (Ruling R22).
   Prediction batches are not checked (each is small); prediction's one whole
   fetch without pyarrow is.
+  **Amended (2026-12-21, G4):** for numpy and the stream a feature is no longer
+  counted twice with a mask: the matrix is filled straight from DuckDB's result,
+  so it is 8 bytes a value, once. A target is counted as above, with 8 bytes a
+  row for the row numbers kept beside it. See §4.6 of
+  [G4's spec](../specs/native-engine-g4-hand-overs.md) and
+  [ADR 0104](0104-the-hand-overs-in-cpp.md).
 
 ## Consequences
 

@@ -11,10 +11,10 @@ has DuckDB's official extensions loaded without the network (ADR 0006,
 0061).
 
 The wheel is installed one way, without uv or pip (`install`): a ``venv``
-of this Python, each member checked against the wheel's ``RECORD``, the
-dependencies' folders, each given by ``--site-packages``, named in a ``.pth``
-file; Bazel's ``//engine/wheel:wheel_test`` runs it so, where uv has neither
-its cache nor the network. On Linux the wheel is also tried in the manylinux
+of this Python, each member checked against the wheel's ``RECORD``, and
+nothing beside it, as sqlearn requires no package (ADR 0104); Bazel's
+``//engine/wheel:wheel_test`` runs it so, where uv has neither its cache nor
+the network. On Linux the wheel is also tried in the manylinux
 image (``validation/_manylinux.py``).
 """
 
@@ -30,7 +30,6 @@ import sysconfig
 import tempfile
 import venv
 import zipfile
-from collections.abc import Sequence
 from pathlib import Path
 
 NAME = re.compile(
@@ -48,13 +47,6 @@ WINDOWS = ("win_amd64", "win_arm64")
 """The Windows tags a release ships: 64-bit, x64 and arm64, never win32."""
 
 FIX = "Fix: build the wheel with just build local package, from a clean checkout"
-
-NOT_INSTALLED = (
-    "installed: not checked, no folder of its dependencies named.\n"
-    "Fix: name each before the wheel, --site-packages <folder> (as "
-    "//engine/wheel:wheel_test does): the wheel is installed without uv"
-)
-"""The answer to a call that names no folder of the wheel's dependencies."""
 
 SMOKE = """
 import sys
@@ -193,14 +185,13 @@ def _checked_members(archive: zipfile.ZipFile, wheel: Path) -> dict[str, bytes]:
     return members
 
 
-def install(wheel: Path, into: Path, site_packages: Sequence[Path]) -> Path:
+def install(wheel: Path, into: Path) -> Path:
     """Install `wheel` into a new environment at `into`, without uv or pip.
 
     The environment is a ``venv`` of this Python's base interpreter. Every
     member of the wheel is checked against its ``RECORD`` before anything is
-    written; then each is written into the environment's site-packages, and
-    ``sq_dependencies.pth`` there names `site_packages`, so the wheel's
-    dependencies are imported from where they already are.
+    written; then each is written into the environment's site-packages, where
+    nothing else is: sqlearn requires no package.
 
     Parameters
     ----------
@@ -208,8 +199,6 @@ def install(wheel: Path, into: Path, site_packages: Sequence[Path]) -> Path:
         The wheel.
     into : Path
         The environment's folder; it must not exist yet.
-    site_packages : sequence of Path
-        The folders the wheel's dependencies are imported from.
 
     Returns
     -------
@@ -242,18 +231,14 @@ def install(wheel: Path, into: Path, site_packages: Sequence[Path]) -> Path:
         path = site / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    (site / "sq_dependencies.pth").write_text(
-        "".join(f"{Path(folder).absolute()}\n" for folder in site_packages),
-        encoding="utf-8",
-    )
     return into / "bin" / "python"
 
 
-def _installed_smoke(wheel: Path, version: str, site_packages: list[Path]) -> list[str]:
+def _installed_smoke(wheel: Path, version: str) -> list[str]:
     """Install `wheel` with `install` and run `SMOKE` in it, isolated."""
     with tempfile.TemporaryDirectory() as scratch:
         try:
-            python = install(wheel, Path(scratch) / "env", site_packages)
+            python = install(wheel, Path(scratch) / "env")
         except ValueError as refused:
             return [f"installed: {line}" for line in str(refused).splitlines()]
         # An empty folder, and -I: nothing of the checkout or of the
@@ -352,10 +337,7 @@ def main(argv: list[str]) -> int:
     ----------
     argv : list of str
         ``[wheel]``, or ``["--assets", wheel, map, out]`` to write the
-        release's map and build line (`asset_stem`) into ``out``. Before the
-        wheel, ``--site-packages <folder>`` (once a folder) installs it with
-        `install`, those folders its dependencies': the one way it is
-        checked installed, so a wheel with none named is refused.
+        release's map and build line (`asset_stem`) into ``out``.
 
     Returns
     -------
@@ -364,10 +346,6 @@ def main(argv: list[str]) -> int:
     """
     if argv[:1] == ["--assets"] and len(argv) == 4:
         return _assets(Path(argv[1]), Path(argv[2]), Path(argv[3]))
-    site_packages = []
-    while argv[:1] == ["--site-packages"] and len(argv) > 2:
-        site_packages.append(Path(argv[1]))
-        argv = argv[2:]
     if len(argv) != 1:
         print("Fix: just build local package, or name a wheel's path")  # noqa: T201
         return 1
@@ -378,10 +356,7 @@ def main(argv: list[str]) -> int:
     if not findings:
         tags = NAME.match(wheel.name)
         version = tags["version"] if tags else ""
-        if not site_packages:
-            print(NOT_INSTALLED)  # noqa: T201
-            return 1
-        findings = _abi3audit(wheel) + _installed_smoke(wheel, version, site_packages)
+        findings = _abi3audit(wheel) + _installed_smoke(wheel, version)
     for finding in findings:
         print(finding)  # noqa: T201
     if findings:

@@ -3,8 +3,10 @@
 /// in its nanobind domain (NB_DOMAIN=duckdb, from _duckdb_dependencies), so
 /// DuckDB's connection type and exception translators serve it too.
 #include "bindings/expressions.hpp"
+#include "bindings/feed.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
+#include "bindings/models.hpp"
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
@@ -75,6 +77,27 @@ std::string repr_text(nb::handle value) {
     return printable(nb::repr(value));
 }
 
+std::string type_kind(nb::handle value) {
+    return printable(nb::getattr(value.type(), "__name__"));
+}
+
+std::string_view article(std::string_view type) {
+    constexpr std::string_view vowels = "aeiouAEIOU";
+    return !type.empty() && vowels.contains(type.front()) ? "n" : "";
+}
+
+nb::object attribute_or_none(nb::handle object, const char *attribute) {
+    nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
+    if (!got.is_valid()) {
+        if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            throw nb::python_error();
+        }
+        PyErr_Clear();
+        return nb::none();
+    }
+    return got;
+}
+
 nb::object cause_of(const std::exception &error) {
     // The nested errors walked in a loop, any depth (ADR 0098).
     const auto *nested = dynamic_cast<const std::nested_exception *>(&error);
@@ -94,6 +117,20 @@ nb::object cause_of(const std::exception &error) {
         }
     }
     return {};
+}
+
+void need_module(std::string_view module, std::string_view form, std::string why,
+                 std::string_view other) {
+    try {
+        (void)nb::module_::import_(std::string(module).c_str());
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_ModuleNotFoundError)) {
+            throw;
+        }
+        throw core::UserError(
+            std::format("{} needs {}, which is not installed.", form, module), std::move(why),
+            std::format("install it (uv add {}), or choose another {}.", module, other));
+    }
 }
 
 void raise_user(const std::string &message, const core::StepError *step, nb::handle cause) {
@@ -233,9 +270,11 @@ NB_MODULE(_native, m) {
     sq::bindings::add_agg(m);
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
+    sq::bindings::add_feed(m);
     sq::bindings::add_fn(m);
     sq::bindings::add_group(m);
     sq::bindings::add_inputs(m);
+    sq::bindings::add_models(m);
     sq::bindings::add_names(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);

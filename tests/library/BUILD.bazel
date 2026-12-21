@@ -3,7 +3,11 @@
 #   tools/bin/bazel test //tests/library:all
 
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+# The models from another library.
+_SCIKIT_LEARN = sq_on_our_platforms(["@sqlearn_pypi//scikit_learn"])
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
@@ -107,6 +111,12 @@ sq_pytest_files(
         "test_encode.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
         "test_errors.py": {"imports_sqlearn": True},
+        # The private hand-over crosses the engine's binding: sqlearn is
+        # imported; the session's reset and the child runs beside it.
+        "test_feed.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The functions cross the engine's binding: sqlearn is imported.
         "test_fn.py": {"imports_sqlearn": True},
         # The group helpers cross the engine's binding: sqlearn is imported.
@@ -117,6 +127,19 @@ sq_pytest_files(
         "test_impute.py": {"imports_sqlearn": True},
         # Running out of memory crosses the engine's binding: sqlearn is imported.
         "test_memory_steps.py": {"imports_sqlearn": True},
+        # A model's rules are the engine's: sqlearn is imported; the engine's
+        # private seams beside it; the models are scikit-learn's.
+        "test_model.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+            "deps": _SCIKIT_LEARN,
+        },
+        # sqlearn with no other package: imported in a child that blocks them;
+        # the child runs beside it.
+        "test_no_packages.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,

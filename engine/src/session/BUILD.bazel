@@ -103,6 +103,7 @@ cc_library(
         ":facts",
         "//engine/src/core:core_module",
         "//engine/src/memory:memory_module",
+        "//engine/src/query",
         "@duckdb_python//:duckdb_headers",
     ],
 )

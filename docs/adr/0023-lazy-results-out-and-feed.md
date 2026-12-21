@@ -2,7 +2,7 @@
 type: adr
 tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed]
 summary: "Decides that apply returns a lazy DuckDB relation by default, with out= choosing the output form (pandas, polars, numpy, arrow, or files) and feed= choosing the data form (numpy default, arrow table, arrow stream) handed to a model, carried by sq.Model."
-related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
+related: [docs/adr/0003-scikit-learn-style-api.md, docs/adr/0034-a-grouped-api.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0005-runtime-dependencies.md]
 mdindex: [type=0fc814, tags=0d71c3, summary=432fcb, related=83ba8a, qmd=e3bcb5]
 qmd: {metadata: {type: adr, tags: [api, lazy-evaluation, output-formats, duckdb, numpy, arrow, model-feed], archived: false}}
 ---
@@ -12,8 +12,9 @@ Status: accepted (2026-11-04). Departs from scikit-learn, whose `transform`
 returns a numpy array by default ([ADR 0003](0003-scikit-learn-style-api.md)).
 Amended by [ADR 0034](0034-a-grouped-api.md): `sq.out_parquet` and its kin
 are now `sq.out.parquet`, `sq.out.csv` and `sq.out.json`. Amended by
-[ADR 0057](0057-numpy-is-a-runtime-dependency.md): numpy is a runtime
-dependency beside `duckdb`.
+[ADR 0104](0104-the-hand-overs-in-cpp.md): sqlearn requires no package, so
+`feed="numpy"`, the default, needs numpy installed by the user, as `out="numpy"`
+does.
 
 ## Context
 
@@ -81,7 +82,7 @@ later.
 
 ## Consequences
 
-- sqlearn still depends only on `duckdb`.
+- sqlearn depends on no other package.
 - The slice uses only numpy, for scikit-learn's `LogisticRegression`; Arrow
   and batches are built after it
   ([issue #21](https://github.com/glaucis/sqlearn/issues/21)).

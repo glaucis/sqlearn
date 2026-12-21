@@ -7,7 +7,7 @@ kernelspec:
 type: guide
 tags: [pca, decompose, dimensionality-reduction, gram-step, whiten, n-components, duckdb, numpy]
 summary: "User guide to sq.decompose.pca: reducing columns via PCA, choosing n_components, whitening, how it learns streaming X^T X in numpy and applies in SQL, plus refusals and memory notes."
-related: [docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/benchmarks/gram-streaming.md]
+related: [docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/benchmarks/gram-streaming.md]
 mdindex: [type=83ca68, tags=0ea667, summary=c14777, related=d9b24e, qmd=f25189]
 qmd: {metadata: {type: guide, tags: [pca, decompose, dimensionality-reduction, gram-step, whiten, n-components, duckdb, numpy], archived: true}}
 ---

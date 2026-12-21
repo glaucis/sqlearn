@@ -5,7 +5,12 @@
 /// whatever DuckDB's error then says.
 #pragma once
 
+#include "core/error.hpp"
+
 #include "duckdb/main/client_context.hpp"
+
+#include <Python.h>
+#include <nanobind/nanobind.h>
 
 namespace sq::bindings {
 
@@ -43,6 +48,33 @@ private:
     duckdb::ClientContext *context_;
     bool watching_ = false;
 };
+
+/// Run `work`, a run of sqlearn's statements: when a Ctrl-C came while it
+/// ran and it failed, raise the user's interrupt in place of its failure,
+/// whatever DuckDB's error says; the user's interrupt raised by a step's
+/// own code passes unchanged (#126, #130). The GIL must be held on return.
+/// @param watch The run's watcher.
+/// @param work The run.
+/// @return What `work` returns.
+template <class Work>
+auto watching(const InterruptWatch &watch, const Work &work) -> decltype(work()) {
+    try {
+        return work();
+    } catch (const core::Stop &) {
+        throw;
+    } catch (const nanobind::python_error &error) {
+        // The user's interrupt already raised keeps its traceback.
+        if (watch.tripped() && !error.matches(PyExc_KeyboardInterrupt)) {
+            watch.raise();
+        }
+        throw;
+    } catch (...) {
+        if (watch.tripped()) {
+            watch.raise();
+        }
+        throw;
+    }
+}
 
 /// Put the watcher's SIGINT handler in place with no run watched and leave
 /// it there, as a SIGINT landing while a watcher ends could on Windows: a

@@ -113,7 +113,8 @@ def _numpy(python: str, arch: str) -> str:
 
 
 def _lock(names: list[str]) -> str:
-    """A lock where sqlearn needs numpy, which has the wheels of these names."""
+    """A lock where sqlearn needs a package, which ours does not (ADR 0104):
+    numpy, with the wheels of these names."""
     wheels = "".join(
         f'    {{ url = "https://files.example/{name}", '
         f'hash = "sha256:{hashlib.sha256(name.encode()).hexdigest()}" }},\n'
@@ -471,11 +472,18 @@ def test_a_place_has_one_image(text):
 @pytest.mark.parametrize("arch", ARCHES.values())
 def test_what_the_wheel_needs_is_the_locks(python, arch):
     """One wheel for each Python and processor, with the lock's SHA-256."""
-    text = (REPO / "uv.lock").read_text()
+    text = _lock(ALL)
     ((url, sha),) = _manylinux.locked(text, python, arch)
     assert url.rpartition("/")[2] == _numpy(python, arch)
     assert len(sha) == 64
     assert f'"{url}", hash = "sha256:{sha}"' in text
+
+
+def test_the_wheel_needs_nothing_of_our_lock():
+    """sqlearn requires no package (ADR 0104): uv.lock names none for it, and
+    nothing is fetched beside the wheel."""
+    text = (REPO / "uv.lock").read_text()
+    assert _manylinux.locked(text, "3.12", "x86_64") == []
 
 
 @pytest.mark.parametrize(

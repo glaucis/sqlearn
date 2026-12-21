@@ -2593,9 +2593,6 @@ wheels = [
 name = "sqlearn"
 source = { editable = "." }
 default-groups = ["build", "docs", "lint", "test"]
-dependencies = [
-    { name = "numpy" },
-]
 
 [package.dev-dependencies]
 build = [
@@ -2636,7 +2633,6 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", specifier = ">=2.5.4" }]
 
 [package.metadata.requires-dev]
 build = [{ name = "setuptools-scm", specifier = "==10.3.4" }]

@@ -22,12 +22,13 @@ registration), besides sqlearn's own."""
 
 
 def test_the_package_gives_only_the_bindings_names():
-    """sqlearn gives its version, Config, Impute, OneHot, Scale, Selector,
-    Step, agg, cols, errors, fn, get_config, out, scale, set_config and
-    version(), no more."""
+    """sqlearn gives its version, Config, Impute, Model, OneHot, Scale,
+    Selector, Step, agg, cols, encode, errors, fn, get_config, impute, out,
+    scale, set_config and version(), no more."""
     assert sq.__all__ == [
         "Config",
         "Impute",
+        "Model",
         "OneHot",
         "Scale",
         "Selector",

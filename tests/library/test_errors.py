@@ -1,7 +1,9 @@
 """The errors and warnings of sqlearn.errors, and the engine's user errors."""
 
 import platform
+import subprocess
 import sys
+import textwrap
 import warnings
 from typing import Any
 
@@ -131,3 +133,87 @@ def test_a_report_of_sqlearns_bug_names_the_running_versions() -> None:
     assert versions["sqlearn"] == sq.__version__
     assert versions["python"] == platform.python_version()
     assert versions["duckdb"].lstrip("v") == duckdb.__version__
+
+
+# A program for a child process: sqlearn's warning, then a line that proves the
+# call went on. The warning is made by the engine's own private hook.
+_WARNING_PROGRAM = textwrap.dedent(
+    """\
+    import _duckdb
+    from sqlearn import _native
+    engine = _native.load(_duckdb.__file__)
+    engine._warn_for_test("a default was used")
+    print("after")
+    """
+)
+
+
+def _child(
+    args: list[str], stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run a child Python with ``args`` and ``stdin``, its output captured."""
+    return subprocess.run(
+        [sys.executable, *args],
+        input=stdin,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def _assert_warned_and_went_on(done: subprocess.CompletedProcess[str]) -> None:
+    assert done.returncode == 0, done.stderr
+    assert "DefaultsUsedWarning: a default was used" in done.stderr
+    assert "ImportError" not in done.stderr
+    assert done.stdout == "after\n"
+
+
+def test_a_warning_reaches_a_program_given_with_dash_c():
+    """With no file for the caller, the warning is printed and the call goes
+    on. Break: ``module_globals`` passed to ``warn_explicit``: ImportError
+    ``'__main__' is not a built-in module``."""
+    _assert_warned_and_went_on(_child(["-c", _WARNING_PROGRAM]))
+
+
+def test_a_warning_reaches_a_program_read_from_stdin():
+    """The same for a program on standard input (and the interactive prompt)."""
+    _assert_warned_and_went_on(_child(["-"], stdin=_WARNING_PROGRAM))
+
+
+def test_a_warning_reaches_a_cell_run_with_ipythons_globals():
+    """A notebook's cell runs by ``exec`` in globals whose ``__spec__`` is
+    None and whose ``__loader__`` has no ``get_source``. Break:
+    ``module_globals`` passed: ValueError ``Module globals is missing a
+    __spec__.loader`` (Python 3.12 only warns of it, as a DeprecationWarning,
+    so the child makes that an error, as 3.14 does)."""
+    driver = textwrap.dedent(
+        f"""\
+        class Loader:
+            pass
+
+        cell = {_WARNING_PROGRAM!r}
+        namespace = {{"__name__": "__main__", "__spec__": None, "__loader__": Loader()}}
+        exec(compile(cell, "<ipython-input-1-abc>", "exec"), namespace)
+        """
+    )
+    _assert_warned_and_went_on(
+        _child(["-W", "error::DeprecationWarning", "-c", driver])
+    )
+
+
+def test_a_warning_from_a_script_shows_its_file_line_and_source(tmp_path):
+    """From a file the warning keeps the file, the line and the line's text."""
+    script = tmp_path / "user_script.py"
+    script.write_text(_WARNING_PROGRAM)
+    done = _child([str(script)])
+    _assert_warned_and_went_on(done)
+    assert f"{script}:4: DefaultsUsedWarning: a default was used" in done.stderr
+    assert '  engine._warn_for_test("a default was used")' in done.stderr
+
+
+def test_a_warning_is_raised_as_its_class_under_w_error():
+    """With ``-W error`` the call fails with the warning's own class."""
+    done = _child(["-W", "error", "-c", _WARNING_PROGRAM])
+    assert done.returncode == 1
+    assert "sqlearn.errors.DefaultsUsedWarning: a default was used" in done.stderr

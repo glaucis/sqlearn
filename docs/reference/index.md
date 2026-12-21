@@ -23,4 +23,5 @@ errors
 cols
 fn
 agg
+model
 ```

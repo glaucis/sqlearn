@@ -2,7 +2,7 @@
 type: adr
 tags: [duckdb, packaging, dependencies, native-engine, build, versioning, extensions]
 summary: "Decision that sqlearn bundles and ships its own pinned DuckDB build, installed as the `duckdb` module so Python and the C++ engine share one DuckDB, with the accepted cost that the official duckdb package cannot coexist."
-related: [docs/specs/native-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/sqlearn-complete-setup.md, docs/specs/archived/bazel.md]
+related: [docs/specs/native-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/sqlearn-complete-setup.md, docs/specs/archived/bazel.md]
 mdindex: [type=0fc814, tags=c8568a, summary=e0ee6e, related=906f1f, qmd=046af9]
 qmd: {metadata: {type: adr, tags: [duckdb, packaging, dependencies, native-engine, build, versioning, extensions], archived: false}}
 ---
@@ -12,15 +12,17 @@ Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [native engine spec](../specs/native-engine.md) (§3.2). Amends
 [ADR 0005](0005-runtime-dependencies.md),
 [ADR 0006](0006-local-and-offline.md) and
-[ADR 0057](0057-numpy-is-a-runtime-dependency.md). Revised before merging
-(2026-11-21), with the spec's revision: one DuckDB in the process, shared with
-the C++ library. Amended by the
+[ADR 0057](archived/0057-numpy-is-a-runtime-dependency.md). Revised before
+merging (2026-11-21), with the spec's revision: one DuckDB in the process,
+shared with the C++ library. Amended by the
 [Phase 1 spec](../specs/archived/native-engine-phase-1.md) (§3.3, 2026-11-23):
 one package. The wheel `sqlearn` holds `sqlearn/`, `duckdb/` and the `_duckdb`
 binary with sqlearn's C++ inside; the build generates the shipped
 `duckdb/_version.py` from DuckDB's own, with the pinned version. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): an
-upgrade's full run is on Tomas's word (below).
+upgrade's full run is on Tomas's word (below). Amended by
+[ADR 0104](0104-the-hand-overs-in-cpp.md) (2026-12-21): numpy has left the
+runtime dependencies, so the wheel requires no package.
 
 ## Context
 
@@ -110,8 +112,8 @@ Three other ways were weighed:
   2.0's repositories trusted with a publisher's own key, to be tested
   then).
 - **Runtime dependencies** (amends 0005 and 0057): sqlearn's DuckDB build
-  replaces `duckdb` from PyPI. numpy stays until the engine's linear algebra
-  (Phase 3), when ADR 0057 is decided again.
+  replaces `duckdb` from PyPI. numpy stayed until the hand-overs moved to C++:
+  since ADR 0104 sqlearn requires no package.
 
 ## One version for now, a list later
 

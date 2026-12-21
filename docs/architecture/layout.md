@@ -41,7 +41,13 @@ sqlearn/
                          memory budget's rules, no DuckDB, every
                          place; its test is tests/memory/); expr/ (the
                          expressions, DuckDB's own trees, no group:
-                         it needs DuckDB); session/ (sizes and the
+                         it needs DuckDB); feed/ (the hand-overs: a
+                         query's rows as a model's matrix, no group
+                         either; and a model's settings, which need
+                         no DuckDB, on every place); query/ (what
+                         the session's estimate and feed/ share
+                         about a bound query: whose failure it is, a
+                         column by name); session/ (sizes and the
                          memory limit as DuckDB reads them, no group
                          either); step/ (the step contract and the
                          learned values, no group either); compose/
@@ -52,9 +58,12 @@ sqlearn/
                          bindings/ (nanobind, built only in the
                          module)
     tests/               each group's Catch2 program, expr/'s,
-                         session/'s, step/'s, compose/'s and steps/'s
-                         (linked with DuckDB, not on Windows), the
-                         must-not-compile tests, the canaries
+                         feed/'s, session/'s, step/'s, compose/'s
+                         and steps/'s (linked with DuckDB, not on
+                         Windows; feed/'s settings and session/'s
+                         file facts are programs of their own, on
+                         every place), the must-not-compile tests,
+                         the canaries
     extension/           the sqlearn DuckDB extension, its SQL tests
                          in test/sql/
     fuzz/  bench/        the fuzz targets with their corpus; the

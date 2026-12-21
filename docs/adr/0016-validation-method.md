@@ -70,7 +70,7 @@ Pythons compare is not ruled.
 ## Consequences
 
 - The reference libraries are development dependencies only; at run time
-  sqlearn still needs only `duckdb` and `numpy` (ADR 0057).
+  sqlearn needs no package (ADR 0104).
 - Where a value is no better defined than its input, the measure is in ULPs
   of that value's perturbation scale, not of the value: the PCA runner
   (`validate_pca.py`) measures eigenvalues in ULPs of the largest, each

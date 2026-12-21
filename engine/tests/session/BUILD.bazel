@@ -161,9 +161,11 @@ sq_in_sanitize(
     visibility = ["//visibility:private"],
 )
 
+# Large: under the sanitizers the generated writes of #115 take most of 300 s
+# alone, and past it on a busy machine (481 s, 2026-12-21).
 sq_launched_test(
     name = "session_test_sanitized",
-    size = "medium",
+    size = "large",
     programs = [":test_session_sanitized"],
     run = ":test_session_sanitized",
     sanitized = True,

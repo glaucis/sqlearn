@@ -236,9 +236,8 @@ what was weighed and why it lost.
   package, which needs an exact version match and signing (DuckDB 2.0's
   repositories trusted with a publisher's own key, to be tested then).
 - **Runtime dependencies** (amends 0005 and 0057): sqlearn's DuckDB build
-  replaces `duckdb` from PyPI. numpy stays until the engine's linear algebra
-  (Phase 3), when ADR 0057 is decided again (Phase 3a's proposal is in
-  ADR 0089, for Tomas's word).
+  replaces `duckdb` from PyPI. numpy stayed until Phase 4's hand-overs: since
+  ADR 0104 (2026-12-21), which replaces 0057, sqlearn requires no package.
 - Considered:
   - The official DuckDB with the engine loaded into it. That needs signing
     (`allow_unsigned_extensions` can only be set when a database opens; the
@@ -542,9 +541,8 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
   - **3a**, small linear algebra: `sqlearn_eigh`, `sqlearn_cholesky`,
     `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
     [native-engine-phase-3a.md](native-engine-phase-3a.md), ADR 0089. Built;
-    its benchmark waits for Tomas's go-ahead. It proposes numpy's place
-    (ADR 0057): no library computation uses numpy, and the bindings'
-    hand-over to outside models decides the rest in Phase 4;
+    its benchmark waits for Tomas's go-ahead. No library computation uses numpy
+    since; Phase 4's hand-overs took it out of the required packages (ADR 0104);
   - **3b**, the normal, t, chi² and F distribution functions: 64
     `sqlearn_<d>_<kind>` functions (eight kinds, DOUBLE and FLOAT), every
     answer within 4 ULPs of mpmath's on five places, two corners ruled by

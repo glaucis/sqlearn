@@ -291,7 +291,8 @@ A page, `docs/benchmarks/linalg.md`, and its script under
   library computation uses numpy after this; it stays a runtime dependency
   only for what the bindings hand to outside models (ADR 0060), which the
   hand-over group (Phase 4) decides again. An "Amended by" line, no new rule
-  until then.
+  until then. Decided since (2026-12-21): sqlearn requires no package (ADR
+  0104, which replaces 0057).
 - ADR 0063: an "Amended by" line, 32-bit indices on both platforms.
 - `THIRD_PARTY.md`, `NOTICE` (LAPACK); `docs/architecture/libraries.md`;
   `docs/architecture/stores.md` if the build adds a folder.

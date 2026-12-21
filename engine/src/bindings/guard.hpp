@@ -50,6 +50,17 @@ namespace sq::bindings {
 /// @return The original, or none when nothing of Python's is nested.
 [[nodiscard]] nanobind::object cause_of(const std::exception &error);
 
+/// Refuse a form a result is handed over in whose library is not installed:
+/// the module is imported, so a missing one is found before a run. The GIL
+/// must be held.
+/// @param module The module it needs.
+/// @param form The form as the user wrote it: `out='numpy'`.
+/// @param why Why it needs the module.
+/// @param other What the user may choose instead: another "output".
+/// @throws core::UserError Naming the module and how to install it.
+void need_module(std::string_view module, std::string_view form, std::string why,
+                 std::string_view other);
+
 /// Return a Python str as UTF-8, every byte kept, a NUL included: the one
 /// way every binding reads a user's text. The GIL must be held.
 /// @param text The str.
@@ -73,6 +84,29 @@ namespace sq::bindings {
 /// @return Its repr, UTF-8.
 /// @throws nanobind::python_error When the value's `__repr__` raises.
 [[nodiscard]] std::string repr_text(nanobind::handle value);
+
+/// Return the name of a value's type, for a message. The GIL must be held.
+/// @param value The value.
+/// @return `list`, `int`, ...
+[[nodiscard]] std::string type_kind(nanobind::handle value);
+
+/// Return what follows "a" before a type's name: "n" before a vowel ("an
+/// int"), else "".
+/// @param type The name.
+/// @return "n" or "".
+[[nodiscard]] std::string_view article(std::string_view type);
+
+/// Read an attribute of a user's object as Python's
+/// `getattr(object, name, None)` reads it (#126): an AttributeError is none;
+/// any other error, the user's interrupt included, is thrown as Python raised
+/// it, where `nanobind::getattr` with a default would swallow it. The GIL
+/// must be held.
+/// @param object The object.
+/// @param attribute The attribute.
+/// @return It, or none when it is missing.
+/// @throws nanobind::python_error What reading it raised, but an
+///         AttributeError.
+[[nodiscard]] nanobind::object attribute_or_none(nanobind::handle object, const char *attribute);
 
 /// Run `body`, letting what Python and DuckDB raise pass as they are (a
 /// `core::Stop` raising again what it holds), and

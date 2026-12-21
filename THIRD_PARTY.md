@@ -30,14 +30,13 @@ took from outside the build (its map, `_duckdb.map`) lies in a library below;
 every licence is one ADR 0066 allows; every licence text that is a file has the
 SHA-256 the row's last column pins, so a text a submodule bump changed is read
 again, and the row's licence set to what it says, before the row passes (a web
-page's text has none to pin: a dash); and numpy, the one runtime dependency,
-declares licences it allows too (ADR 0066's amendment allows its 0BSD and
-CC0-1.0 for numpy alone). A digest pins the licence file alone: a licence stated
-only in a library's source headers (Redis's sds in HyperLogLog) is not covered
-by it. The paths are those of Bazel's facts of the module (`compiled.txt` and
-`link.txt`, `engine/bazel/licences.bzl`): `<build>` is Bazel's output folder,
-and a path holding `*` is a pattern for a directory outside the repository, such
-as the build environment's `site-packages`.
+page's text has none to pin: a dash). sqlearn requires no package (ADR 0104), so
+this table is all its runtime carries. A digest pins the licence file alone: a
+licence stated only in a library's source headers (Redis's sds in HyperLogLog)
+is not covered by it. The paths are those of Bazel's facts of the module
+(`compiled.txt` and `link.txt`, `engine/bazel/licences.bzl`): `<build>` is
+Bazel's output folder, and a path holding `*` is a pattern for a directory
+outside the repository, such as the build environment's `site-packages`.
 
 ## Compiled into the wheel
 

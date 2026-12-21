@@ -95,7 +95,7 @@ def test_both_metadata_hooks_write_the_wheels_metadata(backend, tmp_path):
         "Name: sqlearn",
         f"Version: {VERSION}",
     ]
-    assert "Requires-Dist: numpy>=2.5.4" in lines
+    assert [line for line in lines if line.startswith("Requires-Dist")] == []
 
 
 def test_nothing_is_required_to_build(backend):
@@ -212,8 +212,6 @@ def test_uv_sync_runs_the_backend_and_compiles_nothing(tmp_path):
             "--no-default-groups",
             "--group",
             "build",
-            "--no-install-package",
-            "numpy",
         ],
         cwd=REPO,
         env=env,

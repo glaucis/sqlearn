@@ -1,0 +1,271 @@
+/// @file
+/// The hand-over's matrix: the query wrapped in one that casts the features
+/// to DOUBLE, read as a stream, each chunk written into the rows appended,
+/// and the columns set aside copied beside a count of the rows.
+#include "feed/feed.hpp"
+
+#include "core/error.hpp"
+#include "memory/memory.hpp"
+#include "query/query.hpp"
+#include "select/select.hpp"
+
+#include "duckdb/common/allocator.hpp"
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"     // IWYU pragma: keep
+#include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
+#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/column/column_data_collection.hpp"
+#include "duckdb/common/types/column/column_data_collection_iterators.hpp" // IWYU pragma: keep
+#include "duckdb/common/types/column/column_data_scan_states.hpp"
+#include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/vector.hpp" // IWYU pragma: keep
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/common/vector/vector_iterator.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/query_result.hpp"
+#include "duckdb/main/query_result_stream.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
+// std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
+// counts it used, misc-include-cleaner does not.
+#include <memory> // IWYU pragma: keep
+#include <new>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace sq::feed {
+
+namespace {
+
+using query::Columns;
+using query::refuse;
+
+/// Bind the query that reads the data, without running it.
+/// @param con The connection.
+/// @param sql The query.
+/// @return Its columns.
+/// @throws core::UserError When DuckDB refuses the query.
+Columns columns_of(duckdb::Connection &con, std::string_view sql) {
+    return {con, sql, "DuckDB refused the query that reads the data."};
+}
+
+/// Refuse the columns a matrix of numbers cannot hold.
+/// @param data The query's columns.
+/// @param columns The features' names.
+/// @throws core::UserError For the first that is missing, whose name fits more
+///         than one, or that is no number.
+void refuse_not_numbers(const Columns &data, std::span<const std::string> columns) {
+    for (const std::string &column : columns) {
+        const duckdb::LogicalType &type = data.type_of(column);
+        const std::string shown = type.ToString();
+        if (!select::is_numeric(shown) && shown != "BOOLEAN") {
+            const bool is_text = select::is_text(
+                duckdb::StringUtil::Lower(duckdb::LogicalTypeIdToString(type.id())));
+            throw core::UserError(
+                std::format("column '{}' reaches the model as {}, not as a number.", column, shown),
+                "a numpy matrix holds numbers only.",
+                is_text ? "encode it with a step (sq.encode.onehot()), hand the model text as "
+                          "categories (feed=\"pandas\"), or leave it out of the data."
+                        : "cast it to a number, or leave it out of the data.");
+        }
+    }
+}
+
+/// Make room for the rows counted. Only a hint: at most as many as the
+/// machine's memory holds, and none when they cannot be had.
+/// @param values The matrix's values.
+/// @param rows The rows counted.
+/// @param columns The matrix's columns.
+void make_room(std::vector<double> &values, std::uint64_t rows, std::size_t columns) {
+    if (columns == 0) {
+        return;
+    }
+    const std::uint64_t most = memory::physical() / sizeof(double) / columns;
+    try {
+        values.reserve(static_cast<std::size_t>(std::min(rows, most)) * columns);
+        // NOLINTNEXTLINE(bugprone-empty-catch)
+    } catch (const std::bad_alloc &) {
+        // The rows that come make their own room.
+    }
+}
+
+/// Say whether a name is among others, ignoring case as DuckDB does.
+/// @param names The others.
+/// @param name The name.
+/// @return True when one of them is equal.
+bool holds(std::span<const std::string> names, const std::string &name) {
+    return std::ranges::any_of(names, [&name](const std::string &other) {
+        return duckdb::StringUtil::CIEquals(name, other);
+    });
+}
+
+/// Name the column of row numbers.
+/// @param columns The features' names.
+/// @param aside The names of the columns set aside.
+/// @return `row_column`, lengthened while one of them has it, ignoring case.
+std::string row_name(std::span<const std::string> columns, std::span<const std::string> aside) {
+    std::string name(row_column);
+    while (holds(columns, name) || holds(aside, name)) {
+        name += '_';
+    }
+    return name;
+}
+
+/// Append a chunk's first columns to the matrix, as its next rows.
+/// @param matrix The matrix; its columns are the chunk's first, DOUBLE.
+/// @param chunk The chunk.
+void append_rows(Matrix &matrix, const duckdb::DataChunk &chunk) {
+    const std::size_t first = matrix.values.size();
+    matrix.values.resize(first + (chunk.size() * matrix.columns));
+    for (std::size_t column = 0; column < matrix.columns; ++column) {
+        const auto source = chunk.data.at(column).Values<double>();
+        const duckdb::VectorValidityIterator validity(chunk.data.at(column));
+        std::size_t at = first + column;
+        for (std::size_t row = 0; row < chunk.size(); ++row) {
+            matrix.values.at(at) = validity.IsValid(row) ? source.GetValueUnsafe(row)
+                                                         : std::numeric_limits<double>::quiet_NaN();
+            at += matrix.columns;
+        }
+    }
+    matrix.rows += chunk.size();
+}
+
+/// The columns set aside, filled chunk by chunk in memory of their own.
+class Aside {
+public:
+    /// Make room for the columns after the features, and the rows' numbers.
+    /// @param types The query's types.
+    /// @param features How many of them are features, before the others.
+    Aside(const duckdb::vector<duckdb::LogicalType> &types, std::size_t features)
+        : features_(features) {
+        for (std::size_t at = features; at < types.size(); ++at) {
+            types_.push_back(types.at(at));
+        }
+        types_.push_back(duckdb::LogicalType::BIGINT);
+        rows_ = duckdb::make_uniq<duckdb::ColumnDataCollection>(
+            duckdb::Allocator::DefaultAllocator(), types_);
+        rows_->InitializeAppend(state_);
+    }
+
+    /// Append a chunk's columns after the features, numbering its rows on.
+    /// @param chunk The chunk.
+    void append(const duckdb::DataChunk &chunk) {
+        duckdb::DataChunk part;
+        part.InitializeEmpty(types_);
+        for (std::size_t at = features_; at < chunk.ColumnCount(); ++at) {
+            part.data.at(at - features_).Reference(chunk.data.at(at));
+        }
+        part.data.back().Sequence(static_cast<std::int64_t>(rows_->Count()), 1, chunk.size());
+        part.CheckCardinality(chunk.size());
+        rows_->Append(state_, part);
+    }
+
+    /// Give the rows up.
+    /// @return The collection.
+    duckdb::unique_ptr<duckdb::ColumnDataCollection> release() { return std::move(rows_); }
+
+private:
+    std::size_t features_;
+    duckdb::vector<duckdb::LogicalType> types_;
+    duckdb::unique_ptr<duckdb::ColumnDataCollection> rows_;
+    duckdb::ColumnDataAppendState state_;
+};
+
+/// Write the SELECT list of the query `take` runs.
+/// @param columns The features' names, each cast to DOUBLE.
+/// @param aside The names of the columns set aside.
+/// @param data The query's columns: an ENUM set aside is cast to VARCHAR.
+/// @return The list; a constant when nothing is asked, so the rows count.
+/// @throws core::UserError When a column is not in the data, or its name fits
+///         more than one.
+std::string items_of(std::span<const std::string> columns, std::span<const std::string> aside,
+                     const Columns &data) {
+    std::string items;
+    const auto add = [&items](const std::string &item) {
+        items += items.empty() ? "" : ", ";
+        items += item;
+    };
+    for (const std::string &column : columns) {
+        add(std::format("CAST({} AS DOUBLE)", data.item(column)));
+    }
+    for (const std::string &column : aside) {
+        const std::string item = data.item(column);
+        const bool is_enum = data.type_of(column).id() == duckdb::LogicalTypeId::ENUM;
+        add(is_enum ? std::format("CAST({} AS VARCHAR)", item) : item);
+    }
+    return items.empty() ? "0" : items;
+}
+
+} // namespace
+
+void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
+                        std::span<const std::string> columns) {
+    if (columns.empty()) {
+        return;
+    }
+    refuse_not_numbers(columns_of(con, sql), columns);
+}
+
+Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::string> columns,
+           std::span<const std::string> aside, std::uint64_t expected_rows) {
+    constexpr std::string_view failed = "DuckDB failed while it read the data for the model.";
+    const Columns data = columns_of(con, sql);
+    refuse_not_numbers(data, columns);
+
+    Taken taken;
+    taken.row = row_name(columns, aside);
+    taken.features.columns = columns.size();
+    make_room(taken.features.values, expected_rows, columns.size());
+
+    auto submitted =
+        con.Submit(std::format("SELECT {} FROM {}", items_of(columns, aside, data), data.from()));
+    if (submitted->HasError()) {
+        refuse(con, submitted->GetErrorObject(), std::string(failed));
+    }
+    duckdb::QueryResultStream<> stream(std::move(submitted));
+    std::optional<Aside> held;
+    if (!aside.empty()) {
+        held.emplace(stream.GetTypes(), columns.size());
+    }
+    while (const auto chunk = stream.Fetch()) {
+        append_rows(taken.features, *chunk);
+        if (held) {
+            held->append(*chunk);
+        }
+    }
+    if (stream.HasError()) {
+        refuse(con, stream.GetErrorObject(), std::string(failed));
+    }
+    if (held) {
+        taken.aside = held->release();
+    }
+    return taken;
+}
+
+void refuse_missing_target(const Taken &taken, std::string_view target) {
+    std::uint64_t missing = 0;
+    for (const auto &chunk : taken.aside->Chunks({0})) {
+        const duckdb::VectorValidityIterator validity(chunk.data.at(0));
+        for (std::size_t row = 0; row < chunk.size(); ++row) {
+            missing += validity.IsValid(row) ? 0 : 1;
+        }
+    }
+    if (missing > 0) {
+        throw core::UserError(
+            std::format("the target '{}' is missing in {} row(s).", target, missing),
+            "a model learns only from rows whose answer is known.",
+            "leave those rows out of the data passed to train.");
+    }
+}
+
+} // namespace sq::feed

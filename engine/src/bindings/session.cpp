@@ -322,6 +322,20 @@ void refuse_inside_run() {
         std::string(reentered_why), std::string(reentered_fix));
 }
 
+Room room_of(const PyConnection &con) {
+    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
+    return {.budget = memory::budget(session().memory(), memory::physical()),
+            .limit = session::memory_limit(*con->con.GetConnection().context),
+            .users = session().user_connection() == con};
+}
+
+void warn_if_over_half(const Room &room) {
+    // Read limits are rounded up a little: over_half has 1% of slack.
+    if (room.users && memory::over_half(room.limit, room.budget)) {
+        warn_over_half_once(room.limit, room.budget);
+    }
+}
+
 InsideRun::InsideRun() noexcept {
     run_state() = {.inside = true, .refused = false, .marked = run_state().marked};
 }
@@ -330,6 +344,28 @@ InsideRun::~InsideRun() {
     run_state().inside = false;
     run_state().refused = false;
 }
+
+namespace {
+
+/// Return the lock `RunLock` holds.
+/// @return The process's one lock.
+std::mutex &runs() {
+    static std::mutex lock;
+    return lock;
+}
+
+} // namespace
+
+RunLock::RunLock() : lock_(runs(), std::defer_lock) {
+    refuse_inside_run();
+    {
+        const nb::gil_scoped_release release;
+        lock_.lock();
+    }
+    inside_.emplace();
+}
+
+RunLock::~RunLock() = default;
 
 RunConnection::RunConnection(duckdb::DuckDBPyConnection &con)
     : scope_(std::make_unique<duckdb::engine::CallbackScope>(*con.con.GetConnection().context)) {
@@ -500,50 +536,34 @@ std::uint64_t memory_limit_of(const PyConnection &con) {
     });
 }
 
-/// Read a connection's `memory_limit` and the budget, and warn, once per
-/// process, when the connection is the user's and its limit is over half the
-/// budget.
-/// @param con The connection the data is computed in.
-/// @return The budget and the limit, in bytes.
-std::pair<std::uint64_t, std::uint64_t> budget_and_limit(const PyConnection &con) {
-    const auto budget = memory::budget(session().memory(), memory::physical());
-    std::uint64_t limit = 0;
-    {
-        const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        limit = session::memory_limit(*con->con.GetConnection().context);
-    }
-    // Read limits are rounded up a little: over_half has 1% of slack.
-    if (memory::over_half(limit, budget) && session().user_connection() == con) {
-        warn_over_half_once(limit, budget);
-    }
-    return {budget, limit};
-}
-
 /// Return the bytes a hand-over may hold on the session's connection.
 /// @return The budget less DuckDB's share, which counts as at most half.
 std::uint64_t memory_allowance() {
     return guarded([] {
         refuse_inside_run();
-        const auto [budget, limit] = budget_and_limit(session().connection());
-        return memory::allowance(budget, limit);
+        const auto room = room_of(session().connection());
+        warn_if_over_half(room);
+        return memory::allowance(room.budget, room.limit);
     });
 }
 
 /// Refuse a fetch that would not fit in memory.
 /// @param relation A `duckdb.DuckDBPyRelation` of the data to be fetched.
-/// @param columns The columns that will be fetched.
+/// @param columns The columns that will be fetched as features.
 /// @param feed The form fetched into.
+/// @param aside The columns set aside beside them, such as the target.
 /// @throws SqlearnError When the estimate is over the allowance.
 void memory_check(const nb::object &relation, const std::vector<std::string> &columns,
-                  const std::string &feed) {
+                  const std::string &feed, const std::vector<std::string> &aside) {
     guarded([&] {
         refuse_inside_run();
         const auto sql = nb::cast<std::string>(relation.attr("sql_query")());
         const auto con = session().connection();
-        const auto budget = budget_and_limit(con).first;
-        const bool users = session().user_connection() == con;
+        const auto room = room_of(con);
+        warn_if_over_half(room);
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        session::check(con->con.GetConnection(), sql, columns, feed, budget, users);
+        (void)session::check(con->con.GetConnection(), sql, columns, aside, feed, room.budget,
+                             room.users);
     });
 }
 
@@ -574,6 +594,7 @@ void add_session(nb::module_ &m) {
     m.def("_memory_allowance", &memory_allowance,
           "Return the bytes a hand-over may hold on the session's connection.");
     m.def("_memory_check", &memory_check, nb::arg("relation"), nb::arg("columns"), nb::arg("feed"),
+          nb::arg("aside") = std::vector<std::string>{},
           "Refuse a fetch of columns of a relation that would not fit in memory.");
 }
 
