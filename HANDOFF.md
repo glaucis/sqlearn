@@ -4,8 +4,10 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
-(#126) merged at `180395fb` (his "No. You merge"), not pushed (the push waits on
-his word); the branch `g3-part-4` kept until he says to delete it; `main` was
+(#126) merged at `180395fb` (his "No. You merge"), not pushed: his word given
+2026-12-21 ("Loop and push"), the loop stopped at his request after passing
+macOS and Linux arm64, the loop and the push left to a fresh session (Next up,
+item 0); the branch `g3-part-4` kept until he says to delete it; `main` was
 pushed with G3 Parts 1 to 3 at `ce1489a1` (Tomas, 2026-12-18: "after that merge
 all to main and push all"; GitHub green on the five places); the branches
 `g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
@@ -761,6 +763,19 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
+0. **Loop and push `main`** (his word, 2026-12-21: "Loop and push", then
+   "update handoff and then loop and push in fresh session"): `just loop`
+   (macOS, Linux arm64, Windows arm64; a run on 2026-12-21 passed macOS and
+   Linux arm64 for this content and was stopped at his request before
+   Windows), then `git push origin main`, then read every place's result of
+   the push's runs (`gh run list --branch main`), as the traps say; then close
+   #128 and #130 with a line each, and update this file. Checked by the
+   controlling session on `main` at `38bf02aa` before the push: every G3
+   plan ticked; `just check local all`, `just validate local preprocessing`
+   and `just verify local` passed; a probe through `sq.` confirmed the same
+   step twice refused, a step turning a learned value into text right, a
+   lying `static = True` refused, #128's refusal, a scaler applied twice
+   right, `~~cols('nope')` refused, a failed learn changing no step.
 1. **Look at `main`'s cache entries after a week**: the first Monday run by
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
