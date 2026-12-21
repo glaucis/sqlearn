@@ -449,7 +449,7 @@ TEST_CASE("a column set aside comes from the same run", "[feed]") {
     CHECK(f.run("SELECT nextval('s')")->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() == 10'001);
 }
 
-TEST_CASE("an ENUM set aside is text", "[feed]") {
+TEST_CASE("the columns set aside keep their types", "[feed]") {
     Fixture f;
     f.run("CREATE TYPE mood AS ENUM ('sad', 'ok')");
     const auto taken =
@@ -458,9 +458,9 @@ TEST_CASE("an ENUM set aside is text", "[feed]") {
     REQUIRE(taken.aside != nullptr);
     const auto &types = taken.aside->Types();
     REQUIRE(types.size() == 4);
-    CHECK(types.at(0) == duckdb::LogicalType::VARCHAR);
-    CHECK(types.at(1) == duckdb::LogicalType::VARCHAR);
-    // Any other type stays, and the rows' numbers come last.
+    CHECK(types.at(0).ToString() == "ENUM('sad', 'ok')");
+    CHECK(types.at(1).ToString() == "ENUM('sad', 'ok')");
+    // The rows' numbers come last.
     CHECK(types.at(2) == duckdb::LogicalType::DATE);
     CHECK(types.at(3) == duckdb::LogicalType::BIGINT);
     CHECK(taken.aside->GetValue(0, 0).ToString() == "ok");

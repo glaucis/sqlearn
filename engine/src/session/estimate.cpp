@@ -58,7 +58,8 @@ bool held_as_text(const duckdb::LogicalType &type) {
 duckdb::unique_ptr<duckdb::QueryResult> run(duckdb::Connection &con, const std::string &sql) {
     auto result = con.Query(sql);
     if (result->HasError()) {
-        query::refuse(con, result->GetErrorObject(), std::string(refused));
+        query::refuse(*con.context, result->GetErrorObject(), std::string(refused),
+                      query::memory_fixes);
     }
     return result;
 }
@@ -72,7 +73,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
         return {};
     }
     const bool matrix = feed == "numpy" || feed == "stream";
-    const query::Columns data(con, from_sql, std::string(refused));
+    const query::Columns data(con, from_sql, std::string(refused), query::memory_fixes);
     std::string select = "SELECT count(*)";
     // A number held once is a feature of a matrix; every other column is
     // counted twice, with a mask where the form has one.

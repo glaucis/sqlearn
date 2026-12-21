@@ -12,6 +12,8 @@
 #include <Python.h>
 #include <nanobind/nanobind.h>
 
+#include <type_traits>
+
 namespace sq::bindings {
 
 /// Watch SIGINT while a run's statements run on `context`, for as long as
@@ -73,6 +75,31 @@ auto watching(const InterruptWatch &watch, const Work &work) -> decltype(work())
             watch.raise();
         }
         throw;
+    }
+}
+
+/// Run `work`, a run of sqlearn's statements on a connection, as the user may
+/// stop it: a Ctrl-C that comes while it runs is raised as theirs, when it
+/// failed (`watching`) and when it ended as if none came: DuckDB forgets one
+/// that arrives between two statements. The GIL must be held.
+/// @param context The connection.
+/// @param work The run.
+/// @return What `work` returns.
+template <class Work>
+auto interruptibly(duckdb::ClientContext &context, const Work &work) -> decltype(work()) {
+    const InterruptWatch watch(context);
+    const auto check = [&watch] {
+        if (watch.tripped()) {
+            watch.raise();
+        }
+    };
+    if constexpr (std::is_void_v<decltype(work())>) {
+        watching(watch, work);
+        check();
+    } else {
+        auto done = watching(watch, work);
+        check();
+        return done;
     }
 }
 

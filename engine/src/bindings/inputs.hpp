@@ -18,7 +18,7 @@ class SourceHandle;
 
 namespace sq::bindings {
 
-class StreamCopy;
+class OwnedTable;
 
 /// An input read as a DuckDB relation on the session's connection, with its
 /// key and schema. It holds the registration of what it reads: dropping it
@@ -37,7 +37,7 @@ public:
     /// @param copy A stream's copy, or null when the input is read in place.
     Source(nanobind::object relation, nanobind::object key, nanobind::object schema,
            nanobind::object stable, nanobind::object origin,
-           std::shared_ptr<duckdb::SourceHandle> handle, std::unique_ptr<StreamCopy> copy);
+           std::shared_ptr<duckdb::SourceHandle> handle, std::unique_ptr<OwnedTable> copy);
     Source(const Source &) = delete;
     Source(Source &&) = delete;
     Source &operator=(const Source &) = delete;
@@ -69,7 +69,7 @@ private:
     // Last, so they are destroyed first: the name, or the copy, goes before
     // the relation that reads it.
     std::shared_ptr<duckdb::SourceHandle> handle_;
-    std::unique_ptr<StreamCopy> copy_;
+    std::unique_ptr<OwnedTable> copy_;
 };
 
 /// Read `data` in place, and key it when asked: a string or a path by what

@@ -18,6 +18,7 @@
 #include "core/expects.hpp"
 #include "expr/tree.hpp"
 #include "memory/memory.hpp"
+#include "query/query.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
 
@@ -1902,7 +1903,7 @@ run_statement(duckdb::Connection &con, duckdb::unique_ptr<duckdb::SelectStatemen
         // would read it as the user's interrupt.
         con.context->ClearInterrupt();
         if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
-            throw OutOfMemory({}, false, false, first_line(error));
+            throw OutOfMemory({}, false, false, query::first_line(error));
         }
         if (!diagnosable(error)) {
             throw core::UserError(

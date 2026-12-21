@@ -1,8 +1,8 @@
 ---
 type: adr
 tags: [licence, apache-2, dependencies, cla, trademark, open-source]
-summary: "Decision to license sqlearn under Apache-2.0, require permissively licensed runtime dependencies, protect the name by trademark, and require a CLA for outside contributors."
-mdindex: [type=0fc814, tags=d3780e, summary=d9ea37, related=974641, qmd=aa6050]
+summary: "Decides that sqlearn is licensed Apache-2.0, with any revenue coming from separate paid products, permissive-only runtime dependencies, trademark protection, a CLA for contributors, and credit requested but not required."
+mdindex: [type=0fc814, tags=d3780e, summary=318c68, qmd=aa6050, related=974641]
 related: [docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0005-runtime-dependencies.md, LICENSE, NOTICE]
 qmd: {metadata: {type: adr, tags: [licence, apache-2, dependencies, cla, trademark, open-source], archived: false}}
 ---

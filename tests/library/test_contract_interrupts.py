@@ -539,3 +539,34 @@ def test_a_steps_method_running_sqlearn_is_refused_naming_it():
         (-2.0, 10.0),
         (0.0, 30.0),
     ]
+
+
+@pytest.mark.parametrize("wrapped", [False, True], ids=["bare", "wrapped"])
+def test_a_steps_error_of_its_own_database_is_the_steps_failure(wrapped):
+    """A step that meets DuckDB's refusal on a database of its own did not run
+    sqlearn: what it raises, that refusal or its own exception from it, is its
+    failure, named with what it raised as the cause."""
+    own = duckdb.connect()
+    raised: list[Exception] = []
+
+    class Owning(Top):
+        """Leaves an `execute()` unfinished on a database of its own."""
+
+        def to_learn(self, x):
+            """Meet DuckDB's refusal there."""
+            own.execute("FROM range(10000000)").fetchone()
+            try:
+                own.sql("SELECT 1").fetchall()
+            except duckdb.ResourceInUseException as refusal:
+                if not wrapped:
+                    raised.append(refusal)
+                    raise
+                raised.append(ValueError("mine"))
+                raise raised[-1] from refusal
+            return super().to_learn(x)
+
+    error = assert_refused(
+        lambda: Owning(["a"]).learn(numbers()), step="step", position=1
+    )
+    assert "ran sqlearn" not in str(error), error
+    assert error.__cause__ is raised[-1]

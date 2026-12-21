@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [repository-layout, directory-structure, bazel, cpp-engine, duckdb, tests, docs, old-python]
-summary: "Describes the sqlearn repository's directory tree, the rationale for the layout, what never enters the repo, how tests mirror the root, and what folders arrive later."
+tags: [repository-layout, directory-structure, bazel, cpp, duckdb, tests, build]
+summary: "Describes the sqlearn repository's directory tree, the reasons behind its layout (src/, docs/, old_python/, mirrored tests), what never enters the repo, and what arrives later."
 related: [docs/specs/archived/foundation.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0025-results-stored-as-data-in-mirrored-folders.md, docs/architecture/testing.md]
-mdindex: [type=4ca303, tags=130894, summary=396ba7, related=94987f, qmd=0898e7]
-qmd: {metadata: {type: architecture, tags: [repository-layout, directory-structure, bazel, cpp-engine, duckdb, tests, docs, old-python], archived: false}}
+mdindex: [type=4ca303, tags=d126fa, summary=661b2e, related=94987f, qmd=5f8628]
+qmd: {metadata: {type: architecture, tags: [repository-layout, directory-structure, bazel, cpp, duckdb, tests, build], archived: false}}
 ---
 # The repository's layout
 
@@ -42,12 +42,15 @@ sqlearn/
                          place; its test is tests/memory/); expr/ (the
                          expressions, DuckDB's own trees, no group:
                          it needs DuckDB); feed/ (the hand-overs: a
-                         query's rows as a model's matrix, no group
+                         query's rows as a model's matrix, a model's
+                         predictions kept in a table, no group
                          either; and a model's settings, which need
                          no DuckDB, on every place); query/ (what
                          the session's estimate and feed/ share
                          about a bound query: whose failure it is, a
-                         column by name); session/ (sizes and the
+                         column by name; compose/ takes the first
+                         line of DuckDB's message from it); session/
+                         (sizes and the
                          memory limit as DuckDB reads them, no group
                          either); step/ (the step contract and the
                          learned values, no group either); compose/

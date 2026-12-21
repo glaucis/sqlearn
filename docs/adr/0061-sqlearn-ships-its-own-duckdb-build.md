@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [duckdb, packaging, dependencies, native-engine, build, versioning, extensions]
-summary: "Decision that sqlearn bundles and ships its own pinned DuckDB build, installed as the `duckdb` module so Python and the C++ engine share one DuckDB, with the accepted cost that the official duckdb package cannot coexist."
+tags: [duckdb, packaging, wheel, dependencies, native-engine, versioning, extensions]
+summary: "Decision that sqlearn bundles and ships its own pinned DuckDB build installed as the `duckdb` module, so the Python connection and the C++ engine share one DuckDB, at the accepted cost of not coexisting with the official package."
 related: [docs/specs/native-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/sqlearn-complete-setup.md, docs/specs/archived/bazel.md]
-mdindex: [type=0fc814, tags=c8568a, summary=e0ee6e, related=906f1f, qmd=046af9]
-qmd: {metadata: {type: adr, tags: [duckdb, packaging, dependencies, native-engine, build, versioning, extensions], archived: false}}
+mdindex: [type=0fc814, tags=245eb8, summary=fd081e, qmd=51f1d1, related=906f1f]
+qmd: {metadata: {type: adr, tags: [duckdb, packaging, wheel, dependencies, native-engine, versioning, extensions], archived: false}}
 ---
 # 0061: sqlearn ships its own DuckDB build
 

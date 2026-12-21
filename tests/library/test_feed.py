@@ -27,8 +27,12 @@ def relation(sql):
 
 
 def hand_over(sql, columns, target=None, **named):
-    """Hand the rows of a query over as numpy."""
-    return engine._hand_over(relation(sql), "numpy", columns, target, **named)
+    """Hand the rows of a query over as numpy, which has no categories."""
+    x, y, categories = engine._hand_over(
+        relation(sql), "numpy", columns, target, **named
+    )
+    assert categories == {}
+    return x, y
 
 
 def count_calls(name):
@@ -105,7 +109,7 @@ sys.modules["pandas"] = None
 con.execute("CREATE TYPE mood AS ENUM ('sad', 'ok')")
 rows = con.sql("SELECT i AS a, (CASE WHEN i = 1 THEN 'sad' ELSE 'ok' END)::mood AS y "
                "FROM range(3) r(i)")
-x, y = engine._hand_over(rows, "numpy", ["a"], "y")
+x, y, _ = engine._hand_over(rows, "numpy", ["a"], "y")
 import numpy
 assert type(y) is numpy.ndarray, type(y)
 assert y.dtype == object, y.dtype
@@ -159,7 +163,7 @@ def test_the_array_outlives_the_relation_and_the_session():
     """The arrays own their memory: the relation dropped and the session
     reset, they are read and written."""
     rows = relation("SELECT i AS a, i::VARCHAR AS y FROM range(100000) r(i)")
-    x, y = engine._hand_over(rows, "numpy", ["a"], "y")
+    x, y, _ = engine._hand_over(rows, "numpy", ["a"], "y")
     del rows
     engine._reset_session()
     gc.collect()
@@ -289,9 +293,9 @@ def show(*args, **kwargs):
     else:
         hand()
 warnings.showwarning = show
-x, y = engine._hand_over(own.sql("SELECT 3 AS a, 4 AS y"), "numpy", ["a"], "y")
+x, y, _ = engine._hand_over(own.sql("SELECT 3 AS a, 4 AS y"), "numpy", ["a"], "y")
 assert (x.tolist(), y.tolist()) == ([[3.0]], [4])
-assert [(x.tolist(), y.tolist()) for x, y in inner] == [([[1.0]], [2])]
+assert [(x.tolist(), y.tolist()) for x, y, _ in inner] == [([[1.0]], [2])]
 """
 
 
@@ -361,7 +365,7 @@ def test_two_threads_hand_over_one_after_the_other():
         try:
             barrier.wait()
             for _ in range(20):
-                x, y = engine._hand_over(rows[at], "numpy", ["a"], "y")
+                x, y, _ = engine._hand_over(rows[at], "numpy", ["a"], "y")
                 assert x.shape == (50000, 1)
                 assert y[0] == at * 1000000
                 np.testing.assert_array_equal(x[:, 0], y)
@@ -424,11 +428,12 @@ def test_a_feature_that_is_no_number_is_refused_before_the_query_runs():
     assert calls == []
 
 
-def test_a_form_not_built_yet_is_the_engines_error():
-    """Until Part 2 another form is no mistake of the user's: the caller
-    must not ask."""
-    with pytest.raises(InternalError, match="pandas"):
-        engine._hand_over(relation("SELECT 1 AS a"), "pandas", ["a"], None)
+@pytest.mark.parametrize("form", ["stream", "NumPy"])
+def test_a_form_never_handed_over_whole_is_the_engines_error(form):
+    """The stream is read in batches, and `sq.Model` has checked a form's
+    name, so asking for either is no mistake of the user's."""
+    with pytest.raises(InternalError, match=f"the hand-over was asked for '{form}'"):
+        engine._hand_over(relation("SELECT 1 AS a"), form, ["a"], None)
 
 
 # A real SIGINT, raised by DuckDB calling `stop` for the query's first row:
@@ -452,7 +457,7 @@ except KeyboardInterrupt:
 else:
     raise AssertionError("not interrupted")
 assert 0 < len(calls) < 1_000_000, len(calls)
-x, y = engine._hand_over(con.sql("SELECT 1 AS a, 2 AS y"), "numpy", ["a"], "y")
+x, y, _ = engine._hand_over(con.sql("SELECT 1 AS a, 2 AS y"), "numpy", ["a"], "y")
 assert (x.tolist(), y.tolist()) == ([[1.0]], [2])
 """
 

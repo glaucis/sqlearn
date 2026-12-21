@@ -153,35 +153,59 @@ struct Room {
 /// @param room What `room_of` read of the connection.
 void warn_if_over_half(const Room &room);
 
+/// Refuse a connection DuckDB refuses to run sqlearn's queries on: one holding
+/// the user's unfinished `execute()` result, which is left alone, one busy, or
+/// one whose transaction failed. Every run asks it once it has its turn. The
+/// GIL must be held, and the connection's own lock not.
+/// @param con The session's connection, a `duckdb.DuckDBPyConnection`.
+/// @throws core::UserError When it is refused so, with what to do.
+void refuse_busy(const nanobind::object &con);
+
 /// Refuse a call that runs sqlearn, or reaches its connection, made on a
 /// thread that is running sqlearn: a step's method calling it in the middle
-/// of a run (#126's G6). Called with the GIL held, before anything is
-/// locked or the connection touched; another thread passes (and waits for
-/// the run's lock, as before).
+/// of a run (#126's G6), or a model's while its rows are read, each named so.
+/// Called with the GIL held, before anything is locked or the connection
+/// touched; another thread passes (and waits for the run's lock, as before).
 /// @throws core::UserError On a thread inside a run; the refusal is
 ///     remembered for the run (`take_reentered`).
 void refuse_inside_run();
 
 /// Mark the calling thread as running sqlearn while it lives: one run a
-/// thread, made after `refuse_inside_run` passed, with the run's lock held.
+/// thread, made after `refuse_inside_run` passed. In a run the run's lock is
+/// held beside it (`RunLock`); while a model's code runs between two batches
+/// of its rows the mark is alone, and no lock is held. Dropped, it gives the
+/// thread back the mark it had before.
 class InsideRun {
 public:
+    /// Mark a run of sqlearn's, whose Python code is a step's.
     InsideRun() noexcept;
+    /// Mark a model's code, called between two batches.
+    /// @param method The model's method, as a refusal names it; it outlives
+    ///        the mark.
+    explicit InsideRun(std::string_view method) noexcept;
     InsideRun(const InsideRun &) = delete;
     InsideRun(InsideRun &&) = delete;
     InsideRun &operator=(const InsideRun &) = delete;
     InsideRun &operator=(InsideRun &&) = delete;
     ~InsideRun();
+
+private:
+    // The mark before this one.
+    bool outer_inside_;
+    bool outer_refused_;
+    std::string_view outer_model_;
 };
 
 /// Hold the lock every `learn`, `apply` and hand-over holds from its read to
 /// its last call on the session's connection: duckdb-python refuses a
 /// connection used by two threads at once instead of waiting, so sqlearn's
 /// own runs wait for each other here. It is waited for with the GIL
-/// released, so a thread holding the lock can always take the GIL back, and
-/// it marks the thread as running sqlearn (`InsideRun`). A step's method on
-/// the same thread asking for it again is refused first
-/// (`refuse_inside_run`), before anything is locked; another thread waits.
+/// released, so a thread holding the lock can always take the GIL back; a
+/// free one is taken with the GIL held, since a thread that lets go of it at
+/// every call of a loop starves the others of it. It marks the thread as
+/// running sqlearn (`InsideRun`). A step's method on the same thread asking for
+/// it again is refused first (`refuse_inside_run`), before anything is locked;
+/// another thread waits.
 /// Made and dropped with the GIL held. The user's Python run under it hangs
 /// when it waits for a thread that runs sqlearn, so a hand-over warns before
 /// it takes the lock. A Python function DuckDB calls in a run's own
@@ -216,6 +240,10 @@ public:
     /// Mark the connection.
     /// @param con The connection, open.
     explicit RunConnection(duckdb::DuckDBPyConnection &con);
+    /// Mark a connection claimed (`ConnectionClaim`), which duckdb-python
+    /// gives to nobody, its claimant included.
+    /// @param scope The scope of its context, which outlives it.
+    explicit RunConnection(std::unique_ptr<duckdb::engine::CallbackScope> scope) noexcept;
     RunConnection(const RunConnection &) = delete;
     RunConnection(RunConnection &&) = delete;
     RunConnection &operator=(const RunConnection &) = delete;
@@ -228,8 +256,12 @@ private:
 
 /// Return, and forget, whether a call made on this thread while it runs
 /// sqlearn was refused since last asked: by `refuse_inside_run`, or, while
-/// its connection is marked, by duckdb-python (`ResourceInUseException`,
-/// read by its type). The GIL must be held.
+/// its connection is marked, by duckdb-python (`ResourceInUseException`, but
+/// for one of a result left open, which is another connection's), or by
+/// sqlearn's own refusal of a busy connection (`refuse_busy`). DuckDB says
+/// "busy" alike of the run's connection and of another, so that one counts. An
+/// exception raised from any of them is its raiser's own, and does not. The GIL
+/// must be held.
 /// @param error What a step's method raised, or null when it returned.
 /// @return Whether it was.
 [[nodiscard]] bool take_reentered(const nanobind::python_error *error);
@@ -250,6 +282,15 @@ private:
 /// @param position Its position, from 1.
 /// @return The error, to throw.
 [[nodiscard]] core::StepError reentered_reading_error(std::string step, int position);
+
+/// Refuse a model whose code ran sqlearn, or let out duckdb-python's refusal
+/// of a busy connection, while its rows were read (`take_reentered`); any other
+/// outcome returns. Called on the model's thread, its marks still on, with the
+/// GIL held, and for an error while it is being handled: it is the cause.
+/// @param method The model's method, as the refusal names it.
+/// @param error What the method raised, or null when it returned.
+/// @throws core::UserError Naming the method.
+void refuse_models_reentry(std::string_view method, const nanobind::python_error *error);
 
 /// Refuse a run during which a call was refused on its thread that no step's
 /// method reported (one the code caught, outside `to_learn`, `to_apply` and

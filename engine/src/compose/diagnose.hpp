@@ -68,11 +68,6 @@ private:
     std::string duckdb_;
 };
 
-/// Return the first line of DuckDB's message.
-/// @param error DuckDB's error.
-/// @return Its first line.
-[[nodiscard]] std::string first_line(const duckdb::ErrorData &error);
-
 /// The versions a report of sqlearn's bug names: sqlearn's, DuckDB's and
 /// Python's. Never the data, nor anything learned from it.
 struct Versions {

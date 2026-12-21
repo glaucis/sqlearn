@@ -1,10 +1,10 @@
 ---
 type: spec
-tags: [linear-algebra, lapack, eigh, cholesky, duckdb, accuracy, performance, pca]
-summary: "Approved spec for Phase 3a of the native engine: four DuckDB SQL functions (sqlearn_eigh, sqlearn_cholesky, sqlearn_solve, sqlearn_inv) on LAPACK, with accuracy validation against mpmath and benchmarks against numpy."
-related: [docs/adr/0089-the-linear-algebra-functions.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order, THIRD_PARTY.md, NOTICE, docs/architecture/libraries.md, docs/architecture/stores.md, GLOSSARY.md, HANDOFF.md]
-mdindex: [type=d4f02e, tags=f64d41, summary=1c8b78, related=ad1977, qmd=1f8aa7]
-qmd: {metadata: {type: spec, tags: [linear-algebra, lapack, eigh, cholesky, duckdb, accuracy, performance, pca], archived: false}}
+tags: [linear-algebra, lapack, native-engine, duckdb, eigh, cholesky, pca, performance]
+summary: "Approved Phase 3a spec for the native engine: four DuckDB scalar functions (sqlearn_eigh, sqlearn_cholesky, sqlearn_solve, sqlearn_inv) built on LAPACK (Accelerate on macOS, OpenBLAS on Linux), with refusals, validation against mpmath, and a benchmark plan."
+related: [docs/specs/native-engine.md, docs/adr/0089-the-linear-algebra-functions.md, docs/architecture/engine-inventory.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/benchmarks/linalg.md, THIRD_PARTY.md, NOTICE, GLOSSARY.md, HANDOFF.md]
+mdindex: [type=d4f02e, tags=f0db63, summary=e96c38, related=7d76d6, qmd=989014]
+qmd: {metadata: {type: spec, tags: [linear-algebra, lapack, native-engine, duckdb, eigh, cholesky, pca, performance], archived: false}}
 ---
 # Native engine, Phase 3a: the linear algebra
 

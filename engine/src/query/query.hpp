@@ -1,36 +1,112 @@
 /// @file
 /// What the hand-over's two users of a query share (spec §4 of
-/// docs/specs/native-engine-g4-hand-overs.md): the session's estimate and the
-/// matrix of `feed` both look columns up in the bound query by the same rule,
-/// and both tell a failure of DuckDB's by whose it is by the same rule.
+/// docs/specs/native-engine-g4-hand-overs.md): the session's estimate and
+/// `feed` both look columns up in the bound query by the same rule, and both
+/// tell a failure of DuckDB's by whose it is by the same rule. The compositor
+/// takes the first line of DuckDB's message from here too.
 #pragma once
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 
+#include <array>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace sq::query {
 
+/// What the user may do when the rows handed over whole do not fit: what the
+/// size check and the matrix give `refuse`.
+inline constexpr std::array<std::string_view, 3> memory_fixes{
+    "give DuckDB more memory with sq.set_config(memory=...), or with SET memory_limit = '...' on "
+    "the connection passed to sq.set_config(connection=...)",
+    "hand over fewer rows or columns",
+    "use feed=\"stream\" on a model with partial_fit",
+};
+
+/// What the user may do when a batch does not fit: all but streaming, which a
+/// read in batches does already.
+inline constexpr auto batch_fixes = std::span(memory_fixes).first<2>();
+
+/// The words of a refusal that say what DuckDB was doing.
+struct Doing {
+    /// After "while": `reading the data for the model`.
+    std::string_view doing;
+    /// Why it ran out of memory, a sentence.
+    std::string_view too_small;
+};
+
+/// What the hand-over's queries do.
+inline constexpr Doing reading{
+    .doing = "reading the data for the model",
+    .too_small = "DuckDB's memory_limit is too small for the data and the query that makes it.",
+};
+
+/// What the user may do about any other failure of a query over their data.
+inline constexpr std::string_view data_fix =
+    "check the columns asked for, the data, and the query, view or file it comes from.";
+
+/// Return the line of DuckDB's error that says what failed, its first: an
+/// internal one carries a stack trace after it, one of memory pages of advice,
+/// and one of the data a piece of the query. Of a Python exception DuckDB met,
+/// which it gives as a traceback, it is the last: `ValueError: broken`.
+/// @param error DuckDB's error.
+/// @return The line.
+[[nodiscard]] std::string first_line(const duckdb::ErrorData &error);
+
+/// Raise what DuckDB failed with when it is not the data's: the user's
+/// interrupt, too little memory, or a bug. Any other error is the caller's to
+/// raise.
+/// @param error DuckDB's error.
+/// @param fixes What the user may do when DuckDB ran out of memory, at least
+///        one.
+/// @param words What DuckDB was doing.
+/// @throws duckdb::InterruptException When it is an interrupt.
+/// @throws core::Error When it is DuckDB's internal error.
+/// @throws core::UserError When DuckDB ran out of memory.
+void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std::string_view> fixes,
+                            const Doing &words = reading);
+
 /// Raise what DuckDB failed with as whose it is: the user's interrupt, too
 /// little memory, a bug, or the data's.
-/// @param con The connection it ran on. The task that finds an error stops
+/// @param context The connection it ran on. The task that finds an error stops
 ///        the others by the connection's interrupt flag, which a stream does
 ///        not clear, so it is cleared here, or the next read would take it
-///        for the user's interrupt.
+///        for the user's interrupt. An interrupt leaves the flag set: a
+///        caller reading in batches asks for the user's interrupt itself,
+///        between them, and clears the flag when it is done.
 /// @param error DuckDB's error.
 /// @param what What failed, for the data's error: the sentence that is the
 ///        error's message when it is neither of the others.
+/// @param fixes What the user may do when DuckDB ran out of memory, at least
+///        one, the caller's own: one already streaming is not told to stream.
+/// @param mend What the user may do otherwise.
 /// @throws duckdb::InterruptException When it is an interrupt.
 /// @throws core::Error When it is DuckDB's internal error.
 /// @throws core::UserError Otherwise, always.
-[[noreturn]] void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string what);
+[[noreturn]] void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error,
+                         std::string what, std::span<const std::string_view> fixes,
+                         std::string_view mend = data_fix);
+
+/// Raise what DuckDB failed with as the other does, touching no connection:
+/// for a failure of a query that has ended, whose connection may be running
+/// another's by now, and whose interrupt flag is then that one's.
+/// @param error DuckDB's error.
+/// @param what What failed, as the other takes it.
+/// @param fixes What the user may do when DuckDB ran out of memory.
+/// @param mend What the user may do otherwise.
+/// @throws duckdb::InterruptException When it is an interrupt.
+/// @throws core::Error When it is DuckDB's internal error.
+/// @throws core::UserError Otherwise, always.
+[[noreturn]] void refuse(const duckdb::ErrorData &error, std::string what,
+                         std::span<const std::string_view> fixes, std::string_view mend = data_fix);
 
 /// A query's columns, as the query itself gives them, and how a query wrapped
 /// around it reads them. The query is bound here and run by a later statement,
@@ -47,18 +123,23 @@ namespace sq::query {
 /// left, for a query with repeated names alone. In any query, a second
 /// column that arrives after the bind with a name asked for, ahead of the
 /// first, is read for it: DuckDB renames the later one, and nothing looks
-/// again.
+/// again. So is one that DuckDB renames to a name asked for: `v_1` is asked
+/// for, and a second `v` arrives ahead of it, which becomes `v_1`.
 class Columns {
 public:
     /// Bind a query, without running it.
     /// @param con The connection.
     /// @param sql The query, as `relation.sql_query()` gives one.
     /// @param what What failed when DuckDB refuses it, as `refuse` takes it.
+    /// @param fixes What the user may do when it runs out of memory, as `refuse`
+    ///        takes it.
+    /// @param mend What the user may do otherwise, as `refuse` takes it.
     /// @throws core::UserError When DuckDB refuses the query, or the data
     ///         changed between the two binds of one with repeated names.
     /// @throws core::Error When DuckDB fails with an internal error.
     /// @throws duckdb::InterruptException When the connection is interrupted.
-    Columns(duckdb::Connection &con, std::string_view sql, const std::string &what);
+    Columns(duckdb::Connection &con, std::string_view sql, const std::string &what,
+            std::span<const std::string_view> fixes, std::string_view mend = data_fix);
 
     /// Return the type of a column. It is looked up here, not by asking DuckDB
     /// for the name: a name the data lacks, DuckDB may find elsewhere (the

@@ -21,6 +21,7 @@ COUNTED = {
     "Output": "_live_outputs",
     "Selector": "_live_selectors",
     "Source": "_live_sources",
+    "_Predicted": "_live_predictions",
 }
 """Each type bound, by its Python name, and the hook that counts its live
 instances, which its leak test reads (tests/library/test_selectors.py)."""

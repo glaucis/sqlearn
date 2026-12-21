@@ -4,12 +4,17 @@
 /// into sqlearn's private database.
 #include "bindings/inputs.hpp"
 
+#include "session/session.hpp"
+
+// After the session's own header, which declares DuckDB's classes ahead (as
+// bindings/session.cpp).
 #include "bindings/guard.hpp"
+#include "bindings/owned_table.hpp"
 #include "bindings/session.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
+#include "feed/tables.hpp"
 #include "session/facts.hpp"
-#include "session/session.hpp"
 #include "session/signs.hpp"
 
 #include "duckdb/common/error_data.hpp"
@@ -18,10 +23,8 @@
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/unique_ptr.hpp"
-#include "duckdb/common/weak_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
-#include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
@@ -38,11 +41,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <format>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,142 +59,6 @@ namespace {
 /// How many sources are alive, for the test that none leaks.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::size_t> live_sources{0};
-
-/// The private in-memory database a stream is copied into, attached to the
-/// session's connection on first need (spec §4.2; G4's feed shares it).
-constexpr const char *feed_database = "__sqlearn_feed";
-
-/// How many streams were copied, which names each copy.
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::atomic<std::uint64_t> copies_made{0};
-
-/// A copy whose drop failed, dropped at the next `read` (the old `_drop_later`).
-struct PendingDrop {
-    /// The database the copy is in; expired once it is closed, with the copy.
-    duckdb::weak_ptr<duckdb::DatabaseInstance> database;
-    /// The copy's qualified name, each part quoted.
-    std::string table;
-};
-
-/// The copies to drop at the next `read`, under their own lock, which guards
-/// no Python object.
-struct PendingDrops {
-    std::mutex lock;
-    std::vector<PendingDrop> drops;
-};
-
-/// @return The process's one queue of copies to drop.
-PendingDrops &pending_drops() {
-    static PendingDrops instance;
-    return instance;
-}
-
-/// Drop a copy, on a connection of its own to the copy's database, so the
-/// drop never touches the session's connection, whatever query that
-/// connection is in the middle of. Called without the GIL.
-/// @param database The copy's database.
-/// @param table The copy's qualified name.
-/// @return Whether the copy is gone.
-bool drop_copy(duckdb::DatabaseInstance &database, const std::string &table) noexcept {
-    try {
-        duckdb::Connection con(database);
-        // Without IF EXISTS: a copy this connection cannot see is not gone.
-        return !con.Query("DROP TABLE " + table)->HasError();
-    } catch (...) {
-        return false;
-    }
-}
-
-/// Drop the copies whose drop failed, each tried once more, as the old
-/// `_release_pending`. Called with the GIL held and no lock.
-void drop_pending() {
-    std::vector<PendingDrop> drops;
-    {
-        auto &queue = pending_drops();
-        const std::lock_guard lock(queue.lock);
-        drops.swap(queue.drops);
-    }
-    for (const auto &drop : drops) {
-        const auto database = drop.database.lock();
-        if (!database) {
-            continue; // closed, and the copy with it
-        }
-        const nb::gil_scoped_release release;
-        (void)drop_copy(*database, drop.table);
-    }
-}
-
-} // namespace
-
-/// A stream's copy: a table of sqlearn's private database, dropped when the
-/// source holding it is, or queued for the next `read` when the drop fails.
-class StreamCopy {
-public:
-    /// Hold a copy made.
-    /// @param database The database it is in.
-    /// @param table Its qualified name, each part quoted.
-    StreamCopy(duckdb::weak_ptr<duckdb::DatabaseInstance> database, std::string table)
-        : database_(std::move(database)), table_(std::move(table)) {}
-    StreamCopy(const StreamCopy &) = delete;
-    StreamCopy(StreamCopy &&) = delete;
-    StreamCopy &operator=(const StreamCopy &) = delete;
-    StreamCopy &operator=(StreamCopy &&) = delete;
-
-    /// Drop the copy, with the GIL held, as Python drops its source.
-    ~StreamCopy() {
-        const auto database = database_.lock();
-        // A closed database took the copy with it; a finished interpreter
-        // leaves the in-memory copy to the process's end.
-        if (!database || Py_IsInitialized() == 0) {
-            return;
-        }
-        bool dropped = false;
-        {
-            const nb::gil_scoped_release release;
-            dropped = drop_copy(*database, table_);
-        }
-        if (!dropped) {
-            try {
-                auto &queue = pending_drops();
-                const std::lock_guard lock(queue.lock);
-                queue.drops.push_back({database_, table_});
-            } catch (...) { // NOLINT(bugprone-empty-catch): a destructor throws nothing
-            }
-        }
-    }
-
-    /// @return The copy's qualified name, each part quoted.
-    [[nodiscard]] const std::string &table() const noexcept { return table_; }
-
-private:
-    duckdb::weak_ptr<duckdb::DatabaseInstance> database_;
-    std::string table_;
-};
-
-namespace {
-
-/// Say whether `data` is an instance of a class of a module already loaded,
-/// looked up through `sys.modules` alone: nothing is imported, so a module the
-/// user never loaded classifies nothing.
-/// @param data The user's object.
-/// @param module The module's name.
-/// @param name The class's name in it.
-/// @return Whether `data` is an instance of it.
-bool is_instance_of_loaded(const nb::handle &data, const char *module, const char *name) {
-    const nb::dict modules = nb::borrow<nb::dict>(nb::module_::import_("sys").attr("modules"));
-    if (!modules.contains(module)) {
-        return false;
-    }
-    const nb::object type = nb::getattr(modules[module], name, nb::none());
-    if (type.is_none()) {
-        return false;
-    }
-    const int found = PyObject_IsInstance(data.ptr(), type.ptr());
-    if (found < 0) {
-        throw nb::python_error();
-    }
-    return found == 1;
-}
 
 /// Say whether `data` can be read only once, by what duckdb-python's
 /// classification names (`ClassifyArrowObject` and the scan's single-use
@@ -220,10 +85,9 @@ bool is_stream(const nb::handle &data) {
 /// @return The copy.
 /// @throws core::UserError When DuckDB cannot read the stream, as when it was
 ///         read already, with its reason.
-std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::string &registered,
+std::unique_ptr<OwnedTable> copy_stream(duckdb::Connection &con, const std::string &registered,
                                         const std::string &kind) {
-    const auto table = duckdb::SQLIdentifier::ToString(feed_database) + ".main." +
-                       duckdb::SQLIdentifier::ToString(std::format("stream_{}", ++copies_made));
+    const auto table = feed::new_feed_table("stream");
     auto &context = *con.context;
     // A copy made inside the user's transaction is seen by it alone, so the
     // drop, on a connection of its own, could never reach it.
@@ -239,15 +103,13 @@ std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::stri
     {
         // The copy reads every row: no Python object is touched meanwhile.
         const nb::gil_scoped_release release;
-        // READ_WRITE: a database opened read-only would attach it read-only.
-        auto result = con.Query(std::format("ATTACH IF NOT EXISTS ':memory:' AS {} (READ_WRITE)",
-                                            duckdb::SQLIdentifier::ToString(feed_database)));
-        if (!result->HasError()) {
-            result = con.Query("CREATE TABLE " + table + " AS SELECT * FROM " +
-                               duckdb::SQLIdentifier::ToString(registered));
-        }
-        if (result->HasError()) {
-            error = result->GetErrorObject();
+        error = feed::attach_feed(con);
+        if (!error.HasError()) {
+            const auto result = con.Query("CREATE TABLE " + table + " AS SELECT * FROM " +
+                                          duckdb::SQLIdentifier::ToString(registered));
+            if (result->HasError()) {
+                error = result->GetErrorObject();
+            }
         }
     }
     if (error.HasError()) {
@@ -259,7 +121,7 @@ std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::stri
                               "Pass a stream sqlearn has not read yet: a stream is read once, "
                               "into sqlearn's own copy.");
     }
-    return std::make_unique<StreamCopy>(context.db, table);
+    return std::make_unique<OwnedTable>(std::make_unique<feed::FeedTable>(context.db, table));
 }
 
 /// Say whether `data` is a DuckDB relation, asked through Python alone.
@@ -338,52 +200,6 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
             error.RawMessage(),
             "Pass what DuckDB's Python reads: a pandas, Polars or Arrow object, a numpy array "
             "or a dict of them, a DuckDB relation, a table name or a file path.");
-    }
-}
-
-/// Refuse a connection DuckDB refuses to run sqlearn's queries on, as the
-/// old `_refuse_busy`: above all one holding the user's unfinished
-/// `execute()` result, which DuckDB keeps and which blocks every other
-/// statement until it is fetched or ended. Asked by running `SELECT 1`
-/// through the Python connection, whose refusal (`ResourceInUseException`)
-/// leaves the result alone; duckdb-python's own check is defined in its
-/// sources, which do not all link under MSVC. The same exception says the
-/// connection is busy on another thread, or used from inside its own query:
-/// told apart by its message, as duckdb-python names them. A connection whose
-/// transaction failed refuses every statement until it is rolled back
-/// (`TransactionException`): that one's fix is the rollback.
-/// @param py_con The session's connection, as Python holds it.
-/// @throws core::UserError When it is refused so.
-void refuse_busy(const nb::object &py_con) {
-    try {
-        (void)py_con.attr("sql")("SELECT 1").attr("fetchall")();
-    } catch (nb::python_error &e) {
-        const nb::module_ duckdb_module = nb::module_::import_("_duckdb");
-        if (e.matches(duckdb_module.attr("TransactionException"))) {
-            throw core::UserError(
-                "sqlearn's connection is in a transaction DuckDB will not go on with, so sqlearn "
-                "cannot run its queries on it.",
-                printable(nb::str(e.value())),
-                "roll the transaction back with con.rollback() (or ROLLBACK) first, or give "
-                "sqlearn a connection of its own with sq.set_config(connection=con.cursor()).");
-        }
-        if (!e.matches(duckdb_module.attr("ResourceInUseException"))) {
-            throw;
-        }
-        const auto reason = printable(nb::str(e.value()));
-        if (reason.find("unfinished result from execute()") != std::string::npos) {
-            throw core::UserError(
-                "sqlearn's connection has an unfinished result from execute(), so sqlearn "
-                "cannot run its queries on it.",
-                "DuckDB runs one statement at a time on a connection and refuses another while a "
-                "result is still to be fetched; that result is kept.",
-                "fetch the rest of it or call abort() on the connection first, or give sqlearn a "
-                "connection of its own with sq.set_config(connection=con.cursor()).");
-        }
-        throw core::UserError(
-            "sqlearn's connection is in use, so sqlearn cannot run its queries on it.", reason,
-            "give sqlearn a connection of its own with sq.set_config(connection=con.cursor()), "
-            "and call sqlearn outside the connection's own queries.");
     }
 }
 
@@ -801,12 +617,12 @@ std::unique_ptr<Source> read_text(const std::shared_ptr<duckdb::DuckDBPyConnecti
 /// @return The content's key.
 session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::SourceHandle &handle,
                                 const std::string &stream, bool relation,
-                                std::unique_ptr<StreamCopy> &copy) {
+                                std::unique_ptr<OwnedTable> &copy) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
     auto &connection = con.con.GetConnection();
     auto made = stream.empty() ? nullptr : copy_stream(connection, handle.Name(), stream);
     const auto from =
-        "SELECT * FROM " + (made ? made->table() : duckdb::SQLIdentifier::ToString(handle.Name()));
+        "SELECT * FROM " + (made ? made->name() : duckdb::SQLIdentifier::ToString(handle.Name()));
     copy = std::move(made);
     // The hash reads every row: no Python object is touched meanwhile.
     const nb::gil_scoped_release release;
@@ -827,7 +643,7 @@ session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::S
 /// @param handle The stream's registration.
 /// @param stream The stream's type.
 /// @return The copy.
-std::unique_ptr<StreamCopy> copy_object(duckdb::DuckDBPyConnection &con,
+std::unique_ptr<OwnedTable> copy_object(duckdb::DuckDBPyConnection &con,
                                         const duckdb::SourceHandle &handle,
                                         const std::string &stream) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
@@ -880,7 +696,7 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     const bool stream = is_stream(data);
     const bool relation_passed = !stream && is_relation(data);
     const auto kind = stream ? type_name_of(data) : std::string();
-    std::unique_ptr<StreamCopy> copy;
+    std::unique_ptr<OwnedTable> copy;
     std::optional<session::ContentKey> content;
     if (keyed) {
         content = relation_passed ? key_relation_of(*con, data) : std::nullopt;
@@ -893,7 +709,7 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     if (copy) {
         handle.reset(); // copied: the stream is the user's again
     }
-    const auto name = copy ? copy->table() : handle->Name();
+    const auto name = copy ? copy->name() : handle->Name();
     const nb::object py_con = nb::cast(con);
     nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
     nb::object key = content ? content_tuple(*content) : nb::none();
@@ -910,7 +726,11 @@ std::unique_ptr<Source> read(const nb::object &data, bool learning, bool keyed) 
     return guarded([&]() -> std::unique_ptr<Source> {
         const auto con = session().connection();
         refuse_busy(nb::cast(con));
-        drop_pending();
+        {
+            // The copies whose drop failed, each tried once more.
+            const nb::gil_scoped_release release;
+            feed::drop_pending();
+        }
         if (const auto text = text_of(data)) {
             return keyed ? read_text(con, *text, learning)
                          : read_text_unkeyed(con, *text, learning);
@@ -921,7 +741,7 @@ std::unique_ptr<Source> read(const nb::object &data, bool learning, bool keyed) 
 
 Source::Source(nb::object relation, nb::object key, nb::object schema, nb::object stable,
                nb::object origin, std::shared_ptr<duckdb::SourceHandle> handle,
-               std::unique_ptr<StreamCopy> copy)
+               std::unique_ptr<OwnedTable> copy)
     : relation_(std::move(relation)), key_(std::move(key)), schema_(std::move(schema)),
       stable_(std::move(stable)), origin_(std::move(origin)), handle_(std::move(handle)),
       copy_(std::move(copy)) {

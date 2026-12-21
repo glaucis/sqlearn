@@ -3,6 +3,8 @@ type: spec
 tags: [native-engine, phase4, hand-over, models, feed, streaming, numpy, cpp]
 summary: "Design spec for Phase 4 group G4 of the native C++ engine: sq.Model, the numpy matrix filled by C++, batches read without pyarrow, predictions streamed back into DuckDB, training through partial_fit, and numpy leaving the runtime dependencies."
 related: [docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/adr/0041-the-hand-over.md, docs/adr/0017-models-from-other-libraries.md, docs/adr/0023-lazy-results-out-and-feed.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, HANDOFF.md]
+qmd: {metadata: {type: spec, tags: [native-engine, phase4, hand-over, models, feed, streaming, numpy, cpp], archived: false}}
+mdindex: [qmd=ed23ec]
 ---
 # Native engine, Phase 4, G4: the hand-overs
 
@@ -138,7 +140,9 @@ A missing package is refused before anything runs, naming it and
   values, or an `ENUM`'s declared ones in their order; at predict the training
   list comes first and new values follow, sorted; a NULL stays missing.
   Training returns the lists, and the caller (G5) keeps them. Sorting is by
-  Unicode code point.
+  Unicode code point. An ENUM reaches pandas as an unordered category, as text
+  does. A column with a training list that is no longer text at predict is
+  handed over as it is, its list ignored: G5 refuses or handles it.
 - **A missing target is refused in every form**, counted as SQL NULLs: a NaN is
   a value.
 
@@ -152,13 +156,17 @@ A missing package is refused before anything runs, naming it and
   is dropped when the relation is gone.
 - **The columns** are `prediction`, or `__sqlearn_proba_0`, `_1`, … one per
   class. The caller may name columns to hand back before them (ADR 0050's
-  target), joined by row number inside DuckDB.
+  target): columns of the same query, read in the one run that reads the
+  features and the row numbers, and kept beside each prediction with the types
+  they have. No second run of the query is joined to them: its rows may be
+  numbered otherwise (a `GROUP BY`, a sample), with nothing written. The row
+  column is a BIGINT, which tells every row from the next.
 - **What the model returns**: a numeric or boolean array is read through its
   buffer. Anything else (text, objects, dates, a data frame) goes through
   `numpy.asarray` and DuckDB's own numpy reader when numpy is installed, as the
   old did; without numpy, a list, or an object with `to_list` or `tolist`, is
-  read as Python values. A NaN or `None` becomes NULL, a missing prediction, as
-  the old gave.
+  read as Python values. A NaN, `None` or a value numpy masks becomes NULL, a
+  missing prediction.
 - **The shape**: one value per row, or one row of probabilities per row, else it
   is refused, naming both shapes, by an error type the search can tell apart
   (the old `WrongShapeError`, private).
@@ -168,8 +176,11 @@ A missing package is refused before anything runs, naming it and
 - **Inside the user's open transaction predicting is refused**, with the fix of
   committing first, as G2 refuses a stream there: the predictions are written on
   another connection, and the transaction might not see them.
-- **A later batch of a wider type widens the column**; text after numbers, or
-  numbers after text, is refused; a batch of only missing values fits any type.
+- **A later batch of a wider type widens the column**, the earlier answers kept
+  (whole numbers past 2^53 as the nearest DOUBLE): a FLOAT beside whole numbers,
+  or two DECIMALs that would lose digits in one, become DOUBLE. Text after
+  numbers, or numbers after text, is refused, and a time with a zone beside one
+  without; a batch of only missing values fits any type.
 - **No rows**: the model is asked once, with an empty batch.
 - **pandas batches need no pyarrow.** Polars and Arrow need it anyway, so the
   old one-fetch fallback and its warning are gone.
@@ -221,8 +232,8 @@ A missing package is refused before anything runs, naming it and
   long prediction blocks no other run, and a thread the model starts and joins
   cannot hang on it. Such a thread using the connection being read gets an
   error, or makes the prediction fail with one: never a deadlock, never wrong
-  rows. (A thread calling in a loop without a pause slows the read as it slows
-  any Python program: they share one interpreter lock.)
+  rows. (A thread calling in a loop without a pause shares the one interpreter
+  lock with the read, as any busy Python thread does, but does not starve it.)
 - The model's own exception passes through unchanged. Whatever ends a run (an
   error, a refusal, Ctrl-C), the read is closed, the predictions table dropped
   and the connection usable. A Ctrl-C while DuckDB runs stops it, as in a learn.

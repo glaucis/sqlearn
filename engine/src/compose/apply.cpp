@@ -11,6 +11,7 @@
 #include "compose/stages.hpp"
 
 #include "core/error.hpp"
+#include "query/query.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/error_data.hpp"
@@ -304,7 +305,7 @@ void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
         // As a learn statement's: the flag the failing task left, cleared.
         con.context->ClearInterrupt();
         if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
-            throw OutOfMemory({}, false, true, first_line(error));
+            throw OutOfMemory({}, false, true, query::first_line(error));
         }
         std::string what = std::format("DuckDB could not write the file '{}'.", path);
         if (!diagnosable(error)) {

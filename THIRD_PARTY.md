@@ -1,10 +1,10 @@
 ---
 type: note
-tags: [licences, third-party, dependencies, compliance, duckdb, wheel, spdx]
-summary: "Inventory of every third-party library compiled into sqlearn's wheel (and dev-only ones), with versions, SPDX licences, licence text locations and SHA-256 pins, checked by a build-time validation against ADR 0066."
-related: [engine/duckdb-python/external/duckdb/LICENSE, engine/duckdb-python/LICENSE, engine/third_party/cpptrace/LICENSE, engine/third_party/boost_math/LICENSE, engine/third_party/openblas/LICENSE, engine/third_party/openblas/lapack-netlib/LICENSE, engine/third_party/catch2/LICENSE.txt, engine/third_party/rapidcheck/LICENSE.md, engine/third_party/nanobench/LICENSE, engine/third_party/boost_multiprecision/LICENSE, validation/_licences.py, engine/bazel/licences.bzl]
-mdindex: [type=edb465, tags=a7c658, summary=fddbbe, related=1a1f8b, qmd=7f855a]
-qmd: {metadata: {type: note, tags: [licences, third-party, dependencies, compliance, duckdb, wheel, spdx], archived: false}}
+tags: [licences, third-party, spdx, duckdb, compliance, wheel, dependencies]
+summary: "Inventory of every third-party library compiled into sqlearn's wheel binary (and dev-only tools), with version, SPDX licence, licence text link and pinned SHA-256, plus notes on how the build checks it."
+related: [engine/duckdb-python/external/duckdb/LICENSE, engine/duckdb-python/LICENSE, engine/third_party/cpptrace/LICENSE, engine/third_party/boost_math/LICENSE, engine/third_party/openblas/LICENSE, engine/third_party/openblas/lapack-netlib/LICENSE, validation/_licences.py, engine/bazel/licences.bzl, engine/third_party/catch2/LICENSE.txt, engine/third_party/rapidcheck/LICENSE.md, engine/third_party/nanobench/LICENSE, engine/third_party/boost_multiprecision/LICENSE]
+mdindex: [type=edb465, tags=7ba478, summary=167ccd, related=8e1d4d, qmd=d7a0f8]
+qmd: {metadata: {type: note, tags: [licences, third-party, spdx, duckdb, compliance, wheel, dependencies], archived: false}}
 ---
 # Third-party code
 

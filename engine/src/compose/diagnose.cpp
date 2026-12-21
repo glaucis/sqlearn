@@ -10,6 +10,7 @@
 #include "core/error.hpp"
 #include "expr/tree.hpp"
 #include "memory/memory.hpp"
+#include "query/query.hpp"
 #include "step/step.hpp"
 
 #include "duckdb/common/enum_util.hpp" // IWYU pragma: keep
@@ -55,11 +56,6 @@
 #include <vector>
 
 namespace sq::compose {
-
-std::string first_line(const duckdb::ErrorData &error) {
-    const std::string &message = error.Message();
-    return message.substr(0, message.find('\n'));
-}
 
 namespace {
 
@@ -184,7 +180,7 @@ std::string typed_columns(const Placed &placed) {
     const Versions known = versions();
     throw core::Error(
         std::format("{} (step {}) is a built-in step ({}) and it failed: {}", placed.name,
-                    placed.position, call, first_line(error)),
+                    placed.position, call, query::first_line(error)),
         "this is sqlearn's bug, not a mistake in your pipeline.",
         std::format("{} with the call, the columns and the versions: {}; columns {}; sqlearn {}, "
                     "duckdb {}, Python {}.",
@@ -313,7 +309,7 @@ bool input_reads(duckdb::Connection &con, const Input &input,
     throw core::UserError(
         failed->running ? "the data fails while it is read, before any step."
                         : "the data cannot be read: DuckDB refuses its query, before any step.",
-        std::format("DuckDB says: {}", first_line(failed->error)),
+        std::format("DuckDB says: {}", query::first_line(failed->error)),
         "check the data and where it comes from: a value it holds, or the query, view or file "
         "that makes it, fails as DuckDB reads it whole.");
 }
@@ -470,7 +466,7 @@ duckdb::ErrorData refuse_lowered_depth(const duckdb::ErrorData &error,
         "DuckDB refused the statement the steps build while binding or planning it.",
         std::format("max_expression_depth is {}, lowered from DuckDB's default {}, and the chain "
                     "needs more levels: it binds at the default. DuckDB says: {}",
-                    limit, standard, first_line(error)),
+                    limit, standard, query::first_line(error)),
         std::format("SET max_expression_depth higher (DuckDB's default is {}) on the connection "
                     "passed to sq.set_config(connection=...), or learn a shorter chain.",
                     standard));
@@ -490,7 +486,7 @@ void refuse_failed(const Placed &placed, const duckdb::ErrorData &error, bool ru
     if (built_in && !(running && of_the_data(blamed))) {
         refuse_built_in(placed, blamed);
     }
-    const std::string says = std::format("DuckDB says: {}", first_line(blamed));
+    const std::string says = std::format("DuckDB says: {}", query::first_line(blamed));
     if (running) {
         throw core::StepError(
             std::format("{} (step {}) fails while running.", placed.name, placed.position), says,

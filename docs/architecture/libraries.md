@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [dependencies, libraries, licences, maintenance, bazel, openblas, duckdb, third-party]
-summary: "Review of every library sqlearn pulls in, with a kept-or-replaced verdict per library from its use, maintenance, advisories and licence, plus why OpenBLAS is a submodule built by its own CMake."
-related: [THIRD_PARTY.md, validation/_libraries.py, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, engine/bazel/blas/step.bzl, engine/bazel/blas/step.sh, engine/src/dist/erf.cpp, engine/bazel/toolchain/mull.bzl, docs/specs/archived/bazel.md, tools/pixi.toml]
-mdindex: [type=4ca303, tags=558258, summary=5b8de0, related=20515d, qmd=34393c]
-qmd: {metadata: {type: architecture, tags: [dependencies, libraries, licences, maintenance, bazel, openblas, duckdb, third-party], archived: false}}
+tags: [libraries, dependencies, licences, openblas, bazel, duckdb, review]
+summary: "A per-library review of every dependency sqlearn pulls in (vendored DuckDB libraries, submodules, locked tools, Python packages, pinned programs, Bazel rule sets), with a kept/replaced verdict, maintenance and licence notes, and a rationale for building OpenBLAS from its own CMake."
+related: [THIRD_PARTY.md, ".gitmodules", tools/pixi.toml, pyproject.toml, tools/checksums.txt, MODULE.bazel, validation/_libraries.py, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, engine/bazel/blas/step.bzl, docs/specs/archived/bazel.md]
+mdindex: [type=4ca303, tags=18bb5e, summary=17404b, related=595ebd, qmd=0c6267]
+qmd: {metadata: {type: architecture, tags: [libraries, dependencies, licences, openblas, bazel, duckdb, review], archived: false}}
 ---
 # Libraries
 

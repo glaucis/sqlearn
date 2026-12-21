@@ -2,11 +2,14 @@
 /// sqlearn._native: the second nanobind module in DuckDB's _duckdb binary,
 /// in its nanobind domain (NB_DOMAIN=duckdb, from _duckdb_dependencies), so
 /// DuckDB's connection type and exception translators serve it too.
+#include "bindings/answers.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/feed.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/models.hpp"
+#include "bindings/predict.hpp"
+#include "bindings/reading.hpp"
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
@@ -62,6 +65,23 @@ std::string utf8(nb::handle text, std::string_view what) {
             "Remove the surrogate, for example with text.encode('utf-8', 'replace').decode().");
     }
     return {data, static_cast<std::size_t>(size)};
+}
+
+nb::object loaded_attribute(const char *module, const char *name) {
+    const nb::dict modules = nb::borrow<nb::dict>(nb::module_::import_("sys").attr("modules"));
+    return modules.contains(module) ? nb::getattr(modules[module], name, nb::none()) : nb::none();
+}
+
+bool is_instance_of_loaded(nb::handle object, const char *module, const char *name) {
+    const nb::object type = loaded_attribute(module, name);
+    if (type.is_none()) {
+        return false;
+    }
+    const int found = PyObject_IsInstance(object.ptr(), type.ptr());
+    if (found < 0) {
+        throw nb::python_error();
+    }
+    return found == 1;
 }
 
 std::string printable(nb::handle text) {
@@ -268,6 +288,7 @@ NB_MODULE(_native, m) {
     m.def("_warn_for_test", &warn_for_test, nb::arg("message"),
           "Issue a DefaultsUsedWarning, as the engine does.");
     sq::bindings::add_agg(m);
+    sq::bindings::add_answers(m);
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
     sq::bindings::add_feed(m);
@@ -276,6 +297,8 @@ NB_MODULE(_native, m) {
     sq::bindings::add_inputs(m);
     sq::bindings::add_models(m);
     sq::bindings::add_names(m);
+    sq::bindings::add_predict(m);
+    sq::bindings::add_reading(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);
     sq::bindings::add_steps(m);

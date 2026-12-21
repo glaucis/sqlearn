@@ -7,12 +7,11 @@ Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
 (#126) merged at `180395fb` (his "No. You merge") and pushed (2026-12-21, his
 "Loop and push"), the pushed tip `43192163`, green on the five places (the Push
 run 50731814714, Checks 50731814549, Site 50731814695), only this file's docs
-commit after it not pushed; G4's Part 1 merged at
-`bdf50441`, not pushed; the branches `g4-hand-overs` and
-`g3-part-4` kept until he says to delete
-it; the branches
-`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
-he says to delete them
+commit after it not pushed; G4's Part 1 merged at `bdf50441`, not pushed; its
+Part 2 built on `g4-part-2`, not merged; the branches `g4-hand-overs` and
+`g3-part-4` kept until he says to delete them; the branches `g3-part-1` to
+`g3-part-3` and `change-detection-part-2` to `-part-6` kept until he says to
+delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -36,18 +35,29 @@ and Windows x64 have not run it; `just loop` passed on the three machines at
 - **Fixed on the way, wrong on GitHub's `main` until the push**: any sqlearn
   warning failed the user's call in IPython, the interactive Python, `python -c`
   and stdin (`e761b668`).
-- **Next: Part 2's plan** (the other forms and predicting), from the code as
-  built. It needs: a reader of N rows under `feed::take`; the run lock and the
-  thread's mark split, with a model's wording for the re-entry; the caller
-  giving `query::refuse` its fixes, and a Ctrl-C checked before it clears
-  DuckDB's flag; the read held by duckdb-python's `ConnectionClaim`; the proofs
-  the trial kept no output for (the plan's findings).
-- **For Part 3**: `megabytes` times 1,000,000 must saturate; ADR 0104 takes the
+- **Part 2, the other forms and predicting: built on `g4-part-2`, not merged,
+  not pushed** (2026-12-21;
+  `docs/plans/2026-12-21-native-engine-g4-part-2.md`). Every task reviewed, the
+  part reviewed whole, its fixes re-reviewed; `just loop` passed on the three
+  machines at `1b0a6cc3`, only docs after it. Built: `feed::Reader` (batches),
+  `feed::Predictions` (the answers' table, `engine/src/feed`), the pandas,
+  Polars and Arrow forms with their categories (`frames.cpp`), the read held
+  open while a model runs (`reading.cpp`), what a model returns
+  (`answers.cpp`), `_native._predict_into` and `_native._predict`
+  (`predict.cpp`), all in `engine/src/bindings`. Linux x64, Windows x64 and the
+  full tier have not run it.
+- **For Part 3**: `megabytes` times 1,000,000 must saturate; spec §4.8's
+  property reworded (scikit-learn's linear models equal the whole within 1e-12,
+  not bit for bit: BLAS rounds a row by its neighbours); ADR 0104 takes the
   refusal of a repeated name, `sq.Model`'s departures (read-only attributes, a
-  class refused, copies as scikit-learn's `clone`) and the known cases (a LIST
-  of ENUM target arrives as codes; the windows below).
+  class refused, copies as scikit-learn's `clone`), Part 2's departures and
+  rulings (below) and the known cases (a LIST of ENUM target arrives as codes;
+  nested predictions widen by DuckDB's rule; the windows below).
 - **For G5**: the target is resolved on the input, never on a step's columns,
-  which DuckDB may have renamed (`A` becomes `A_1`).
+  which DuckDB may have renamed (`A` becomes `A_1`); the prepared query carries
+  the target and a BIGINT row number itself, since `front` names columns of the
+  one relation read; a text column that is no longer text at predict is handed
+  over as it is, its list ignored: refuse or handle it.
 
 **Phase 4's G3 (#82), steps, the compositor and the planner: built, Parts 1
 to 4 and the step contract's work (#126); Parts 1 to 3 merged into `main` and
@@ -409,12 +419,28 @@ run; both stay unarchived until it runs), ADR 0089.
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
   `sq.cols.numeric()` leaves it out; `shuffle` and `seed` checked with every
-  form; an object's own `__sklearn_clone__` copies it; a model's thread calling
-  sqlearn in a loop without a pause slows a read as it slows any Python program;
-  a change of a query's columns at the very moment of a hand-over can still go
-  unseen when two columns share a name, or come to share one then
-  (`engine/src/query/query.hpp`, whose comment lacks the last case: a column
-  arriving that DuckDB renames to the name asked for; add it in Part 2). (since
+  form; an object's own `__sklearn_clone__` copies it; a change of a query's
+  columns at the very moment of a hand-over can still go unseen when two columns
+  share a name, or come to share one then (`engine/src/query/query.hpp`). (since
+  2026-12-21)
+- **The merge of `g4-part-2`, then Part 3's plan**: neither without his word.
+  (since 2026-12-21)
+- **G4 Part 2's rulings, his to overrule** (each a departure from the old Python
+  or a choice the spec left open): an ENUM reaches pandas as an unordered
+  category, as text does (LightGBM, as known and not tried, takes only those by
+  itself); the columns handed back beside the predictions are read in the one
+  run that reads the features (two runs of one query may number rows
+  differently: up to every row wrong in a test); the row number must be a
+  BIGINT; a value numpy masks is a missing prediction; a later batch of another
+  type never rounds the earlier answers but past 2^53, and a time with a zone
+  beside one without is refused; a model whose own other connection is busy, and
+  that lets DuckDB's bare refusal out, is refused by us, DuckDB's error as its
+  cause. Reading predictions back in order sorts them in DuckDB, past the budget
+  on many rows (369 MB at 60 million rows under 256 MB); predicting itself stays
+  flat. (since 2026-12-21)
+- **#141 and #142**, filed by Part 2's reviews: a daemon thread inside DuckDB
+  when Python 3.12 ends crashes the process on Linux arm64 (plain DuckDB too);
+  very deep lists a model returns crash it, DuckDB's reader too. (since
   2026-12-21)
 - **#140**: a learn, an apply or a hand-over hangs when the user's own code, run
   during it, waits on a thread that calls sqlearn; it needs a decision on the
@@ -806,9 +832,9 @@ and cost (the runners are free: the repository is public).
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
-2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): being built
-   ("In progress"). Phase 3b's follow-ups filed
-   earlier: #104 (the review's later items), #105 (a check that `mull.yml`
+2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): Part 3, training in
+   pieces and the close, its plan first ("In progress"). Phase 3b's follow-ups
+   filed earlier: #104 (the review's later items), #105 (a check that `mull.yml`
    parses).
 3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's

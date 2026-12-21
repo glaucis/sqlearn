@@ -1,10 +1,10 @@
 ---
 type: spec
-tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon, gpu, port]
-summary: "Spec recording the decisions to rewrite sqlearn as a C++ library embedding its own DuckDB build with thin Python bindings, the phased plan (0-6), and Phase 0's deliverables such as ADRs, the module inventory, profiling and the backup."
-related: [docs/architecture/overview.md, docs/architecture/engine-inventory.md, docs/benchmarks/engine-profile.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, docs/specs/archived/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/engine-compute-libraries.md, docs/questions/multi-engine-support.md, docs/questions/application-front-end.md]
-mdindex: [type=d4f02e, tags=9fb6c9, related=1bc2dc, qmd=326b44, summary=70a380]
-qmd: {metadata: {type: spec, tags: [native-engine, cpp, duckdb, python-bindings, nanobind, apple-silicon, gpu, port], archived: false}}
+tags: [native-engine, cpp, duckdb, python-bindings, apple-silicon, gpu, port, phases]
+summary: "Spec recording the decisions (each becoming an ADR) to rewrite sqlearn as a C++ library embedding DuckDB with thin Python bindings, plus the phased plan and Phase 0 deliverables."
+related: [docs/architecture/overview.md, docs/questions/multi-engine-support.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/native-engine-phase-3a.md, docs/specs/native-engine-phase-3b.md, docs/questions/archived/engine-compute-libraries.md, docs/questions/application-front-end.md, docs/architecture/engine-inventory.md, docs/benchmarks/engine-profile.md]
+mdindex: [type=d4f02e, tags=d34504, related=8505de, qmd=97d94c, summary=90bd51]
+qmd: {metadata: {type: spec, tags: [native-engine, cpp, duckdb, python-bindings, apple-silicon, gpu, port, phases], archived: false}}
 ---
 # Native engine: the decisions, and Phase 0
 
