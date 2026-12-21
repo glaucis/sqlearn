@@ -1070,6 +1070,88 @@ def trim_root(
     return removed
 
 
+def _bazel_shutdown(checkout: Path) -> int:
+    """Stop the Bazel server of the checkout `checkout` (``SQ_BAZEL``, else
+    its locked Bazel); return Bazel's exit code, 127 when it cannot run."""
+    from validation import _bazel
+
+    try:
+        return subprocess.run(
+            [_bazel.bazel(checkout), "shutdown"], cwd=checkout, check=False
+        ).returncode
+    except OSError:
+        return 127
+
+
+def empty_disk_cache(
+    root: Path,
+    checkout: Path,
+    *,
+    output_root: Path | None = None,
+    shutdown: Callable[[Path], int] = _bazel_shutdown,
+) -> list[Path]:
+    """Empty Bazel's disk cache of the cache root `root`, whatever its
+    entries' ages: the clean after a merge into ``main``.
+
+    The output bases (``main``'s build) and Bazel's downloads stay. The
+    server of `checkout` is stopped first, so nothing writes the cache while
+    it goes; another checkout's running server refuses it, and so does a
+    server that will not stop: nothing is removed then.
+
+    Parameters
+    ----------
+    root : Path
+        The cache root.
+    checkout : Path
+        The checkout this clean runs for, whose server it stops.
+    output_root : Path, optional
+        Bazel's output root, whose servers are judged;
+        :data:`BAZEL_OUTPUT_ROOT` of `root` when omitted (the Windows
+        machine's is ``D:/sqb``).
+    shutdown : callable, optional
+        Stops a checkout's server and returns its code;
+        ``bazel shutdown`` in it when omitted.
+
+    Returns
+    -------
+    list of Path
+        The disk cache, when it was there and went; else nothing.
+
+    Raises
+    ------
+    ValueError
+        When another checkout's server runs, or a server would not stop,
+        with a ``Fix:`` line.
+    """
+    bazel = output_root if output_root is not None else root / BAZEL_OUTPUT_ROOT
+    mine = []
+    for base in _children(bazel):
+        recorded = _file_text(base / "DO_NOT_BUILD_HERE")
+        if not recorded or not _alive(base / "server" / "server.pid.txt"):
+            continue
+        if Path(recorded).resolve() == checkout.resolve():
+            mine.append(checkout)
+        elif Path(recorded).exists():
+            raise ValueError(
+                f"Bazel's server of the checkout {recorded} runs, and may be "
+                f"building from the disk cache {root / BAZEL_DISK_CACHE}: it "
+                f"is not emptied.\nFix: once its build is done, run "
+                f"tools/bin/bazel shutdown in {recorded}, then this again"
+            )
+    for path in mine[:1]:
+        if code := shutdown(path):
+            raise ValueError(
+                f"Bazel's server of {path} would not stop ({code}): the disk "
+                f"cache {root / BAZEL_DISK_CACHE} is not emptied.\nFix: run "
+                f"tools/bin/bazel shutdown in {path} and read its message, "
+                f"then this again"
+            )
+    cache = root / BAZEL_DISK_CACHE
+    if _real(cache) and _removed(cache):
+        return [cache]
+    return []
+
+
 def trim_passes(root: Path) -> list[Path]:
     """Trim the record of passes of the checkout at `root` to its bound
     (``validation/_passes.py``'s ``trim``: the 500 newest, none older than
@@ -1282,14 +1364,17 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
         returns 0; ``--clean-stale`` removes what is stale; ``--trim-root``
         runs the daily clean now, due or not (``trim_root``, Bazel's output
         root as ``output_root`` says), and names what it removed: the
-        Windows machine's clean on demand.
+        Windows machine's clean on demand; ``--empty-disk-cache`` empties
+        Bazel's disk cache (``empty_disk_cache``), each machine's part of the
+        clean after a merge.
     root : Path, optional
         The checkout; the one holding this file when omitted.
 
     Returns
     -------
     int
-        The exit code: 0, or 2 for an argument not taken.
+        The exit code: 0, or 2 for an argument not taken or a disk cache
+        not emptied.
     """
     root = root or Path(__file__).resolve().parents[1]
     today = datetime.date.today()
@@ -1301,6 +1386,17 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     if list(argv) == ["--clean-stale"]:
         clean_stale(root)
         return 0
+    if list(argv) == ["--empty-disk-cache"]:
+        try:
+            removed = empty_disk_cache(
+                cache_root_of(root), root, output_root=output_root()
+            )
+        except ValueError as error:
+            print(error, flush=True)  # noqa: T201
+            return 2
+        for path in removed:
+            print(f"removed {path}", flush=True)  # noqa: T201
+        return 0
     if list(argv) == ["--trim-root"]:
         for path in trim_root(
             cache_root_of(root), time.time(), output_root=output_root()
@@ -1310,7 +1406,7 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     if argv:
         print(  # noqa: T201
             "usage: python -m validation._stores "
-            "[--stale | --clean-stale | --trim-root]",
+            "[--stale | --clean-stale | --trim-root | --empty-disk-cache]",
             file=sys.stderr,
         )
         return 2

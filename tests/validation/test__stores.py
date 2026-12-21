@@ -1234,3 +1234,130 @@ def test_trim_root_on_demand_trims_now_where_the_variables_say(
     assert not gone.exists()
     assert stamp.stat().st_mtime == NOW
     assert f"removed {gone}" in capsys.readouterr().out
+
+
+def _base_of(output_root: Path, name: str, checkout: Path, pid: int | None) -> Path:
+    """Make an output base of `checkout` in `output_root`, its server
+    recording `pid` when one is given."""
+    base = output_root / name
+    (base / "server").mkdir(parents=True)
+    (base / "DO_NOT_BUILD_HERE").write_text(str(checkout))
+    (base / "build.o").write_bytes(b"main's build")
+    if pid is not None:
+        (base / "server" / "server.pid.txt").write_text(f"{pid}\n")
+    return base
+
+
+def _filled_disk_cache(root: Path) -> Path:
+    """Make a disk cache in `root` with an old and a just-used entry."""
+    cache = root / "bazel-disk"
+    _file(cache / "ac" / "00" / "old", 10, 30 * DAY)
+    _file(cache / "cas" / "ff" / "new", 10, 0)
+    return cache
+
+
+def test_empty_disk_cache_removes_every_entry(tmp_path: Path) -> None:
+    """Every entry goes, the one used a moment ago too, and the folder is
+    named as removed."""
+    cache = _filled_disk_cache(tmp_path)
+    removed = _stores.empty_disk_cache(tmp_path, tmp_path / "checkout", shutdown=_never)
+    assert removed == [cache]
+    assert not cache.exists()
+
+
+def test_empty_disk_cache_with_no_disk_cache_removes_nothing(tmp_path: Path) -> None:
+    """A machine that never built has no disk cache: nothing to remove."""
+    assert (
+        _stores.empty_disk_cache(tmp_path, tmp_path / "checkout", shutdown=_never) == []
+    )
+
+
+def test_empty_disk_cache_keeps_the_output_base_and_downloads(tmp_path: Path) -> None:
+    """``main``'s build (the output base) and Bazel's downloads stay, byte
+    for byte."""
+    _filled_disk_cache(tmp_path)
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    base = _base_of(tmp_path / "bazel", "aaa", checkout, None)
+    download = _file(tmp_path / "bazel-repo" / "content_addressable" / "x", 10, DAY)
+    _stores.empty_disk_cache(tmp_path, checkout, shutdown=_never)
+    assert (base / "build.o").read_bytes() == b"main's build"
+    assert download.read_bytes() == b"x" * 10
+
+
+def test_empty_disk_cache_shuts_this_checkouts_server_down(tmp_path: Path) -> None:
+    """This checkout's running server is stopped, once, before the cache
+    goes; a server that has ended is not asked."""
+    _filled_disk_cache(tmp_path)
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    _base_of(tmp_path / "bazel", "aaa", checkout, os.getpid())
+    _base_of(tmp_path / "bazel", "bbb", tmp_path / "gone", _dead_pid())
+    asked: list[Path] = []
+
+    def shutdown(path: Path) -> int:
+        asked.append(path)
+        assert (tmp_path / "bazel-disk").exists()
+        return 0
+
+    _stores.empty_disk_cache(tmp_path, checkout, shutdown=shutdown)
+    assert asked == [checkout]
+
+
+def test_empty_disk_cache_refuses_while_another_checkouts_server_runs(
+    tmp_path: Path,
+) -> None:
+    """Another checkout's running server may be building from the cache:
+    refused with a ``Fix:`` naming its ``bazel shutdown``, nothing removed,
+    no server stopped."""
+    cache = _filled_disk_cache(tmp_path)
+    checkout = tmp_path / "checkout"
+    other = tmp_path / "other"
+    checkout.mkdir()
+    other.mkdir()
+    _base_of(tmp_path / "bazel", "aaa", other, os.getpid())
+    with pytest.raises(ValueError, match=r"(?s)Fix: .*bazel shutdown.*other"):
+        _stores.empty_disk_cache(tmp_path, checkout, shutdown=_never)
+    assert (cache / "ac" / "00" / "old").exists()
+
+
+def test_empty_disk_cache_refuses_when_the_shutdown_fails(tmp_path: Path) -> None:
+    """A server that would not stop keeps the cache: refused, nothing
+    removed."""
+    cache = _filled_disk_cache(tmp_path)
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    _base_of(tmp_path / "bazel", "aaa", checkout, os.getpid())
+    with pytest.raises(ValueError, match="Fix: "):
+        _stores.empty_disk_cache(tmp_path, checkout, shutdown=lambda _: 1)
+    assert (cache / "cas" / "ff" / "new").exists()
+
+
+def test_empty_disk_cache_on_the_command_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--empty-disk-cache`` names what went and exits 0; a refusal is its
+    message and exit 2."""
+    calls: list[tuple[Path, Path]] = []
+
+    def empty(root: Path, checkout: Path, **_: object) -> list[Path]:
+        calls.append((root, checkout))
+        return [root / "bazel-disk"]
+
+    monkeypatch.setattr(_stores, "cache_root_of", lambda _: tmp_path / "root")
+    monkeypatch.setattr(_stores, "empty_disk_cache", empty)
+    assert _stores.cli(["--empty-disk-cache"], tmp_path) == 0
+    assert calls == [(tmp_path / "root", tmp_path)]
+    assert f"removed {tmp_path / 'root' / 'bazel-disk'}" in capsys.readouterr().out
+
+    def refuse(*_: object, **__: object) -> list[Path]:
+        raise ValueError("refused.\nFix: do this")
+
+    monkeypatch.setattr(_stores, "empty_disk_cache", refuse)
+    assert _stores.cli(["--empty-disk-cache"], tmp_path) == 2
+    assert "Fix: do this" in capsys.readouterr().out
+
+
+def _never(checkout: Path) -> int:
+    """A shutdown that must not be asked."""
+    raise AssertionError(f"shutdown asked for {checkout}")
