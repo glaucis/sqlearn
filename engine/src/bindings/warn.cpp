@@ -48,10 +48,14 @@ void warn(core::WarningKind kind, const std::string &message) {
             const nb::object globals = frame.attr("f_globals");
             const nb::object registry =
                 globals.attr("setdefault")("__warningregistry__", nb::dict());
-            warnings.attr("warn_explicit")(
-                text, category, filename, frame.attr("f_lineno"),
-                nb::arg("module") = globals.attr("get")("__name__", "<string>"),
-                nb::arg("registry") = registry, nb::arg("module_globals") = globals);
+            // No `module_globals`: Python uses it only to find the source line's
+            // text through the module's loader, and asks the loader even where the
+            // caller is no file (`-c`, stdin, the prompt, IPython's cells), which
+            // fails there. The file on disk still gives the line's text.
+            warnings.attr("warn_explicit")(text, category, filename, frame.attr("f_lineno"),
+                                           nb::arg("module") =
+                                               globals.attr("get")("__name__", "<string>"),
+                                           nb::arg("registry") = registry);
             return;
         }
         frame = frame.attr("f_back");
