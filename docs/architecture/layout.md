@@ -42,7 +42,8 @@ sqlearn/
                          place; its test is tests/memory/); expr/ (the
                          expressions, DuckDB's own trees, no group:
                          it needs DuckDB); feed/ (the hand-overs: a
-                         query's rows as a model's matrix, no group
+                         query's rows as a model's matrix, a model's
+                         predictions kept in a table, no group
                          either; and a model's settings, which need
                          no DuckDB, on every place); query/ (what
                          the session's estimate and feed/ share

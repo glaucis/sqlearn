@@ -193,14 +193,15 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 ### Task 4: The predictions table
 
 **Files:**
-- Create: `engine/src/feed/predictions.hpp`, `predictions.cpp`,
+- Create: `engine/src/feed/predictions.hpp`, `predictions.cpp`, `tables.hpp`,
+  `tables.cpp` (the feed database's tables),
   `engine/tests/feed/test_predictions.cpp`
 - Modify: `engine/src/bindings/inputs.cpp` (the feed database's name and its
   drop, shared), the BUILD files and skip lists
 
 **Interfaces:**
 - Produces, in `sq::feed`: `class Predictions`, made on a connection of its own
-  to the instance: `void append(const duckdb::ColumnDataCollection &rows,
+  to the instance: `void append(duckdb::ColumnDataCollection &rows,
   std::string_view source, std::span<const std::string> outputs)` (the batch's
   answers as a table DuckDB can read, beside its row numbers, by position);
   `const std::string &table() const`, quoted; `outputs() const`; its destructor
@@ -208,17 +209,17 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 - `inline constexpr std::string_view prediction = "prediction";` and
   `proba_prefix = "__sqlearn_proba_";`.
 
-- [ ] **Step 1: Write the failing tests**: whole numbers then fractions widen to
+- [x] **Step 1: Write the failing tests**: whole numbers then fractions widen to
   DOUBLE, the earlier rows kept exactly; all NULL first, then text, numbers or
   dates; numbers after text and text after numbers refused, naming both types:
   `LogisticRegression.predict returned BIGINT for earlier rows and VARCHAR for
   later ones, which share no type but text.`; probability columns widen apart;
   the table is gone after a failure and after the object; two at once do not
   meet; the size of a table larger than `memory_limit` spills.
-- [ ] **Step 2:** run → fails to build.
-- [ ] **Step 3: Implement**, by the old `_widen`'s rule.
-- [ ] **Step 4:** run → PASS, the sanitized twin included.
-- [ ] **Step 5: Commit** `feat: predictions kept in DuckDB (#82)`.
+- [x] **Step 2:** run → fails to build.
+- [x] **Step 3: Implement**, by the old `_widen`'s rule.
+- [x] **Step 4:** run → PASS, the sanitized twin included.
+- [x] **Step 5: Commit** `feat: predictions kept in DuckDB (#82)`.
 
 ### Task 5: Predicting in batches
 

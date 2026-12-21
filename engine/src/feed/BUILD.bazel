@@ -3,14 +3,16 @@
 # (reader.cpp): the query run once, its rows read in batches, the features
 # written into a row-major float64 matrix or held as DuckDB's types, the
 # columns set aside beside them; and the matrix of all the rows (matrix.cpp),
-# one batch of them. No Python in it. A model's
-# settings (model.cpp) are a library of their own, :model, which needs no
-# DuckDB, so it and its test build on every place, Windows included. Compiled
-# by Bazel file by file against DuckDB's headers, apart from DuckDB's
-# libraries, as the session library is (engine/src/session). It needs DuckDB,
-# so it is no group: its test program, //engine/tests/feed:feed_test, links it
-# with DuckDB, and is skipped where DuckDB's libraries are (under
-# --config=llvm on macOS, engine/bazel/duckdb/library.bzl). Its tests:
+# one batch of them; the tables sqlearn keeps in its private database
+# (tables.cpp) and the one a model's predictions go into (predictions.cpp).
+# No Python in it. A model's settings (model.cpp) are a library of their own,
+# :model, which needs no DuckDB, so it and its test build on every place,
+# Windows included. Compiled by Bazel file by file against DuckDB's headers,
+# apart from DuckDB's libraries, as the session library is
+# (engine/src/session). It needs DuckDB, so it is no group: its test program,
+# //engine/tests/feed:feed_test, links it with DuckDB, and is skipped where
+# DuckDB's libraries are (under --config=llvm on macOS,
+# engine/bazel/duckdb/library.bzl). Its tests:
 #   tools/bin/bazel test //engine/src/feed:all //engine/tests/feed:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -71,9 +73,15 @@ cc_library(
     name = "feed",
     srcs = [
         "matrix.cpp",
+        "predictions.cpp",
         "reader.cpp",
+        "tables.cpp",
     ],
-    hdrs = ["feed.hpp"],
+    hdrs = [
+        "feed.hpp",
+        "predictions.hpp",
+        "tables.hpp",
+    ],
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
@@ -98,7 +106,9 @@ cc_library(
 sq_tidy_tests(
     srcs = [
         "matrix.cpp",
+        "predictions.cpp",
         "reader.cpp",
+        "tables.cpp",
     ],
     in_release = True,
     target = ":feed",
