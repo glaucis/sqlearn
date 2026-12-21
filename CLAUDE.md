@@ -119,7 +119,8 @@ built.
      `docs/plans/archived/`, ADRs 0102 (the API's names) and 0103 (G3's
      decisions, rulings and questions); Parts 1 to 3 merged into `main` and
      pushed (2026-12-18), Part 4 built on `g3-part-4` and merged into `main` at
-     `180395fb` (2026-12-21, his "No. You merge"), not pushed. **Next:** G4, the
+     `180395fb` and pushed (2026-12-21, his "No. You merge", "Loop and push";
+     green on the five places at `43192163`). **Next:** G4, the
      hand-overs (one spec); the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
