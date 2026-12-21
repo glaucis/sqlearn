@@ -10,6 +10,9 @@ from validation import _linux_vm, _merged, _passes, _stores, _windows_vm
 
 EVERY = ("macos", "linux-arm64", "windows-arm64")
 
+REAL_MEASURE = _merged.measure
+"""The real sizes, before a fixture fakes them."""
+
 
 @pytest.fixture
 def gitenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -219,3 +222,36 @@ def test_the_command_routes_clean_merged(
     assert _command.run("clean", ["merged"], tmp_path) == 0
     assert seen == [(tmp_path, True)]
     assert _command.run("clean", ["merged", "deep"], tmp_path) == _merged.REFUSED
+
+
+@pytest.mark.parametrize("code", [130, 143])
+def test_clean_merged_stops_at_a_signal_in_a_machine(
+    tmp_path: Path, gitenv: None, parts: Parts, code: int
+) -> None:
+    """Ctrl-C (or SIGTERM) in the Linux machine's part ends the clean with
+    that code: Windows is never woken."""
+    root = checkout(tmp_path)
+    parts.codes["linux"] = code
+    assert _merged.clean_merged(root) == code
+    assert parts.order == ["mac", "linux"]
+
+
+def test_clean_merged_refuses_a_cache_root_not_found(
+    tmp_path: Path,
+    gitenv: None,
+    parts: Parts,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A cache root ``tools/cache_root.sh`` refuses is its message and
+    ``REFUSED``, never a traceback; nothing runs."""
+
+    def refuse(_: Path) -> Path:
+        raise ValueError("no cache root.\nFix: set SQ_CACHE")
+
+    monkeypatch.setattr(_stores, "cache_root_of", refuse)
+    monkeypatch.setattr(_merged, "measure", REAL_MEASURE)
+    root = checkout(tmp_path)
+    assert _merged.clean_merged(root) == _merged.REFUSED
+    assert parts.order == []
+    assert "Fix: set SQ_CACHE" in capsys.readouterr().err

@@ -144,15 +144,21 @@ def clean_merged(root: Path, *, dry: bool = False) -> int:
     Returns
     -------
     int
-        0; ``REFUSED`` when refused, the Mac's part included; 1 when a
-        machine's part failed, each named.
+        0; ``REFUSED`` when refused, the Mac's part included; a signal's
+        code (130 for Ctrl-C) when one stopped a machine's part, the next not
+        started; 1 when a machine's part failed, each named.
     """
     if why := refusal(root):
         _say(why)
         return REFUSED
+    try:
+        cache = _stores.cache_root_of(root)
+    except ValueError as error:
+        _say(str(error))
+        return REFUSED
     if dry:
         print(  # noqa: T201
-            f"would empty Bazel's disk cache in {_stores.cache_root_of(root)}, "
+            f"would empty Bazel's disk cache in {cache}, "
             "keeping main's build; then in the Linux machine:",
             flush=True,
         )
@@ -162,16 +168,25 @@ def clean_merged(root: Path, *, dry: bool = False) -> int:
         return 0
     before = measure(root)
     try:
-        for path in _stores.empty_disk_cache(_stores.cache_root_of(root), root):
+        for path in _stores.empty_disk_cache(cache, root):
             print(f"removed {path}", flush=True)  # noqa: T201
     except ValueError as error:
         _say(str(error))
         return REFUSED
     failed = []
-    if _linux_vm.empty_inside(root):
-        failed.append("the Linux machine")
-    if _windows_vm.empty_and_compact(root):
-        failed.append("the Windows machine")
+    for name, part in (
+        ("the Linux machine", _linux_vm.empty_inside),
+        ("the Windows machine", _windows_vm.empty_and_compact),
+    ):
+        code = part(root)
+        if 128 < code < 160:
+            # Ctrl-C (130) or another signal (128 and its number) inside the
+            # part: the machine is back as the part leaves it, and no other
+            # starts.
+            _say(f"Stopped in {name}: the clean goes no further.")
+            return code
+        if code:
+            failed.append(name)
     print(table(before, measure(root)), flush=True)  # noqa: T201
     if failed:
         _say(
