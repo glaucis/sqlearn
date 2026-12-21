@@ -176,11 +176,11 @@ A missing package is refused before anything runs, naming it and
 - **Inside the user's open transaction predicting is refused**, with the fix of
   committing first, as G2 refuses a stream there: the predictions are written on
   another connection, and the transaction might not see them.
-- **A later batch of a wider type widens the column**, the earlier answers kept:
-  a FLOAT beside whole numbers, or two DECIMALs that would lose digits in one,
-  become DOUBLE. Text after numbers, or numbers after text, is refused, and a
-  time with a zone beside one without; a batch of only missing values fits any
-  type.
+- **A later batch of a wider type widens the column**, the earlier answers kept
+  (whole numbers past 2^53 as the nearest DOUBLE): a FLOAT beside whole numbers,
+  or two DECIMALs that would lose digits in one, become DOUBLE. Text after
+  numbers, or numbers after text, is refused, and a time with a zone beside one
+  without; a batch of only missing values fits any type.
 - **No rows**: the model is asked once, with an empty batch.
 - **pandas batches need no pyarrow.** Polars and Arrow need it anyway, so the
   old one-fetch fallback and its warning are gone.

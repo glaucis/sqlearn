@@ -34,7 +34,7 @@ scikit-learn in tests and validation only.
 
 - [x] **Part 1, the trial, the matrix and `sq.Model`** (7 tasks):
   [2026-12-21-native-engine-g4-part-1.md](2026-12-21-native-engine-g4-part-1.md).
-- [ ] **Part 2, the other forms and predicting** (spec §4.3, §4.4, §4.7; 6
+- [x] **Part 2, the other forms and predicting** (spec §4.3, §4.4, §4.7; 6
   tasks),
   [2026-12-21-native-engine-g4-part-2.md](2026-12-21-native-engine-g4-part-2.md):
   pandas, Polars and Arrow with their categories; the batches; the predictions

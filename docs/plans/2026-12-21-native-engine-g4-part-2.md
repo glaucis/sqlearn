@@ -280,9 +280,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 
 ### Task 6: Part 2's close
 
-- [ ] **Step 1:** A fresh reviewer reads the whole part against the spec; its
+- [x] **Step 1:** A fresh reviewer reads the whole part against the spec; its
       fixes are re-reviewed.
-- [ ] **Step 2:** `just loop` on macOS, Linux arm64 and Windows arm64 → passes.
-- [ ] **Step 3:** Tick this plan and the index, update `HANDOFF.md` and #82;
+- [x] **Step 2:** `just loop` on macOS, Linux arm64 and Windows arm64 → passes.
+- [x] **Step 3:** Tick this plan and the index, update `HANDOFF.md` and #82;
       commit `docs: G4 Part 2 built (#82)`.
-- [ ] **Step 4:** Write Part 3's plan from the code as built.
+- [ ] **Step 4:** Write Part 3's plan from the code as built: only on Tomas's
+      word.
