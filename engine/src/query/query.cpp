@@ -70,17 +70,17 @@ duckdb::unique_ptr<duckdb::PreparedStatement> bound_query(duckdb::Connection &co
                                                           std::span<const std::string_view> fixes) {
     auto prepared = con.Prepare(sql);
     if (prepared->HasError()) {
-        refuse(con, prepared->GetErrorObject(), what, fixes);
+        refuse(*con.context, prepared->GetErrorObject(), what, fixes);
     }
     return prepared;
 }
 
 } // namespace
 
-void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string what,
+void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error, std::string what,
             std::span<const std::string_view> fixes) {
     if (error.Type() != duckdb::ExceptionType::INTERRUPT) {
-        con.context->ClearInterrupt();
+        context.ClearInterrupt();
     }
     refuse(error, std::move(what), fixes);
 }

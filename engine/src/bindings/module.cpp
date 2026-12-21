@@ -7,6 +7,7 @@
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/models.hpp"
+#include "bindings/reading.hpp"
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
@@ -276,6 +277,7 @@ NB_MODULE(_native, m) {
     sq::bindings::add_inputs(m);
     sq::bindings::add_models(m);
     sq::bindings::add_names(m);
+    sq::bindings::add_reading(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);
     sq::bindings::add_steps(m);

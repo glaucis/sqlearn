@@ -166,7 +166,7 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 - Produces the tests' seam `_native._read_batches_for_test(relation, feed,
   columns, row, rows, call)`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `test_batches_arrive_in_the_form` (numpy, pandas; Polars and Arrow where
     pyarrow is): shape, types, categories with known codes in every batch.
   - `test_pandas_batches_need_no_pyarrow`: a child with pyarrow blocked, the
@@ -183,12 +183,12 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
     every place, slow but ending; what it takes goes into the report.
   - `test_the_models_error_passes_unchanged`, and the connection works after.
   - `test_a_ctrl_c_between_and_inside_batches`.
-- [ ] **Step 2:** run → fails (no seam).
-- [ ] **Step 3: Implement.** `RunLock` splits into the lock and the thread's
+- [x] **Step 2:** run → fails (no seam).
+- [x] **Step 3: Implement.** `RunLock` splits into the lock and the thread's
       mark; the re-entry's words name a step's method or the model's.
-- [ ] **Step 4:** run → PASS, then `just test linux-vm python` and
+- [x] **Step 4:** run → PASS, then `just test linux-vm python` and
       `just test windows-vm python`, since T4's answers were each place's own.
-- [ ] **Step 5: Commit** `feat: a model runs while its rows are read (#82)`.
+- [x] **Step 5: Commit** `feat: a model runs while its rows are read (#82)`.
 
 ### Task 4: The predictions table
 

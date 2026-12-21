@@ -43,9 +43,9 @@ namespace sq::bindings {
 [[noreturn]] void raise_user(const std::string &message, const core::StepError *step = nullptr,
                              nanobind::handle cause = nanobind::handle());
 
-/// Return what a step's error is raised from: the original Python exception
-/// of the `step::Raised` nested in it (`std::throw_with_nested`), at any
-/// depth. The GIL must be held.
+/// Return what a user's error is raised from: the original Python exception
+/// nested in it (`std::throw_with_nested`), itself or as a `step::Raised`, at
+/// any depth. The GIL must be held.
 /// @param error The error.
 /// @return The original, or none when nothing of Python's is nested.
 [[nodiscard]] nanobind::object cause_of(const std::exception &error);
@@ -131,7 +131,7 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
     } catch (const core::StepError &e) {
         raise_user(e.message(), &e, cause_of(e)); // a step's own raise, its cause
     } catch (const core::UserError &e) {
-        raise_user(e.message());
+        raise_user(e.message(), nullptr, cause_of(e));
     } catch (const core::Error &e) {
         raise_internal(std::string(e.what()) + "\nWhy: " + e.why() + "\nFix: " + e.fix());
     } catch (const std::exception &e) {

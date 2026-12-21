@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -296,11 +297,24 @@ constexpr std::string_view reentered_fix =
     "or query anything else before or after this step's learn or apply, or on a connection of "
     "its own (con.cursor()).";
 
+/// What every refusal of a model that ran sqlearn says, after what it did.
+constexpr std::string_view model_rule =
+    "a model may not run sqlearn, or a query on the connection its rows are read from, while "
+    "sqlearn reads them.";
+constexpr std::string_view model_why =
+    "sqlearn reads a model's rows in batches and calls the model between two of them, so that "
+    "connection has a query open until the last batch.";
+constexpr std::string_view model_fix =
+    "compute what the model needs before it is given the rows, or query a connection of its own "
+    "inside it, one for each thread (con.cursor()).";
+
 /// The run this thread is in: one a thread.
 struct RunState {
     bool inside = false;  ///< the thread holds the run's lock
     bool refused = false; ///< a call was refused since last asked
     int marked = 0;       ///< connections marked (`RunConnection`)
+    /// The model's method whose code runs; empty in a run of sqlearn's.
+    std::string_view model;
 };
 
 /// Return this thread's run.
@@ -317,6 +331,11 @@ void refuse_inside_run() {
         return;
     }
     run_state().refused = true;
+    if (const auto model = run_state().model; !model.empty()) {
+        throw core::UserError(
+            std::format("sqlearn was called from inside the model's {}: {}", model, model_rule),
+            std::string(model_why), std::string(model_fix));
+    }
     throw core::UserError(
         std::format("sqlearn was called from inside a step's method: {}", reentered_rule),
         std::string(reentered_why), std::string(reentered_fix));
@@ -336,13 +355,16 @@ void warn_if_over_half(const Room &room) {
     }
 }
 
-InsideRun::InsideRun() noexcept {
-    run_state() = {.inside = true, .refused = false, .marked = run_state().marked};
+InsideRun::InsideRun() noexcept : InsideRun(std::string_view{}) {}
+
+InsideRun::InsideRun(std::string_view method) noexcept {
+    run_state() = {.inside = true, .refused = false, .marked = run_state().marked, .model = method};
 }
 
 InsideRun::~InsideRun() {
     run_state().inside = false;
     run_state().refused = false;
+    run_state().model = {};
 }
 
 namespace {
@@ -358,7 +380,9 @@ std::mutex &runs() {
 
 RunLock::RunLock() : lock_(runs(), std::defer_lock) {
     refuse_inside_run();
-    {
+    // Free, it is taken without letting the GIL go: a thread that lets go and
+    // takes it back in a loop keeps the others from ever getting it.
+    if (!lock_.try_lock()) {
         const nb::gil_scoped_release release;
         lock_.lock();
     }
@@ -368,7 +392,11 @@ RunLock::RunLock() : lock_(runs(), std::defer_lock) {
 RunLock::~RunLock() = default;
 
 RunConnection::RunConnection(duckdb::DuckDBPyConnection &con)
-    : scope_(std::make_unique<duckdb::engine::CallbackScope>(*con.con.GetConnection().context)) {
+    : RunConnection(
+          std::make_unique<duckdb::engine::CallbackScope>(*con.con.GetConnection().context)) {}
+
+RunConnection::RunConnection(std::unique_ptr<duckdb::engine::CallbackScope> scope) noexcept
+    : scope_(std::move(scope)) {
     ++run_state().marked;
 }
 
@@ -380,8 +408,13 @@ bool take_reentered(const nb::python_error *error) {
     if (std::exchange(run_state().refused, false)) {
         return true;
     }
-    return error != nullptr && run_state().marked > 0 &&
-           error->matches(nb::module_::import_("_duckdb").attr("ResourceInUseException"));
+    if (error == nullptr || run_state().marked == 0) {
+        return false;
+    }
+    // DuckDB's refusal, or sqlearn's own of a busy connection, raised from it.
+    const nb::object busy = nb::module_::import_("_duckdb").attr("ResourceInUseException");
+    return error->matches(busy) ||
+           nb::isinstance(nb::getattr(error->value(), "__cause__", nb::none()), busy);
 }
 
 core::StepError reentered_error(std::string step, int position, std::string_view method) {
@@ -396,6 +429,21 @@ core::StepError reentered_reading_error(std::string step, int position) {
                             reentered_rule);
     return {std::move(what), std::string(reentered_why), std::string(reentered_fix),
             std::move(step), position};
+}
+
+void refuse_models_reentry(std::string_view method, const nb::python_error *error) {
+    // The user's interrupt and the like pass whatever else happened.
+    if (error != nullptr &&
+        (!error->matches(PyExc_Exception) || error->matches(PyExc_MemoryError))) {
+        return;
+    }
+    if (take_reentered(error)) {
+        std::throw_with_nested(core::UserError(
+            std::format("{} ran sqlearn, or a query on a busy connection, while sqlearn read its "
+                        "rows: {}",
+                        method, model_rule),
+            std::string(model_why), std::string(model_fix)));
+    }
 }
 
 void refuse_if_reentered() {

@@ -242,7 +242,7 @@ duckdb::unique_ptr<duckdb::QueryResult> start(duckdb::Connection &con, std::stri
     auto submitted = con.Submit(
         std::format("SELECT {} FROM {}", items_of(columns, aside, features, data), data.from()));
     if (submitted->HasError()) {
-        refuse(con, submitted->GetErrorObject(), std::string(read_failed), fixes);
+        refuse(*con.context, submitted->GetErrorObject(), std::string(read_failed), fixes);
     }
     return submitted;
 }
@@ -260,7 +260,8 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
 Reader::Reader(duckdb::Connection &con, std::string_view sql, std::span<const std::string> columns,
                std::span<const std::string> aside, Features features,
                std::span<const std::string_view> fixes)
-    : con_(&con), fixes_(fixes), matrix_columns_(features == Features::matrix ? columns.size() : 0),
+    : context_(con.context), fixes_(fixes),
+      matrix_columns_(features == Features::matrix ? columns.size() : 0),
       row_(row_name(columns, aside)), stream_(start(con, sql, columns, aside, features, fixes)) {
     // By place, as the query selects them; its last is a constant when nothing
     // was asked for.
@@ -288,7 +289,7 @@ Reader::~Reader() {
     // in order (`IsInterrupted` is a relaxed load).
     // Only a look: the stream's own Poll would end the query as failed, and
     // the user's transaction with it, which closing it alone leaves open.
-    auto &context = *con_->context;
+    auto &context = *context_;
     bool interrupted = context.interrupt_state.load() == duckdb::ClientInterruptState::INTERRUPTED;
     if (interrupted) {
         auto &executor = duckdb::Executor::Get(context);
@@ -304,7 +305,7 @@ Reader::~Reader() {
 void Reader::fail(const duckdb::ErrorData &error) {
     // DuckDB says the same when asked again, unless its result is still open.
     broken_ = stream_.IsOpen();
-    refuse(*con_, error, std::string(read_failed), fixes_);
+    refuse(*context_, error, std::string(read_failed), fixes_);
 }
 
 bool Reader::fetch() {

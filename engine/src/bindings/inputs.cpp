@@ -39,6 +39,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <format>
 #include <map>
 #include <memory>
@@ -380,10 +381,11 @@ void refuse_busy(const nb::object &py_con) {
                 "fetch the rest of it or call abort() on the connection first, or give sqlearn a "
                 "connection of its own with sq.set_config(connection=con.cursor()).");
         }
-        throw core::UserError(
+        // DuckDB's refusal is its cause: a model that lets this out is told by it.
+        std::throw_with_nested(core::UserError(
             "sqlearn's connection is in use, so sqlearn cannot run its queries on it.", reason,
             "give sqlearn a connection of its own with sq.set_config(connection=con.cursor()), "
-            "and call sqlearn outside the connection's own queries.");
+            "and call sqlearn outside the connection's own queries."));
     }
 }
 

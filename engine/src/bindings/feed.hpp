@@ -6,7 +6,22 @@
 
 #include <nanobind/nanobind.h>
 
+#include <string>
+
 namespace sq::bindings {
+
+/// Refuse a form whose library is missing, before anything runs.
+/// @param form The form.
+/// @throws core::Error When it is no form of DuckDB's rows: "numpy",
+///         "pandas", "polars" or "arrow".
+/// @throws core::UserError Naming the library and how to install it.
+void need_library(const std::string &form);
+
+/// Stop when a Ctrl-C came: DuckDB forgets one that arrives between two
+/// statements, or before a bound one starts, so it is asked after each.
+/// @throws duckdb::InterruptException When one did; `watching` raises it as
+///         the user's.
+void stop_if_interrupted();
 
 /// Add `_hand_over`, the private hand-over the pipeline will call, to the
 /// module.

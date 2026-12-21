@@ -33,7 +33,6 @@
 #include "duckdb_python/pyconnection/seam.hpp"
 
 #include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
 // nanobind's caster for the connection, which the calls below use through
 // templates, so no symbol of it is named here.
 #include <nanobind/stl/shared_ptr.h> // IWYU pragma: keep
@@ -51,19 +50,36 @@ namespace nb = nanobind;
 
 namespace sq::bindings {
 
-namespace {
+void need_library(const std::string &form) {
+    const auto need = [&form](std::string_view module, std::string why) {
+        need_module(module, std::format("feed='{}'", form), std::move(why), "feed");
+    };
+    if (form == "numpy") {
+        need("numpy", "the model is given its rows as numpy arrays.");
+    } else if (form == "pandas") {
+        need("pandas", "the model is given its rows as a pandas DataFrame.");
+    } else if (form == "polars") {
+        need("polars", "the model is given its rows as a Polars DataFrame.");
+        need("pyarrow", "DuckDB makes a Polars DataFrame through pyarrow.");
+    } else if (form == "arrow") {
+        need("pyarrow", "the model is given its rows as a pyarrow Table.");
+    } else {
+        throw core::Error(std::format("the hand-over was asked for '{}'", form),
+                          "it gives every row at once, as numpy, pandas, polars or arrow; the "
+                          "stream is read in batches",
+                          core::report_line());
+    }
+}
 
-using PyConnection = std::shared_ptr<duckdb::DuckDBPyConnection>;
-
-/// Stop when a Ctrl-C came: DuckDB forgets one that arrives between two
-/// statements, or before a bound one starts, so it is asked after each.
-/// @throws duckdb::InterruptException When one did; `watching` raises it as
-///         the user's.
 void stop_if_interrupted() {
     if (compose::interrupt_requested()) {
         throw duckdb::InterruptException();
     }
 }
+
+namespace {
+
+using PyConnection = std::shared_ptr<duckdb::DuckDBPyConnection>;
 
 /// The feature and target columns asked for.
 struct Asked {
@@ -104,23 +120,6 @@ feed::Taken taken_from(const PyConnection &con, const std::string &sql,
     return taken;
 }
 
-/// Give a matrix to numpy, which owns its memory from then on: no value is
-/// copied. The GIL must be held.
-/// @param matrix The matrix.
-/// @return The array: float64, row-major, writable.
-nb::object numpy_matrix(feed::Matrix matrix) {
-    auto values = std::make_unique<std::vector<double>>(std::move(matrix.values));
-    double *const data = values->data();
-    const nb::capsule owner(values.get(), [](void *held) noexcept {
-        const std::unique_ptr<std::vector<double>> dropped(
-            static_cast<std::vector<double> *>(held));
-    });
-    // The capsule's now: until it was made, a failure freed it here.
-    [[maybe_unused]] const auto *const handed = values.release();
-    return nb::cast(nb::ndarray<nb::numpy, double, nb::ndim<2>, nb::c_contig>(
-        data, {matrix.rows, matrix.columns}, owner));
-}
-
 /// Return the target as DuckDB's `fetchnumpy` gives it, its rows in the
 /// matrix's order: read in the order of their numbers, since DuckDB may
 /// shuffle rows held (`feed::Taken::aside`), ascending whatever the user's
@@ -157,31 +156,6 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
     } catch (const nb::python_error &error) {
         refuse_duckdbs(error);
         throw;
-    }
-}
-
-/// Refuse a form whose library is missing, before anything runs.
-/// @param form The form.
-/// @throws core::Error When it is no form handed over whole.
-/// @throws core::UserError Naming the library and how to install it.
-void need_library(const std::string &form) {
-    const auto need = [&form](std::string_view module, std::string why) {
-        need_module(module, std::format("feed='{}'", form), std::move(why), "feed");
-    };
-    if (form == "numpy") {
-        need("numpy", "the model is given its rows as numpy arrays.");
-    } else if (form == "pandas") {
-        need("pandas", "the model is given its rows as a pandas DataFrame.");
-    } else if (form == "polars") {
-        need("polars", "the model is given its rows as a Polars DataFrame.");
-        need("pyarrow", "DuckDB makes a Polars DataFrame through pyarrow.");
-    } else if (form == "arrow") {
-        need("pyarrow", "the model is given its rows as a pyarrow Table.");
-    } else {
-        throw core::Error(std::format("the hand-over was asked for '{}'", form),
-                          "it gives every row at once, as numpy, pandas, polars or arrow; the "
-                          "stream is read in batches",
-                          core::report_line());
     }
 }
 

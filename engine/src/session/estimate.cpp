@@ -58,7 +58,8 @@ bool held_as_text(const duckdb::LogicalType &type) {
 duckdb::unique_ptr<duckdb::QueryResult> run(duckdb::Connection &con, const std::string &sql) {
     auto result = con.Query(sql);
     if (result->HasError()) {
-        query::refuse(con, result->GetErrorObject(), std::string(refused), query::memory_fixes);
+        query::refuse(*con.context, result->GetErrorObject(), std::string(refused),
+                      query::memory_fixes);
     }
     return result;
 }

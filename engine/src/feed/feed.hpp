@@ -8,11 +8,13 @@
 #include "query/query.hpp"
 
 #include "duckdb/common/error_data.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result_stream.hpp"
 
@@ -104,7 +106,8 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
 class Reader {
 public:
     /// Bind the query, refuse the columns it cannot give, and start it.
-    /// @param con The connection `sql` is computed in; it outlives the reader.
+    /// @param con The connection `sql` is computed in. The reader keeps what it
+    ///        needs of it: the connection may be dropped first.
     /// @param sql A query, as `relation.sql_query()` gives one.
     /// @param columns The features' names, in the order they are given.
     /// @param aside The names of the columns set aside; an ENUM is set aside as
@@ -126,8 +129,11 @@ public:
     Reader &operator=(Reader &&) = delete;
     /// Close the result. A failure nobody read leaves no interrupt behind, as
     /// one read does not (`query::refuse`); an interrupt stays, unless it comes
-    /// while the result is being closed. The user's open transaction goes on
-    /// after either.
+    /// while the result is being closed: DuckDB clears its flag when a statement
+    /// starts, not when a stream closes. The user's open transaction goes on
+    /// after either. It looks at the query without DuckDB's own lock, so no
+    /// other thread may run or close anything on the connection meanwhile: its
+    /// owner drops the reader while it still holds the connection for itself.
     ~Reader();
 
     /// Read the next rows.
@@ -166,7 +172,7 @@ private:
     /// @param error DuckDB's error.
     [[noreturn]] void fail(const duckdb::ErrorData &error);
 
-    duckdb::Connection *con_;
+    duckdb::shared_ptr<duckdb::ClientContext> context_;
     std::span<const std::string_view> fixes_;
     duckdb::child_list_t<duckdb::LogicalType> types_;
     std::size_t matrix_columns_;                      ///< 0 when they are held

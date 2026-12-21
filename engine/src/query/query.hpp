@@ -9,6 +9,7 @@
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/vector.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 
 #include <array>
@@ -31,7 +32,7 @@ inline constexpr std::array<std::string_view, 3> memory_fixes{
 
 /// Raise what DuckDB failed with as whose it is: the user's interrupt, too
 /// little memory, a bug, or the data's.
-/// @param con The connection it ran on. The task that finds an error stops
+/// @param context The connection it ran on. The task that finds an error stops
 ///        the others by the connection's interrupt flag, which a stream does
 ///        not clear, so it is cleared here, or the next read would take it
 ///        for the user's interrupt. An interrupt leaves the flag set: a
@@ -45,8 +46,8 @@ inline constexpr std::array<std::string_view, 3> memory_fixes{
 /// @throws duckdb::InterruptException When it is an interrupt.
 /// @throws core::Error When it is DuckDB's internal error.
 /// @throws core::UserError Otherwise, always.
-[[noreturn]] void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string what,
-                         std::span<const std::string_view> fixes);
+[[noreturn]] void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error,
+                         std::string what, std::span<const std::string_view> fixes);
 
 /// Raise what DuckDB failed with as the other does, touching no connection:
 /// for a failure of a query that has ended, whose connection may be running

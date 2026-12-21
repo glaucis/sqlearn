@@ -492,6 +492,34 @@ TEST_CASE("a reader whose result was closed under it is refused, never short", "
     CHECK_THROWS_AS(reader.next(1), UserError);
 }
 
+TEST_CASE("a reader reads on, refuses and is dropped after its connection is", "[feed]") {
+    Fixture f;
+    auto con = std::make_unique<duckdb::Connection>(f.db);
+    Reader whole(*con, "SELECT i FROM range(5000) t(i)", Names{"i"}, {}, Features::matrix);
+    REQUIRE(whole.next(10).has_value());
+    con.reset();
+    CHECK(whole.next(10'000).value_or(Taken{}).features.rows == 4990);
+
+    con = std::make_unique<duckdb::Connection>(f.db);
+    // Nothing read ahead: the failure is met by the second read.
+    REQUIRE(!con->Query("SET threads = 1")->HasError());
+    REQUIRE(!con->Query("SET max_streaming_buffer_size = '16KB'")->HasError());
+    Reader failing(*con,
+                   "SELECT CASE WHEN i < 300000 THEN i ELSE error('broken') END AS i "
+                   "FROM range(400000) t(i)",
+                   Names{"i"}, {}, Features::matrix);
+    REQUIRE(failing.next(10).has_value());
+    con.reset();
+    CHECK(refusal(failing, 400'000).why().contains("broken"));
+
+    con = std::make_unique<duckdb::Connection>(f.db);
+    {
+        Reader dropped(*con, "SELECT i FROM range(5000000) t(i)", Names{"i"}, {}, Features::matrix);
+        REQUIRE(dropped.next(10).has_value());
+        con.reset();
+    }
+}
+
 TEST_CASE("an interrupt between two batches ends the reading as an interrupt", "[feed]") {
     Fixture f;
     Reader reader(f.con, "SELECT i FROM range(5000000) t(i)", Names{"i"}, {}, Features::matrix);

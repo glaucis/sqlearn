@@ -1,10 +1,12 @@
 /// @file
-/// The hand-over as pandas, Polars and Arrow (spec §4.3 of
-/// docs/specs/native-engine-g4-hand-overs.md, ADR 0041): DuckDB's own
-/// converters make the frame, from one run of one query that gives the target
-/// beside the features; sqlearn turns the text features into the form's
+/// The forms a hand-over gives: numpy's matrix, and pandas, Polars and Arrow
+/// (spec §4.3 of docs/specs/native-engine-g4-hand-overs.md, ADR 0041), which
+/// DuckDB's own converters make, from one run of one query that gives the
+/// target beside the features; sqlearn turns the text features into the form's
 /// categories.
 #pragma once
+
+#include "feed/feed.hpp"
 
 #include "duckdb/common/types.hpp"
 #include "duckdb/main/connection.hpp"
@@ -64,6 +66,12 @@ using Texts = std::vector<Text>;
 [[nodiscard]] nanobind::object as_categories(nanobind::object frame, std::string_view form,
                                              const Texts &texts, nanobind::dict categories);
 
+/// Give a matrix to numpy, which owns its memory from then on: no value is
+/// copied. The GIL must be held.
+/// @param matrix The matrix.
+/// @return The array: float64, row-major, writable.
+[[nodiscard]] nanobind::object numpy_matrix(feed::Matrix matrix);
+
 /// The query a frame is made from. Its columns are named by place, `x0`, `x1`
 /// and on for the features, `y` for the target and `missing` for whether it is
 /// a SQL NULL, so no name of the user's
@@ -89,11 +97,12 @@ struct FrameQuery {
                                      std::span<const std::string> columns,
                                      std::span<const std::string> target);
 
-/// Run a frame's query to its end on the session's connection: what of the
-/// hand-over needs the connection. No pandas or Polars code runs. The GIL and
-/// the run's lock (`RunLock`) must be held, and the connection's own lock not:
-/// duckdb-python takes both itself.
-/// @param con The session's connection, a `duckdb.DuckDBPyConnection`.
+/// Run a frame's query to its end: what of the hand-over needs the connection.
+/// No pandas or Polars code runs. The GIL must be held, on the session's
+/// connection the run's lock (`RunLock`) too, and the connection's own lock
+/// not: duckdb-python takes both itself.
+/// @param con The connection, a `duckdb.DuckDBPyConnection`: the session's, or
+///        one of the caller's own.
 /// @param query The query.
 /// @param form "pandas", "polars" or "arrow".
 /// @return The rows, held: duckdb-python's result for pandas, a

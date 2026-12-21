@@ -1,7 +1,8 @@
 /// @file
-/// The hand-over as pandas, Polars and Arrow: one query whose columns are
-/// named by place, run by duckdb-python to its end, its rows made a frame by
-/// DuckDB's converters, and each library's own calls to make text categories.
+/// The forms of a hand-over: the matrix numpy owns; and for the frames one
+/// query whose columns are named by place, run by duckdb-python to its end, its
+/// rows made a frame by DuckDB's converters, and each library's own calls to
+/// make text categories.
 #include "bindings/frames.hpp"
 
 #include "bindings/guard.hpp"
@@ -18,10 +19,12 @@
 #include "duckdb/main/connection.hpp"
 
 #include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -233,6 +236,19 @@ nb::object as_categories(nb::object frame, std::string_view form, const Texts &t
         return polars_categories(frame, texts, categories);
     }
     return arrow_categories(std::move(frame), texts, categories);
+}
+
+nb::object numpy_matrix(feed::Matrix matrix) {
+    auto values = std::make_unique<std::vector<double>>(std::move(matrix.values));
+    double *const data = values->data();
+    const nb::capsule owner(values.get(), [](void *held) noexcept {
+        const std::unique_ptr<std::vector<double>> dropped(
+            static_cast<std::vector<double> *>(held));
+    });
+    // The capsule's now: until it was made, a failure freed it here.
+    [[maybe_unused]] const auto *const handed = values.release();
+    return nb::cast(nb::ndarray<nb::numpy, double, nb::ndim<2>, nb::c_contig>(
+        data, {matrix.rows, matrix.columns}, owner));
 }
 
 FrameQuery frame_query(duckdb::Connection &con, std::string_view sql,
