@@ -28,10 +28,12 @@
 #include "duckdb/main/query_result.hpp"
 // duckdb::FunctionArgument, a window's argument: include-what-you-use counts
 // it used, misc-include-cleaner does not.
+#include "duckdb/parser/common_table_expression_info.hpp"
 #include "duckdb/parser/expression/function_expression.hpp" // IWYU pragma: keep
 #include "duckdb/parser/expression/window_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
+#include "duckdb/parser/query_node/select_node.hpp"
 #include "duckdb/parser/statement/select_statement.hpp"
 
 #include <catch2/catch_message.hpp>
@@ -52,6 +54,9 @@
 #include <span>
 #include <string>
 #include <string_view>
+// The CTE map's lookup: include-what-you-use counts it used,
+// misc-include-cleaner does not.
+#include <unordered_map> // IWYU pragma: keep
 #include <utility>
 #include <vector>
 
@@ -129,6 +134,9 @@ public:
     }
 
     [[nodiscard]] bool learns() const override { return true; }
+
+    /// A user's step: its failure is its own.
+    [[nodiscard]] bool built_in() const override { return false; }
 
 private:
     Builders builders_;
@@ -596,10 +604,12 @@ TEST_CASE("a function in no catalogue is left to DuckDB's binder", "[compose][le
                             }}});
         INFO(sql);
         // Not an aggregate to the walk, and refused by DuckDB when the
-        // statement binds, naming the function.
+        // statement binds, naming the function; the diagnosis names the
+        // step that wrote it.
         const std::string message = refusal(con, four, step);
         INFO(message);
-        CHECK(message.find("DuckDB refused the query that learns the steps.") != std::string::npos);
+        CHECK(message.starts_with(
+            "spread (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Catalog Error: "));
     }
 }
 
@@ -621,6 +631,123 @@ TEST_CASE("an interrupt during the aggregate lookup is not read as 'not an aggre
     // Asked again, the same steps learn.
     const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
     CHECK(learned_value(values.front(), "x", "spread") == duckdb::Value::DOUBLE(std_of_four()));
+}
+
+TEST_CASE("a marker qualified by a catalogue or a schema is left to DuckDB's binder",
+          "[compose][levels]") {
+    // A marker is an unqualified call of a marker's name: one qualified by
+    // a catalogue alone or a schema alone is a user's own call, refused by
+    // DuckDB when the statement binds, never learned as a mode.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    struct Case {
+        std::string_view name;
+        std::string_view catalog;
+        std::string_view schema;
+    };
+    for (const Case &one : {Case{.name = "a catalogue alone", .catalog = "memory", .schema = ""},
+                            Case{.name = "a schema alone", .catalog = "", .schema = "main"}}) {
+        const Spread step({{"odd", [&one](const Field &x) {
+                                sq::expr::Tree mode = agg("mode", x_of(x));
+                                mode->Cast<duckdb::FunctionExpression>().SetQualifiedName(
+                                    duckdb::Identifier(std::string(one.catalog)),
+                                    duckdb::Identifier(std::string(one.schema)),
+                                    duckdb::Identifier(std::string(sq::expr::mode_marker)));
+                                return mode;
+                            }}});
+        INFO(one.name);
+        const std::string message = refusal(con, four, step);
+        INFO(message);
+        CHECK(message.starts_with(
+            "spread (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Catalog Error: "));
+    }
+}
+
+TEST_CASE("a reference to a level's stage sqlearn has not built is left to DuckDB's binder",
+          "[compose][levels]") {
+    // Only the levels a value needs are made, so a column qualified by the
+    // name of a level not made (level 2, where the values reach level 1) is
+    // a user's own column: DuckDB refuses it as a table it cannot find in the
+    // query, never as a stage sqlearn joined and did not build.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"odd", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("max(x - favg(x + l01_spread_l2_plain.p0))");
+                        }}});
+    const std::string message = refusal(con, four, step);
+    INFO(message);
+    CHECK(message.starts_with(
+        "spread (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Binder Error: "));
+}
+
+TEST_CASE("a marker inside the target-statistics marker or a quantile's q is an aggregate there",
+          "[compose][levels]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread stats({{"stats", [](const Field &x) {
+                             return sq::expr::target_stats(
+                                 binary("-", x_of(x), agg("median", x_of(x))), x_of(x),
+                                 sq::expr::constant(duckdb::Value::INTEGER(0)));
+                         }}});
+    const std::string inside = refusal(con, four, stats);
+    INFO(inside);
+    CHECK(inside.starts_with("spread (step 1) learns an aggregate inside __sqlearn_target_stats."));
+
+    const Spread quantile({{"odd", [](const Field &x) {
+                                std::vector<sq::expr::Tree> args;
+                                args.push_back(x_of(x));
+                                args.push_back(agg("median", x_of(x)));
+                                args.push_back(sq::expr::constant(duckdb::Value("linear")));
+                                return sq::expr::call(sq::expr::quantile_marker, std::move(args));
+                            }}});
+    const std::string q = refusal(con, four, quantile);
+    INFO(q);
+    CHECK(q.starts_with("spread (step 1) learns a quantile whose q or method holds an aggregate"));
+}
+
+TEST_CASE("an inner aggregate repeated in a level is learned once", "[compose][levels]") {
+    // One column of the level's plain stage a distinct aggregate: mean(x)
+    // inside two learned values is one column.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step(
+        {{"sum",
+          [](const Field &x) { return unary("sum", binary("-", x_of(x), agg("mean", x_of(x)))); }},
+         {"max", [](const Field &x) {
+              return unary("max", binary("-", x_of(x), agg("mean", x_of(x))));
+          }}});
+    const Input input = sq::compose::input(con, four);
+    const std::vector<const sq::step::Step *> steps{&step};
+    sq::compose::Inspections memory;
+    const auto statement = sq::compose::learn_statement(con, input, steps, memory);
+    REQUIRE(statement);
+    const auto &map = statement->node->cte_map.map;
+    const auto plain = map.find(duckdb::Identifier("l01_spread_plain"));
+    REQUIRE(plain != map.end());
+    CHECK(plain->second->query_node->Cast<duckdb::SelectNode>().select_list.size() == 1);
+    // np.sum(x - 2.5) = 0 and np.max(x - 2.5) = 1.5 for x = 1, 2, 3, 4.
+    const auto values = sq::compose::learn_chain(con, input, steps, memory).values;
+    CHECK(learned_value(values.front(), "x", "sum") == duckdb::Value::DOUBLE(0.0));
+    CHECK(learned_value(values.front(), "x", "max") == duckdb::Value::DOUBLE(1.5));
+}
+
+TEST_CASE("every inner aggregate of a level is read back from its first pass",
+          "[compose][levels]") {
+    // std(x) gives level 1 its passes; mean(x) and max(x) inside sum are
+    // its plain aggregates, computed with the first pass and read back.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"std", [](const Field &x) { return agg("std", x_of(x)); }},
+                       {"sum", [](const Field &x) {
+                            return unary("sum",
+                                         binary("+", binary("-", x_of(x), agg("mean", x_of(x))),
+                                                agg("max", x_of(x))));
+                        }}});
+    // np.std([1, 2, 3, 4]); np.sum(x - 2.5 + 4) = 10 - 10 + 16.
+    const auto values = learn_one(con, four, step);
+    CHECK(learned_value(values.front(), "x", "std") == duckdb::Value::DOUBLE(std_of_four()));
+    CHECK(learned_value(values.front(), "x", "sum") == duckdb::Value::DOUBLE(16.0));
 }
 
 namespace {
@@ -782,7 +909,7 @@ private:
 } // namespace
 
 TEST_CASE("any nesting sq.agg builds learns the value DuckDB's own aggregates give",
-          "[compose][levels]") {
+          "[compose][levels][slow]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     rc::prop("any nesting sq.agg builds learns the value DuckDB's own aggregates give", [&con] {

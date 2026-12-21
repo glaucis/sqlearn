@@ -69,7 +69,9 @@ class Step:
         Keep each column the step reads under its own name and add the
         output beside it, named ``<column>_<suffix>``; the suffix defaults to
         the step's name, ``default_name()`` (ADR 0035): ``age_step`` for a
-        plain step. A name the data already has is numbered: ``_2``, ``_3``.
+        plain step. A name the data learned on already has is numbered:
+        ``_2``, ``_3``; applied, the output keeps the name it learned, and
+        data to apply holding a column of that name is refused.
     suffix : str, optional
         The suffix of the output `keep` adds; refused without `keep`, which
         it names, and refused empty, which names nothing.
@@ -83,10 +85,22 @@ class Step:
     static; outputs back, or any error (``if learned.low == 0`` cannot be
     answered before learning), means dynamic. The answer is remembered for
     the session by the step's class and settings; a step with a function
-    among its settings is asked again each time. Once learned, a dynamic
+    among its settings, or whose ``__init__`` takes ``*args`` or
+    ``**kwargs``, is asked again each time. Once learned, a dynamic
     step's ``to_apply`` is given its learned values as Python values, so
     ``if learned.low == 0`` works there; a static step's stay expressions,
     each of its exact type.
+
+    A step's output is fixed when it learns: ``learn`` calls ``to_apply``
+    once a column with the real learned values, besides the inspection's
+    and learning's calls with placeholders, and keeps the expressions it
+    returns, the same ones the steps after it learned on; ``apply`` builds
+    from those alone, calling none of the step's methods. ``to_learn`` is
+    called once a column for each learn, besides the inspection's calls the
+    first time a class and its settings are met in a session: once on the
+    first column, then once a column for the learned values' types. A step changed
+    after ``learn`` (its settings, a global it reads) applies what it
+    learned until it learns again.
 
     A step may say instead, as an attribute of its class or, when a setting
     decides it, of the instance: ``static = True`` or ``dynamic = True``
@@ -96,8 +110,15 @@ class Step:
     it reads under its own name; ``copies_inputs = True`` when, with
     ``keep``, it also creates a copy of each column it reads, of that
     column's type. A declared step is trusted, and ``to_apply`` is not
-    called to find out. A step that builds SQL text or column names from
-    its learned values, or needs them as real values on some columns only,
+    called to find out. For a step declared or planned dynamic,
+    ``creates``, ``keeps_inputs`` (when set, ``True`` or ``False``) and
+    ``copies_inputs`` are checked against the columns it makes once they are
+    known and a later step reads them, before that step learns on them, the
+    types compared as DuckDB reads them (``"INT"`` is ``"INTEGER"``); one
+    they do not describe is refused, naming the step and the column. Left
+    unset, ``keeps_inputs`` says nothing: a column written back is one of
+    those it creates. A step that builds SQL text or column names from its
+    learned values, or needs them as real values on some columns only,
     should declare ``dynamic = True``: the one call that finds out is made
     on the first column the step reads alone.
 
@@ -246,7 +267,9 @@ class Step:
     def apply(self, data: object, out: object = None) -> object:
         """Apply what the step learned to data.
 
-        Columns the step does not touch pass through, in their order.
+        Columns the step does not touch pass through, in their order. A
+        learned step applies the expressions its ``to_apply`` gave when it
+        learned; none of its methods is called.
 
         Parameters
         ----------
@@ -273,6 +296,13 @@ class Step:
             a column it learned on.
         SqlearnError
             When `out` is no output kind, or names a library not installed.
+
+        Warns
+        -----
+        SqlearnWarning
+            When the relation handed back is so deep (a chain of about 100
+            steps) that a thread of a 1 MiB stack reading it could overflow
+            its stack in DuckDB's binder.
 
         Examples
         --------
@@ -987,3 +1017,8 @@ class EncodeGroup(Group):
 
 encode = EncodeGroup("encode")
 """The encoding steps: ``sq.encode.onehot(...)``."""
+
+# Public signatures name the built-in steps' classes as `sqlearn.Scale` and so
+# on, where `sqlearn` exports them (a step pickles by that name).
+for _step_class in (Scale, Impute, OneHot):
+    _step_class.__module__ = "sqlearn"

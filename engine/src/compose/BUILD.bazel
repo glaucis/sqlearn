@@ -1,5 +1,5 @@
 # The compositor (sq::compose, spec §4.3 of
-# docs/specs/native-engine-g3-steps.md): the one place sqlearn builds a run's
+# docs/specs/archived/native-engine-g3-steps.md): the one place sqlearn builds a run's
 # SQL, a chain of steps as one statement of DuckDB's own trees, and runs it.
 # Compiled by Bazel file by file against DuckDB's headers, apart from
 # DuckDB's libraries, as the expression library is (engine/src/expr). It
@@ -32,6 +32,7 @@ cc_library(
     name = "compose",
     srcs = [
         "apply.cpp",
+        "diagnose.cpp",
         "input.cpp",
         "inspect.cpp",
         "learn.cpp",
@@ -44,6 +45,7 @@ cc_library(
     # stages.hpp: the compositor's own pieces, shared by its sources.
     hdrs = [
         "compose.hpp",
+        "diagnose.hpp",
         "plan.hpp",
         "stages.hpp",
     ],
@@ -60,6 +62,7 @@ cc_library(
     deps = [
         "//engine/src/core:core_module",
         "//engine/src/expr",
+        "//engine/src/memory:memory_module",
         "//engine/src/select:select_module",
         "//engine/src/step",
         "@duckdb_python//:duckdb_headers",
@@ -72,6 +75,7 @@ cc_library(
 sq_tidy_tests(
     srcs = [
         "apply.cpp",
+        "diagnose.cpp",
         "input.cpp",
         "inspect.cpp",
         "learn.cpp",

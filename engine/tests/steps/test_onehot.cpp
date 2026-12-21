@@ -1,6 +1,6 @@
 /// @file
 /// The one-hot encoder, `sq.encode.onehot` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it learns each column's sorted
+/// docs/specs/archived/native-engine-g3-steps.md): it learns each column's sorted
 /// categories, NULL apart and NaN among them, and whether NULL occurs; it
 /// replaces the column by one 0/1 INTEGER column a category, in sorted label
 /// order, then `<column>_NULL` where NULL was seen; an unseen value gives
@@ -304,6 +304,23 @@ TEST_CASE("a boolean column is named True and False, a FLOAT by DuckDB's text", 
     const Applied floats =
         applied(con, "SELECT * FROM (VALUES (0.1::FLOAT), (2.0::FLOAT)) v(f)", chosen({"f"}));
     CHECK(floats.names == Names{"f_0.1", "f_2.0"});
+}
+
+TEST_CASE("TIMESTAMPTZ and BLOB categories are named by DuckDB's text", "[steps][onehot]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    // DuckDB's own text of each value (a TIMESTAMPTZ in UTC, a BLOB with its
+    // bytes escaped), sorted as the categories are.
+    const Applied stamps = applied(con,
+                                   "SELECT * FROM (VALUES (TIMESTAMPTZ '2021-06-15 12:30:00+00'), "
+                                   "(TIMESTAMPTZ '2020-01-01 00:00:00+00')) v(t)",
+                                   chosen({"t"}));
+    CHECK(stamps.names == Names{"t_2020-01-01 00:00:00+00", "t_2021-06-15 12:30:00+00"});
+    CHECK(ints(stamps) == std::vector<std::vector<int>>{{0, 1}, {1, 0}});
+    const Applied blobs = applied(
+        con, "SELECT * FROM (VALUES ('abc'::BLOB), ('\\x00\\xFF'::BLOB)) v(b)", chosen({"b"}));
+    CHECK(blobs.names == Names{"b_\\x00\\xFF", "b_abc"});
+    CHECK(ints(blobs) == std::vector<std::vector<int>>{{0, 1}, {1, 0}});
 }
 
 TEST_CASE("a learned value missing is a bug, categories and has_null alike", "[steps][onehot]") {

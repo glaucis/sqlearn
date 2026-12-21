@@ -1,6 +1,6 @@
 /// @file
 /// The standard scaler, `sq.scale.standard` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it learns each numeric column's
+/// docs/specs/archived/native-engine-g3-steps.md): it learns each numeric column's
 /// mean, its population standard deviation (1 where scikit-learn's test finds
 /// the column constant) and, kept to itself, whether it holds infinity;
 /// refuses an all-missing column and infinity at learn, and applies
@@ -229,6 +229,26 @@ TEST_CASE("an all-missing column is refused at learn", "[steps][scale]") {
     }
 }
 
+TEST_CASE("an all-missing column is refused by a scaler of a spread or a centre alone",
+          "[steps][scale]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const std::string_view sql = "SELECT NULL::DOUBLE AS x";
+    for (const auto &parts :
+         {Parts{.center = std::nullopt, .spread = part("maxabs"), .feature_range = {}},
+          Parts{.center = part("mean"), .spread = std::nullopt, .feature_range = {}}}) {
+        const Scale scale(std::nullopt, false, std::nullopt, parts);
+        try {
+            (void)learned_from(con, sql, scale);
+            FAIL("the learn was not refused");
+        } catch (const StepError &error) {
+            CHECK(error.message() ==
+                  "cannot learn from column 'x': every value is missing. Why: there is nothing "
+                  "to learn from. Fix: drop the column, or exclude it with cols=.");
+        }
+    }
+}
+
 TEST_CASE("infinity is refused at learn", "[steps][scale]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
@@ -238,6 +258,31 @@ TEST_CASE("infinity is refused at learn", "[steps][scale]") {
           "SELECT * FROM (VALUES (1.0::DOUBLE), ('-inf'::DOUBLE), (NULL)) v(x)"}) {
         INFO(sql);
         CHECK(refusal(con, sql, scale) ==
+              "cannot learn from column 'x': it contains infinity. Why: infinity makes what is "
+              "learned meaningless. Fix: replace the infinite values with NULL before this "
+              "step.");
+    }
+}
+
+TEST_CASE("a chain of scalers names the first whose data is refused, with its own fault",
+          "[steps][scale]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT * FROM (VALUES (1.0::DOUBLE), ('inf'::DOUBLE), (3.0)) v(x)");
+    const Scale first(std::nullopt, false, std::nullopt);
+    const Scale second(std::nullopt, false, std::nullopt);
+    const Scale third(std::nullopt, false, std::nullopt);
+    const std::vector<const sq::step::Step *> steps{&first, &second, &third};
+    sq::compose::Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the learn was not refused");
+    } catch (const StepError &error) {
+        // The infinity at the first scaler is the cause; the later ones
+        // only see what it made of it.
+        CHECK(error.position() == 1);
+        CHECK(error.message() ==
               "cannot learn from column 'x': it contains infinity. Why: infinity makes what is "
               "learned meaningless. Fix: replace the infinite values with NULL before this "
               "step.");
@@ -408,6 +453,8 @@ TEST_CASE("a feature range is two finite numbers, the low one first", "[steps][s
     CHECK(range_refusal(pair(number(0.0, "0"),
                              number(std::numeric_limits<double>::infinity(), "inf"), "(0, inf)")) ==
           message("(0, inf)"));
+    CHECK(range_refusal(pair(number(-std::numeric_limits<double>::infinity(), "-inf"),
+                             number(0.0, "0"), "(-inf, 0)")) == message("(-inf, 0)"));
     CHECK(range_refusal(pair(item(Given::Is::boolean, "True"), number(2.0, "2"), "(True, 2)")) ==
           message("(True, 2)"));
     GivenRange three = pair(number(0.0, "0"), number(1.0, "1"), "(0, 1, 2)");
@@ -437,6 +484,21 @@ TEST_CASE("the scaler refuses distinct and a range that is none when made", "[st
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the scaler learns an exact median only when its centre or spread is one",
+          "[steps][scale]") {
+    CHECK_FALSE(Scale(std::nullopt, false, std::nullopt).learns_exact_median());
+    CHECK(Scale(std::nullopt, false, std::nullopt,
+                Parts{.center = part("median"), .spread = std::nullopt, .feature_range = {}})
+              .learns_exact_median());
+    CHECK(Scale(std::nullopt, false, std::nullopt,
+                Parts{.center = std::nullopt, .spread = part("median"), .feature_range = {}})
+              .learns_exact_median());
+    // An IQR sorts the same way, but takes no approx.
+    CHECK_FALSE(Scale(std::nullopt, false, std::nullopt,
+                      Parts{.center = std::nullopt, .spread = part("iqr"), .feature_range = {}})
+                    .learns_exact_median());
+}
 
 TEST_CASE("the scaler declares itself static", "[steps][scale]") {
     const Scale scale(std::nullopt, false, std::nullopt);

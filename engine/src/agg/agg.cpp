@@ -318,7 +318,7 @@ Value checked(std::string_view name, Check check, const Given &given,
                 std::format("sq.agg.{}'s param {} has a check of the user's own, not given", name,
                             given.name),
                 "the bindings run a user's own checks, and gave none, a bug in sqlearn",
-                "please report it at https://github.com/glaucis/sqlearn/issues");
+                core::report_line());
         }
         return own(given);
     case Check::q:

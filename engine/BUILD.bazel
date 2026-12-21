@@ -193,6 +193,50 @@ sq_mutate_test(
         "//engine/src/core:test_core",
         "//engine/src/raw:test_raw",
     ],
+    # About a minute on this Mac (528 mutants); CMake's runner had no bound
+    # of its own.
+    scope = [
+        "src/core",
+        "src/raw",
+    ],
+)
+
+# Mull on the whole compositor, the step contract, the built-in steps and the
+# selectors, whose tests link DuckDB: in mutate their programs link the
+# sanitized DuckDB, the one the locked LLVM builds
+# (engine/bazel/duckdb/library.bzl, SQ_MUTATE_DUCKDB_LINKOPTS). It runs and
+# judges the mutants of its scope alone (the groups its programs link beside it
+# are judged elsewhere, or not yet), the cheap programs first, and the
+# compositor's, about 40 seconds a run, in two passes: its tests but the
+# `[slow]` ones, then those on the mutants the others left alive. Every survivor
+# of its scope is killed or kept with its reason in engine/mull.yml (Tasks 10 to
+# 14 of docs/plans/archived/2026-12-18-native-engine-g3-part-4-contract.md). Not a row of
+# the full tier: about 8 1/2 hours on this Mac's 8 cores under load, 2,046
+# mutants of its scope (Task 14), by hand, with room in the timeout:
+#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= --test_timeout=43200 //engine:mutate_steps_test
+sq_mutate_test(
+    name = "mutate_steps_test",
+    size = "enormous",
+    timeout = "eternal",
+    passes = {
+        "//engine/tests/compose:test_compose": [
+            "~[slow]",
+            "[slow]",
+        ],
+    },
+    programs = [
+        "//engine/src/select:test_select",
+        "//engine/tests/step:test_step",
+        "//engine/tests/steps:test_steps",
+        "//engine/tests/compose:test_compose",
+    ],
+    scope = [
+        "src/compose",
+        "src/select",
+        "src/step",
+        "src/steps",
+    ],
+    tags = ["manual"],
 )
 
 # The coverage gate of our C++ (engine/bazel/coverage.bzl), on the programs

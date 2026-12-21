@@ -1,5 +1,5 @@
 /// @file
-/// The compositor (spec §4.3 of docs/specs/native-engine-g3-steps.md, ADR
+/// The compositor (spec §4.3 of docs/specs/archived/native-engine-g3-steps.md, ADR
 /// 0015): the one place sqlearn builds a run's SQL, as DuckDB's own trees.
 /// A chain of steps over an input learns in runs (the planner's, plan.hpp),
 /// each one statement, a CTE map of stages: `source`, the input's query; a
@@ -12,10 +12,13 @@
 /// it runs as a tree inside DuckDB's `COPY ... TO`.
 #pragma once
 
+#include "core/error.hpp"
 #include "expr/tree.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 #include "duckdb/parser/query_node.hpp"
@@ -34,9 +37,32 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sq::compose {
+
+/// DuckDB refused or failed a statement sqlearn built and ran itself (a
+/// learn run, an apply checked or written to a file): the error the user
+/// reads when no step is found, with DuckDB's own, which a diagnosis reads
+/// by its type and facts. Never an interrupt or running out of memory.
+class Refused : public core::UserError {
+public:
+    /// Hold DuckDB's error under sqlearn's words.
+    /// @param what What failed.
+    /// @param error DuckDB's error, its message the why.
+    /// @param fix The fix.
+    Refused(std::string what, duckdb::ErrorData error, std::string fix)
+        : core::UserError(std::move(what), error.Message(), std::move(fix)),
+          error_(std::move(error)) {}
+
+    /// Return DuckDB's error.
+    /// @return It.
+    [[nodiscard]] const duckdb::ErrorData &error() const noexcept { return error_; }
+
+private:
+    duckdb::ErrorData error_;
+};
 
 /// The data a chain reads: its query, parsed once, and its columns.
 struct Input {
@@ -83,10 +109,18 @@ public:
     /// @return Its kind, or nothing when none is remembered.
     [[nodiscard]] std::optional<step::Kind> recall(const std::string &identity) const;
 
-    /// Remember the answer of an inspection.
+    /// Return the session this memory is in: it changes each time `clear`
+    /// forgets the answers, so an inspection takes it before it starts.
+    /// @return The generation.
+    [[nodiscard]] std::size_t generation() const;
+
+    /// Remember the answer of an inspection, unless the memory was cleared
+    /// since the inspection began: an answer of a session that has ended is
+    /// no answer of the new one.
     /// @param identity The step's identity.
     /// @param kind Its kind.
-    void remember(const std::string &identity, step::Kind kind);
+    /// @param generation The memory's generation when the inspection began.
+    void remember(const std::string &identity, step::Kind kind, std::size_t generation);
 
     /// Forget every answer, as a new session starts.
     void clear();
@@ -98,22 +132,50 @@ public:
 private:
     mutable std::mutex mutex_;
     std::unordered_map<std::string, step::Kind> kinds_;
+    std::size_t generation_ = 0;
 };
 
 /// Return whether a step is static or dynamic (spec §4.2, ADR 0075, ADR
-/// 0028): its declaration when it has one, trusted; else the answer
-/// remembered for its identity; else the inspection, remembered when the step
-/// has an identity: `to_learn` on the first column it reads (a column named
-/// `x` of no type when it reads none), then `to_apply` with references in
-/// place of its learned values (`step::Learned::references`, stage `learn`,
-/// slots `v0`, `v1`, ...). One expression back is static; outputs back, or
-/// anything else thrown (caught and never shown, as a value only learning
-/// knows may be needed), is dynamic. A step declaring both kinds is refused by
-/// the planner and `learn_chain`, not here.
+/// 0028; #126 G5, G7). A declared dynamic step, and a built-in step's
+/// declaration, are trusted. Else the answer remembered for its identity;
+/// else the inspection, remembered when the step has an identity:
+/// `to_learn` on the first column it reads (a column named `x` of no type
+/// when it reads none), then `to_apply` asked with two sets of stand-ins for
+/// its learned values: references into a learn stage (stage `learn`, slots
+/// `v0`, `v1`, ...), then typed constants of the types `to_learn`'s
+/// aggregates bind to on that column (bound, no data read). The step is
+/// static only when both answers are one expression and the same tree once
+/// the references are read as the constants (`detail::same_output`); a step
+/// learning nothing is asked once. Outputs back, different answers, anything
+/// thrown (caught and never shown, as a value only learning knows may be
+/// needed), or aggregates DuckDB does not bind, make it dynamic. A user's
+/// declared static step is checked by the same two sets once per identity:
+/// different answers are a lie, refused; a failure leaves the declaration
+/// trusted, for learning to raise. On doubt (a failure, a learned value read
+/// through `step::Learned`, the two sets answered otherwise), the stronger
+/// test (#126): the references asked again, a different answer or a failure
+/// once only refused; then, when the two sets agreed, one set an extreme
+/// constant the learned types take (NULL, 0, NaN, the infinities, the
+/// largest finite value, the empty text), a different answer or a failure
+/// making an undeclared step dynamic and a declared one's different answer
+/// a lie. The extremes expose a branch on the answer's tree or a value's
+/// text; a Python step reading a constant's `.value` sees it only where the
+/// bridge hands the constant over as a literal (NaN crosses as a cast, the
+/// infinities as written SQL, the zeros of HUGEINT, UHUGEINT, DECIMAL and
+/// FLOAT as casts).
+/// A step declaring both kinds is refused by the planner and `learn_chain`,
+/// not here.
 /// @param step The step.
 /// @param reaching The columns reaching it.
 /// @param memory The session's inspections.
+/// @param context The connection's context, to bind the aggregates' types.
 /// @return Its kind.
+/// @throws step::NeedsLearned For a user's step declared static whose two
+///     answers differ, naming the first learned value whose constant changes
+///     its answer; the caller refuses it with the step's position.
+/// @throws step::Nondeterministic When the same references gave two
+///     answers; never remembered, the caller refuses it with the step's
+///     position (`step::refuse_nondeterministic`).
 /// @throws core::StepError From the step's `inputs`, which an inspection does
 ///     not catch.
 /// @throws duckdb::InterruptException When the connection is interrupted
@@ -122,7 +184,26 @@ private:
 ///     interrupt in Python); nothing is remembered.
 /// @throws std::bad_alloc When memory ran out; nothing is remembered.
 [[nodiscard]] step::Kind kind_of(const step::Step &step, const step::Schema &reaching,
-                                 Inspections &memory);
+                                 Inspections &memory, duckdb::ClientContext &context);
+
+/// Ask a user's step declared dynamic its typed stand-ins twice, as values,
+/// once per class and settings (#126): nondeterminism the stand-ins show is
+/// refused, as an undeclared step's is. Learning calls it before the step's
+/// first answer to its real values, the columns reaching it known.
+/// Nondeterminism only the real values show is not seen: learn keeps the
+/// first real answer (KNOWN).
+/// @param step The step.
+/// @param reaching The columns reaching it.
+/// @param memory The session's inspections, where a step asked is
+///     remembered by its identity; one that could not be asked (no column,
+///     `to_learn` failed, its aggregates do not bind) is not.
+/// @param context The connection's context.
+/// @throws step::Nondeterministic When the same stand-ins gave two answers;
+///     the caller refuses it with the step's position.
+/// @throws duckdb::InterruptException, core::Stop, std::bad_alloc As
+///     `kind_of`.
+void check_dynamic(const step::Step &step, const step::Schema &reaching, Inspections &memory,
+                   duckdb::ClientContext &context);
 
 /// When one step of a chain learns, and what it reads from.
 struct StepRuns {
@@ -130,7 +211,9 @@ struct StepRuns {
     /// the run its inputs allow).
     int learn_run;
     /// The run from which its outputs reach later steps: its learn run for a
-    /// static step, the run after for a dynamic one.
+    /// static step, the run after for a dynamic one. A dynamic step over no
+    /// columns gets 1 while `Runs::count` stays 1: it has no outputs, so
+    /// nothing reads from that run.
     int apply_run;
     /// The earlier steps whose outputs or removals decide what it reads,
     /// followed back through the graph of columns, as their indices in the
@@ -149,9 +232,16 @@ struct Runs {
     int feed_run = 0;
     /// The number of runs: `feed_run + 1`, since the output needs every
     /// column. The planner's count, which learning raises, never lowers,
-    /// when a step learned or applied in a later run than planned.
+    /// when a step learned or applied in a later run than planned; a step
+    /// planned static that its real values showed dynamic learns again in a
+    /// run of its own, so each relearn costs a statement and a run.
     int count = 1;
 };
+
+/// The reason of the exact quantiles' one sort (`Pass::reason`): the read a
+/// diagnosis of running out of memory looks for to blame the median, by
+/// sqlearn's own label, never DuckDB's text.
+inline constexpr std::string_view quantiles_sort = "the exact quantiles' sort";
 
 /// One read of the data inside a run (spec §4.4, ADR 0078), one a stage that
 /// reads it, as DuckDB's plan does: the run, the step's position (from 1)
@@ -171,11 +261,44 @@ struct Pass {
 };
 
 /// What a chain learned: its runs as they ran (the planner's, a step
-/// deferred to a later run where the data showed its plan unsafe), every
+/// deferred to a later run where the data showed its plan unsafe, a run
+/// more for each step its real values showed dynamic), every
 /// pass of every run, and each step's values, in chain order (empty for a
 /// step that learns nothing).
+/// A user's step's answers of `to_apply` with its real values, by column,
+/// in the order given (#126): each made by one call, then used for every
+/// purpose, never asked again: the check of a static step, every run that
+/// applies the step, and the copy `apply` builds from.
+using Answers = std::vector<std::pair<std::string, step::Applied>>;
+
+/// The columns a step created (those with a label of their own, never a
+/// column written back under its own name), each as `<column>_<label>`
+/// before numbering and the name it took, in the stage's order.
+using CreatedNames = std::vector<std::pair<std::string, std::string>>;
+
+/// The names of the columns each step creates (#126, #128): given by the
+/// naming rule over the data learned on, then kept. Applied, a step's
+/// created output keeps the name it learned, matched by what it stands for
+/// (`<column>_<label>`, in order among equal ones), never numbered again,
+/// and data reaching the step that holds a column of that name is refused:
+/// it would stand where the output should.
+struct Created {
+    /// Each step's names given at learn, in chain order; empty, or empty
+    /// for a step, to name as the naming rule does.
+    std::span<const CreatedNames> learned;
+    /// Where to write each step's names given here, in chain order; none
+    /// to keep nothing.
+    std::vector<CreatedNames> *given = nullptr;
+};
+
 struct Learning {
     Runs runs;
+    /// Every read of the data a run made, in the order they ran. The passes of
+    /// learning a plan the data showed unsafe, and so discarded for another,
+    /// stay: they are reads that happened, and the count reports what was read,
+    /// not what the final plan would have read. So do those of a run learned
+    /// again because a step's real values showed it dynamic, under that run's
+    /// number; the relearn has a number of its own.
     std::vector<Pass> passes;
     std::vector<step::Values> values;
     /// The kind each step learned as: dynamic where the data showed it so
@@ -184,6 +307,10 @@ struct Learning {
     /// settings, does not hold; none for a step that learned nothing.
     /// `apply_chain` applies a step as it learned.
     std::vector<std::optional<step::Kind>> kinds;
+    /// Each user's step's answers with its real values, those learning
+    /// made (`Answers`); empty for a built-in step and for a column no run
+    /// applied with its real values.
+    std::vector<Answers> answers;
 };
 
 /// Learn a chain in runs (spec §4.4, ADR 0074): the planner's runs
@@ -197,8 +324,10 @@ struct Learning {
 /// kind differs from its inspection, or a step learned past an unapplied one
 /// would read other columns once the chain applies whole), the step waits
 /// for a later run: a wrong guess costs a run, never a wrong result. Every
-/// step is then told by `after_learn`, the last step first, and what it
-/// keeps to itself is dropped.
+/// step's values are then checked (`check_learned`) in the chain's order, so
+/// the first step whose data is refused is named; then every step is told by
+/// `after_learn`, the last step first, and what it keeps to itself is
+/// dropped.
 /// @param con The connection the input runs on.
 /// @param input The chain's input.
 /// @param steps The steps, in order; each must outlive the call.
@@ -257,6 +386,13 @@ learn_statement(duckdb::Connection &con, const Input &input,
 /// @param kinds The kind each step learned as (`Learning::kinds`), in
 ///     chain order, used before its declaration and the inspection; empty,
 ///     or none for a step, when not known.
+/// @param answers Each step's answers with its real values (`Answers`), in
+///     chain order: a user's step's column found there is not asked again,
+///     and one asked is added; on return each user's step's entry holds the
+///     answers of the columns it applied to, in order. None asks every step.
+/// @param created The names the steps created at learn, to refuse a column
+///     of the data that takes one, and where to keep those created here
+///     (`Created`); none for neither.
 /// @return The CTE map of the source and a data stage a step, and a select of
 ///     the last stage's columns under their names.
 /// @throws core::StepError From a step's own method, for a column a step
@@ -268,7 +404,150 @@ learn_statement(duckdb::Connection &con, const Input &input,
 [[nodiscard]] duckdb::unique_ptr<duckdb::SelectStatement>
 apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::Step *const> steps,
             std::span<const step::Values> values, bool bind_every = false,
-            Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {});
+            Inspections *memory = nullptr, std::span<const std::optional<step::Kind>> kinds = {},
+            std::vector<Answers> *answers = nullptr, Created *created = nullptr);
+
+// The stack DuckDB takes to bind and plan a chain, by recursion one stage
+// within the other, from which every bound of sqlearn's on the stack follows
+// (#132; ADR 0103): `stack_per_level` a level of the statement's depth
+// (`depth_of`), `stack_reserve` for the rest (the caller's frames, DuckDB's
+// planning and execution, a learn statement's own). Measured with
+// `memory::deepest_on_a_stack`, the deepest a thread of a 16 MiB stack went,
+// at three lengths or more (`test_contract_chains.py`, `test_runs.cpp` and
+// `test_apply.cpp` print them on each place).
+//
+// The cost is not linear in the depth: DuckDB's fixed costs grow fastest over
+// a short chain, slow down, then grow again more slowly than at first (on
+// macOS a lazy relation's read grows 6,496 B a step from 20 to 55 steps,
+// 1,031 B from 55 to 100, then 2,348 and 3,232 B a step to 300), so a slope of
+// two short lengths measures the fixed cost, not the level's. A level's cost is the slope between
+// the longest lengths; the bound is checked on totals, never on a slope.
+//
+// Measured 2026-12-20 (#126 Task 13, fix rounds 4 and 5), the slope between the
+// two longest lengths, and the largest total:
+//
+//   place, build                   a level       largest total
+//   macOS arm64, release (C++)     3,232 B       988 KB, a read at 303
+//                                  (read, 203    levels; 432 KB a learn of
+//                                  to 303; the   24 sorting steps, 289
+//                                  apply bind)   levels
+//   macOS arm64, dev (Python)      3,232 B       983 KB, a read of 300
+//                                  (read, 200    steps; 612 KB a learn of
+//                                  to 300)       120 steps learning in a row
+//   Linux arm64, dev (Python and   3,344 B       1,032 KB, a read at 303
+//   C++)                           (the same)    levels; 686 KB a learn of
+//                                                120 steps learning in a
+//                                                row; 506 KB a learn of 12
+//                                                sorting steps (145 levels)
+//   macOS arm64, AddressSanitizer  18,944 B      5.78 MB, a read at 303
+//   (C++)                          (read, 203    levels; 2.97 MB a learn at
+//                                  to 303)       289
+//   Windows arm64, dev (Python,    4,506 B       1,364 KB, a read of 300
+//   MSVC)                          (static       steps; 541 KB a learn of
+//                                  steps'        12 to 24 sorting steps
+//                                  learn, 120    (about 145 to 290
+//                                  to 240; the   levels); main thread
+//                                  read 4,465,   1,976 KiB left
+//                                  200 to 300;
+//                                  in a row
+//                                  6,963 a step
+//                                  of three
+//                                  levels)
+//
+// Windows' Python module binds with the release pair below, not
+// AddressSanitizer's: its refusal on a 1 MiB thread at 0093c28d said about
+// 100 levels fit in 1016 KiB, which is (1016 KiB - 512 KiB) / 5 KiB, the
+// release pair of then; so its main thread (about 1,976 KiB) is not refused.
+//
+// The constants: the largest level's cost measured over the long range
+// (4,506 B, Windows) times about 1.5 (7 KiB), and a reserve over the largest
+// total of a chain short enough that its fixed cost dominates (541 KB,
+// Windows' learn of sorting steps; 506 KB on Linux); every total measured is
+// under the reserve plus its levels' cost, with room to spare.
+// AddressSanitizer's own, its largest level's cost over the long range
+// (18,944 B) times about 1.5 (28 KiB), found by the compiler's own feature
+// test, not a flag (only the C++ tests run sanitized: a constant covering
+// both would refuse a 1 MiB thread's chain at a handful of levels in
+// release).
+//
+// The floor this gives, in release: a thread of a stack under about 570 KiB
+// refuses every chain (the 512 KiB reserve and 7 KiB for each of a lone
+// scaler's 8 levels), and a thread of 1 MiB learns about 10 scalers in a row
+// (each about 7 levels; measured on macOS, 2026-12-21: the 11th refused at 78
+// levels).
+#if defined(__SANITIZE_ADDRESS__)
+#define SQ_STACK_ADDRESS_SANITIZER 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SQ_STACK_ADDRESS_SANITIZER 1
+#endif
+#endif
+#if defined(SQ_STACK_ADDRESS_SANITIZER)
+/// The stack a level of a chain takes to bind, with room.
+inline constexpr std::size_t stack_per_level = std::size_t{28} * 1024U;
+/// The stack kept beside the levels.
+inline constexpr std::size_t stack_reserve = std::size_t{2048} * 1024U;
+#else
+/// The stack a level of a chain takes to bind, with room.
+inline constexpr std::size_t stack_per_level = std::size_t{7} * 1024U;
+/// The stack kept beside the levels.
+inline constexpr std::size_t stack_reserve = std::size_t{512} * 1024U;
+#endif
+#undef SQ_STACK_ADDRESS_SANITIZER
+
+/// A thread of a 1 MiB stack (a program's main thread on Windows).
+inline constexpr std::size_t small_stack = std::size_t{1} << 20U;
+
+/// What such a thread spends before a learn reads the stack left: its guard
+/// page where the system takes it from the size asked (pages are 16 KiB on
+/// macOS arm64, 4 KiB elsewhere) and the frames from its start to the check
+/// (under 1 KiB on the seam's thread on macOS). An empirical margin, not a
+/// bound: a 1 MiB reader that spends more than this before the check sees
+/// the warning start a level or so later than the bound's refusal.
+inline constexpr std::size_t small_stack_spent = std::size_t{32} * 1024U;
+
+/// The depth of a statement a thread of a 1 MiB stack binds, its read
+/// included, under the bound above: the bound's own answer on such a thread
+/// (`(left - stack_reserve) / stack_per_level`, its stack left at most
+/// `small_stack - small_stack_spent`), so the warning of a lazy relation
+/// deeper (ADR 0046) is never more generous than the bound at learn and
+/// apply.
+inline constexpr std::size_t small_stack_levels =
+    stack_reserve + small_stack_spent >= small_stack
+        ? 0
+        : (small_stack - small_stack_spent - stack_reserve) / stack_per_level;
+
+/// Return a statement's depth as the compositor counts it (`count_depths`):
+/// its deepest stage, the select over it, and DuckDB's levels beyond.
+/// @param statement The statement `apply_chain` built.
+/// @return The depth.
+[[nodiscard]] std::size_t depth_of(const duckdb::SelectStatement &statement);
+
+/// Say whether a run is watched for a Ctrl-C (the bindings' watcher, for
+/// the run it watches); either way a request to stop is forgotten.
+/// @param watched True when the run starts, false when it ends.
+void watch_runs(bool watched) noexcept;
+
+/// Ask the watched run to stop before its next statement: set by a SIGINT
+/// seen while sqlearn runs (the bindings' watcher), lock-free, so a signal
+/// handler may set it. DuckDB forgets an interrupt at the start of each
+/// statement, so the runs check this before each (#126, #130). With no run
+/// watched it does nothing, so no later run, unwatched, reads it.
+void request_interrupt() noexcept;
+
+/// Return whether the watched run was asked to stop.
+/// @return True when a run is watched and `request_interrupt` was called
+///     since it began.
+[[nodiscard]] bool interrupt_requested() noexcept;
+
+/// Bind an apply statement whole, reading no data: a chain each of whose
+/// stages binds alone may still fail together, and learn refuses it then,
+/// so a chain that learns applies (#126).
+/// @param con The connection.
+/// @param statement The statement `apply_chain` built.
+/// @throws duckdb::InterruptException When the connection was interrupted.
+/// @throws Refused When DuckDB refuses it.
+void bind_whole(duckdb::Connection &con, const duckdb::SelectStatement &statement);
 
 /// Return an apply statement as the text duckdb-python reads, checked to
 /// read back: DuckDB's `ToString`, then the text bound on the connection
@@ -276,7 +555,7 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 /// @param statement The apply statement.
 /// @param con The connection it runs on.
 /// @return Its text.
-/// @throws core::UserError When DuckDB refuses the statement itself.
+/// @throws Refused When DuckDB refuses the statement itself.
 /// @throws core::Error When the text does not read back as the tree, naming
 ///     the column and both types (a bug).
 [[nodiscard]] std::string apply_sql(const duckdb::SelectStatement &statement,
@@ -316,10 +595,40 @@ copy_statement(const duckdb::SelectStatement &statement, std::string path, FileF
 /// @param statement The apply statement.
 /// @param path The file to write, UTF-8; written over when it exists.
 /// @param format Its format.
-/// @throws core::UserError When DuckDB cannot write it (its folder missing,
-///     or not writable), naming the path, with DuckDB's reason.
+/// @throws Refused When DuckDB cannot write it (its folder missing, or not
+///     writable, or a step failing while it runs), naming the path, with
+///     DuckDB's reason; a diagnosis may name the step (`diagnose_apply`).
+/// @throws core::UserError When DuckDB failed for a reason no step's SQL
+///     causes (`diagnosable`), naming the path.
+/// @throws OutOfMemory When DuckDB ran out of memory (`applying()`), the
+///     message the bindings'.
+/// @throws duckdb::InterruptException When the connection is interrupted.
 void write(duckdb::Connection &con, const duckdb::SelectStatement &statement,
            const std::string &path, FileFormat format);
+
+/// Find the step that made an apply fail, after DuckDB refused or failed what
+/// sqlearn ran itself (a file written, a frame handed over): each step's
+/// stage bound alone, then the chain cut short after each step run in
+/// order, every value of its last stage read, until one fails (ADR 0075).
+/// Nothing on the normal path calls it. It returns when no step fails, so
+/// the caller raises its own error.
+/// @param con The connection the input runs on.
+/// @param input The chain's input.
+/// @param steps The steps, in order.
+/// @param values What each step learned, as `apply_chain` takes them.
+/// @param memory The session's inspections, as `apply_chain` takes them.
+/// @param kinds The kind each step learned as, as `apply_chain` takes them.
+/// @param run Whether to run the chain cut short (a file written, a frame
+///     handed over), else only bind each step's stage (a relation handed
+///     back, which stays lazy).
+/// @throws core::StepError Naming the first step refused or failing, with
+///     DuckDB's first line, why and the fix.
+/// @throws duckdb::InterruptException When the connection is interrupted
+///     during a rerun.
+void diagnose_apply(duckdb::Connection &con, const Input &input,
+                    std::span<const step::Step *const> steps, std::span<const step::Values> values,
+                    Inspections *memory, std::span<const std::optional<step::Kind>> kinds,
+                    bool run);
 
 /// Return the expression that computes an aggregate a step learns: the one
 /// place an aggregate is rendered (#99's seam, where a mean may become

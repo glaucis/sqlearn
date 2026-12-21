@@ -1,5 +1,5 @@
 # The built-in steps (sq::steps, spec §4.6 of
-# docs/specs/native-engine-g3-steps.md): each a C++ step::Step, reached from
+# docs/specs/archived/native-engine-g3-steps.md): each a C++ step::Step, reached from
 # Python through the bindings (`sq.scale.standard`). Compiled by Bazel file
 # by file against DuckDB's headers, apart from DuckDB's libraries, as the
 # compositor is (engine/src/compose). It needs DuckDB, so it is no group:

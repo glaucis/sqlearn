@@ -140,6 +140,8 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   `<column>_<label>`, names compared without case as Python's `str.lower()`
   lowercases them, the first in label order keeping its name and the others
   numbered `_2`, `_3`, a name already taken never renamed (ADR 0035, 0099).
+  The names are given when the step learns and kept when it applies; data to
+  apply holding a column of one of them is refused (#128).
 - **Aggregate:** a value of `sq.agg` (`sq.agg.median`), which a step takes as
   what to learn from a column; called on a column, the expression it learns;
   called without one, a new aggregate with its **params** (`q`, `method`,
@@ -161,6 +163,53 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
 - **Hostile name:** a column name built to break a query that quotes it
   carelessly: a quote, a space, a SQL keyword, a dot, a case difference, an
   empty or non-ASCII label. sqlearn must hand each to DuckDB as that name.
+- **Step:** one transformation of data, built-in (C++, `sq.scale.standard`,
+  `sq.impute`, `sq.encode.onehot`) or a user's own (`sq.Step`, in Python):
+  what it learns from a column (`to_learn`) and how it is applied given what
+  it learned (`to_apply`). `step.learn(data)` computes its learned values,
+  `step.apply(data)` uses them; a step alone is a chain of one (ADR 0102,
+  0103).
+- **Learned values:** what a step computed from the data when it learned, read
+  by name (`step.learned.<name>`, one value over every column as a dict) or by
+  column (`step.learned["<column>"]`), Python values outside the step; inside
+  `to_apply`, a static step gets them as constant expressions of their exact
+  types and a dynamic step as Python values (ADR 0102, 0103). _Avoid_:
+  attributes ending in `_` (scikit-learn's `center_`).
+- **Stage:** one named part of a run's statement, a CTE: `source` (the
+  input's query), a step's data stage (its output) and, for a step learning
+  in the run, its one-row learn stage, beside the stages of its levels (the
+  quantiles' sort, the mode's counts, the standard deviation's passes). Its
+  name carries the step's position and name, so the SQL shows whose stage
+  it is (ADR 0074, 0078).
+- **Compositor:** the one place sqlearn builds SQL (`engine/src/compose/`):
+  it turns a chain of steps into a run's statement of DuckDB's own trees,
+  never text, and writes the apply statement with each learned value as a
+  constant that reads back (ADR 0015, 0103).
+- **Planner:** the part of the compositor that splits a chain into runs, on a
+  graph of columns: each step in the earliest run its inputs allow
+  (`engine/src/compose/plan.*`, ADR 0074, 0103). It reports the runs and the
+  passes.
+- **Stand-in:** what a step's `to_apply` gets for its learned values while it
+  is inspected, before any value is known: a reference to the value's slot in
+  the learn stage, a constant of the type its aggregate binds to, or an
+  extreme constant of that type (NULL, 0, NaN, an infinity, the largest
+  finite value, the empty text) (#126, ADR 0103).
+  _Avoid_: placeholder (the old Python's word).
+- **Doubt:** the inspection's reason to look harder at a step: its
+  `to_apply` raised, read a learned value, or answered the two sets of
+  stand-ins differently. On doubt the stronger test runs: the references
+  again, then the extremes (ADR 0103).
+- **Nondeterministic step:** a user's step whose `to_apply` gives two
+  different answers to the same stand-ins, or raises once and not the other
+  time; refused, naming it (ADR 0103).
+- **Depth:** how deep DuckDB binds a run's statement, one level a stage
+  within the stage it reads; it is counted as DuckDB counts it and bounded by
+  `max_expression_depth` and by the calling thread's stack, `learn` refusing
+  at the step that passes either (#132, ADR 0098, 0103).
+- **Diagnosis:** what sqlearn does only after a run fails: it reads the input
+  alone, then rebuilds the chain one step longer at a time until one fails,
+  and names that step with what went wrong, why and a fix; a built-in step's
+  own failure is an `InternalError` with what reproduces it (ADR 0075, 0103).
 - **Static step:** a step whose output columns are known before it learns: one
   expression a column, whatever it learned (`sq.scale.standard`, `sq.impute`
   without its indicator). Its `to_apply` gets its learned values as constant
@@ -172,21 +221,45 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   learned: its `to_apply` is called once, with its learned values as Python
   values, and a step reading its output waits for the next run. Whatever
   cannot be shown static is dynamic.
+- **Frozen at learn:** a user's step, once learned, keeps the expressions its
+  `to_apply` gave with the real values while `learn` finished; `apply` builds
+  from them and calls no code of the user's, so a step's output is fixed at
+  learn time (#126).
 - **Declaration:** what a step says of itself, as an attribute of its class or
   instance: `static` or `dynamic` (both refused), `creates` (the type of the
   columns a dynamic step creates), `keeps_inputs` and `copies_inputs`. A
-  declaration is trusted; sqlearn's own steps declare theirs.
-- **Inspection:** how sqlearn finds an undeclared step's kind: its `to_apply`
-  is called once, on the first column it reads, with placeholders for its
-  learned values; one expression back is static, outputs or anything raised
-  dynamic. The answer is kept for the session by the step's class and
-  settings. A step learned again as dynamic where the inspection said static
-  (a test on another column) is applied as it learned.
+  user's declaration is checked: `static = True` by the inspection's two sets
+  of stand-ins once per class and settings, `dynamic = True` by its stand-ins
+  asked twice at learn, and `creates`, `keeps_inputs` and `copies_inputs`
+  against the columns the step makes; a lie is refused, naming the step.
+  sqlearn's own steps declare theirs, and a lie of theirs is a bug the tests
+  catch (ADR 0103).
+- **Inspection:** how sqlearn finds an undeclared step's kind: its `to_apply` is
+  called on the first column it reads with two sets of stand-ins for its
+  learned values, references to their slots, then constants of the types
+  `to_learn`'s aggregates bind to; it is static only when both give one
+  expression and the same tree once the references are read as those constants,
+  dynamic otherwise or when anything is raised (#126 G5, G7). On doubt (a raise,
+  a learned value read, the two sets answered otherwise) the stronger test
+  follows: the references again, a different answer refused as no deterministic
+  code, then each extreme constant the learned types take (NULL, 0, NaN, the
+  infinities, the largest finite value, the empty text), any difference or raise
+  making it dynamic (#126). They expose a branch on the expression's text or
+  tree, and on `.value` only where the constant reaches Python as a literal (not
+  NaN, the infinities, or the zeros of HUGEINT, UHUGEINT, DECIMAL and FLOAT,
+  which cross as casts or written SQL). The answer is kept for the session by
+  the step's class and settings, a planning guess: once a step planned static
+  learns, its answer with its real values is compared with its answer with
+  references on every column it read, and a difference makes it dynamic, learned
+  again (or, declared static, refused). A step learned again as dynamic where
+  the inspection said static is applied as it learned.
 - **Run:** one statement that learns the steps whose learn run it is, in
   order, each from the output of the steps before it. A run splits only where
   a dynamic step's learned values decide columns a later step reads. A chain's
   count of runs includes the run its output is read in, so a dynamic step
-  alone counts 2, a static one 1 (spec §4.4).
+  alone counts 2, a static one 1 (spec §4.4); a step planned static that
+  learning finds dynamic is learned again in a run of its own, so alone it
+  counts 3 (ADR 0103).
 - **Pass:** one read of the data inside a run, by a stage that reads it, with
   its reason: a step's learn stage, a level of nested aggregates, the standard
   deviation's first or second pass, the exact quantiles' counts or sort, or

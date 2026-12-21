@@ -1,6 +1,6 @@
 /// @file
 /// The standard scaler, `sq.scale.standard` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md; the old `Scale` with
+/// docs/specs/archived/native-engine-g3-steps.md; the old `Scale` with
 /// `method="standard"`): each numeric column becomes
 /// `(x::DOUBLE - center) / scale`, then `* (b - a) + a` with a feature range
 /// `(a, b)`; by default its mean and its population standard deviation
@@ -53,6 +53,11 @@ struct Parts {
     /// @return Them.
     [[nodiscard]] static Parts standard();
 };
+
+/// Return whether a centre, spread or fill value is the exact median.
+/// @param part It, or nothing.
+/// @return True for `median` without `approx=True`.
+[[nodiscard]] bool exact_median(const std::optional<Part> &part);
 
 /// A centre or spread as the user gave it, classified by the bindings.
 struct GivenPart {
@@ -134,6 +139,9 @@ public:
     Scale(std::optional<select::Selector> cols, bool keep, std::optional<std::string> suffix,
           Parts parts = Parts::standard());
 
+    /// The step's name, whatever its settings.
+    static constexpr std::string_view own_name = "standard";
+
     /// Return the step's name.
     /// @return `standard`.
     [[nodiscard]] std::string name() const override;
@@ -155,7 +163,7 @@ public:
     ///     standard deviation where scikit-learn's `_is_constant_feature`
     ///     holds (`var <= n * eps * var + (n * mean * eps)²`), any other
     ///     spread below ten machine epsilons (its `_handle_zeros_in_scale`);
-    ///     and, hidden (kept to the step: `after_learn` reads it, `.learned`
+    ///     and, hidden (kept to the step: `check_learned` reads it, `.learned`
     ///     never shows it), `infinite`, infinity where the column holds any,
     ///     else 0.
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override;
@@ -175,11 +183,15 @@ public:
     /// @param values What the step learned, by column.
     /// @throws core::StepError For the first such column (no position: the
     ///     compositor names it).
-    void after_learn(const step::Values &values) const override;
+    void check_learned(const step::Values &values) const override;
 
     /// Return whether the step learns: it does.
     /// @return True.
     [[nodiscard]] bool learns() const override;
+
+    /// Return whether its centre or spread is the exact median.
+    /// @return True then.
+    [[nodiscard]] bool learns_exact_median() const override;
 
     /// Return the kind the step declares: static: its one output, the
     /// scaled column, is known before it learns.

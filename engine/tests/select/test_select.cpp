@@ -119,11 +119,14 @@ Selector selector(int depth) {
 TEST_CASE("numeric is every integer and float width and DECIMAL", "[select]") {
     for (const auto *type : {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT",
                              "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT", "FLOAT", "DOUBLE",
-                             "DECIMAL(2,1)", "DECIMAL(38,10)", "DECIMAL(18, 3)"}) {
+                             "DECIMAL(2,1)", "DECIMAL(38,10)", "DECIMAL(18, 3)", "DECIMAL(9,9)"}) {
         CHECK(sq::select::is_numeric(type));
     }
+    // Cut short anywhere, or another word of DECIMAL's length before the
+    // digits, it is no type of numbers (and never read past its end).
     for (const auto *type : {"VARCHAR", "BOOLEAN", "INTEGER[]", "DECIMAL(2,1)[]", "DECIMAL",
-                             "DECIMAL(2)", "DECIMAL(,1)", "DECIMAL(2,1", "DATE", "integer", ""}) {
+                             "DECIMAL(2)", "DECIMAL(,1)", "DECIMAL(2,1", "DECIMAL(2", "DECIMAL(2, ",
+                             "DATE", "NOTADEC(2,1)", "integer", ""}) {
         CHECK_FALSE(sq::select::is_numeric(type));
     }
 }
@@ -144,6 +147,73 @@ TEST_CASE("JSON, printed JSON, is text by its id", "[select]") {
     CHECK(Selector::string().resolve(json) == std::vector<std::string>{"j"});
     CHECK(Selector::string().may_match(ty("JSON")));
     CHECK_FALSE(Selector::numeric().may_match(ty("JSON")));
+}
+
+TEST_CASE("a name in cols is found as DuckDB finds a column", "[select]") {
+    const Schema columns{{"age", ty("INTEGER")}, {"City", ty("VARCHAR")}};
+    // Exactly, else whatever the case, when one column matches.
+    CHECK(Selector::cols({"age"}).resolve(columns) == std::vector<std::string>{"age"});
+    CHECK(Selector::cols({"AGE", "city"}).resolve(columns) ==
+          std::vector<std::string>{"age", "City"});
+    CHECK(Selector::cols({"AGE"}).unmatched(columns).empty());
+    // A name matching nothing is left out of resolve and listed unmatched.
+    CHECK(Selector::cols({"gone", "age"}).resolve(columns) == std::vector<std::string>{"age"});
+    CHECK(Selector::cols({"gone", "age"}).unmatched(columns) == std::vector<std::string>{"gone"});
+    // Every ASCII letter is matched without its case, Z included.
+    const Schema letters{{"az", ty("INTEGER")}};
+    CHECK(Selector::cols({"AZ"}).resolve(letters) == std::vector<std::string>{"az"});
+    // Exact beats case: `a` and `A` both present, each name finds its own.
+    const Schema both{{"a", ty("INTEGER")}, {"A", ty("INTEGER")}};
+    CHECK(Selector::cols({"A"}).resolve(both) == std::vector<std::string>{"A"});
+    // Two columns match by case alone, neither exactly: ambiguous, so chosen
+    // by no one (it is refused apart, as ambiguous, not as unmatched).
+    const Schema twins{{"aB", ty("INTEGER")}, {"Ab", ty("INTEGER")}};
+    CHECK(Selector::cols({"AB"}).resolve(twins).empty());
+    CHECK(Selector::cols({"AB"}).unmatched(twins).empty());
+    CHECK(Selector::cols({"AB"}).ambiguous(twins).size() == 1);
+    // Other rules list nothing unmatched.
+    CHECK(Selector::numeric().unmatched(columns).empty());
+}
+
+TEST_CASE("every name written in a rule must match a column, but one only taken away", "[select]") {
+    const Schema columns{{"age", ty("INTEGER")}, {"City", ty("VARCHAR")}};
+    const auto gone = Selector::cols({"gone"});
+    const auto names = std::vector<std::string>{"gone"};
+    CHECK((gone | Selector::numeric()).unmatched(columns) == names);
+    CHECK((Selector::numeric() | gone).unmatched(columns) == names);
+    CHECK((gone & Selector::numeric()).unmatched(columns) == names);
+    CHECK((~~gone).unmatched(columns) == names);
+    CHECK((Selector::numeric() - (Selector::numeric() - gone)).unmatched(columns) == names);
+    CHECK((gone - Selector::numeric()).unmatched(columns) == names);
+    // ASSUMPTION: a name only excluded with `-` and absent changes nothing, so
+    // it is not listed (a ruling for ADR 0103).
+    CHECK((Selector::numeric() - gone).unmatched(columns).empty());
+    // ASSUMPTION: the same under `~`: `~cols("gone")` on data without `gone`
+    // selects everything, as before (a ruling for ADR 0103).
+    CHECK((~gone).unmatched(columns).empty());
+    CHECK((Selector::numeric() & ~gone).unmatched(columns).empty());
+    // A shared node is walked once: `s | s`, doubled, lists its name once.
+    constexpr int doublings = 40;
+    auto doubled = gone;
+    for (int times = 0; times < doublings; ++times) {
+        doubled = doubled | doubled;
+    }
+    CHECK(doubled.unmatched(columns) == names);
+    // Type rules write no name.
+    CHECK((Selector::numeric() | Selector::string()).unmatched(columns).empty());
+}
+
+TEST_CASE("a name matching two columns by case alone is ambiguous", "[select]") {
+    const Schema twins{{"age", ty("INTEGER")}, {"Age", ty("INTEGER")}};
+    const auto found = Selector::cols({"AGE"}).ambiguous(twins);
+    REQUIRE(found.size() == 1);
+    CHECK(found.front().first == "AGE");
+    CHECK(found.front().second == std::vector<std::string>{"age", "Age"});
+    CHECK(Selector::cols({"AGE"}).unmatched(twins).empty());
+    CHECK(Selector::cols({"AGE"}).resolve(twins).empty());
+    // Exactly named, it is not ambiguous.
+    CHECK(Selector::cols({"Age"}).ambiguous(twins).empty());
+    CHECK((Selector::numeric() | Selector::cols({"AGE"})).ambiguous(twins).size() == 1);
 }
 
 TEST_CASE("selectors resolve in schema order", "[select]") {
@@ -207,6 +277,8 @@ TEST_CASE("may_match is sound through every combination", "[select]") {
     CHECK_FALSE((num - num).may_match(ty("INTEGER")));
     CHECK((~~num).may_match(ty("INTEGER")));
     CHECK((~(name & num)).may_match(ty("INTEGER")));
+    // Two names together choose some columns of a type, never all of them.
+    CHECK((~(Selector::cols({"a"}) | name)).may_match(ty("INTEGER")));
 }
 
 TEST_CASE("selectors print as the old Python's", "[select]") {
@@ -219,6 +291,7 @@ TEST_CASE("selectors print as the old Python's", "[select]") {
     CHECK((num - Selector::cols({"id"})).repr() == "(numeric() - cols('id'))");
     CHECK((~text | num).repr() == "((~string()) | numeric())");
     CHECK((num & text).repr() == "(numeric() & string())");
+    CHECK(Selector::cols({"x y"}).repr() == "cols('x y')");
     CHECK(Selector::cols({"it's", "a\"b'c", "\\\t\n\r\x01\x7f"}).repr() ==
           R"(cols("it's", 'a"b\'c', '\\\t\n\r\x01\x7f'))");
     CHECK(Selector::cols({"x"}).repr(
@@ -234,6 +307,23 @@ TEST_CASE("selectors compare and hash by their rule", "[select]") {
                 (Selector::numeric() & Selector::cols({"id"})));
     CHECK_FALSE(Selector::cols({"a", "b"}) == Selector::cols({"b", "a"}));
     CHECK(Selector::cols({"a"}).hash() == Selector::cols({"a"}).hash());
+    // Rules that differ by their kind, a name or a side hash apart, so a set
+    // of selectors keeps them in buckets of their own.
+    const auto id = Selector::cols({"id"});
+    const std::vector<Selector> distinct{Selector::numeric(),
+                                         Selector::string(),
+                                         Selector::cols({"a"}),
+                                         Selector::cols({"b"}),
+                                         Selector::numeric() - id,
+                                         Selector::string() - id,
+                                         Selector::numeric() - Selector::cols({"x"}),
+                                         id - Selector::numeric(),
+                                         ~Selector::numeric()};
+    for (std::size_t i = 0; i < distinct.size(); ++i) {
+        for (std::size_t j = i + 1; j < distinct.size(); ++j) {
+            CHECK(distinct.at(i).hash() != distinct.at(j).hash());
+        }
+    }
 }
 
 TEST_CASE("a selector of any depth resolves, plans, compares, prints and is freed", "[select]") {

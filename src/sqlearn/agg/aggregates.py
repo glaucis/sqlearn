@@ -24,7 +24,12 @@ from sqlearn._native import (
     agg_lookup,
     agg_methods,
     agg_present,
+    publish_as,
 )
+
+# Public signatures name the type as `sqlearn.agg.Aggregate`, where it is
+# exported.
+publish_as(Aggregate, "sqlearn.agg")
 
 __all__ = [
     "Aggregate",

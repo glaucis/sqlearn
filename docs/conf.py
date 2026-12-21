@@ -37,6 +37,8 @@ nitpick_ignore_regex = [
     ("py:class", r"sqlearn\.model_selection\.(methods|folds)\..*"),
     ("py:class", r"dict\[str"),
     ("py:class", r"_duckdb\..*"),
+    # DuckDB's inventory lists no `duckdb.sqltypes` (a selector's `resolve`).
+    ("py:class", r"duckdb\.sqltypes\..*"),
     # Optuna is optional and has no inventory here.
     ("py:class", r"BaseSampler"),
     # numpy has no inventory here either (a Gram step's matrix, ADR 0058).

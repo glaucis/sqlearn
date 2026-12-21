@@ -17,6 +17,7 @@
 #include <functional> // IWYU pragma: keep
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -394,8 +395,133 @@ Selector Selector::string() {
     return Selector(make(Op::string));
 }
 
+namespace {
+
+/// Return a name in lower case, ASCII letters only, as DuckDB compares
+/// identifiers.
+std::string lowered(std::string_view name) {
+    std::string out(name);
+    for (char &letter : out) {
+        if (letter >= 'A' && letter <= 'Z') {
+            letter = static_cast<char>(letter - 'A' + 'a');
+        }
+    }
+    return out;
+}
+
+/// Return the columns a name given to `cols` may mean: the one it names
+/// exactly, else every column it matches by DuckDB's case rule.
+/// @param name The name.
+/// @param schema The columns.
+/// @return One column when named exactly, else those matching by case.
+std::vector<std::string> columns_for(const std::string &name, const Schema &schema) {
+    if (std::ranges::find(schema, name, &Schema::value_type::first) != schema.end()) {
+        return {name};
+    }
+    const std::string wanted = lowered(name);
+    std::vector<std::string> found;
+    for (const auto &[column, type] : schema) {
+        (void)type;
+        if (lowered(column) == wanted) {
+            found.push_back(column);
+        }
+    }
+    return found;
+}
+
+/// Return the column a name given to `cols` chooses: the one it names
+/// exactly, else the one column it matches by DuckDB's case rule when
+/// exactly one does.
+/// @param name The name.
+/// @param schema The columns.
+/// @return The column's name in the schema, or nothing.
+std::optional<std::string> column_named(const std::string &name, const Schema &schema) {
+    auto found = columns_for(name, schema);
+    if (found.size() != 1) {
+        return std::nullopt; // none, or more than one: ambiguous
+    }
+    return std::move(found.front());
+}
+
+/// Return the names written in a rule, each with whether it is excluded: under
+/// an odd number of `-` right sides and `~`, so a name written there that the
+/// data lacks changes nothing. Walked with a stack of its own, each shared
+/// node once for each way it is reached.
+/// @param root The rule's root.
+/// @return Each name and whether it is excluded, in the order met.
+std::vector<std::pair<std::string, bool>> written_names(const Node &root) {
+    std::vector<std::pair<std::string, bool>> out;
+    std::set<std::pair<const Node *, bool>> seen;
+    std::vector<std::pair<const Node *, bool>> stack{{&root, false}};
+    while (!stack.empty()) {
+        const auto [node, excluded] = stack.back();
+        stack.pop_back();
+        if (!seen.emplace(node, excluded).second) {
+            continue;
+        }
+        if (node->op == Op::cols) {
+            for (const std::string &name : node->names) {
+                out.emplace_back(name, excluded);
+            }
+        }
+        if (node->right) {
+            stack.emplace_back(node->right.get(), excluded != (node->op == Op::except));
+        }
+        if (node->left) {
+            stack.emplace_back(node->left.get(), excluded != (node->op == Op::negation));
+        }
+    }
+    return out;
+}
+
+/// Return the columns each `cols` node of a plan chooses in a schema.
+/// @param plan The rule's plan.
+/// @param schema The columns.
+/// @return One set a node, empty for a node that is no `cols`.
+std::vector<std::unordered_set<std::string>> named_columns(const Plan &plan, const Schema &schema) {
+    std::vector<std::unordered_set<std::string>> named(plan.nodes.size());
+    for (std::size_t i = 0; i < plan.nodes.size(); ++i) {
+        if (plan.nodes.at(i)->op != Op::cols) {
+            continue;
+        }
+        for (const std::string &name : plan.nodes.at(i)->names) {
+            if (const auto column = column_named(name, schema)) {
+                named.at(i).insert(*column);
+            }
+        }
+    }
+    return named;
+}
+
+} // namespace
+
+std::vector<std::string> Selector::unmatched(const Schema &schema) const {
+    std::vector<std::string> out;
+    for (auto &[name, excluded] : written_names(*node_)) {
+        // A name only excluded, absent, changes nothing.
+        if (!excluded && columns_for(name, schema).empty()) {
+            out.push_back(std::move(name));
+        }
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, std::vector<std::string>>>
+Selector::ambiguous(const Schema &schema) const {
+    std::vector<std::pair<std::string, std::vector<std::string>>> out;
+    for (auto &[name, excluded] : written_names(*node_)) {
+        (void)excluded;
+        auto found = columns_for(name, schema);
+        if (found.size() > 1) {
+            out.emplace_back(std::move(name), std::move(found));
+        }
+    }
+    return out;
+}
+
 std::vector<std::string> Selector::resolve(const Schema &schema) const {
     const auto plan = plan_of(*node_);
+    const auto named = named_columns(plan, schema);
     std::vector<char> chosen(plan.nodes.size());
     std::vector<std::string> out;
     for (const auto &[name, type] : schema) {
@@ -405,7 +531,7 @@ std::vector<std::string> Selector::resolve(const Schema &schema) const {
             const bool right = node.right && chosen.at(plan.right.at(i)) != 0;
             switch (node.op) {
             case Op::cols:
-                chosen.at(i) = static_cast<char>(node.set.contains(name));
+                chosen.at(i) = static_cast<char>(named.at(i).contains(name));
                 break;
             case Op::numeric:
             case Op::string:

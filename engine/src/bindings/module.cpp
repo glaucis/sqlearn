@@ -8,9 +8,13 @@
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
+#include "compose/diagnose.hpp"
 #include "core/error.hpp"
 #include "core/version.hpp"
 #include "crash/handler.hpp"
+#include "step/step.hpp"
+
+#include "duckdb/main/database.hpp"
 
 #include <Python.h>
 #include <nanobind/nanobind.h>
@@ -19,9 +23,11 @@
 #include <nanobind/stl/string.h> // IWYU pragma: keep
 
 #include <cstddef>
+#include <exception>
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace nb = nanobind;
 
@@ -69,7 +75,28 @@ std::string repr_text(nb::handle value) {
     return printable(nb::repr(value));
 }
 
-void raise_user(const std::string &message, const core::StepError *step) {
+nb::object cause_of(const std::exception &error) {
+    // The nested errors walked in a loop, any depth (ADR 0098).
+    const auto *nested = dynamic_cast<const std::nested_exception *>(&error);
+    std::exception_ptr next = nested != nullptr ? nested->nested_ptr() : nullptr;
+    while (next != nullptr) {
+        try {
+            std::rethrow_exception(next);
+        } catch (const step::Raised &raised) {
+            next = raised.original();
+        } catch (const nb::python_error &original) {
+            return nb::borrow(original.value());
+        } catch (const std::exception &inner) {
+            const auto *more = dynamic_cast<const std::nested_exception *>(&inner);
+            next = more != nullptr ? more->nested_ptr() : nullptr;
+        } catch (...) {
+            next = nullptr; // nothing of Python's to chain
+        }
+    }
+    return {};
+}
+
+void raise_user(const std::string &message, const core::StepError *step, nb::handle cause) {
     const nb::module_ errors = nb::module_::import_("sqlearn.errors");
     const nb::str text(message.c_str(), message.size());
     nb::object error;
@@ -78,6 +105,10 @@ void raise_user(const std::string &message, const core::StepError *step) {
                                          nb::arg("position") = step->position());
     } else {
         error = errors.attr("SqlearnError")(text);
+    }
+    if (cause.is_valid()) {
+        // As `raise ... from cause`: its __suppress_context__ set too.
+        nb::setattr(error, "__cause__", cause);
     }
     PyErr_SetObject(error.type().ptr(), error.ptr());
     throw nb::python_error();
@@ -109,6 +140,30 @@ nb::dict build_identity() {
         out["compiler"] = identity.compiler;
         out["build_type"] = identity.build_type;
         out["target"] = identity.target;
+        return out;
+    });
+}
+
+/// Keep sqlearn's version for a report of sqlearn's bug, the others as
+/// they are.
+/// @param version sqlearn.__version__.
+void set_report_version(const std::string &version) {
+    sq::bindings::guarded([&] {
+        auto versions = sq::compose::versions();
+        versions.sqlearn = version;
+        sq::compose::set_versions(std::move(versions));
+    });
+}
+
+/// Return the versions a report of sqlearn's bug names.
+/// @return sqlearn, duckdb and python, each a string.
+nb::dict report_versions() {
+    return sq::bindings::guarded([] {
+        const auto versions = sq::compose::versions();
+        nb::dict out;
+        out["sqlearn"] = versions.sqlearn;
+        out["duckdb"] = versions.duckdb;
+        out["python"] = versions.python;
         return out;
     });
 }
@@ -146,6 +201,22 @@ NB_MODULE(_native, m) {
     // directory cannot be made the handler is not installed, and the
     // import goes on.
     (void)sq::crash::install_default();
+    // The versions a report of sqlearn's bug names: the DuckDB it runs and
+    // the Python running it (platform.python_version()) now; sqlearn's
+    // ("unknown" until then) once sqlearn/__init__.py has its __version__,
+    // through set_report_version, and kept when the module loads again.
+    {
+        auto versions = sq::compose::versions();
+        versions.duckdb = duckdb::DuckDB::LibraryVersion();
+        versions.python =
+            nb::cast<std::string>(nb::module_::import_("platform").attr("python_version")());
+        sq::compose::set_versions(std::move(versions));
+    }
+    m.def("set_report_version", &set_report_version, nb::arg("version"),
+          nb::sig("def set_report_version(version: str) -> None"),
+          "Keep sqlearn.__version__ as the version a report of sqlearn's bug names.");
+    m.def("report_versions", &report_versions, nb::sig("def report_versions() -> dict[str, str]"),
+          "Return the versions a report of sqlearn's bug names: sqlearn, duckdb, python.");
     m.def("build_identity", &build_identity, nb::sig("def build_identity() -> dict[str, str]"),
           "Return what this engine was built as: sqlearn's and DuckDB's versions,\n"
           "DuckDB's commit, the compiler and the build type.");

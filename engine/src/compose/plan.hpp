@@ -1,5 +1,5 @@
 /// @file
-/// The planner (spec §4.4 of docs/specs/native-engine-g3-steps.md, ADR 0074):
+/// The planner (spec §4.4 of docs/specs/archived/native-engine-g3-steps.md, ADR 0074):
 /// the run each step of a chain learns in, from a graph of columns, before
 /// any SQL is built or run. Each step goes in the earliest run its own inputs
 /// allow; a run is split only where a dynamic step's learned values decide
@@ -9,7 +9,11 @@
 #include "compose/compose.hpp"
 #include "step/step.hpp"
 
+#include "duckdb/main/client_context.hpp"
+
+#include <optional>
 #include <span>
+#include <string>
 
 namespace sq::compose {
 
@@ -35,6 +39,7 @@ namespace sq::compose {
 /// @param input The columns of the chain's input.
 /// @param chain The steps, in order.
 /// @param memory The session's inspections, for an undeclared step's kind.
+/// @param context The connection's context, for the inspections' binding.
 /// @return Each step's runs, the run feeding the output, and the count.
 /// @throws core::StepError For a step declaring both kinds, from a step's
 ///     `inputs` (the known columns' types are exact, so its refusal repeats
@@ -48,6 +53,41 @@ namespace sq::compose {
 ///     interrupt in Python).
 /// @throws std::bad_alloc When memory ran out.
 [[nodiscard]] Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,
-                             Inspections &memory);
+                             Inspections &memory, duckdb::ClientContext &context);
+
+/// Refuse a dynamic step whose declarations, which `plan_runs` trusted, do
+/// not describe the columns it made (#126 G3, G4): called once its outputs
+/// are bound, before any later step learns on them. Its created columns
+/// (those whose names did not reach it) are each of the type it `creates`,
+/// when it declares one; without `keep`, `keeps_inputs` true writes each
+/// column it reads back under its own name, of its own type, and stated
+/// false writes none back (unset, a column written back is one it creates);
+/// with `keep`, `copies_inputs` makes one new column of each read column's
+/// type, the rest of the type it creates. Types are compared as DuckDB's
+/// types, never as their names.
+/// A built-in step's declarations are sqlearn's own, checked only while
+/// `checks_built_ins` is on (a build without NDEBUG, or sqlearn's own tests):
+/// a wrong one is then raised as sqlearn's bug, so a test catches it. Off (a
+/// release build, the user's), none is checked, and a wrong one costs a run
+/// as the chain learns again (ADR 0074), never an error for the user.
+/// @param placed The step: the columns reaching it, and those it read.
+/// @param after The columns after it, as bound.
+/// @param from Each column's source, as the step's data stage recorded it
+///     (`Frame::from`): the column it read that the column was made from.
+/// @throws core::StepError For a user's step, naming it, its position and
+///     the column, with what it declared and what it made.
+/// @throws core::Error For a built-in step, while `checks_built_ins` is on.
+void refuse_untrue(const Placed &placed, const step::Schema &after,
+                   std::span<const std::optional<std::string>> from);
+
+/// Turn the check of built-in steps' declarations on or off, for the
+/// process: on by default in a build without NDEBUG, off with it; sqlearn's
+/// tests, which run the release build, turn it on.
+/// @param on Whether to check them.
+void check_built_ins(bool on) noexcept;
+
+/// Return whether built-in steps' declarations are checked.
+/// @return Whether they are.
+[[nodiscard]] bool checks_built_ins() noexcept;
 
 } // namespace sq::compose

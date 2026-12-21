@@ -348,3 +348,190 @@ def test_mull_yml_mutates_our_groups_and_keeps_its_survivors():
         '- ".*/engine/src/.*"'
     ]
     assert re.search(r"^survivors:", text, re.MULTILINE)
+
+
+def test_a_run_judges_only_the_mutants_and_entries_of_its_scope(
+    tmp_path, monkeypatch, capsys
+):
+    """A program linking DuckDB carries the mutants of every group it links:
+    with --scope a run judges only the mutants and the mull.yml entries under
+    those folders, so another group's survivor fails no run of this scope and
+    its entry is no stale one here."""
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    (engine / "mull.yml").write_text(
+        'includePaths:\n  - ".*/engine/src/.*"\n'
+        "survivors:\n"
+        "  - mutant: src/core/a.cpp:3:7:cxx_add_to_sub\n"
+        "    reason: judged by the core run\n"
+    )
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    _tool(tools / "mull-runner", "true")
+    out = tmp_path / "out"
+    inside = str(engine.resolve() / "src" / "compose" / "learn.cpp")
+    outside = str(engine.resolve() / "src" / "agg" / "agg.cpp")
+    report = {
+        "files": {
+            inside: {"mutants": [_mutant(inside, 5, 2, "cxx_eq_to_ne", "Killed")]},
+            outside: {
+                "mutants": [_mutant(outside, 9, 4, "cxx_add_to_sub", "Survived")]
+            },
+        }
+    }
+    data = tmp_path / "report.json"
+    data.write_text(json.dumps(report))
+    _tool(tools / "mull-reporter", f'cp "{data}" "{out}/engine.json"')
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    assert _mutate.run(engine, tools, PROGRAMS, out, scope=["src/compose"]) == 0
+    said = capsys.readouterr().out
+    assert "mutants: 1 (of 2 in the report" in said
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 1
+    err = capsys.readouterr().err
+    assert "src/agg/agg.cpp:9:4:cxx_add_to_sub" in err
+    assert "src/core/a.cpp:3:7:cxx_add_to_sub" in err
+
+
+def test_the_programs_share_one_cache_made_for_the_run(tmp_path, monkeypatch):
+    """The compositor's program takes about 40 seconds a run: the programs
+    share one cache of results, so it runs only the mutants the cheap
+    programs before it left alive. The cache is made for the run and removed
+    before the report, so no result outlives it."""
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    calls = tmp_path / "calls.txt"
+    out = tmp_path / "out"
+    _tool(
+        tools / "mull-runner",
+        f'echo "$@" >> "{calls}"; for a; do [ "$p" = --cache-path ] && touch "$a"; '
+        'p="$a"; done',
+    )
+    seen = tmp_path / "seen.txt"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
+    reporter = (tools / "mull-reporter").read_text()
+    _tool(
+        tools / "mull-reporter",
+        f'ls "{out}" > "{seen}"\n' + reporter.split("\n", 1)[1],
+    )
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    old = out / "cache.sqlite"
+    out.mkdir()
+    old.write_text("an earlier run's results")
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 0
+    runs = [line.split() for line in calls.read_text().splitlines()]
+    caches = {run[run.index("--cache-path") + 1] for run in runs}
+    assert caches == {str(out / "cache.sqlite")}
+    assert all("--no-cache" not in run for run in runs)
+    assert "cache.sqlite" not in seen.read_text().split()
+    assert not old.exists()
+
+
+def test_a_program_linking_the_sanitized_duckdb_runs_with_its_options(
+    tmp_path, monkeypatch
+):
+    """Under Mull the programs linking DuckDB link the sanitized DuckDB, our
+    mutated objects no sanitizer: a container they grow is never annotated,
+    so AddressSanitizer's container-overflow check is off; and their run
+    without mutants (about 40 seconds for the compositor's) gets half an hour,
+    not Mull's few seconds."""
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    seen = tmp_path / "env.txt"
+    calls = tmp_path / "calls.txt"
+    _tool(tools / "mull-runner", f'env > "{seen}"; echo "$@" >> "{calls}"')
+    out = tmp_path / "out"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 0
+    assert "ASAN_OPTIONS=detect_container_overflow=0" in seen.read_text().splitlines()
+    for run in (line.split() for line in calls.read_text().splitlines()):
+        assert run[run.index("--timeout") + 1] == "1800000"
+
+
+def test_a_program_may_run_one_pass_of_its_tests(tmp_path, monkeypatch):
+    """The compositor's program spends four fifths of its run in its `[slow]`
+    tests: given as `<path>::<Catch2 test spec>` it runs those tests alone,
+    so its quick tests run on every mutant first and the slow ones only on
+    the mutants they left alive; a plain path runs every test."""
+    assert _mutate.split_program("/bin/test_core") == (Path("/bin/test_core"), [])
+    assert _mutate.split_program("/bin/test_compose::~[slow]") == (
+        Path("/bin/test_compose"),
+        ["~[slow]"],
+    )
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    calls = tmp_path / "calls.txt"
+    _tool(tools / "mull-runner", f'echo "$@" >> "{calls}"')
+    out = tmp_path / "out"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    programs = [
+        "/bin/test_core",
+        "/bin/test_compose::~[slow]",
+        "/bin/test_compose::[slow]",
+    ]
+    assert _mutate.run(engine, tools, programs, out) == 0
+    runs = [line.split() for line in calls.read_text().splitlines()]
+    assert runs[0][-1] == "/bin/test_core"
+    assert [run[-2:] for run in runs[1:]] == [
+        ["/bin/test_compose", "~[slow]"],
+        ["/bin/test_compose", "[slow]"],
+    ]
+
+
+def test_a_run_of_a_scope_runs_only_its_mutants(tmp_path, monkeypatch):
+    """mull-runner filters the mutants built into a program by its config's
+    includePaths again when it runs them: a run of a scope gives it a copy of
+    mull.yml whose includePaths are the scope's folders, so the mutants of
+    the other groups a program links are never run."""
+    engine = tmp_path / "engine"
+    engine.mkdir()
+    (engine / "mull.yml").write_text(
+        'mutators:\n  - cxx_all\nincludePaths:\n  - ".*/engine/src/.*"\n'
+        'excludePaths:\n  - ".*/engine/src/bindings/.*"\nsurvivors: []\n'
+    )
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    seen = tmp_path / "config.txt"
+    _tool(tools / "mull-runner", f'cat "$MULL_CONFIG" > "{seen}"')
+    out = tmp_path / "out"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    scope = ["src/core", "src/raw/", "src/compose/apply.cpp"]
+    assert _mutate.run(engine, tools, PROGRAMS, out, scope=scope) == 0
+    text = seen.read_text()
+    assert (
+        'includePaths:\n  - ".*/engine/src/core/.*"\n  - ".*/engine/src/raw/.*"\n'
+        '  - ".*/engine/src/compose/apply[.]cpp"\nexcludePaths:\n' in text
+    )
+    assert _mutate.in_scope("src/compose/apply.cpp:3:7:m", scope)
+    assert not _mutate.in_scope("src/compose/apply.cppm:3:7:m", scope)
+    assert not _mutate.in_scope("src/compose/learn.cpp:3:7:m", scope)
+    assert "survivors: []" in text
+    (engine / "mull.yml").write_text("survivors: []\n")
+    assert _mutate.run(engine, tools, PROGRAMS, out, scope=["src/core"]) == 1
+
+
+@pytest.mark.parametrize("reason", ["tried: a step", "a mix # of hashes", "the cause:"])
+def test_a_reason_yaml_would_not_read_as_text_is_refused(reason):
+    """Mull reads mull.yml as YAML: a reason holding ': ' or ' #' is no plain
+    text there, so Mull fails to read the file and runs with its defaults
+    (every path, every mutator) while the survivors list still reads. The
+    list refuses such a reason with a Fix: line."""
+    text = f"survivors:\n  - mutant: src/core/a.cpp:3:7:m\n    reason: {reason}\n"
+    with pytest.raises(ValueError, match="Fix:"):
+        _mutate.recorded(text)
+
+
+def test_mull_yml_reads_as_yaml_mull_can_parse():
+    """Every reason of engine/mull.yml is plain YAML text."""
+    _mutate.recorded((REPO / "engine" / "mull.yml").read_text())

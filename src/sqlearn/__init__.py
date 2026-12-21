@@ -22,11 +22,15 @@ _native.load(_duckdb.__file__)
 
 from sqlearn import agg, errors, fn, out
 from sqlearn._config import Config, get_config, set_config
-from sqlearn._selectors import cols
-from sqlearn._steps import Step, encode, impute, scale
+from sqlearn._selectors import Selector, cols
+from sqlearn._steps import Impute, OneHot, Scale, Step, encode, impute, scale
 
 __all__ = [
     "Config",
+    "Impute",
+    "OneHot",
+    "Scale",
+    "Selector",
     "Step",
     "__version__",
     "agg",
@@ -43,6 +47,8 @@ __all__ = [
 ]
 
 __version__: str = _metadata.version("sqlearn")
+# The version a report of sqlearn's own bug names.
+_native.set_report_version(__version__)
 
 
 def version() -> str:

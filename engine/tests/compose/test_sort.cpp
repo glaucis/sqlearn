@@ -5,6 +5,7 @@
 /// `lNN_<name>_quantile`; each value is checked against numpy's, written
 /// out here.
 #include "compose/compose.hpp"
+#include "compose/diagnose.hpp"
 
 #include "agg/agg.hpp"
 #include "core/error.hpp"
@@ -315,7 +316,7 @@ TEST_CASE("the linear and averaged_inverted_cdf methods match numpy", "[compose]
     CHECK(learned_value(even.front(), "x", "a50") == duckdb::Value::DOUBLE(2.5));
 }
 
-TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") {
+TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort][slow]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
     constexpr int columns = 200;
@@ -342,6 +343,38 @@ TEST_CASE("every quantile of a learn stage shares one sort", "[compose][sort]") 
         CHECK(learned_value(values.front(), std::format("c{}", k), "median") ==
               duckdb::Value::DOUBLE(k + 3));
     }
+}
+
+TEST_CASE("each column's quantile keeps its repeated values", "[compose][sort]") {
+    // Each column's values are tagged by the column and stacked: a value
+    // repeated within a column is counted each time it is present.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"median", median_of}});
+    // numpy.median([1, 1, 1, 4]) = 1; numpy.median([2, 3, 3, 9]) = 3.
+    const auto values = learn_one(
+        con, "SELECT * FROM (VALUES (1.0, 2.0), (1.0, 3.0), (1.0, 3.0), (4.0, 9.0)) t(a, b)", step);
+    CHECK(learned_value(values.front(), "a", "median") == duckdb::Value::DOUBLE(1.0));
+    CHECK(learned_value(values.front(), "b", "median") == duckdb::Value::DOUBLE(3.0));
+}
+
+TEST_CASE("each column's values are counted apart whatever DuckDB counts them with",
+          "[compose][sort]") {
+    // The tally counts the present values by tag. DuckDB counts a few tags
+    // in a perfect hash table and many (past 2^12 by default) in its
+    // partitioned one; perfect_ht_threshold = 0, a user's setting, sends a
+    // few there too, so the case of many columns is reached with two.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    REQUIRE_FALSE(con.Query("SET perfect_ht_threshold = 0")->HasError());
+    const Spread step({{"median", median_of}});
+    // numpy.median([1, 2, 3]) = 2; numpy.median([10, 20, 30, 40, 50]) = 30.
+    const auto values = learn_one(con,
+                                  "SELECT * FROM (VALUES (1.0, 10.0), (2.0, 20.0), (3.0, 30.0), "
+                                  "(NULL, 40.0), (NULL, 50.0)) t(a, b)",
+                                  step);
+    CHECK(learned_value(values.front(), "a", "median") == duckdb::Value::DOUBLE(2.0));
+    CHECK(learned_value(values.front(), "b", "median") == duckdb::Value::DOUBLE(30.0));
 }
 
 TEST_CASE("a quantile of a column with only missing values is NULL", "[compose][sort]") {
@@ -436,6 +469,90 @@ TEST_CASE("a quantile by an unknown method is refused in its own words", "[compo
               "quantile by numpy's 'linear' or 'averaged_inverted_cdf', given as text. Fix: build "
               "it with sq.agg.quantile, sq.agg.median or sq.agg.iqr.");
     }
+}
+
+/// Rows every value distinct, generated as they are read: an exact median's
+/// sort and a mode's counts each hold far more than 64 MB.
+constexpr std::string_view distinct_rows =
+    "SELECT i::DOUBLE AS x, i::DOUBLE AS y FROM range(3000000) r(i)";
+
+/// Make a connection spill nothing (no temporary folder), on one thread, at
+/// a 64 MB memory_limit.
+void tight(duckdb::Connection &con) {
+    for (const char *setting :
+         {"SET threads = 1", "SET temp_directory = ''", "SET memory_limit = '64MB'"}) {
+        REQUIRE(!con.Query(setting)->HasError());
+    }
+}
+
+/// What a learn over the distinct rows ran into: whether it ran out of
+/// memory, and the facts `OutOfMemory` carried.
+struct Ran {
+    bool out_of_memory = false;
+    std::vector<std::size_t> learning;
+    bool sorts = false;
+    bool applying = false;
+    std::string duckdb;
+};
+
+/// Learn a chain over the distinct rows at 64 MB, one thread, no spilling.
+Ran learn_out_of_memory(const std::vector<const sq::step::Step *> &steps) {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    tight(con);
+    const Input input = sq::compose::input(con, distinct_rows);
+    sq::compose::Inspections memory;
+    Ran ran;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+    } catch (const sq::compose::OutOfMemory &failed) {
+        ran = {.out_of_memory = true,
+               .learning = failed.learning(),
+               .sorts = failed.sorts(),
+               .applying = failed.applying(),
+               .duckdb = failed.duckdb()};
+    }
+    return ran;
+}
+
+TEST_CASE("a median out of memory names its step and its sort", "[compose][sort][memory]") {
+    const Spread step({{"median", median_of}});
+    const Ran ran = learn_out_of_memory({&step});
+    REQUIRE(ran.out_of_memory);
+    CHECK(ran.learning == std::vector<std::size_t>{0});
+    CHECK(ran.sorts);
+    CHECK(!ran.applying);
+    CHECK(ran.duckdb.starts_with("Out of Memory Error: "));
+    CHECK(!ran.duckdb.contains('\n'));
+}
+
+TEST_CASE("a mode out of memory names its step and no sort", "[compose][sort][memory]") {
+    const Spread step({{"mode", [](const Field &x) { return agg_of("mode", x); }}});
+    const Ran ran = learn_out_of_memory({&step});
+    REQUIRE(ran.out_of_memory);
+    CHECK(ran.learning == std::vector<std::size_t>{0});
+    CHECK(!ran.sorts);
+}
+
+TEST_CASE("every step learning in a run out of memory is named", "[compose][sort][memory]") {
+    const Spread mode({{"mode", [](const Field &x) { return agg_of("mode", x); }}});
+    const Spread median({{"median", median_of}});
+    const Ran ran = learn_out_of_memory({&mode, &median});
+    REQUIRE(ran.out_of_memory);
+    CHECK(ran.learning == std::vector<std::size_t>{0, 1});
+    CHECK(ran.sorts);
+}
+
+TEST_CASE("a step learning nothing in a run out of memory is not named",
+          "[compose][sort][memory]") {
+    // The first step reads every column and learns nothing: it has no learn
+    // stage, so it reads none of the data that ran out.
+    const Spread nothing({});
+    const Spread median({{"median", median_of}});
+    const Ran ran = learn_out_of_memory({&nothing, &median});
+    REQUIRE(ran.out_of_memory);
+    CHECK(ran.learning == std::vector<std::size_t>{1});
+    CHECK(ran.sorts);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)

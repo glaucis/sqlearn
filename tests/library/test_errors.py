@@ -1,12 +1,15 @@
 """The errors and warnings of sqlearn.errors, and the engine's user errors."""
 
+import platform
 import sys
 import warnings
 from typing import Any
 
 import _duckdb
+import duckdb
 import pytest
 
+import sqlearn as sq
 from sqlearn import _native
 from sqlearn.errors import (
     PACKAGE_FILES,
@@ -119,3 +122,12 @@ def test_a_warning_from_the_engine_follows_the_default_filter_once_a_place():
         for _ in range(3):
             engine._warn_for_test("a default was used")
     assert len(caught) == 1
+
+
+def test_a_report_of_sqlearns_bug_names_the_running_versions() -> None:
+    """The versions a report of sqlearn's own bug names are sqlearn's
+    ``__version__``, the DuckDB it runs and the Python running it."""
+    versions = _native.report_versions()
+    assert versions["sqlearn"] == sq.__version__
+    assert versions["python"] == platform.python_version()
+    assert versions["duckdb"].lstrip("v") == duckdb.__version__

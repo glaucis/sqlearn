@@ -1,6 +1,6 @@
 /// @file
 /// The planner's runs on a graph of columns (spec §4.4 of
-/// docs/specs/native-engine-g3-steps.md, ADR 0074; the old `_plan.py`'s
+/// docs/specs/archived/native-engine-g3-steps.md, ADR 0074; the old `_plan.py`'s
 /// meaning). The planner follows each column through the chain: its name
 /// (unknown for the columns a dynamic step creates, until it learns), its
 /// type (any, when the step declares none), the run it is ready in, and the
@@ -11,6 +11,7 @@
 
 #include "compose/compose.hpp"
 #include "compose/stages.hpp"
+#include "core/expects.hpp"
 #include "expr/tree.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
@@ -18,10 +19,12 @@
 #include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/parsed_expression.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <format>
 #include <iterator>
@@ -29,7 +32,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -124,7 +126,7 @@ std::pair<bool, std::vector<step::Output>> static_outputs(const Placed &placed,
         std::vector<std::pair<std::string, std::string>> slots;
         if (step.learns()) {
             for (std::size_t slot = 0; auto &learn : step.to_learn(x)) {
-                slots.emplace_back(std::move(learn.name), std::format("v{}", slot));
+                slots.emplace_back(std::move(learn.name), detail::value_slot(slot));
                 ++slot;
             }
         }
@@ -229,7 +231,9 @@ public:
     /// Begin with the input's columns, each ready in run 0.
     /// @param input The input's columns.
     /// @param memory The session's inspections.
-    Planner(const step::Schema &input, Inspections &memory) : memory_(&memory) {
+    /// @param context The connection's context, for the inspections.
+    Planner(const step::Schema &input, Inspections &memory, duckdb::ClientContext &context)
+        : memory_(&memory), context_(&context) {
         const auto none = std::make_shared<const std::vector<int>>();
         columns_.reserve(input.size());
         for (const step::Field &field : input) {
@@ -320,6 +324,7 @@ private:
                                                            const Column &made);
 
     Inspections *memory_;
+    duckdb::ClientContext *context_;
     std::vector<Column> columns_;
     /// The columns dynamic steps took away: a later step whose selector
     /// could have read one depends on what took it away.
@@ -346,7 +351,8 @@ Placed Planner::place(const step::Step &step) const {
                   .schema = known()};
     // The known columns' types are exact, so a refusal of them repeats on
     // the real schema: it is raised here, naming the step.
-    placed.columns = detail::as_step(placed, [&] { return step.inputs(placed.schema); });
+    placed.columns =
+        detail::as_step(placed, [&] { return detail::inputs_in(step, placed.schema); });
     return placed;
 }
 
@@ -401,7 +407,7 @@ void Planner::add(const step::Step &step) {
         step::refuse_both_kinds(placed.name, placed.position);
     }
     const step::Kind kind =
-        detail::as_step(placed, [&] { return kind_of(step, placed.schema, *memory_); });
+        detail::as_step(placed, [&] { return kind_of(step, placed.schema, *memory_, *context_); });
     Names names;
     for (const Column &column : columns_) {
         if (column.name) {
@@ -426,12 +432,19 @@ void Planner::add(const step::Step &step) {
 std::vector<Column> Planner::write_dynamic_column(const step::Step &step, const Column &column,
                                                   bool selected, const Column &made) {
     const bool keep = step.keep();
+    // The type it writes the column back as, or copies it as: known for a
+    // column of a known type (an unknown group's name is not known: "").
+    const std::optional<duckdb::LogicalType> kept =
+        column.type ? std::optional(
+                          step.kept_type({.name = column.name.value_or(""), .type = *column.type}))
+                    : std::nullopt;
     std::vector<Column> out;
     if (step.keeps_inputs()) {
         if (!keep) {
-            // Written again under its own name, of its type, once it learns.
+            // Written again under its own name, of the type it keeps, once
+            // it learns.
             out.push_back(
-                {.name = column.name, .type = column.type, .ready = made.ready, .from = made.from});
+                {.name = column.name, .type = kept, .ready = made.ready, .from = made.from});
         }
     } else if (!column.name && selected) {
         // A selector may read only part of an unknown group: the rest stays.
@@ -443,9 +456,8 @@ std::vector<Column> Planner::write_dynamic_column(const step::Step &step, const 
             {.name = column.name, .type = column.type, .ready = made.ready, .from = made.from});
     }
     if (keep && step.copies_inputs()) {
-        // The copy's name is known once it learns; its type is the input's.
-        out.push_back(
-            {.name = std::nullopt, .type = column.type, .ready = made.ready, .from = made.from});
+        // The copy's name is known once it learns; its type the one it keeps.
+        out.push_back({.name = std::nullopt, .type = kept, .ready = made.ready, .from = made.from});
     }
     return out;
 }
@@ -506,11 +518,244 @@ void Planner::write_static(const Placed &placed, const Reading &reading, int rea
     columns_ = std::move(written).columns(placed);
 }
 
+/// Raise a declaration the step's columns contradict: a user's step's
+/// mistake, or a built-in step's bug.
+/// @param placed The step.
+/// @param what What it made against what it declared, after its name.
+/// @param why What the planner took from the declaration, and the two.
+/// @param fix The user's fix.
+[[noreturn]] void refuse_declared(const Placed &placed, const std::string &what,
+                                  const std::string &why, const std::string &fix) {
+    const std::string named = std::format("{} (step {}) {}", placed.name, placed.position, what);
+    if (placed.step->built_in()) {
+        throw core::Error(
+            std::format("{} It is a built-in step ({}).", named, placed.step->call()),
+            "this is sqlearn's bug, not a mistake in your pipeline.",
+            std::format("{} with the call: {}.", core::report_line(), placed.step->call()));
+    }
+    throw core::StepError(named, why, fix, placed.name, placed.position);
+}
+
+/// Return a column of a schema by its name.
+/// @param schema The schema.
+/// @param name The name.
+/// @return It, or null.
+const step::Field *field_of(const step::Schema &schema, const std::string &name) {
+    const auto found = std::ranges::find(schema, name, &step::Field::name);
+    return found == schema.end() ? nullptr : &*found;
+}
+
+/// What a step made of one column it reads: the column written back under
+/// its own name, when it was (without `keep`), and the other columns it made
+/// of it.
+struct Made {
+    std::string column;
+    std::optional<step::Field> back;
+    std::vector<step::Field> created;
+};
+
+/// Return what a step made of each column it reads, each column after it
+/// given to the column its source names (the compositor's own record,
+/// `Frame::from`).
+/// @param placed The step.
+/// @param after The columns after it.
+/// @param from Each one's source: the column it was made from, or nothing
+///     for a column passed through or kept.
+/// @return One entry a column it reads, in the order it reads them.
+std::vector<Made> made_of(const Placed &placed, const step::Schema &after,
+                          std::span<const std::optional<std::string>> from) {
+    SQ_EXPECTS(from.size() == after.size());
+    std::vector<Made> out;
+    out.reserve(placed.columns.size());
+    for (const std::string &column : placed.columns) {
+        out.push_back({.column = column, .back = std::nullopt, .created = {}});
+    }
+    const bool keep = placed.step->keep();
+    std::size_t at = 0;
+    for (const std::optional<std::string> &source : from) {
+        const step::Field &field = after.at(at++);
+        if (!source) {
+            continue;
+        }
+        const auto made = std::ranges::find(out, *source, &Made::column);
+        SQ_EXPECTS(made != out.end());
+        if (!keep && field.name == *source) {
+            made->back = field;
+        } else {
+            made->created.push_back(field);
+        }
+    }
+    return out;
+}
+
+/// Refuse a column written back that `keeps_inputs` does not describe; one
+/// written back while it is unset joins the columns it creates.
+/// @param placed The step, without `keep`.
+/// @param made What it made of a column it reads.
+/// @param kept The type it declares writing that column back as.
+void refuse_written_back(const Placed &placed, Made &made, const duckdb::LogicalType &kept) {
+    const step::Step &step = *placed.step;
+    const std::string &column = made.column;
+    if (step.keeps_inputs()) {
+        const std::string why = "the planner takes each column a dynamic step reads as written "
+                                "back under its own name, of the type it keeps, when it declares "
+                                "keeps_inputs = True: it declared True and ";
+        if (!made.back) {
+            refuse_declared(
+                placed,
+                std::format("declares keeps_inputs = True, but did not write the column '{}' "
+                            "back.",
+                            column),
+                std::format("{}'{}' is gone after it.", why, column),
+                "declare keeps_inputs = False, or return the column under its own name (the "
+                "label \"\").");
+        }
+        if (made.back->type != kept) {
+            const std::string type = made.back->type.ToString();
+            const std::string expected = kept.ToString();
+            refuse_declared(
+                placed,
+                std::format("declares keeps_inputs = True, but wrote the column '{}' back as {}, "
+                            "not {}.",
+                            column, type, expected),
+                std::format("{}'{}' came back {}, not {}.", why, column, type, expected),
+                std::format("write '{}' back as {}, or leave keeps_inputs unset so it counts as "
+                            "one of the columns it creates.",
+                            column, expected));
+        }
+        return;
+    }
+    if (!made.back) {
+        return;
+    }
+    if (step.declares_keeps_inputs()) {
+        refuse_declared(
+            placed,
+            std::format("writes the column '{}' back under its own name, but declares "
+                        "keeps_inputs = False.",
+                        column),
+            std::format("the planner takes each column a dynamic step reads as gone once it "
+                        "applies when it declares keeps_inputs = False: it declared False and "
+                        "made '{}' again, of type {}.",
+                        column, made.back->type.ToString()),
+            "declare keeps_inputs = True when it writes each column it reads back, of that "
+            "column's type; otherwise leave keeps_inputs unset, or give the output a label of "
+            "its own.");
+    }
+    made.created.push_back(*made.back);
+}
+
+/// Take a column's copy, which `copies_inputs` declares, out of what it
+/// made of it; refuse it when none of those is of the type it copies as.
+/// @param placed The step, with `keep`.
+/// @param made What it made of a column it reads.
+/// @param kept The type it declares copying it as.
+void take_copy(const Placed &placed, Made &made, const duckdb::LogicalType &kept) {
+    const auto copy = std::ranges::find(made.created, kept, &step::Field::type);
+    if (copy != made.created.end()) {
+        made.created.erase(copy);
+        return;
+    }
+    const std::string type = kept.ToString();
+    refuse_declared(placed,
+                    std::format("declares copies_inputs = True, but made no copy of the column "
+                                "'{}', of type {}.",
+                                made.column, type),
+                    std::format("the planner takes a dynamic step with keep to make a copy of "
+                                "each column it reads, of the type it keeps, when it declares "
+                                "copies_inputs = True: it declared True and made no new column "
+                                "of type {} from '{}'.",
+                                type, made.column),
+                    "declare copies_inputs = False, or make the copy.");
+}
+
+/// Refuse a column a step created of another type than it declares.
+/// @param placed The step.
+/// @param field The column.
+/// @param creates The type it declares.
+/// @param like_copy Whether the column is of the type a copy of its read
+///     column would be, with `keep` and no `copies_inputs` declared.
+[[noreturn]] void refuse_created(const Placed &placed, const step::Field &field,
+                                 const duckdb::LogicalType &creates, bool like_copy) {
+    const std::string declared = creates.ToString();
+    const std::string made = field.type.ToString();
+    std::string fix = std::format("declare creates as {}, the type it makes, or leave creates "
+                                  "unset so its columns may be of any type.",
+                                  made);
+    if (like_copy) {
+        fix += " If it is a copy of a column it reads, declare copies_inputs = True.";
+    }
+    refuse_declared(placed,
+                    std::format("made the column '{}' of type {}, but declares that it creates {}.",
+                                field.name, made, declared),
+                    std::format("the planner chooses which later steps read a dynamic step's "
+                                "columns by the type it declares in creates: it declared {} and "
+                                "made {}.",
+                                declared, made),
+                    fix);
+}
+
 } // namespace
 
+void refuse_untrue(const Placed &placed, const step::Schema &after,
+                   std::span<const std::optional<std::string>> from) {
+    const step::Step &step = *placed.step;
+    // A built-in step's declarations are sqlearn's own: a wrong one is a bug
+    // the tests catch, never the user's error. Unchecked, they are trusted as
+    // before, and a wrong one costs a run, the chain learning again (ADR
+    // 0074).
+    if (step.built_in() && !checks_built_ins()) {
+        return;
+    }
+    const bool keep = step.keep();
+    const auto creates = step.creates();
+    for (Made &made : made_of(placed, after, from)) {
+        const step::Field *was = field_of(placed.schema, made.column);
+        SQ_EXPECTS(was != nullptr);
+        const duckdb::LogicalType kept = step.kept_type(*was);
+        if (!keep) {
+            refuse_written_back(placed, made, kept);
+        } else if (step.copies_inputs()) {
+            take_copy(placed, made, kept);
+        }
+        if (!creates) {
+            continue;
+        }
+        for (const step::Field &field : made.created) {
+            if (field.type != *creates) {
+                refuse_created(placed, field, *creates,
+                               keep && !step.copies_inputs() && field.type == kept);
+            }
+        }
+    }
+}
+
+namespace {
+
+/// Return whether built-in steps' declarations are checked, for the
+/// process: on in a build without NDEBUG, off with it, until set.
+std::atomic<bool> &built_ins_checked() noexcept {
+#ifdef NDEBUG
+    static std::atomic<bool> on{false};
+#else
+    static std::atomic<bool> on{true};
+#endif
+    return on;
+}
+
+} // namespace
+
+void check_built_ins(bool on) noexcept {
+    built_ins_checked().store(on);
+}
+
+bool checks_built_ins() noexcept {
+    return built_ins_checked().load();
+}
+
 Runs plan_runs(const step::Schema &input, std::span<const step::Step *const> chain,
-               Inspections &memory) {
-    Planner planner(input, memory);
+               Inspections &memory, duckdb::ClientContext &context) {
+    Planner planner(input, memory, context);
     for (const step::Step *step : chain) {
         planner.add(*step);
     }

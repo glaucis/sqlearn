@@ -2,7 +2,7 @@
 type: architecture
 tags: [cpp-rewrite, native-engine, port-plan, module-inventory, profiling, phase-4, bindings]
 summary: "Inventory mapping every module of the old Python sqlearn package to the phase and C++ group (G1-G12) that replaces it, with dependencies, profiling evidence, and the resulting port order."
-related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/native-engine-g3-steps.md]
+related: [docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/specs/native-engine.md, docs/adr/0096-the-distribution-functions.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/archived/native-engine-phase-2.md, docs/specs/archived/native-engine-g1-expressions-and-names.md, docs/adr/0099-g1-expressions-on-duckdbs-trees.md, docs/specs/archived/native-engine-g2-session-and-inputs.md, docs/adr/0100-g2-the-session-and-inputs.md, docs/specs/archived/native-engine-g3-steps.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md]
 mdindex: [type=4ca303, tags=e7fd56, summary=65e6d9, related=c58e24, qmd=56325e]
 qmd: {metadata: {type: architecture, tags: [cpp-rewrite, native-engine, port-plan, module-inventory, profiling, phase-4, bindings], archived: false}}
 ---
@@ -57,12 +57,12 @@ confirms is its §5.3.
 | `_config.py` | 4 | G2: the configuration and the connection | `sq.set_config`, `sq.get_config`; the user's connection passed through | `_errors.py`, `_memory.py` (in a function), `_output.py` (types only) | Not profiled |
 | `_memory.py` | 4 | G2: the memory budget | Nothing | `_config.py`, `_errors.py` | Not profiled |
 | `_inputs.py` | 4 | G2: reading an input into a relation and its data key (a sign first, the hash only in doubt: ADR 0101) | Data frames handed to DuckDB | `_config.py`, `_errors.py`, `_expr.py`, `_selectors.py` | Not profiled |
-| `_step.py` | 4 | G3: the step contract the C++ steps implement | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
-| `_compose.py` | 4 | G3: the compositor, the one place SQL is rendered (ADR 0015), with the quantiles' sort (`_quantile_ctes`) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
+| `_step.py` | 4 | Deleted: built in G3 (the step contract, `engine/src/step`; `sq.Step`, its declarations and the inspection of an undeclared step, Parts 1 and 3, ADRs 0102 and 0103) | `sq.Step`, which users' own steps subclass, reached through the seam (spec §3.1) | `_selectors.py` | Not profiled |
+| `_compose.py` | 4 | Deleted: built in G3 (the compositor on DuckDB's own trees, `engine/src/compose`, Part 1; the exact quantiles by one sort and aggregates nested in levels, Part 2; ADR 0103) | Nothing | `_errors.py`, `_expr.py`, `_names.py`, `_selectors.py`, `_step.py` | The quantiles' sort is the `median` row's statement: [widest steps](../benchmarks/engine-profile.md), WINDOW 156.55 s and 1108.31 s at 200 and 500 columns, 15.74 GB spilled at 500 |
 | `_plan.py` | 4 | Deleted: built in G3 Part 3 (`compose::plan_runs` on a graph of columns, `engine/src/compose/plan.*`; the runs and passes asserted in `tests/library/test_chain.py` and validated whole by `validate_chain`) | Nothing | `_diagnose.py`, `_errors.py`, `_names.py`, `_selectors.py`, `_step.py` | Not profiled |
-| `_diagnose.py` | 4 | G3: the diagnosis of a failed run | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
-| `_output.py` | 4 | G3: the output kinds and writing to files | The relation or data frame handed back | `_compose.py`, `_config.py`, `_errors.py` | Not profiled |
-| `out.py` | 4 | G3: none, it re-exports | All of it: `sq.out`'s names | `_output.py` | Not profiled |
+| `_diagnose.py` | 4 | Deleted: built in G3 Part 4 (`engine/src/compose/diagnose.*`: the failing step named, a built-in step's failure as sqlearn's bug, running out of memory as `compose::OutOfMemory` explained by the bindings; `tests/library/test_memory_steps.py`). Its `exploring_out_of_memory`, for G8's exploration functions, is read from git history | Nothing | `__init__.py` (in a function), `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_memory.py`, `_step.py` | Not profiled |
+| `_output.py` | 4 | Deleted: built in G3 Part 1 (the output kinds and writing to files, `out=`, in the bindings) | The relation or data frame handed back | `_compose.py`, `_config.py`, `_errors.py` | Not profiled |
+| `out.py` | 4 | Deleted: built in G3 Part 1 (`sq.out`) | All of it: `sq.out`'s names | `_output.py` | Not profiled |
 | `_model.py` | 4 | G4: the interface an outside model is reached through | The wrapper calling the outside model's methods | `_errors.py` | Not profiled |
 | `_feed.py` | 4 | G4: the hand-over's batches and their numbered tables | The arrays handed to the model, and its predictions back | `_compose.py`, `_config.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_memory.py`, `_model.py`, `_selectors.py` | Not profiled |
 | `_store.py` | 4 | G5: the learning store | The keys of a user's own step's settings, read through the seam | `_inputs.py`, `_step.py` | Not profiled |
@@ -196,9 +196,11 @@ the groups into numbered phases; that is theirs to decide.
    would have nothing to compose, and no whole pipeline could be validated
    (ADR 0016) before G6. The agent's call of 2026-12-03, left to it by Tomas;
    the group's spec may split it into numbered parts.
-   **In progress** (spec
-   [native-engine-g3-steps.md](../specs/native-engine-g3-steps.md), four
-   parts, ADR 0102, issue #82): Part 1 built and merged (2026-12-17): the
+   **Built** (2026-12-17 to 2026-12-21; spec
+   [archived](../specs/archived/native-engine-g3-steps.md), four parts,
+   [ADR 0102](../adr/0102-the-apis-names.md) and
+   [ADR 0103](../adr/0103-g3-steps-the-compositor-and-the-planner.md), issue
+   #82): Part 1 built and merged (2026-12-17): the
    step contract (`engine/src/step`), the compositor on DuckDB's trees
    (`engine/src/compose`), `sq.Step`, `sq.out` and `sq.scale.standard`
    (`engine/src/steps`); `_output.py` and `out.py` deleted from
@@ -216,8 +218,12 @@ the groups into numbered phases; that is theirs to decide.
    (`validate_onehot`, `validate_impute`) and the three steps whole as one
    chain against its pipeline (`validate_chain`); `_plan.py`,
    `preprocessing/onehot.py` and `preprocessing/impute.py` deleted from
-   `old_python/`, with their runners. The other rows (`_step.py`,
-   `_compose.py`, `_diagnose.py`) wait for Part 4.
+   `old_python/`, with their runners. Part 4 built (2026-12-18 to
+   2026-12-21): the diagnosis (`engine/src/compose/diagnose.*`: the failing
+   step named, a built-in step's failure as sqlearn's bug, running out of
+   memory explained), the refusals made consistent, and the contract work
+   of #126 (a user's step checked against what it declares). The six rows
+   above are done, their Python deleted from `old_python/`.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import

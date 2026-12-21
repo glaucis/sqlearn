@@ -1,6 +1,6 @@
 /// @file
 /// The one-hot encoder, `sq.encode.onehot` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md; the old `OneHot`): each column is
+/// docs/specs/archived/native-engine-g3-steps.md; the old `OneHot`): each column is
 /// replaced by one 0/1 INTEGER column per category it held when learned,
 /// named `<column>_<category>` by the category's text (`True` and `False`
 /// for a bool, as Python's `str`; the empty text gives `<column>_`), and by a
@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace sq::steps {
 
@@ -32,6 +33,9 @@ public:
     ///     category, which its category names.
     OneHot(std::optional<select::Selector> cols, bool keep,
            const std::optional<std::string> &suffix = std::nullopt);
+
+    /// The step's name, whatever its settings.
+    static constexpr std::string_view own_name = "onehot";
 
     /// Return the step's name.
     /// @return `onehot`.

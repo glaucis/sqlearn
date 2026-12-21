@@ -5,15 +5,22 @@
 /// remembers (ADR 0075).
 #pragma once
 
+#include "core/error.hpp"
+
 #include <nanobind/nanobind.h>
 
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace duckdb {
 class DuckDBPyConnection;
+namespace engine {
+class CallbackScope;
+} // namespace engine
 } // namespace duckdb
 
 namespace sq::compose {
@@ -125,6 +132,82 @@ private:
 /// @param limit The connection's `memory_limit`, in bytes.
 /// @param budget The memory budget, in bytes.
 void warn_over_half_once(std::uint64_t limit, std::uint64_t budget);
+
+/// Refuse a call that runs sqlearn, or reaches its connection, made on a
+/// thread that is running sqlearn: a step's method calling it in the middle
+/// of a run (#126's G6). Called with the GIL held, before anything is
+/// locked or the connection touched; another thread passes (and waits for
+/// the run's lock, as before).
+/// @throws core::UserError On a thread inside a run; the refusal is
+///     remembered for the run (`take_reentered`).
+void refuse_inside_run();
+
+/// Mark the calling thread as running sqlearn while it lives: one run a
+/// thread, made after `refuse_inside_run` passed, with the run's lock held.
+class InsideRun {
+public:
+    InsideRun() noexcept;
+    InsideRun(const InsideRun &) = delete;
+    InsideRun(InsideRun &&) = delete;
+    InsideRun &operator=(const InsideRun &) = delete;
+    InsideRun &operator=(InsideRun &&) = delete;
+    ~InsideRun();
+};
+
+/// Mark the run's connection while it lives, so duckdb-python refuses this
+/// thread's own calls on it (a query a step's method runs on it), before
+/// they touch it. Made after the connection's lock is taken, with the GIL
+/// held. `CallbackScope` is out of line in duckdb-python (MSVC's link does
+/// not resolve every such function, as `open_own` says of `Connect`); it is
+/// compiled into the same object (`engine/connection.cpp`) as
+/// `ConnectionState::ThrowIfBusy`, which `ConnectionLockGuard`'s inline
+/// constructor already calls on every place, Windows included, so it links
+/// where that does.
+class RunConnection {
+public:
+    /// Mark the connection.
+    /// @param con The connection, open.
+    explicit RunConnection(duckdb::DuckDBPyConnection &con);
+    RunConnection(const RunConnection &) = delete;
+    RunConnection(RunConnection &&) = delete;
+    RunConnection &operator=(const RunConnection &) = delete;
+    RunConnection &operator=(RunConnection &&) = delete;
+    ~RunConnection();
+
+private:
+    std::unique_ptr<duckdb::engine::CallbackScope> scope_;
+};
+
+/// Return, and forget, whether a call made on this thread while it runs
+/// sqlearn was refused since last asked: by `refuse_inside_run`, or, while
+/// its connection is marked, by duckdb-python (`ResourceInUseException`,
+/// read by its type). The GIL must be held.
+/// @param error What a step's method raised, or null when it returned.
+/// @return Whether it was.
+[[nodiscard]] bool take_reentered(const nanobind::python_error *error);
+
+/// The refusal of a run whose step's method ran sqlearn, as
+/// `refuse_inside_run` words it, for the step named and its position.
+/// @param step The step's name.
+/// @param position Its position, from 1.
+/// @param method The method that ran sqlearn.
+/// @return The error, to throw.
+[[nodiscard]] core::StepError reentered_error(std::string step, int position,
+                                              std::string_view method);
+
+/// The refusal of a run whose step's own code, read by sqlearn outside its
+/// methods (its attributes, its name), ran sqlearn, for the step named and
+/// its position.
+/// @param step The step's name.
+/// @param position Its position, from 1.
+/// @return The error, to throw.
+[[nodiscard]] core::StepError reentered_reading_error(std::string step, int position);
+
+/// Refuse a run during which a call was refused on its thread that no step's
+/// method reported (one the code caught, outside `to_learn`, `to_apply` and
+/// `after_learn`), so the run never ends as if nothing happened.
+/// @throws core::UserError When one was.
+void refuse_if_reentered();
 
 /// Add `set_config`, `get_config`, `UNSET` (the "left out" sentinel), and the
 /// test hooks `_reset_session`, `_connection`, `_memory_limit`,

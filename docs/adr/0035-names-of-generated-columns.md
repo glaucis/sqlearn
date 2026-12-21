@@ -32,6 +32,15 @@ NULL   33   48000
    first keeps its name, the next get `_2`, `_3`. Nothing is refused, and an
    input column is never renamed. `pipe.columns_out_` shows the final names.
 
+   Amended 2026-12-18 (#126, #128; the controller's ruling, Tomas's to
+   overrule, recorded in ADR 0103): the names are given when a step learns,
+   over the data it learns on, and kept: applied, each created column keeps
+   the name it learned, matched by `<column>_<label>`, never numbered again
+   against the data to apply. Data to apply holding a column with one of
+   those names is refused, naming the step ("the data to apply holds
+   'city_oslo', a column onehot (step 1) creates."); a column a step writes
+   back under its own name is not a created column and is never refused.
+
    ```python
    sq.encode.onehot("city")  # city_NULL, city_Oslo, city_oslo_2
    ```

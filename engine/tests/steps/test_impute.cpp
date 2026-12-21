@@ -1,6 +1,6 @@
 /// @file
 /// The imputer, `sq.impute` (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md): it fills each column's missing
+/// docs/specs/archived/native-engine-g3-steps.md): it fills each column's missing
 /// values (NULL, and NaN in a floating column alone) with an aggregate
 /// learned from it or a constant; picks by default the columns its value
 /// suits, and refuses the others with the old messages; refuses an
@@ -11,11 +11,11 @@
 #include "agg/agg.hpp"
 #include "compose/compose.hpp"
 #include "core/error.hpp"
+#include "expr/tree.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
-// steps::Part, the type of Fill::aggregate set to nothing below:
-// include-what-you-use counts it used, misc-include-cleaner does not.
-#include "steps/scale.hpp" // IWYU pragma: keep
+#include "steps/scale.hpp"
+#include "steps/shared.hpp"
 
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
@@ -337,6 +337,10 @@ TEST_CASE("the columns the value suits by default", "[steps][impute]") {
               .inputs(input.schema) == Names{"day"});
     CHECK(imputer(plain(duckdb::Value::BOOLEAN(true), "True")).inputs(input.schema) ==
           Names{"flag"});
+    const duckdb::Value moment =
+        duckdb::Value("2020-01-01 10:00").DefaultCastAs(duckdb::LogicalType::TIMESTAMP);
+    CHECK(imputer(plain(moment, "datetime.datetime(2020, 1, 1, 10, 0)")).inputs(input.schema) ==
+          Names{"at"});
     CHECK(imputer(aggregate("mode")).inputs(input.schema) ==
           Names{"n", "i", "city", "day", "flag", "at"});
     CHECK(imputer(aggregate("max")).inputs(input.schema) ==
@@ -373,6 +377,12 @@ TEST_CASE("a chosen column the value does not suit is refused", "[steps][impute]
 TEST_CASE("an ENUM column given a text not among its values is refused", "[steps][impute]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
+    // Each declared value fills it, the first among them.
+    const Input declared =
+        sq::compose::input(con, "SELECT e::ENUM('a', 'b') AS e FROM (VALUES ('a'), (NULL)) v(e)");
+    for (const auto *value : {"a", "b"}) {
+        CHECK(imputer(text(value)).inputs(declared.schema) == std::vector<std::string>{"e"});
+    }
     CHECK(refusal(con, "SELECT e::ENUM('a', 'b') AS e FROM (VALUES ('a'), (NULL)) v(e)",
                   imputer(text("z"))) ==
           "cannot fill column 'e', which is ENUM('a', 'b'), with 'z'. Why: an ENUM holds only its "
@@ -398,6 +408,27 @@ TEST_CASE("an all-missing column and infinity are refused at learn", "[steps][im
     const Applied out = applied(con, "SELECT NULL::DOUBLE AS dead",
                                 imputer(plain(duckdb::Value::INTEGER(-1), "-1")));
     CHECK(column(out, 0) == std::vector{duckdb::Value::DOUBLE(-1.0)});
+}
+
+TEST_CASE("a scaler then an imputer, both refused, names the scaler first", "[steps][impute]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT * FROM (VALUES (1.0::DOUBLE), ('inf'::DOUBLE), (3.0)) v(x)");
+    const sq::steps::Scale scale(std::nullopt, false, std::nullopt);
+    const Impute impute = imputer(aggregate("mean"));
+    const std::vector<const sq::step::Step *> steps{&scale, &impute};
+    sq::compose::Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the learn was not refused");
+    } catch (const StepError &error) {
+        CHECK(error.step() == "standard");
+        CHECK(error.position() == 1);
+        CHECK(error.message() ==
+              "cannot learn from column 'x': it contains infinity. Why: infinity makes what is "
+              "learned meaningless. Fix: replace the infinite values with NULL before this step.");
+    }
 }
 
 TEST_CASE("the value is learned, infinite kept to the step", "[steps][impute]") {
@@ -448,6 +479,13 @@ TEST_CASE("a value that is no fill value is refused", "[steps][impute]") {
                      .constant = std::nullopt,
                      .text = "\"a\""};
     CHECK(fill_refusal(column, false) ==
+          "sq.impute got value=\"a\", an expression that is not a constant. Why: a fill value is "
+          "an aggregate, its name, a constant or None. Fix: give a constant, such as "
+          "sq.fn.const('unknown'), or an aggregate, such as sq.agg.median.");
+    // An expression whose constant is a list is no constant either.
+    GivenFill listed = column;
+    listed.constant = duckdb::Value::LIST({duckdb::Value::INTEGER(1)});
+    CHECK(fill_refusal(listed, false) ==
           "sq.impute got value=\"a\", an expression that is not a constant. Why: a fill value is "
           "an aggregate, its name, a constant or None. Fix: give a constant, such as "
           "sq.fn.const('unknown'), or an aggregate, such as sq.agg.median.");
@@ -689,6 +727,28 @@ TEST_CASE("the imputer's settings refused when made", "[steps][impute]") {
     CHECK(Impute(std::nullopt, zero, false, std::nullopt).name() == "constant");
 }
 
+TEST_CASE("a suffix with keep, the indicator and no value names its step", "[steps][impute]") {
+    const Impute step(std::nullopt, fill(none()), true, "f", true);
+    try {
+        step.refuse_own_settings("indicator");
+        FAIL("the suffix was not refused");
+    } catch (const StepError &error) {
+        CHECK(error.message() ==
+              "impute has suffix='f' with keep=True, indicator=True and no value. Why: with no "
+              "value the imputer keeps the column and adds only its missing column, so the "
+              "suffix names nothing. Fix: drop suffix, or give a value to fill with.");
+        CHECK(error.step() == "indicator");
+        CHECK(error.position() == 0);
+    }
+    // A value to fill, no keep, or no indicator: the suffix names an output.
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(text("median")), true, "f", true).refuse_own_settings("median"));
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(none()), false, "f", true).refuse_own_settings("indicator"));
+    CHECK_NOTHROW(
+        Impute(std::nullopt, fill(none()), true, "f", false).refuse_own_settings("impute"));
+}
+
 TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
     Given::Item yes = item(Given::Is::boolean, "True");
     yes.boolean = true;
@@ -713,9 +773,75 @@ TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
 
+TEST_CASE("the imputer learns an exact median only when a fill value is one", "[steps][impute]") {
+    CHECK(imputer(aggregate("median")).learns_exact_median());
+    CHECK_FALSE(imputer(aggregate("mean")).learns_exact_median());
+    CHECK_FALSE(imputer(aggregate("quantile")).learns_exact_median());
+    // approx=True is the median already close but not exact.
+    GivenFill approx = aggregate("median");
+    approx.aggregate = sq::agg::lookup("median")->with(
+        std::vector<Given>{sq::agg::given("approx", sq::agg::Value{true})});
+    CHECK_FALSE(imputer(approx).learns_exact_median());
+    // A dict: any column's fill value.
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("s", fill(text("unknown")));
+    by_column.emplace_back("i", fill(aggregate("median")));
+    const Impute dict(std::move(by_column), false, std::nullopt);
+    CHECK(dict.learns_exact_median());
+    std::vector<std::pair<std::string, Fill>> no_median;
+    no_median.emplace_back("i", fill(aggregate("mean")));
+    const Impute dict_of_mean(std::move(no_median), false, std::nullopt);
+    CHECK_FALSE(dict_of_mean.learns_exact_median());
+}
+
 TEST_CASE("the imputer declares itself static", "[steps][impute]") {
     CHECK(imputer(text("median")).declared() == sq::step::Kind::stable);
     CHECK(imputer(text("mean")).identity() == std::nullopt);
+}
+
+TEST_CASE("the imputer learns only when a column is filled by an aggregate", "[steps][impute]") {
+    std::vector<std::pair<std::string, Fill>> constants;
+    constants.emplace_back("a", fill(text("x")));
+    constants.emplace_back("b", fill(plain(duckdb::Value::INTEGER(0), "0")));
+    CHECK_FALSE(Impute(constants, false, std::nullopt).learns());
+    auto mixed = constants;
+    mixed.emplace_back("c", fill(aggregate("median")));
+    const Impute with_aggregate(std::move(mixed), false, std::nullopt);
+    CHECK(with_aggregate.learns());
+    CHECK_FALSE(imputer(text("x")).learns());
+    CHECK(imputer(aggregate("mean")).learns());
+}
+
+TEST_CASE("the type a filled column keeps: doubles for numbers, else its own", "[steps][impute]") {
+    const sq::step::Field whole{.name = "i", .type = duckdb::LogicalType::INTEGER};
+    const sq::step::Field words{.name = "s", .type = duckdb::LogicalType::VARCHAR};
+    CHECK(imputer(aggregate("mean")).kept_type(whole) == duckdb::LogicalType::DOUBLE);
+    CHECK(imputer(plain(duckdb::Value::INTEGER(0), "0")).kept_type(whole) ==
+          duckdb::LogicalType::DOUBLE);
+    CHECK(imputer(aggregate("mode")).kept_type(whole) == duckdb::LogicalType::INTEGER);
+    CHECK(imputer(text("x")).kept_type(words) == duckdb::LogicalType::VARCHAR);
+    CHECK(imputer(none()).kept_type(whole) == duckdb::LogicalType::INTEGER);
+    // By column: each its own fill, and a column it does not name as it is.
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("i", fill(aggregate("median")));
+    const Impute dict(std::move(by_column), false, std::nullopt);
+    CHECK(dict.kept_type(whole) == duckdb::LogicalType::DOUBLE);
+    CHECK(dict.kept_type(words) == duckdb::LogicalType::VARCHAR);
+}
+
+TEST_CASE("an aggregate of the user's own is built by the build the bindings give",
+          "[steps][impute]") {
+    const sq::agg::Aggregate *mean = sq::agg::lookup("mean");
+    REQUIRE(mean != nullptr);
+    const sq::steps::Part own{.aggregate = *mean, .build = [](sq::expr::Tree x) {
+                                  std::vector<sq::expr::Tree> args;
+                                  args.push_back(std::move(x));
+                                  return sq::expr::call("min", std::move(args));
+                              }};
+    CHECK(sq::expr::to_sql(*sq::steps::detail::built(own, sq::expr::column("a"))) == "min(a)");
+    const sq::steps::Part plain_mean{.aggregate = *mean, .build = {}};
+    CHECK(sq::expr::to_sql(*sq::steps::detail::built(plain_mean, sq::expr::column("a"))) !=
+          "min(a)");
 }
 
 TEST_CASE("the imputer gives the planner its cols", "[steps][impute]") {

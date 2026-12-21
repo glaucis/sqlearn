@@ -199,11 +199,10 @@ Tree build(const agg::Aggregate &aggregate, Tree x) {
             std::format("sq.agg.{} was asked of sqlearn's own builds", aggregate.name()),
             "a user's aggregate is built by the user's own build, which the "
             "bindings call, a bug in sqlearn",
-            "please report it at https://github.com/glaucis/sqlearn/issues");
+            core::report_line());
     }
     throw core::Error("an aggregate has no kind sqlearn builds",
-                      "its kind is outside the catalogue's, a bug in sqlearn",
-                      "please report it at https://github.com/glaucis/sqlearn/issues");
+                      "its kind is outside the catalogue's, a bug in sqlearn", core::report_line());
 }
 
 } // namespace sq::expr

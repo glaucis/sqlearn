@@ -6,9 +6,12 @@ Python's memory; ``apply`` hands back the path written.
 
 from os import PathLike
 
-from sqlearn._native import Output, out_file
+from sqlearn._native import Output, out_file, publish_as
 
 __all__ = ["csv", "json", "parquet"]
+
+# Public signatures name the type as `sqlearn.out.Output`, where it is found.
+publish_as(Output, "sqlearn.out")
 
 
 def parquet(path: str | PathLike[str]) -> Output:

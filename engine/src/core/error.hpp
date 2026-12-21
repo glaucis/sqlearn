@@ -12,6 +12,11 @@
 
 namespace sq::core {
 
+/// Return the line that asks the user to report a bug of sqlearn's, the one
+/// wording every error of sqlearn's own gives as (the start of) its fix.
+/// @return "please report it at https://github.com/glaucis/sqlearn/issues".
+[[nodiscard]] std::string report_line();
+
 /// An error sqlearn's C++ raises on purpose. Its message says what failed;
 /// why() and fix() are the two lines the user reads after it. The bindings
 /// turn it into sqlearn.errors.InternalError.

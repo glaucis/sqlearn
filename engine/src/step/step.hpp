@@ -1,5 +1,5 @@
 /// @file
-/// The step contract (spec §4.2 of docs/specs/native-engine-g3-steps.md, ADR
+/// The step contract (spec §4.2 of docs/specs/archived/native-engine-g3-steps.md, ADR
 /// 0075): what a C++ or Python step implements so the compositor can build
 /// its SQL. `to_learn` describes, for one column, the aggregates to learn;
 /// `to_apply` the expression that applies them, reading each learned value
@@ -45,9 +45,9 @@ using Schema = std::vector<Field>;
 struct Learn {
     std::string name;
     expr::Tree aggregate;
-    /// Kept to the step: its `after_learn` reads it, then it is dropped, so
-    /// nothing learned after (`.learned`, the values `apply` writes in)
-    /// holds it. A check's value, such as the scaler's `infinite`.
+    /// Kept to the step: its `check_learned` and `after_learn` read it, then
+    /// it is dropped, so nothing learned after (`.learned`, the values
+    /// `apply` writes in) holds it. A check's value, such as the scaler's `infinite`.
     bool hidden = false;
 };
 
@@ -68,6 +68,11 @@ struct Output {
 /// What `to_apply` gives: one expression, which replaces the column, or
 /// outputs (a mapping's items in order, or pairs).
 using Applied = std::variant<expr::Tree, std::vector<Output>>;
+
+/// Return a deep copy of what `to_apply` gave.
+/// @param applied One expression or outputs.
+/// @return The same, every tree copied.
+[[nodiscard]] Applied copied(const Applied &applied);
 
 /// What a step learned for one column: each name and its value, in the order
 /// `to_learn` gave them.
@@ -91,6 +96,18 @@ public:
     [[nodiscard]] static Learned
     references(std::string_view stage, std::span<const std::pair<std::string, std::string>> slots);
 
+    /// Return stand-ins for learned values, as an inspection asks `to_apply`
+    /// with them: each a reference into a learn stage, or a constant of its
+    /// own (kept as a value too, as `constants` keeps it).
+    /// @param stage The learn stage's name.
+    /// @param slots Each learned name and the stage's column holding it.
+    /// @param constants For each slot, its constant, or nothing for a
+    ///     reference; as many as the slots.
+    /// @return Each name reading as its constant or `"<stage>"."<slot>"`.
+    [[nodiscard]] static Learned
+    stand_ins(std::string_view stage, std::span<const std::pair<std::string, std::string>> slots,
+              std::span<const std::optional<duckdb::Value>> constants);
+
     /// Return learned values that are known, as an apply query writes them
     /// in.
     /// @param values A column's learned values.
@@ -106,17 +123,33 @@ public:
     /// @return True for values.
     [[nodiscard]] bool as_values() const { return as_values_; }
 
-    /// Return a learned value's expression.
+    /// Return a learned value's expression; the read is recorded
+    /// (`was_read`).
     /// @param name The learned name.
     /// @return Its expression, owned by this object.
     /// @throws core::StepError When nothing of that name was learned.
     [[nodiscard]] const duckdb::ParsedExpression &operator[](std::string_view name) const;
 
-    /// Return a learned value itself, when it is known.
+    /// Return a learned value itself, when it is known; the read is
+    /// recorded (`was_read`).
     /// @param name The learned name.
     /// @return The value, owned by this object; null for a reference or a
     ///     name nothing learned.
     [[nodiscard]] const duckdb::Value *value(std::string_view name) const;
+
+    /// Return whether `to_apply` read a learned value: an inspection's
+    /// doubt (#126), since a step reading none cannot branch on one.
+    /// @return True once `operator[]`, `value` or `note_read` was called
+    ///     since it was made or `forget_reads`.
+    [[nodiscard]] bool was_read() const { return read_; }
+
+    /// Record a read made where this object does not see it: by Python,
+    /// through the bindings' own copy of the values.
+    void note_read() const { read_ = true; }
+
+    /// Forget the reads so far: the bindings read every value to hand it to
+    /// Python, which is no read of the step's.
+    void forget_reads() const { read_ = false; }
 
     /// Return the learned names.
     /// @return Each name, in the order given.
@@ -137,6 +170,9 @@ private:
 
     std::vector<Entry> entries_;
     bool as_values_ = false;
+    /// Whether a value was read (`was_read`): a record, not the values'
+    /// state, so kept by a const object.
+    mutable bool read_ = false;
 };
 
 /// Whether a step's output columns are known before it learns (ADR 0028,
@@ -180,10 +216,20 @@ public:
     /// @return One expression replacing the column, or its outputs.
     [[nodiscard]] virtual Applied to_apply(const Field &x, const Learned &learned) const = 0;
 
-    /// Be told what the step learned, once after learning; a step checks
-    /// its values here. Does nothing unless overridden. In a pipeline every
-    /// step's values are read first, then each step is told, the last step
-    /// first, so a later step's refusal leaves no earlier step told.
+    /// Refuse what the step learned when the data makes it meaningless
+    /// (every value missing, infinity), once after learning, before any
+    /// step is told. Does nothing unless overridden. In a pipeline each
+    /// step's values are checked in the chain's order, so the first step
+    /// whose data is refused is the one named, with its own fault.
+    /// @param values What it learned, by column.
+    /// @throws core::StepError Naming the fault.
+    virtual void check_learned(const Values &values) const { (void)values; }
+
+    /// Be told what the step learned, once after learning; a step of the
+    /// user's checks its values here. Does nothing unless overridden. In a
+    /// pipeline every step's values are read and checked first
+    /// (`check_learned`), then each step is told, the last step first, so a
+    /// later step's refusal leaves no earlier step told.
     /// @param values What it learned, by column.
     virtual void after_learn(const Values &values) const { (void)values; }
 
@@ -202,6 +248,22 @@ public:
     /// unless overridden.
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
+
+    /// Return whether the step learns an exact median, the one aggregate
+    /// `approx=True` makes close but not exact, so running out of memory in
+    /// its sort may offer that (ADR 0078). Told by the step's own settings,
+    /// never its SQL: an exact quantile or IQR sorts the same way and takes
+    /// no `approx`. False unless overridden.
+    /// @return Whether it does.
+    [[nodiscard]] virtual bool learns_exact_median() const { return false; }
+
+    /// Refuse settings of the step that contradict one another, beyond the
+    /// `suffix` without `keep` every step is checked for
+    /// (`refuse_suffix_without_keep`). Nothing unless overridden.
+    /// @param step The step's name.
+    /// @throws core::StepError When its settings contradict one another,
+    ///     naming no position (0): whoever knows the step's position names it.
+    virtual void refuse_own_settings(std::string_view step) const { (void)step; }
 
     /// Return the kind the step declares (ADR 0075): trusted, so the step is
     /// not inspected. Nothing unless overridden.
@@ -237,11 +299,30 @@ public:
     /// @return The declaration.
     [[nodiscard]] virtual bool keeps_inputs() const { return false; }
 
+    /// Return whether `keeps_inputs` is the step's own statement, so a
+    /// dynamic step that writes a column it reads back under its own name
+    /// while it says false is refused. A Python step that leaves
+    /// `keeps_inputs` unset makes no statement: its false is the planner's
+    /// guess, and a column it writes back is one of the columns it creates.
+    /// True unless overridden.
+    /// @return Whether it is stated.
+    [[nodiscard]] virtual bool declares_keeps_inputs() const { return true; }
+
     /// Return whether a dynamic step with `keep` also creates a copy of each
     /// column it reads, of that column's own type (`creates` then types only
     /// the other columns it creates). False unless overridden.
     /// @return The declaration.
     [[nodiscard]] virtual bool copies_inputs() const { return false; }
+
+    /// Return the type a dynamic step writes a column it reads back as
+    /// (`keeps_inputs`), or copies it as (`copies_inputs`), which the planner
+    /// gives that column and the check of its declarations expects. The
+    /// column's own type unless overridden: a Python step's declarations
+    /// always mean the same name and the same type.
+    /// @param x The column it reads; its name "" for a group of columns an
+    ///     earlier dynamic step creates, whose names are not known yet.
+    /// @return The type.
+    [[nodiscard]] virtual duckdb::LogicalType kept_type(const Field &x) const { return x.type; }
 
     /// Return the step's identity: its class and its settings, the key under
     /// which an inspection's answer is remembered for the session. Two steps
@@ -262,6 +343,19 @@ public:
         (void)settings;
         return std::nullopt;
     }
+
+    /// Return the call that builds the step as its `repr` prints it
+    /// (`sq.impute.median(cols='age')`), which a report of sqlearn's bug
+    /// names. The step's name unless overridden: the bindings give each step
+    /// its `repr`'s call.
+    /// @return The call.
+    [[nodiscard]] virtual std::string call() const { return name(); }
+
+    /// Return whether the step is sqlearn's own, so a failure of its SQL is
+    /// sqlearn's bug, never the user's mistake. True unless overridden; a
+    /// Python step's is false.
+    /// @return Whether it is built in.
+    [[nodiscard]] virtual bool built_in() const { return true; }
 };
 
 /// Return a DuckDB type as the selectors read it: its printed name and its
@@ -345,6 +439,80 @@ private:
     std::string name_;
     bool loops_;
 };
+
+/// A step's `to_apply` answered the same stand-ins differently in two calls
+/// (#126): thrown by the inspection, which does not know the step's
+/// position; whoever placed the step turns it into a `core::StepError`
+/// naming both (`refuse_nondeterministic`).
+class Nondeterministic : public std::exception {
+public:
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step's to_apply answered the same learned values differently";
+    }
+};
+
+/// Refuse a step whose `to_apply` gave two different answers to the same
+/// learned values: sqlearn calls it more than once, so no answer of it
+/// could be trusted.
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_nondeterministic(std::string_view step, int position);
+
+/// A step's own method raised an ordinary exception (a Python step's
+/// `Exception`, never an interrupt): thrown by the bindings, which know the
+/// method and what was raised but not the step's position; whoever calls the
+/// step turns it into a `core::StepError` naming both (`refuse_raised`), the
+/// original kept for the bindings to chain as the error's cause.
+class Raised : public std::exception {
+public:
+    /// Say what was raised.
+    /// @param method The method: `to_learn`, `to_apply`, `after_learn` or
+    ///     `inputs`.
+    /// @param type The exception's type's name, such as `ValueError`.
+    /// @param message The first line of its message.
+    /// @param original The exception as it was raised, for the cause.
+    Raised(std::string method, std::string type, std::string message,
+           std::exception_ptr original) noexcept
+        : method_(std::move(method)), type_(std::move(type)), message_(std::move(message)),
+          original_(std::move(original)) {}
+
+    /// Return the method that raised.
+    /// @return Its name.
+    [[nodiscard]] const std::string &method() const noexcept { return method_; }
+
+    /// Return the type raised.
+    /// @return Its name.
+    [[nodiscard]] const std::string &type() const noexcept { return type_; }
+
+    /// Return the first line of its message.
+    /// @return It.
+    [[nodiscard]] const std::string &message() const noexcept { return message_; }
+
+    /// Return the exception as it was raised.
+    /// @return It.
+    [[nodiscard]] const std::exception_ptr &original() const noexcept { return original_; }
+
+    [[nodiscard]] const char *what() const noexcept override {
+        return "a step's own method raised";
+    }
+
+private:
+    std::string method_;
+    std::string type_;
+    std::string message_;
+    std::exception_ptr original_;
+};
+
+/// Refuse a step whose own method raised (the old `_diagnose`'s message, in
+/// the what/Why/Fix form). Call it while handling the `Raised`: the error
+/// thrown carries it nested (`std::throw_with_nested`), so the bindings
+/// chain the original as its cause.
+/// @param step The step's name.
+/// @param position Its position in the chain, from 1.
+/// @param raised What it raised.
+/// @throws core::StepError Always, naming the step and its position.
+[[noreturn]] void refuse_raised(std::string_view step, int position, const Raised &raised);
 
 /// Refuse a step declared static whose `to_apply` needs a learned value
 /// (the old `_diagnose`'s message, its text kept).

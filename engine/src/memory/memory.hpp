@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -25,6 +26,36 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 ///         Windows, on Linux the smaller of `sysconf`'s and cgroup v2's
 ///         `memory.max`.
 [[nodiscard]] std::uint64_t physical();
+
+/// Return the stack left to the calling thread: from here down to its
+/// stack's lowest address (`pthread_get_stackaddr_np` on macOS,
+/// `pthread_getattr_np` on Linux, `GetCurrentThreadStackLimits` on Windows).
+/// What sqlearn hands DuckDB to bind is bound by recursion on this thread,
+/// so a statement deeper than this stack can take is refused before it is
+/// bound (`compose`'s depth check), never a crash.
+/// @return Bytes left, or nothing when the place does not say.
+[[nodiscard]] std::optional<std::size_t> stack_left();
+
+/// Return the stack the calling thread has committed so far: on Windows its
+/// stack's top less the base of its lowest committed pages, found by walking
+/// its regions up from the stack's lowest address (`VirtualQuery`); the
+/// pages are committed a guard page at a time as the thread first reaches
+/// them, so this is the deepest the thread has reached; a measurement of a
+/// level's cost (`tests/library/test_contract_chains.py`).
+/// @return Bytes, or nothing on any other place.
+[[nodiscard]] std::optional<std::size_t> stack_used();
+
+/// Run `work` on a thread of a stack of `size` bytes, really that size on
+/// every place, and return the deepest its stack went: on macOS and Linux a
+/// stack of its own, painted before and read after; on Windows reserved, not
+/// committed (`STACK_SIZE_PARAM_IS_A_RESERVATION`), and what it committed
+/// (`stack_used`). A measurement for the tests (#132), and a thread whose
+/// stack is the size asked. What `work` throws is thrown here.
+/// @param size The stack's size, in bytes.
+/// @param work The work.
+/// @return Bytes, or nothing when no such thread could be made.
+[[nodiscard]] std::optional<std::size_t> deepest_on_a_stack(std::size_t size,
+                                                            const std::function<void()> &work);
 
 /// Return a Linux machine's memory, less a container's limit.
 /// @param machine Physical memory as `sysconf` gives it, in bytes.

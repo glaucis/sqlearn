@@ -24,3 +24,12 @@ as `sq.cols("a", "b")`, and its methods as `sq.cols.numeric()`.
    :members:
    :special-members: __call__
 ```
+
+## The selector
+
+What `sq.cols` and its methods return, and what a step's `cols=` takes.
+
+```{eval-rst}
+.. autoclass:: sqlearn.Selector
+   :members:
+```

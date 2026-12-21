@@ -1,6 +1,6 @@
 /// @file
 /// The imputer, `sq.impute` and its shortcuts (spec §4.6 of
-/// docs/specs/native-engine-g3-steps.md; the old `Impute`): the missing
+/// docs/specs/archived/native-engine-g3-steps.md; the old `Impute`): the missing
 /// values of each column (NULL, and NaN in a FLOAT or DOUBLE column alone)
 /// are replaced by a fill value,
 /// learned with an aggregate (the median, the mean, the mode...) or given as
@@ -25,6 +25,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -156,9 +157,7 @@ public:
     ///     the step's name.
     /// @param indicator Also create `<column>_missing` for each column with
     ///     a missing value when learned.
-    /// @throws core::UserError For a constant of a type no fill value has,
-    ///     or a suffix with `keep`, the indicator and no value, which names
-    ///     nothing.
+    /// @throws core::UserError For a constant of a type no fill value has.
     Impute(std::optional<select::Selector> cols, Fill value, bool keep,
            std::optional<std::string> suffix, bool indicator = false);
 
@@ -196,8 +195,8 @@ public:
     /// Return what to learn for a column.
     /// @param x The column.
     /// @return For an aggregate, `value`, it over the column; for an
-    ///     aggregate of numbers also, hidden (kept to the step: `after_learn`
-    ///     reads it, `.learned` never shows it), `infinite`, infinity where
+    ///     aggregate of numbers also, hidden (kept to the step:
+    ///     `check_learned` reads it, `.learned` never shows it), `infinite`, infinity where
     ///     the column holds any, else 0. Nothing for a constant or None. With
     ///     the indicator also `missing`, whether any value is missing
     ///     (`bool_or` of the missing test).
@@ -227,12 +226,16 @@ public:
     /// @param values What the step learned, by column.
     /// @throws core::StepError For the first such column (no position: the
     ///     compositor names it).
-    void after_learn(const step::Values &values) const override;
+    void check_learned(const step::Values &values) const override;
 
     /// Return whether the step learns: when any fill value is an aggregate,
     /// or with the indicator.
     /// @return True then.
     [[nodiscard]] bool learns() const override;
+
+    /// Return whether any fill value is the exact median.
+    /// @return True then.
+    [[nodiscard]] bool learns_exact_median() const override;
 
     /// Return the kind the step declares: static: its one output, the
     /// filled column, is known before it learns; dynamic with the
@@ -250,11 +253,25 @@ public:
     /// @return The `indicator` setting.
     [[nodiscard]] bool keeps_inputs() const override;
 
+    /// Refuse a suffix that names nothing: with `keep`, the indicator and no
+    /// value the column stays unfilled under its own name beside its flag.
+    /// @param step The step's name.
+    /// @throws core::StepError Then, with what, why and the fix, no position.
+    void refuse_own_settings(std::string_view step) const override;
+
     /// Return whether, with `keep`, it also creates a filled copy of each
     /// column, of the column's type (a dynamic step's name for it is known
     /// once it learns).
     /// @return True with the indicator, `keep` and a fill value.
     [[nodiscard]] bool copies_inputs() const override;
+
+    /// Return the type a filled column is written as: DOUBLE for a numeric
+    /// fill (`filled` reads numbers as doubles), the column's own otherwise
+    /// (a text fill, the mode, or no fill, or a column a fill by column
+    /// does not name).
+    /// @param x The column.
+    /// @return The type.
+    [[nodiscard]] duckdb::LogicalType kept_type(const step::Field &x) const override;
 
     /// Return the `cols` setting, for the planner: nothing when none was
     /// given, so it counts the step as reading every column, though it
@@ -280,6 +297,9 @@ public:
     [[nodiscard]] std::optional<std::string>
     call(std::span<const std::pair<std::string, std::string>> settings) const override;
 
+    // The call its `repr` prints, as every step's.
+    using step::Step::call;
+
 private:
     /// Return the columns chosen, before their refusals.
     /// @param schema The columns reaching the step.
@@ -298,11 +318,6 @@ private:
     /// @param column The column.
     /// @return Its fill value.
     [[nodiscard]] const Fill &fill_of(const std::string &column) const;
-
-    /// Refuse a suffix that names nothing: with `keep`, the indicator and no
-    /// value the column stays unfilled under its own name beside its flag.
-    /// @throws core::UserError Then, with what, why and the fix.
-    void check_indicator_suffix() const;
 
     std::optional<select::Selector> cols_;
     std::optional<Fill> value_;

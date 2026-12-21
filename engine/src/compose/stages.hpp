@@ -12,7 +12,10 @@
 #include "step/step.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
@@ -26,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <new>
 // std::default_delete, the deleter of DuckDB's unique_ptr: include-what-you-use
@@ -42,8 +46,17 @@
 
 namespace sq::compose::detail {
 
+/// Throw a `StepError` again under a step's name and position, keeping
+/// what it carries nested (the `step::Raised` of a step's own method, its
+/// cause), so the bindings still chain it.
+/// @param error The error.
+/// @param placed The step.
+[[noreturn]] void replace_step(const core::StepError &error, const Placed &placed);
+
 /// Call one of a step's own methods, so a `StepError` it raises names the
-/// step and its position in the chain, which the step itself does not know.
+/// step and its position in the chain, which the step itself does not know,
+/// and so does an exception its own code raised (`step::Raised`, the
+/// original nested as the error's cause).
 /// @param placed The step.
 /// @param call The call.
 /// @return What the call returns.
@@ -51,19 +64,28 @@ template <class Call> auto as_step(const Placed &placed, const Call &call) -> de
     try {
         return call();
     } catch (const core::StepError &error) {
-        throw core::StepError(error.what(), error.why(), error.fix(), placed.name, placed.position);
+        replace_step(error, placed);
     } catch (const step::NeedsLearned &needs) {
         step::refuse_declared_static(placed.name, placed.position, needs);
+    } catch (const step::Nondeterministic &) {
+        step::refuse_nondeterministic(placed.name, placed.position);
+    } catch (const step::Raised &raised) {
+        step::refuse_raised(placed.name, placed.position, raised);
     }
 }
 
-/// Run a step's method whose failure is not raised, letting through what
-/// stops the work itself.
+/// Run a step's method whose failure is not raised (an inspection, or a
+/// trial whose failure says the step waits or is dynamic), letting through
+/// what stops the work itself and sqlearn's own bugs.
 /// @param call The call.
-/// @return What it returns, or nothing when it threw anything else.
+/// @return What it returns, or nothing when the step refused: a
+///     `core::UserError` (a `StepError` among them), a `step::Raised`, a
+///     `step::NeedsLearned`, or DuckDB's refusal of what the step built.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 /// @throws core::Stop When the method was stopped (the user's interrupt).
 /// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's (a `PreconditionError`
+///     among them), never read as the step's refusal.
 template <class Call> auto unless_refused(const Call &call) -> std::optional<decltype(call())> {
     try {
         return call();
@@ -72,6 +94,8 @@ template <class Call> auto unless_refused(const Call &call) -> std::optional<dec
     } catch (const core::Stop &) {
         throw;
     } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const core::Error &) {
         throw;
     } catch (...) {
         return std::nullopt;
@@ -85,6 +109,10 @@ struct Frame {
     std::string stage;
     std::vector<std::string> names;
     std::vector<std::string> held;
+    /// For a step's data stage, each column's source: the column the step
+    /// read that `to_apply` made it from, or nothing for a column passed
+    /// through or kept; empty for any other stage.
+    std::vector<std::optional<std::string>> from;
 };
 
 /// One read of the data a learn stage makes: the stage reading, and why
@@ -203,6 +231,37 @@ struct Named {
 /// @param placed The step that gave it.
 /// @throws core::Error When the tree holds a marker.
 void refuse_markers(const duckdb::ParsedExpression &tree, const Placed &placed);
+
+/// Give a step's created outputs the names they took at learn (#128),
+/// each matched by `<column>_<label>`, in order among equal ones; an output
+/// learn did not make keeps the naming rule's name, numbered past every
+/// other.
+/// @param outputs The stage's outputs.
+/// @param names Their names as the naming rule gives them here.
+/// @param learned The step's created names at learn.
+/// @param placed The step.
+/// @return The names, in the same order.
+/// @throws core::StepError When the data reaching the step holds a column
+///     named as one of its learned outputs.
+[[nodiscard]] std::vector<std::string> kept_names(const std::vector<Named> &outputs,
+                                                  std::vector<std::string> names,
+                                                  const CreatedNames &learned,
+                                                  const Placed &placed);
+
+/// Refuse an aggregate in what `to_apply` gives (#126): `to_apply` applies a
+/// step to each row, so an aggregate there is a learn in disguise, which
+/// would collapse the rows to one. A call is an aggregate when DuckDB's
+/// catalogue says so, never by its text; a window function, or an aggregate
+/// inside one, inside a subquery or inside a lambda, is left to DuckDB.
+/// @param tree The expression.
+/// @param placed The step that gave it.
+/// @param context The connection's context, for the catalogue.
+/// @param known The calls already looked up, by qualified name.
+/// @throws core::StepError When the tree holds an aggregate.
+/// @throws duckdb::InterruptException When an interrupt is pending.
+void refuse_aggregates(const duckdb::ParsedExpression &tree, const Placed &placed,
+                       duckdb::ClientContext &context,
+                       std::unordered_map<std::string, bool> &known);
 
 /// The exact quantiles of one learn stage (ADR 0078, sort.cpp): every
 /// quantile marker `__sqlearn_quantile(x, q, method)` the stage holds learned
@@ -556,6 +615,19 @@ struct LearnStage {
     std::vector<Read> passes;
 };
 
+/// Return the levels DuckDB plans beyond a statement's stages.
+/// @return Them.
+[[nodiscard]] std::size_t levels_beyond_stages();
+
+/// Count the depth of each stage of a map not counted yet: one more than
+/// the deepest stage it reads, two when it joins, the first (the input's
+/// own query) one.
+/// @param ctes The stages, in the order they were added.
+/// @param depths Each stage's depth; those not counted yet are added.
+/// @param counted How many of `ctes` are counted; moved past them.
+void count_depths(const duckdb::CommonTableExpressionMap &ctes,
+                  duckdb::identifier_map_t<std::size_t> &depths, std::size_t &counted);
+
 /// The stages of a chain as they are built, in order.
 class Stages {
 public:
@@ -581,8 +653,12 @@ public:
     /// @param learned A column's learned values, by its index among the
     ///     columns the step reads.
     /// @param join The learn stage the data stage reads, if any.
+    /// @param answers The step's answers kept (`Answers`): a column found
+    ///     there is not asked again, a column asked is added; on return it
+    ///     holds the answers of the columns this stage applied, in order.
+    ///     None asks `to_apply` for every column and keeps nothing.
     void apply(const Placed &placed, const std::function<step::Learned(std::size_t)> &learned,
-               const std::optional<std::string> &join);
+               const std::optional<std::string> &join, Answers *answers = nullptr);
 
     /// Add a stage for a step not applied, passing on the columns it leaves
     /// to the steps after it in their order: every column but those it takes
@@ -591,8 +667,23 @@ public:
     /// @param gone The columns it takes away.
     void pass_on(const Placed &placed, const std::vector<std::string> &gone);
 
+    /// Ask each user's step declared dynamic its stand-ins twice before it
+    /// first answers real values in `apply` (`check_dynamic`), only where
+    /// answers are kept: at learn, never at apply.
+    /// @param memory The session's inspections; null asks none.
+    void ask_dynamic(Inspections *memory) { ask_dynamic_ = memory; }
+
     /// Return the data the next step reads.
     [[nodiscard]] const Frame &frame() const { return frame_; }
+
+    /// Return the columns the last data stage's step created: each its name
+    /// before numbering (`<column>_<label>`) and the name it took.
+    [[nodiscard]] const CreatedNames &created() const { return created_; }
+
+    /// Name the next data stage's created outputs as at learn
+    /// (`kept_names`), or by the naming rule alone.
+    /// @param learned The step's created names at learn; null for none.
+    void name_as(const CreatedNames *learned) { learned_names_ = learned; }
 
     /// Return how many stages are built, to bind those added after.
     [[nodiscard]] std::size_t mark() const { return ctes_.map.size(); }
@@ -620,9 +711,66 @@ public:
     statement(duckdb::unique_ptr<duckdb::SelectNode> select) const;
 
 private:
+    /// Return a user's step's answer to one column's real values in `apply`
+    /// (answers kept); before a dynamic step's first, once a stage, ask it
+    /// its stand-ins twice (`check_dynamic`, #126), when `ask_dynamic` gave
+    /// the session's inspections.
+    /// @param placed The step.
+    /// @param field The column.
+    /// @param values Its learned values.
+    /// @param repeated Whether this stage asked already; set when it asks.
+    /// @return What `to_apply` gave.
+    /// @throws step::Nondeterministic When the same stand-ins gave two
+    ///     answers.
+    step::Applied real_answer(const Placed &placed, const step::Field &field,
+                              const step::Learned &values, bool &repeated) const;
+
+    /// Refuse what an output of `to_apply` may not hold: a marker
+    /// (`refuse_markers`) or an aggregate (`refuse_aggregates`, when the
+    /// stages have a context).
+    /// @param output The output's expression.
+    /// @param placed The step that gave it.
+    void refuse_in_output(const duckdb::ParsedExpression &output, const Placed &placed);
+
+    /// Return a data stage's output names (`output_names`), each created
+    /// one as at learn when the stage was named so (`name_as`,
+    /// `kept_names`), keeping its created columns (`created`).
+    /// @param named The stage's outputs.
+    /// @param placed The step.
+    /// @return The names, in order.
+    std::vector<std::string> stage_names(const std::vector<Named> &named, const Placed &placed);
+
+    /// Refuse the stage just added when the statement would be deeper than
+    /// DuckDB binds: past its `max_expression_depth`, or past what this
+    /// thread's stack takes (#132; ADR 0103). The depth is sqlearn's own
+    /// count, never DuckDB's text: a stage is one level deeper than the
+    /// deepest stage it reads, two when it joins (a projection over a
+    /// join), as DuckDB plans it.
+    /// @param placed The step whose stage was added.
+    /// @param stage The stage.
+    /// @throws core::StepError Naming the step, the limit and the fixes.
+    void refuse_deep(const Placed &placed, const std::string &stage);
+
     duckdb::ClientContext *context_;
+    /// Where a declared dynamic step's repeat is remembered (`ask_dynamic`).
+    Inspections *ask_dynamic_ = nullptr;
     duckdb::CommonTableExpressionMap ctes_;
+    /// Each stage's depth (`refuse_deep`), and how many stages of `ctes_`
+    /// are counted.
+    duckdb::identifier_map_t<std::size_t> depths_;
+    std::size_t counted_ = 0;
+    /// The stack left to the thread building the stages, read once
+    /// (`refuse_deep`).
+    std::optional<std::size_t> stack_left_;
+    bool stack_read_ = false;
     Frame frame_;
+    /// Each call `to_apply` gave, by qualified name: whether it is an
+    /// aggregate (`refuse_aggregates`).
+    std::unordered_map<std::string, bool> aggregates_;
+    /// The last data stage's created columns (`created`).
+    CreatedNames created_;
+    /// The next data stage's step's created names at learn (`name_as`).
+    const CreatedNames *learned_names_ = nullptr;
 };
 
 /// Return the first column a step reads that does not reach it.
@@ -645,9 +793,160 @@ void refuse_missing(const Placed &placed);
 [[nodiscard]] step::Learned constants_of(const step::Values &values, const std::string &column,
                                          bool as_values = false);
 
+/// Return the name of a learn stage's column holding one value, the planner's
+/// and the compositor's alike.
+/// @param slot The value's index in the stage.
+/// @return `v0`, `v1`, ….
+[[nodiscard]] std::string value_slot(std::size_t slot);
+
+/// Return the columns a step reads from the columns reaching it, each under
+/// the spelling the data has: DuckDB finds a column whatever the case it is
+/// asked in, so a step naming `Age` where the data holds `age` reads `age`.
+/// A name no column matches is left as the step gave it.
+/// @param step The step.
+/// @param schema The columns reaching it.
+/// @param unmatched Also list each name the step's `cols` gives that no
+///     column matches, so a caller that applies refuses it as a column that
+///     does not reach the step (a name is never dropped in silence).
+/// @return `step.inputs(schema)`, spelt as the data does.
+[[nodiscard]] std::vector<std::string> inputs_in(const step::Step &step, const step::Schema &schema,
+                                                 bool unmatched = false);
+
+/// Return whether a step's learning holds any value, so it has a learn stage.
+/// @param learning What `to_learn` gave for each column the step reads.
+/// @return True when any column learns a value.
+[[nodiscard]] bool has_values(const ToLearn &learning);
+
+/// Refuse what is wrong with a step before anything is planned or built:
+/// both kinds declared, a suffix without keep, a setting of its own that
+/// contradicts another. Learning and applying refuse in this one order.
+/// @param placed The step, at its position.
+/// @throws core::StepError Naming the step and its position.
+void refuse_settings(const Placed &placed);
+
 /// Return what a step learns over the columns it reads.
 /// @param placed The step.
 /// @return What `to_learn` gives for each column it reads.
 [[nodiscard]] ToLearn learning_of(const Placed &placed);
+
+/// One set of stand-ins for a step's learned values while it is inspected
+/// (#126 G7): for each slot, in `to_learn`'s order, its constant, or nothing
+/// for a reference into the inspection's learn stage (`"learn"."v<k>"`).
+using StandIns = std::vector<std::optional<duckdb::Value>>;
+
+/// Return the types a step's learned values bind to on one column: its
+/// learn stage built over a stand-in of every column reaching it (no row,
+/// each a typed NULL), so an aggregate over another column binds as when the
+/// chain learns, and bound, never run, so no input row is read. Binding may
+/// still do what DuckDB's binder does with a user's aggregate: sniff a file
+/// it names, or resolve a Python variable through a replacement scan.
+/// @param step The step.
+/// @param x The column, among `reaching` (added when not).
+/// @param reaching The columns reaching it.
+/// @param learns What `to_learn` gave for `x`.
+/// @param context The connection's context.
+/// @return Each slot's type, in order; nothing when DuckDB does not bind
+///     them or the step refuses the column.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's.
+[[nodiscard]] std::optional<std::vector<duckdb::LogicalType>>
+learned_types(const step::Step &step, const step::Field &x, const step::Schema &reaching,
+              const step::Learns &learns, duckdb::ClientContext &context);
+
+/// Return a typed constant a slot, of each type given: a small integer
+/// cast to it, else a text cast to it (a date, a time, an interval, a
+/// UUID), an empty list for a LIST, else the type's NULL; distinct between
+/// slots where the type allows.
+/// @param types The types, in slot order.
+/// @return The constants.
+[[nodiscard]] StandIns typed_stand_ins(std::span<const duckdb::LogicalType> types);
+
+/// Ask a step's `to_apply` with a set of stand-ins.
+/// @param step The step.
+/// @param x The column.
+/// @param slots Each learned name and its slot.
+/// @param set The stand-ins, one a slot.
+/// @param read Where to write whether it read a learned value
+///     (`step::Learned::was_read`), when it returns; none for none.
+/// @return What `to_apply` gave.
+[[nodiscard]] step::Applied asked(const step::Step &step, const step::Field &x,
+                                  std::span<const std::pair<std::string, std::string>> slots,
+                                  const StandIns &set, bool *read = nullptr);
+
+/// Return whether two answers of `to_apply`, each given its own set of
+/// stand-ins, are one output: each answer's references to a slot the other
+/// set holds a constant for are read as that constant, then both must be
+/// one expression or the same outputs (labels, categories, count, order),
+/// each the same tree. Trees are walked side by side with an explicit stack
+/// (ADR 0098), every node of one class, expression type and alias with as
+/// many children; then DuckDB's own `Equals` compares each node's own parts
+/// (a function's name, a cast's type, a literal by its kind and text), on
+/// trees already of one shape. Never compared as text; a tree `Equals`
+/// refuses is not the same. A reference inside a subquery is not reached by
+/// the walk, so it is not read as its constant: such a step is never the
+/// same (a false dynamic, which costs a run, never a wrong answer).
+/// @param first One answer.
+/// @param first_set Its stand-ins.
+/// @param second The other.
+/// @param second_set Its stand-ins, as many as the first's.
+/// @return Whether they are one output.
+[[nodiscard]] bool same_output(const step::Applied &first, const StandIns &first_set,
+                               const step::Applied &second, const StandIns &second_set);
+
+/// How a step's `to_apply` answered references and constants.
+enum class Compared : std::uint8_t {
+    same,      ///< One output (`same_output`).
+    different, ///< Not one output.
+    failed,    ///< A call threw: nothing is shown either way.
+};
+
+/// A comparison, and the learned value that changes the answer when asked
+/// and different.
+struct Comparison {
+    Compared is;
+    std::string changed;
+    /// The answer to the constants, when they were asked and it returned.
+    std::optional<step::Applied> answer;
+    /// What the failed call threw (`failed`), for a caller that raises it.
+    std::exception_ptr failure;
+};
+
+/// Ask a step's `to_apply` on a column with references to its learned
+/// values, then with constants, and compare the answers (`same_output`).
+/// The reusable check: an inspection gives typed stand-ins, learning the
+/// real values.
+/// @param step The step.
+/// @param x The column.
+/// @param slots Each learned name and its slot.
+/// @param constants One constant a slot.
+/// @param one_expression Count outputs back (a mapping, pairs) under the
+///     references as different, without the second call.
+/// @param name Find, after a difference, the first value whose constant
+///     alone changes the answer (one more call a value), else the first.
+/// @param given The answer to the references already given, its references
+///     read as the inspection's (`as_inspected`), so it is not asked again;
+///     none asks it.
+/// @return The comparison; a step learning nothing is asked once and the
+///     same.
+/// @throws duckdb::InterruptException When the connection is interrupted.
+/// @throws core::Stop When the step's method was stopped.
+/// @throws std::bad_alloc When memory ran out.
+/// @throws core::Error For a bug of sqlearn's.
+[[nodiscard]] Comparison compare_sets(const step::Step &step, const step::Field &x,
+                                      std::span<const std::pair<std::string, std::string>> slots,
+                                      const StandIns &constants, bool one_expression, bool name,
+                                      const step::Applied *given = nullptr);
+
+/// Return an answer of `to_apply` built on references into a learn stage,
+/// each reference read as the inspection's (`"learn"."v<k>"`), so
+/// `same_output` compares it with an answer to stand-ins.
+/// @param applied The answer.
+/// @param stage The learn stage.
+/// @param slots The stage's slots the column's values hold, in order: the
+///     k-th read as `v<k>`.
+/// @return A copy, its references so read.
+[[nodiscard]] step::Applied as_inspected(const step::Applied &applied, std::string_view stage,
+                                         std::span<const std::string> slots);
 
 } // namespace sq::compose::detail

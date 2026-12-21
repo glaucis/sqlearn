@@ -102,7 +102,7 @@ core::Error not_carried(const duckdb::ParsedExpression &node, std::string_view r
                         duckdb::ExpressionClassToString(node.GetExpressionClass()), reason),
             "a node no Python builder makes crosses to Python as duckdb.SQLExpression of its "
             "SQL, which must print and parse back to the same node",
-            "please report it at https://github.com/glaucis/sqlearn/issues with this message"};
+            core::report_line() + " with this message"};
 }
 
 /// Return whether a call carries what no Python constructor gives it:
@@ -1256,9 +1256,26 @@ expr::Tree from_python(nb::handle expression) {
                 nb::cast<std::string>(nb::module_::import_("builtins").attr("ascii")(expression))),
             "the bridge reads only DuckDB's expressions; a string or a value read as SQL "
             "would change what the user asked for",
-            "please report it at https://github.com/glaucis/sqlearn/issues with this message");
+            core::report_line() + " with this message");
     }
-    const auto text = text_of(expression);
+    std::string text;
+    try {
+        text = text_of(expression);
+    } catch (const nb::python_error &error) {
+        // DuckDB's Python writes an expression out level by level, so one
+        // nested past Python's recursion limit cannot be written: the
+        // user's, as DuckDB's own depth limit is (#126).
+        if (!error.matches(PyExc_RecursionError)) {
+            throw;
+        }
+        throw core::UserError(
+            "The expression does not print in DuckDB's Python.",
+            std::format("It nests deeper than Python's recursion limit, {} levels, and DuckDB's "
+                        "Python writes an expression out one level a call.",
+                        nb::cast<long>(nb::module_::import_("sys").attr("getrecursionlimit")())),
+            "Write it flatter: a long chain of + over many columns, for example, can be one "
+            "call, such as list_sum([...]).");
+    }
     const auto options = bridge_options();
     try {
         return expr::parse(text, options);

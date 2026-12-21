@@ -230,7 +230,7 @@ Sort::Sort(const Placed &placed, std::string stage)
     : placed_(&placed), stage_(std::move(stage) + "_quantile") {}
 
 Read Sort::pass() const {
-    return {.stage = stage_, .reason = "the exact quantiles' sort"};
+    return {.stage = stage_, .reason = std::string(quantiles_sort)};
 }
 
 Read Sort::tally() const {

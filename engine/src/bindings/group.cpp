@@ -116,8 +116,7 @@ nb::object columns_arg_hook(const nb::tuple &names, nb::handle cols, bool allow_
         }
         throw core::Error("columns_arg gave a reading it does not have",
                           "the enumeration has a value this switch does not name",
-                          "please report it at https://github.com/glaucis/sqlearn/issues "
-                          "with this message");
+                          core::report_line() + " with this message");
     });
 }
 

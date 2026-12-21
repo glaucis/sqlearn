@@ -937,14 +937,20 @@ nb::object Source::none_if_null(const nb::object &value) {
 }
 
 void add_inputs(nb::module_ &m) {
-    m.def("read", &read, nb::arg("data"), nb::kw_only(), nb::arg("learning") = false,
-          nb::arg("keyed") = true,
-          nb::sig("def read(data: object, *, learning: bool = False, keyed: bool = True) -> "
-                  "Source"),
-          "Read an input as DuckDB's Python reads it, in place, with its key;\n"
-          "a string or a path as the table or file it names; a stream, which\n"
-          "can be read only once, copied once. With keyed=False the key and the\n"
-          "stable key are None, and nothing is read for them.");
+    m.def(
+        "read",
+        [](const nb::object &data, bool learning, bool keyed) {
+            // A step's method reading data in the middle of a run is refused.
+            guarded([] { refuse_inside_run(); });
+            return read(data, learning, keyed);
+        },
+        nb::arg("data"), nb::kw_only(), nb::arg("learning") = false, nb::arg("keyed") = true,
+        nb::sig("def read(data: object, *, learning: bool = False, keyed: bool = True) -> "
+                "Source"),
+        "Read an input as DuckDB's Python reads it, in place, with its key;\n"
+        "a string or a path as the table or file it names; a stream, which\n"
+        "can be read only once, copied once. With keyed=False the key and the\n"
+        "stable key are None, and nothing is read for them.");
     m.def("warn_changed_since_saved", &warn_changed_since_saved, nb::arg("origin"), nb::arg("now"),
           nb::arg("file"), nb::arg("saved"),
           nb::sig("def warn_changed_since_saved(origin: tuple[str, str, str], now: "

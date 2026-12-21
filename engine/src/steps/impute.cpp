@@ -34,6 +34,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -131,6 +132,15 @@ bool keeps_text(const Fill &fill) {
         return !aggregate_in(fill).numeric_only();
     }
     return fill.is == Fill::Is::constant && fill_kind(fill.constant) == "text";
+}
+
+/// Return whether a fill is of numbers, which `filled` writes as doubles:
+/// an aggregate of numbers alone, or a numeric constant.
+/// @param fill The fill.
+/// @return Whether it is.
+bool numeric_fill(const Fill &fill) {
+    return fill.is == Fill::Is::aggregate ? aggregate_in(fill).numeric_only()
+                                          : fill_kind(fill.constant) == "numeric";
 }
 
 /// Return whether a column's value is NULL.
@@ -461,22 +471,20 @@ Impute::Impute(std::optional<select::Selector> cols, Fill value, bool keep,
     : cols_(std::move(cols)), value_(std::move(value)), keep_(keep), suffix_(std::move(suffix)),
       indicator_(indicator) {
     check_made(*value_);
-    check_indicator_suffix();
 }
 
-void Impute::check_indicator_suffix() const {
+void Impute::refuse_own_settings(std::string_view step) const {
     // With keep and no value the column stays unfilled under its own name
     // beside its flag: no output takes the suffix.
     if (!indicator_ || !keep_ || !suffix_ || !value_ || value_->is != Fill::Is::none) {
         return;
     }
-    throw core::UserError(
-        std::format("sq.impute got suffix='{}' with keep=True, indicator=True and no value.",
+    throw core::StepError(
+        std::format("impute has suffix='{}' with keep=True, indicator=True and no value.",
                     *suffix_),
-        "with no value the column is kept unfilled under its own name beside its flag "
-        "<column>_missing, so no column takes the suffix.",
-        "leave suffix out, or give a value to fill with: the filled column is then "
-        "<column>_<suffix>.");
+        "with no value the imputer keeps the column and adds only its missing column, so the "
+        "suffix names nothing.",
+        "drop suffix, or give a value to fill with.", std::string(step), 0);
 }
 
 Impute::Impute(std::vector<std::pair<std::string, Fill>> by_column, bool keep,
@@ -597,8 +605,7 @@ expr::Tree Impute::filled(const step::Field &x, const step::Learned &learned) co
     if (fill.is == Fill::Is::none) {
         return expr::column(x.name);
     }
-    const bool numbers = fill.is == Fill::Is::aggregate ? aggregate_in(fill).numeric_only()
-                                                        : fill_kind(fill.constant) == "numeric";
+    const bool numbers = numeric_fill(fill);
     expr::Tree column = expr::column(x.name);
     // Text replaces NULL alone: a text column holds no NaN.
     expr::Tree test = fill.is == Fill::Is::constant && fill_kind(fill.constant) == "text"
@@ -616,7 +623,7 @@ expr::Tree Impute::filled(const step::Field &x, const step::Learned &learned) co
     return out;
 }
 
-void Impute::after_learn(const step::Values &values) const {
+void Impute::check_learned(const step::Values &values) const {
     for (const auto &column : values) {
         if (fill_of(column.column).is != Fill::Is::aggregate) {
             continue;
@@ -640,6 +647,14 @@ bool Impute::learns() const {
                                [&](const auto &entry) { return learned(entry.second); });
 }
 
+bool Impute::learns_exact_median() const {
+    const auto median = [](const Fill &fill) {
+        return fill.is == Fill::Is::aggregate && exact_median(fill.aggregate);
+    };
+    return (value_ && median(*value_)) ||
+           std::ranges::any_of(by_column_, [&](const auto &entry) { return median(entry.second); });
+}
+
 std::optional<step::Kind> Impute::declared() const {
     return indicator_ ? step::Kind::dynamic : step::Kind::stable;
 }
@@ -657,6 +672,20 @@ bool Impute::keeps_inputs() const {
 
 bool Impute::copies_inputs() const {
     return indicator_ && keep_ && value_ && value_->is != Fill::Is::none;
+}
+
+duckdb::LogicalType Impute::kept_type(const step::Field &x) const {
+    // The planner asks of an unknown group too, whose name is not known: a
+    // fill by column has none for it.
+    if (!value_ && std::ranges::find(by_column_, x.name, &std::pair<std::string, Fill>::first) ==
+                       by_column_.end()) {
+        return x.type;
+    }
+    const Fill &fill = fill_of(x.name);
+    if (fill.is == Fill::Is::none) {
+        return x.type;
+    }
+    return numeric_fill(fill) ? duckdb::LogicalType::DOUBLE : x.type;
 }
 
 std::optional<select::Selector> Impute::cols() const {

@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, phase4, steps, compositor, planner, cpp, nanobind, duckdb]
 summary: "Index plan for G3 of the native engine's Phase 4: the step contract, the compositor on DuckDB's trees, the planner, steps usable alone with learned values under .learned, the API's naming rules, and scale.standard, impute and encode.onehot, in four parts."
-related: [docs/specs/native-engine-g3-steps.md, docs/plans/2026-12-17-native-engine-g3-part-1.md, docs/architecture/engine-inventory.md, engine/src/expr/tree.hpp, engine/src/bindings/inputs.hpp, engine/src/bindings/session.hpp, tests/public_api.txt, engine/bazel/skipped_on_windows.txt, docs/agents/background-work.md, GLOSSARY.md]
+related: [docs/specs/archived/native-engine-g3-steps.md, docs/plans/archived/2026-12-17-native-engine-g3-part-1.md, docs/architecture/engine-inventory.md, engine/src/expr/tree.hpp, engine/src/bindings/inputs.hpp, engine/src/bindings/session.hpp, tests/public_api.txt, engine/bazel/skipped_on_windows.txt, docs/agents/background-work.md, GLOSSARY.md]
 qmd: {metadata: {type: task, tags: [native-engine, phase4, steps, compositor, planner, cpp, nanobind, duckdb], archived: false}}
 mdindex: [qmd=685587]
 ---
@@ -36,7 +36,7 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
 `just`; scikit-learn in the validation runners only.
 
 **Spec:**
-[docs/specs/native-engine-g3-steps.md](../specs/native-engine-g3-steps.md)
+[docs/specs/native-engine-g3-steps.md](../../specs/archived/native-engine-g3-steps.md)
 
 ## The parts
 
@@ -62,7 +62,9 @@ kinds. Python files hold docstrings and groups only (`src/sqlearn/_steps.py`,
 - [ ] **Part 4, the diagnosis and the close** (spec §6 item 4): the failing
   step located and reported, out-of-memory messages; ADR 0103, the glossary,
   the inventory, the old Python deleted, the spec archived:
-  [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md).
+  [2026-12-18-native-engine-g3-part-4.md](2026-12-18-native-engine-g3-part-4.md),
+  with the step contract under every input (#126):
+  [2026-12-18-native-engine-g3-part-4-contract.md](2026-12-18-native-engine-g3-part-4-contract.md).
 
 Each part on its own branch from `main` (`g3-part-1` and so on), merged into
 `main` when its tasks are done and reviewed, `main` green between parts

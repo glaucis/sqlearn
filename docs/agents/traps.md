@@ -524,3 +524,14 @@ named only the CMake build are left out: it builds none of our code now.
   `bindings/guard.hpp` includes the caster, so every file that includes it has
   it; `tests/engine/test_bound_types.py` refuses a binding file that reaches
   neither.
+
+## MSVC and `nb::str` of an attribute (2026-12-18)
+
+- **MSVC refuses `nb::str(obj.attr("name"))` that Apple clang and Linux's
+  Clang accept** (error C2440): an attribute accessor converts both to
+  `nb::object` and to `nb::handle`, so `nb::str`'s constructor is ambiguous
+  there, and only a Windows build shows it. Bind the attribute to a named
+  `const nb::object` first, then `nb::str(nb::handle(that))`. A plain
+  `nb::handle` or `nb::object`, a temporary one included (`error.value()`),
+  is fine. Found in G3 Part 3 (`98620d4b`) and again in Part 4's contract
+  Task 1 (`identity_of`'s type names, fixed with #126's re-entry).

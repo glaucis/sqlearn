@@ -1,5 +1,9 @@
 sqlearn.Config(out: 'object | None' = None, connection: 'duckdb.DuckDBPyConnection | None' = None, memory: 'int | None' = None) -> None
-sqlearn.Step(cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, *, to_learn: collections.abc.Callable[[duckdb._expression.Expression], collections.abc.Mapping[str, duckdb._expression.Expression]] | None = None, to_apply: collections.abc.Callable[..., object] | None = None, keep: bool = False, suffix: str | None = None) -> None
+sqlearn.Impute(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, value: object = 'median', indicator: bool = False, keep: bool = False, suffix: str | None = None) -> None
+sqlearn.OneHot(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, keep: bool = False) -> None
+sqlearn.Scale(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, center: sqlearn.agg.Aggregate | str | None = 'default', spread: sqlearn.agg.Aggregate | str | None = 'default', feature_range: tuple[float, float] | list[float] | str | None = 'default', keep: bool = False, suffix: str | None = None) -> None
+sqlearn.Selector: nb_type
+sqlearn.Step(cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, *, to_learn: collections.abc.Callable[[duckdb._expression.Expression], collections.abc.Mapping[str, duckdb._expression.Expression]] | None = None, to_apply: collections.abc.Callable[..., object] | None = None, keep: bool = False, suffix: str | None = None) -> None
 sqlearn.__version__: str
 sqlearn.agg: module
 sqlearn.agg.Aggregate(name: str, build: collections.abc.Callable[..., duckdb._expression.Expression], *, defaults: collections.abc.Mapping[str, object] | None = None, numeric_only: bool = True, params: collections.abc.Mapping[str, object] | None = None, checks: collections.abc.Mapping[str, collections.abc.Callable[[str, object], object]] | None = None, doc: str | None = None) -> None
@@ -17,9 +21,9 @@ sqlearn.agg.quantile(x: object = None, **params: object) -> 'Expression | Aggreg
 sqlearn.agg.range(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.agg.std(x: object = None, **params: object) -> 'Expression | Aggregate'
 sqlearn.agg.var(x: object = None, **params: object) -> 'Expression | Aggregate'
-sqlearn.cols(*names: str) -> sqlearn._native.Selector
+sqlearn.cols(*names: str) -> sqlearn.Selector
 sqlearn.encode: EncodeGroup
-sqlearn.encode.onehot(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn._steps.OneHot
+sqlearn.encode.onehot(*names: object, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn.OneHot
 sqlearn.errors: module
 sqlearn.errors.DefaultsUsedWarning: type
 sqlearn.errors.InternalError: type
@@ -41,17 +45,17 @@ sqlearn.fn.lower(x: duckdb._expression.Expression | object) -> duckdb._expressio
 sqlearn.fn.sqrt(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.fn.upper(x: duckdb._expression.Expression | object) -> duckdb._expression.Expression
 sqlearn.get_config() -> 'Config'
-sqlearn.impute(*names: object, value: object = 'median', indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.constant(v: object, *names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.indicator(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn._steps.Impute
-sqlearn.impute.mean(*names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.median(*names: object, approx: bool = False, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
-sqlearn.impute.mode(*names: object, indicator: bool = False, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Impute
+sqlearn.impute(*names: object, value: object = 'median', indicator: bool = False, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn.Impute
+sqlearn.impute.constant(v: object, *names: object, indicator: bool = False, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn.Impute
+sqlearn.impute.indicator(*names: object, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False) -> sqlearn.Impute
+sqlearn.impute.mean(*names: object, indicator: bool = False, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn.Impute
+sqlearn.impute.median(*names: object, approx: bool = False, indicator: bool = False, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn.Impute
+sqlearn.impute.mode(*names: object, indicator: bool = False, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, keep: bool = False, suffix: str | None = None) -> sqlearn.Impute
 sqlearn.out: module
-sqlearn.out.csv(path: str | os.PathLike[str]) -> sqlearn._native.Output
-sqlearn.out.json(path: str | os.PathLike[str]) -> sqlearn._native.Output
-sqlearn.out.parquet(path: str | os.PathLike[str]) -> sqlearn._native.Output
+sqlearn.out.csv(path: str | os.PathLike[str]) -> sqlearn.out.Output
+sqlearn.out.json(path: str | os.PathLike[str]) -> sqlearn.out.Output
+sqlearn.out.parquet(path: str | os.PathLike[str]) -> sqlearn.out.Output
 sqlearn.scale: ScaleGroup
-sqlearn.scale.standard(*names: object, cols: sqlearn._native.Selector | str | collections.abc.Sequence[str] | None = None, center: sqlearn._native.Aggregate | str | None = 'default', spread: sqlearn._native.Aggregate | str | None = 'default', feature_range: tuple[float, float] | list[float] | str | None = 'default', keep: bool = False, suffix: str | None = None) -> sqlearn._steps.Scale
+sqlearn.scale.standard(*names: object, cols: sqlearn.Selector | str | collections.abc.Sequence[str] | None = None, center: sqlearn.agg.Aggregate | str | None = 'default', spread: sqlearn.agg.Aggregate | str | None = 'default', feature_range: tuple[float, float] | list[float] | str | None = 'default', keep: bool = False, suffix: str | None = None) -> sqlearn.Scale
 sqlearn.set_config(*, out: 'object | None' = <object object at 0x...>, connection: 'duckdb.DuckDBPyConnection | object | None' = <object object at 0x...>, memory: 'int | str | object | None' = <object object at 0x...>) -> 'None'
 sqlearn.version() -> str

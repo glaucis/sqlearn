@@ -1,5 +1,5 @@
 """The output kinds of ``apply(data, out=None)`` and the files of ``sq.out``
-(spec §4.5 of docs/specs/native-engine-g3-steps.md, ADR 0023, ADR 0100).
+(spec §4.5 of docs/specs/archived/native-engine-g3-steps.md, ADR 0023, ADR 0100).
 
 None hands back DuckDB's lazy relation; a name converts it by DuckDB's own
 conversions; ``sq.out.parquet(path)`` and its kin have DuckDB write a file
@@ -233,8 +233,8 @@ def test_a_step_duckdb_refuses_is_named_when_writing_a_file(tmp_path):
         bad.apply(numbers(), out=sq.out.parquet(path))
     assert (raised.value.step, raised.value.position) == ("step", 1)
     assert str(raised.value).startswith(
-        "step (step 1) builds SQL that DuckDB refuses. Why: Catalog Error: "
-        "Scalar Function with name no_such_function does not exist!"
+        "step (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Catalog "
+        "Error: Scalar Function with name no_such_function does not exist!"
     )
     assert not path.exists()
 

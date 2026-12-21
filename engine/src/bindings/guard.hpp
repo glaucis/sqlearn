@@ -38,7 +38,17 @@ namespace sq::bindings {
 /// Python. The GIL must be held.
 /// @param message The one-line message.
 /// @param step The step's name and position, when a step failed.
-[[noreturn]] void raise_user(const std::string &message, const core::StepError *step = nullptr);
+/// @param cause What the error is raised from, set as its `__cause__`;
+///     none for none.
+[[noreturn]] void raise_user(const std::string &message, const core::StepError *step = nullptr,
+                             nanobind::handle cause = nanobind::handle());
+
+/// Return what a step's error is raised from: the original Python exception
+/// of the `step::Raised` nested in it (`std::throw_with_nested`), at any
+/// depth. The GIL must be held.
+/// @param error The error.
+/// @return The original, or none when nothing of Python's is nested.
+[[nodiscard]] nanobind::object cause_of(const std::exception &error);
 
 /// Return a Python str as UTF-8, every byte kept, a NUL included: the one
 /// way every binding reads a user's text. The GIL must be held.
@@ -85,7 +95,7 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
     } catch (const std::bad_alloc &) {
         throw; // nanobind's MemoryError
     } catch (const core::StepError &e) {
-        raise_user(e.message(), &e);
+        raise_user(e.message(), &e, cause_of(e)); // a step's own raise, its cause
     } catch (const core::UserError &e) {
         raise_user(e.message());
     } catch (const core::Error &e) {
@@ -95,8 +105,8 @@ template <typename Body> decltype(auto) guarded(Body &&body) {
                        raw::demangle(typeid(e).name()) + "): " + e.what() +
                        "\nWhy: sqlearn's C++ let an exception through that it should have "
                        "handled, which is a bug in sqlearn, not a mistake in your code"
-                       "\nFix: please report it at https://github.com/glaucis/sqlearn/issues "
-                       "with this message");
+                       "\nFix: " +
+                       core::report_line() + " with this message");
     }
 }
 
@@ -113,6 +123,12 @@ void add_agg(nanobind::module_ &m);
 /// @param value Any Python value.
 /// @return Its classification; a sequence's items are not read.
 [[nodiscard]] agg::Given::Item classify(nanobind::handle value);
+
+/// Say whether a Python value is a bool: Python's own, or numpy's (`np.True_`),
+/// as scikit-learn's parameter checks take a bool. The GIL must be held.
+/// @param value Any Python value.
+/// @return True for either kind of bool.
+[[nodiscard]] bool is_bool(nanobind::handle value);
 
 /// Return the aggregate a Python value is, when it is a bound `Aggregate`
 /// (`sq.agg.median`, or one of the user's own). The GIL must be held.
@@ -145,6 +161,11 @@ void add_selectors(nanobind::module_ &m);
 /// @param value The value.
 /// @return True for one of the bound selectors.
 [[nodiscard]] bool is_selector(nanobind::handle value);
+
+/// Say whether a Python value is exactly a `Selector`, not a subclass.
+/// @param value The value.
+/// @return True for sqlearn's own selector type itself.
+[[nodiscard]] bool is_exact_selector(nanobind::handle value);
 
 /// Return the selector of what a user passed as `cols=`: a selector itself,
 /// one name, or an iterable of names. The GIL must be held.

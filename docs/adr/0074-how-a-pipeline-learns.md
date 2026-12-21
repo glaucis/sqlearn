@@ -1,10 +1,10 @@
 ---
 type: adr
-tags: [pipeline, static-dynamic-steps, planner, learn-apply, runs, sql, consolidation]
-summary: "Consolidated ADR stating the rules for how pipeline steps are classed static or dynamic, how the planner groups learning into runs by column dependencies, and what a step with no columns works on."
+tags: [pipeline, static-steps, dynamic-steps, planner, learning-runs, duckdb, compositor]
+summary: "Consolidates the rules for how a pipeline learns from data: static vs dynamic steps, the planner placing each step in the earliest possible run, how many runs result, and the C++ compositor mechanics."
 related: [docs/adr/archived/0012-static-and-dynamic-steps.md, docs/adr/archived/0018-runs-follow-the-chains-between-steps.md, docs/adr/archived/0026-a-step-without-cols-works-on-every-column.md, docs/adr/0075-the-contract-of-a-users-own-step.md, docs/adr/0020-column-selectors.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md, docs/architecture/overview.md, old_python/src/sqlearn/_compose.py]
-mdindex: [type=0fc814, tags=ff312e, qmd=c6bebd, summary=039091, related=32e174]
-qmd: {metadata: {type: adr, tags: [pipeline, static-dynamic-steps, planner, learn-apply, runs, sql, consolidation], archived: false}}
+mdindex: [type=0fc814, tags=9faaf3, qmd=72ab0f, summary=61850a, related=32e174]
+qmd: {metadata: {type: adr, tags: [pipeline, static-steps, dynamic-steps, planner, learning-runs, duckdb, compositor], archived: false}}
 ---
 # 0074: How a pipeline learns: static and dynamic steps, and its runs
 
@@ -14,6 +14,9 @@ stand and takes no new decision. Supersedes
 [ADR 0012](archived/0012-static-and-dynamic-steps.md),
 [ADR 0018](archived/0018-runs-follow-the-chains-between-steps.md) and
 [ADR 0026](archived/0026-a-step-without-cols-works-on-every-column.md).
+Amended 2026-12-21 by
+[ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md): the mechanics
+as G3 built them, the last item of the decision.
 
 ## Context
 
@@ -97,9 +100,23 @@ classed static or dynamic is
   learning stages to DuckDB's default or marked them `MATERIALIZED` (never
   `NOT MATERIALIZED`, never chained lazy relation objects, whose cost doubled
   with each step), and wrote steps' SQL with `duckdb.FunctionExpression` and
-  the other expression objects; its compositor is now in
-  `old_python/src/sqlearn/_compose.py`, its planner (`_plan.py`) deleted
-  once G3 rebuilt it in C++ (`engine/src/compose/plan.*`).
+  the other expression objects; its compositor (`_compose.py`) and planner
+  (`_plan.py`) were deleted from `old_python/src/sqlearn/` once G3 rebuilt
+  them in C++ (`engine/src/compose/`); git history keeps them.
+- **Amended 2026-12-21 (G3, #82;
+  [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)): the mechanics as
+  built.** The compositor (`engine/src/compose/`) builds each run as one
+  statement of DuckDB's own trees, never text: a CTE map of a `source` stage, a
+  data stage a step and a one-row `MATERIALIZED` learn stage for each step
+  learning in the run; the apply statement writes each learned value in as a
+  constant that reads back. The planner works on the graph of columns above and
+  binds a schema once per step a later step reads, not after every step. It
+  reports each run's **passes** (each read of the data, with its reason) beside
+  the runs, and a chain's run count includes the run its output is read in, so a
+  dynamic step alone counts 2. A step alone is a chain of one. A user's step's
+  kind is decided in levels and checked at learn, and a step planned static that
+  learning finds dynamic is learned again with the steps after it; ADR 0103 says
+  how.
 
 ## Consequences
 

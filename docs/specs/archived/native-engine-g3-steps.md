@@ -9,10 +9,11 @@ mdindex: [qmd=85db13]
 # Native engine, Phase 4, G3: steps, the compositor and the planner
 
 Status: approved by Tomas (2026-12-17: "yes i approve"); designed with him on
-2026-12-17.
+2026-12-17. Built (Parts 1 to 4, 2026-12-17 to 2026-12-21) and archived: the
+decisions as built are ADR 0103.
 Issue [#82](https://github.com/glaucis/sqlearn/issues/82). The third group of
-Phase 4 of the [native engine spec](native-engine.md) (§4), as the
-[inventory](../architecture/engine-inventory.md) orders the groups.
+Phase 4 of the [native engine spec](../native-engine.md) (§4), as the
+[inventory](../../architecture/engine-inventory.md) orders the groups.
 
 ## 1. Why
 
@@ -236,11 +237,24 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
   learned kind is recorded at `learn` and used at `apply`, so an undeclared
   step inspected static that learning finds dynamic on another column is
   applied as it learned (ADR 0075's amendment).
+  **Amended 2026-12-18 (#126, Tomas's item: frozen at learn):** a user's
+  Python step's `to_apply` is called during `learn`, once a column, with the
+  real values (as values for a dynamic step, as exact-typed constants for a
+  static one), and the expressions it gave are kept with what it learned.
+  `apply` builds from the kept trees and calls no code of the user's: a step
+  changed after `learn` (a global, its own setting, the clock) applies what
+  it learned, and a column retyped or missing at `apply` is refused by the
+  binding, naming the step; a kept tree is never decided again. A step that
+  learns nothing is frozen too once learned, on the columns it was applied
+  to; one never learned still calls `to_apply` at `apply`. sqlearn's own
+  steps keep calling their C++ `to_apply` at `apply`. A step's output is
+  fixed at learn time (a ruling for ADR 0103).
 - **Refusals of learned values happen at `learn`** (ADR 0030; scikit-learn
   refuses at fit too): after the learn query, a built-in step checks its
   values in C++ (infinity, an all-missing column), so `learn` fails, not a
-  later `apply`; a user's step checks in `after_learn`. `learn` does not build
-  the apply query.
+  later `apply`; a user's step checks in `after_learn`. `learn` builds the
+  apply query's stages only to freeze a user's step's answers (bound, never
+  run), so a `to_apply` that raises with the real values fails `learn`.
 - **The rest of the contract keeps its meaning**: `cols` (a selector, a name or
   a list; none means every column reaching the step, ADR 0074), `keep`,
   `suffix`; the declarations `static`, `dynamic`, `creates`, `keeps_inputs`,
@@ -260,10 +274,30 @@ clip = sq.Step(to_learn=lambda x: {...}, to_apply=lambda x, learned: ...)
 
 - **Static or dynamic** (ADR 0074, 0075): a declaration is trusted; declaring
   both is refused; an undeclared user's step is inspected once per class and
-  settings in a session, by calling its `to_apply` with placeholders (each a
-  reference to its learned value's slot in the learn stage): one expression
-  back is static; a mapping, pairs, or anything raised is dynamic. How the
-  placeholders are made in C++ and handed to Python is the builder's.
+  settings in a session, by calling its `to_apply` with two sets of
+  placeholders: references to its learned values' slots in the learn stage, then
+  constants of the types its aggregates bind to (#126 G7, amended 2026-12-18).
+  One expression back, the same tree under both once the references are read as
+  the constants, is static; a mapping, pairs, different trees, or anything
+  raised is dynamic. A user's declared static step is checked by the same two
+  sets once per class and settings, and refused when they differ (#126 G5). On
+  doubt (`to_apply` raised, read a learned value, or answered the two sets
+  otherwise), the stronger test follows, declared or not: the references are
+  asked again, and a different answer (or a raise once only) is refused as no
+  deterministic code, naming the step; then, when the two sets agreed, each
+  extreme constant the learned types take (NULL; 0 and the largest finite value
+  of a number; NaN and both infinities of a FLOAT or DOUBLE; the empty text of a
+  VARCHAR or BLOB), which exposes a branch on the expression's text or tree, and
+  on a constant's `.value` only where it reaches Python as a literal (NaN
+  crosses as a cast, the infinities as written SQL, and the zeros of HUGEINT,
+  UHUGEINT, DECIMAL and FLOAT as casts, none with `.value`), a different answer
+  or a raise making the step dynamic (declared static, a different answer is
+  refused naming the value; a raise is left to learning). The extra calls happen
+  once per class and settings, then are remembered (#126, amended 2026-12-18).
+  Once a step planned static learns, the same comparison runs on every column it
+  read with its real values: a difference makes it dynamic, learned again with
+  every step after it, or, declared static, refused. How the placeholders are
+  made in C++ and handed to Python is the builder's.
 - **Built-in steps are C++**, implementing the same contract through a C++
   interface; a Python step reaches the compositor through the bindings, which
   call its methods and bridge its expressions as G1 does (the native engine
@@ -370,8 +404,10 @@ reported: a user's step as a `StepError` with its name, position, what went
 wrong, why, and a `Fix:` (a declared static step re-inspected to name the
 learned value it needed); a built-in step as an `InternalError` with what
 reproduces it. Running out of memory while learning is ADR 0078's message
-(the median blamed and `approx=True` offered only when a sort is learning in
-the failed query; the memory and thread fixes; the Parquet row-group hint).
+(the median's sort blamed only when a sort is learning in the failed query,
+and `approx=True` offered only when a step learning there asks for an exact
+median by its own settings: a user's own Python step calling `sq.agg.median`
+gets no hint; the memory and thread fixes; the Parquet row-group hint).
 `InternalError` reads the version from the bindings.
 
 ### 4.5 Output
