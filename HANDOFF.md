@@ -7,7 +7,8 @@ Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
 (#126) merged at `180395fb` (his "No. You merge") and pushed (2026-12-21, his
 "Loop and push"), the pushed tip `43192163`, green on the five places (the Push
 run 50731814714, Checks 50731814549, Site 50731814695), only this file's docs
-commit after it not pushed; `g4-hand-overs` holds G4's Part 1; the branch
+commit after it not pushed; G4's Part 1 merged at
+`bdf50441`, not pushed; the branches `g4-hand-overs` and
 `g3-part-4` kept until he says to delete
 it; the branches
 `g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
@@ -20,10 +21,11 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Phase 4's G4 (#82), the hand-overs: Part 1 built, on the branch
-`g4-hand-overs`** (2026-12-21), not merged, not pushed; the merge waits on
-Tomas's word. Spec `docs/specs/native-engine-g4-hand-overs.md` (his "Yes"),
-index plan `docs/plans/2026-12-21-native-engine-g4.md`, Part 1
+**Phase 4's G4 (#82), the hand-overs: Part 1 built and merged into `main` at
+`bdf50441`** (2026-12-21, his "Merge just on Mac"), **not pushed**, so Linux x64
+and Windows x64 have not run it; `just loop` passed on the three machines at
+`909f9c11`, only docs after it. Spec `docs/specs/native-engine-g4-hand-overs.md`
+(his "Yes"), index plan `docs/plans/2026-12-21-native-engine-g4.md`, Part 1
 `docs/plans/2026-12-21-native-engine-g4-part-1.md` (its trial's findings too).
 
 - **Built**: the numpy matrix filled by C++ (`engine/src/feed`), its size check,
@@ -31,9 +33,9 @@ index plan `docs/plans/2026-12-21-native-engine-g4.md`, Part 1
   (`engine/src/query`), the private `_native._hand_over`
   (`engine/src/bindings/feed.cpp`), `sq.Model`, and no required package at all
   (ADR 0104, incomplete until Part 3; ADR 0057 archived).
-- **Fixed on the way, wrong on `main` until the merge**: any sqlearn warning
-  failed the user's call in IPython, the interactive Python, `python -c` and
-  stdin (`e761b668`).
+- **Fixed on the way, wrong on GitHub's `main` until the push**: any sqlearn
+  warning failed the user's call in IPython, the interactive Python, `python -c`
+  and stdin (`e761b668`).
 - **Next: Part 2's plan** (the other forms and predicting), from the code as
   built. It needs: a reader of N rows under `feed::take`; the run lock and the
   thread's mark split, with a model's wording for the re-entry; the caller
@@ -402,8 +404,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **The merge of G4 Part 1** (`g4-hand-overs`) into `main`, and the push.
-  (since 2026-12-21)
+- **The push of `main`** (G4 Part 1). (since 2026-12-21)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
