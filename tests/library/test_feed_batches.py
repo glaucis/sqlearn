@@ -8,6 +8,7 @@ import itertools
 import subprocess
 import sys
 import textwrap
+import threading
 
 import duckdb
 import numpy as np
@@ -440,6 +441,236 @@ def test_the_models_error_passes_unchanged(form):
     assert con.sql("FROM kept").fetchall() == [(7,)]
     con.execute("COMMIT")
     assert gathered("SELECT 1 AS row, 2 AS a", form, ["a"])[0][1] == [1]
+
+
+@pytest.fixture
+def own():
+    """A database of a model's own, with the two refusals DuckDB gives on it:
+    `own("unfinished")` after an `execute()` left unfinished, `own("busy")`
+    while another thread's query runs on it."""
+    con = duckdb.connect()
+    started, finish = threading.Event(), threading.Event()
+
+    def hold(x):
+        started.set()
+        finish.wait(20)
+        return x
+
+    con.create_function("hold", hold, ["BIGINT"], "BIGINT")
+    runner = threading.Thread(
+        target=lambda: con.execute("SELECT hold(1)").fetchall(), daemon=True
+    )
+
+    def refusal(kind):
+        if kind == "busy":
+            runner.start()
+            assert started.wait(20)
+        else:
+            con.execute("FROM range(10000000)").fetchone()
+        try:
+            con.sql("SELECT 1").fetchall()
+        except duckdb.ResourceInUseException as error:
+            return error
+        raise AssertionError("not refused")
+
+    yield refusal
+    finish.set()
+    if runner.ident is not None:
+        runner.join(20)
+
+
+@pytest.mark.parametrize(
+    ("kind", "wrapped"),
+    [("unfinished", False), ("unfinished", True), ("busy", True)],
+)
+def test_a_models_error_of_its_own_database_passes_unchanged(own, kind, wrapped):
+    """DuckDB's refusal on a database of the model's own is the model's error:
+    raised bare, when DuckDB's words say it is not the connection being read,
+    or behind an exception of the model's, the caller gets the very object."""
+    refusal = raised = own(kind)
+    if wrapped:
+        raised = ValueError("mine")
+
+    def call(x, rows):
+        if wrapped:
+            raise raised from refusal
+        raise raised
+
+    with pytest.raises(type(raised)) as caught:
+        read("SELECT 1 AS row, 2 AS a", "numpy", ["a"], call)
+    assert caught.value is raised
+    assert caught.value.__cause__ is (refusal if wrapped else None)
+
+
+def test_a_models_error_behind_sqlearns_refusal_passes_unchanged():
+    """An exception of the model's own raised from a refusal of the connection
+    being read is still its own."""
+    con = engine._connection()
+    raised = ValueError("mine")
+
+    def call(x, rows):
+        try:
+            con.execute("SELECT 1")
+        except duckdb.ResourceInUseException as error:
+            raise raised from error
+
+    with pytest.raises(ValueError, match="mine") as caught:
+        read("SELECT 1 AS row, 2 AS a", "numpy", ["a"], call)
+    assert caught.value is raised
+
+
+def test_a_busy_connection_of_the_models_own_is_refused_in_words_true_of_it(own):
+    """DuckDB says "busy" alike of the connection being read and of the
+    model's own, so that one, bare, is refused naming the method, in words
+    true of both, DuckDB's error as its cause."""
+    refusal = own("busy")
+
+    def call(x, rows):
+        raise refusal
+
+    with pytest.raises(SqlearnError, match="a query on a busy connection") as caught:
+        read("SELECT 1 AS row, 2 AS a", "numpy", ["a"], call)
+    assert caught.value.__cause__ is refusal
+
+
+@each_frame
+def test_a_batch_out_of_memory_is_not_told_to_stream(form):
+    """DuckDB running out of memory while it converts a batch: the fixes are
+    a read's own, which streams already."""
+    con = engine._connection()
+    con.execute("SET temp_directory = ''")
+    con.execute("SET threads = 1")
+    con.execute("SET max_streaming_buffer_size = '16KB'")
+
+    def call(x, rows):
+        con.cursor().execute("SET memory_limit = '1MB'")
+
+    with pytest.raises(SqlearnError) as caught:
+        read(
+            "SELECT i AS row, i AS a, i::VARCHAR || repeat('x', 50) AS c "
+            "FROM range(400000) r(i)",
+            form,
+            ["a", "c"],
+            call,
+            rows=100_000,
+        )
+    message = str(caught.value)
+    assert message.startswith("DuckDB ran out of memory while reading the data")
+    assert "hand over fewer rows or columns" in message
+    assert "stream" not in message
+
+
+@each_form
+@pytest.mark.parametrize("way", ["in batches", "whole"])
+def test_an_unfinished_execute_is_refused_as_it_is(form, way):
+    """A connection holding the user's unfinished `execute()` is refused as a
+    learn refuses it, saying what to do; the user's result is kept."""
+    con = engine._connection()
+    rows = con.sql("SELECT 1 AS row, 2 AS a")
+    con.execute("FROM range(10000000)").fetchone()
+    ways = {
+        "whole": lambda: engine._hand_over(rows, form, ["a"], None),
+        "in batches": lambda: engine._read_batches_for_test(
+            rows, form, ["a"], "row", 4, lambda *_: pytest.fail("ran")
+        ),
+    }
+    with pytest.raises(SqlearnError) as caught:
+        ways[way]()
+    message = str(caught.value)
+    assert message.startswith("sqlearn's connection has an unfinished result from")
+    assert "Fix: fetch the rest of it or call abort()" in message
+    assert con.fetchone() == (1,)
+
+
+@each_form
+def test_a_close_as_the_read_opens_gives_whole_rows_or_an_error(form):
+    """`con.close()` on another thread at every moment of a read's opening,
+    one queued behind it among them: each read gives every row or fails with
+    an error, never a crash, never a wrong row."""
+    out = child(f"FORM = {form!r}\n" + CLOSES)
+    # How many were met by a queued close is the machine's timing: printed
+    # for a look, not asserted.
+    assert int(out.split()[0]) > 0
+
+
+# The closing threads are let go from `signal.getsignal`, which sqlearn asks
+# just before it opens the read, each after a spin of its own.
+CLOSES = """
+import itertools
+sys.setswitchinterval(1e-6)
+gate = threading.Event()
+THREADS = 6
+getsignal = signal.getsignal
+def asked(number):
+    gate.set()
+    return getsignal(number)
+signal.getsignal = asked
+expected, queued = list(range(3000)), 0
+end = time.monotonic() + 4
+for turn in itertools.count():
+    if time.monotonic() > end:
+        break
+    one = duckdb.connect()
+    sq.set_config(connection=one)
+    relation = one.sql("SELECT i AS row, i AS a FROM range(3000) r(i)")
+    gate.clear()
+    closed, during, got = [], [], []
+    def closing(spins):
+        gate.wait(10)
+        for _ in range(spins):
+            pass
+        try:
+            one.close()
+            closed.append(True)
+        except duckdb.ResourceInUseException:
+            pass
+    threads = [
+        threading.Thread(target=closing, args=(at * (turn % 10) * 5,), daemon=True)
+        for at in range(THREADS)
+    ]
+    for thread in threads:
+        thread.start()
+    def call(x, rows):
+        # The read holds the connection, so a close that is over was queued
+        # behind its opening.
+        during.extend(closed)
+        got.extend(rows)
+    try:
+        engine._read_batches_for_test(relation, FORM, ["a"], "row", 1000, call)
+    except (duckdb.Error, sq.errors.SqlearnError) as error:
+        assert type(error) is not sq.errors.InternalError, error
+        assert got == expected[:len(got)]
+    else:
+        assert got == expected
+    gate.set()
+    for thread in threads:
+        thread.join(10)
+        assert not thread.is_alive()
+    queued += bool(during)
+print(turn, queued)
+"""
+
+
+def test_a_models_mark_gives_the_outer_one_back():
+    """A method that runs inside another's: once it is over, sqlearn called
+    from the outer one is refused naming that one, never let in."""
+    calls = []
+
+    def outer():
+        calls.append("outer")
+        sq.set_config(out="numpy")
+
+    with pytest.raises(SqlearnError) as caught:
+        read(
+            "SELECT 1 AS row, 2 AS a",
+            "numpy",
+            ["a"],
+            lambda *_: calls.append("inner"),
+            after=outer,
+        )
+    assert calls == ["inner", "outer"]
+    assert str(caught.value).startswith("Model.partial_fit ran sqlearn")
+    assert "inside the model's Model.partial_fit" in str(caught.value.__cause__)
 
 
 def test_an_error_of_the_library_ends_the_read(monkeypatch):

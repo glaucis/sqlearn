@@ -222,6 +222,7 @@ FrameQuery checked_query(const PyConnection &con, const std::string &sql, const 
 /// @return What `work` returns.
 template <typename Work> auto on_its_turn(const PyConnection &con, const Work &work) {
     const RunLock run;
+    refuse_busy(nb::cast(con));
     // Read once this has its turn: the budget or the limit may have changed
     // while it waited, by the user's hook or another thread. Warned of before,
     // not again.

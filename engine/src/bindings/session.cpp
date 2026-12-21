@@ -308,6 +308,15 @@ constexpr std::string_view model_fix =
     "compute what the model needs before it is given the rows, or query a connection of its own "
     "inside it, one for each thread (con.cursor()).";
 
+/// What sqlearn says of a connection DuckDB refuses as busy (`refuse_busy`),
+/// known by it again when a method lets that refusal out (`take_reentered`).
+constexpr std::string_view connection_in_use =
+    "sqlearn's connection is in use, so sqlearn cannot run its queries on it.";
+
+/// How duckdb-python names a connection holding an `execute()` result left
+/// unfinished, among its refusals of one in use.
+constexpr std::string_view unfinished_execute = "unfinished result from execute()";
+
 /// The run this thread is in: one a thread.
 struct RunState {
     bool inside = false;  ///< the thread holds the run's lock
@@ -341,6 +350,46 @@ void refuse_inside_run() {
         std::string(reentered_why), std::string(reentered_fix));
 }
 
+// Asked by running `SELECT 1` through the Python connection, whose refusal
+// (`ResourceInUseException`) leaves the result alone; duckdb-python's own check
+// is defined in its sources, which do not all link under MSVC. The same
+// exception says the connection is busy on another thread, or used from inside
+// its own query: told apart by its message, as duckdb-python names them. A
+// connection whose transaction failed refuses every statement until it is
+// rolled back (`TransactionException`): that one's fix is the rollback.
+void refuse_busy(const nb::object &py_con) {
+    try {
+        (void)py_con.attr("sql")("SELECT 1").attr("fetchall")();
+    } catch (nb::python_error &e) {
+        const nb::module_ duckdb_module = nb::module_::import_("_duckdb");
+        if (e.matches(duckdb_module.attr("TransactionException"))) {
+            throw core::UserError(
+                "sqlearn's connection is in a transaction DuckDB will not go on with, so sqlearn "
+                "cannot run its queries on it.",
+                printable(nb::str(e.value())),
+                "roll the transaction back with con.rollback() (or ROLLBACK) first, or give "
+                "sqlearn a connection of its own with sq.set_config(connection=con.cursor()).");
+        }
+        if (!e.matches(duckdb_module.attr("ResourceInUseException"))) {
+            throw;
+        }
+        const auto reason = printable(nb::str(e.value()));
+        if (reason.contains(unfinished_execute)) {
+            throw core::UserError(
+                "sqlearn's connection has an unfinished result from execute(), so sqlearn "
+                "cannot run its queries on it.",
+                "DuckDB runs one statement at a time on a connection and refuses another while a "
+                "result is still to be fetched; that result is kept.",
+                "fetch the rest of it or call abort() on the connection first, or give sqlearn a "
+                "connection of its own with sq.set_config(connection=con.cursor()).");
+        }
+        std::throw_with_nested(core::UserError(
+            std::string(connection_in_use), reason,
+            "give sqlearn a connection of its own with sq.set_config(connection=con.cursor()), "
+            "and call sqlearn outside the connection's own queries."));
+    }
+}
+
 Room room_of(const PyConnection &con) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
     return {.budget = memory::budget(session().memory(), memory::physical()),
@@ -357,14 +406,16 @@ void warn_if_over_half(const Room &room) {
 
 InsideRun::InsideRun() noexcept : InsideRun(std::string_view{}) {}
 
-InsideRun::InsideRun(std::string_view method) noexcept {
+InsideRun::InsideRun(std::string_view method) noexcept
+    : outer_inside_(run_state().inside), outer_refused_(run_state().refused),
+      outer_model_(run_state().model) {
     run_state() = {.inside = true, .refused = false, .marked = run_state().marked, .model = method};
 }
 
 InsideRun::~InsideRun() {
-    run_state().inside = false;
-    run_state().refused = false;
-    run_state().model = {};
+    run_state().inside = outer_inside_;
+    run_state().refused = outer_refused_;
+    run_state().model = outer_model_;
 }
 
 namespace {
@@ -411,10 +462,17 @@ bool take_reentered(const nb::python_error *error) {
     if (error == nullptr || run_state().marked == 0) {
         return false;
     }
-    // DuckDB's refusal, or sqlearn's own of a busy connection, raised from it.
-    const nb::object busy = nb::module_::import_("_duckdb").attr("ResourceInUseException");
-    return error->matches(busy) ||
-           nb::isinstance(nb::getattr(error->value(), "__cause__", nb::none()), busy);
+    // The text of DuckDB's and sqlearn's own classes alone: a user's may raise.
+    const auto is = [&](const char *module, const char *name) {
+        return error->type().is(nb::module_::import_(module).attr(name));
+    };
+    const auto message = [&] { return printable(nb::str(error->value())); };
+    if (is("_duckdb", "ResourceInUseException")) {
+        // The run's connection is busy or inside its query before DuckDB looks
+        // for a result left unfinished: that one is on another connection.
+        return !message().contains(unfinished_execute);
+    }
+    return is("sqlearn.errors", "SqlearnError") && message().starts_with(connection_in_use);
 }
 
 core::StepError reentered_error(std::string step, int position, std::string_view method) {

@@ -287,7 +287,8 @@ FrameQuery frame_query(duckdb::Connection &con, std::string_view sql,
     return made;
 }
 
-nb::object frame_rows(const nb::object &con, const FrameQuery &query, std::string_view form) {
+nb::object frame_rows(const nb::object &con, const FrameQuery &query, std::string_view form,
+                      std::span<const std::string_view> fixes) {
     const bool pandas = form == "pandas";
     try {
         // What `relation.df()` and `relation.to_arrow_table()` call, in two
@@ -297,7 +298,7 @@ nb::object frame_rows(const nb::object &con, const FrameQuery &query, std::strin
         // The table's schema is read on the connection.
         return pandas ? rows : nb::object(rows.attr("arrow_table")());
     } catch (const nb::python_error &error) {
-        refuse_duckdbs(error);
+        refuse_duckdbs(error, fixes);
         throw;
     }
 }
@@ -348,7 +349,7 @@ Framed frame_of(nb::object rows, const FrameQuery &query, std::string_view form,
     return made;
 }
 
-void refuse_duckdbs(const nb::python_error &error) {
+void refuse_duckdbs(const nb::python_error &error, std::span<const std::string_view> fixes) {
     const nb::module_ duckdb_module = nb::module_::import_("duckdb");
     const auto is = [&](const char *name) { return error.matches(duckdb_module.attr(name)); };
     if (!is("Error") || is("InterruptException") || is("ResourceInUseException") ||
@@ -373,8 +374,7 @@ void refuse_duckdbs(const nb::python_error &error) {
     } else if (is("InternalException")) {
         type = duckdb::ExceptionType::INTERNAL;
     }
-    query::refuse(duckdb::ErrorData(type, message), std::string(feed::read_failed),
-                  query::memory_fixes);
+    query::refuse(duckdb::ErrorData(type, message), std::string(feed::read_failed), fixes);
 }
 
 } // namespace sq::bindings

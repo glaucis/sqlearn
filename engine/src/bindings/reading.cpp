@@ -84,6 +84,7 @@ OpenRead::OpenRead(const std::shared_ptr<duckdb::DuckDBPyConnection> &con, const
     SQ_EXPECTS(reading_.rows > 0);
     need_library(reading_.form);
     const RunLock run;
+    refuse_busy(nb::cast(con));
     context_ = con->con.GetConnection().context;
     try {
         const InterruptWatch watch(*context_);
@@ -212,7 +213,7 @@ Batch OpenRead::framed(duckdb::shared_ptr<Rows> rows) const {
         query.sql = std::format("SELECT {} FROM {} ORDER BY \"count\" ASC",
                                 items.empty() ? "0 AS nothing" : items,
                                 duckdb::SQLQuotedIdentifier::ToString(handle->Name()));
-        held = frame_rows(converter_, query, reading_.form);
+        held = frame_rows(converter_, query, reading_.form, batch_fixes);
     }
     // A batch's own lists: what it adds is not kept for the next.
     const auto categories = nb::steal<nb::dict>(PyDict_Copy(reading_.categories.ptr()));
@@ -223,7 +224,7 @@ Batch OpenRead::framed(duckdb::shared_ptr<Rows> rows) const {
         batch.features =
             frame_of(std::move(held), query, reading_.form, std::string(), categories).features;
     } catch (const nb::python_error &error) {
-        refuse_duckdbs(error);
+        refuse_duckdbs(error, batch_fixes);
         throw;
     }
     return batch;
@@ -259,9 +260,11 @@ nb::list listed(const Rows &rows) {
 /// @param call Given the features and the list of row numbers; refusals name it
 ///        `Model.predict`.
 /// @param categories Lists of categories known, or None.
+/// @param after Called with nothing after `call`, by a method around it that
+///        refusals name `Model.partial_fit`, or None.
 void read_batches(const nb::object &relation, const std::string &form, const nb::list &columns,
                   const std::string &row, std::size_t rows, const nb::object &call,
-                  const nb::object &categories) {
+                  const nb::object &categories, const nb::object &after) {
     guarded([&] {
         Reading reading{.features = {},
                         .row = row,
@@ -274,8 +277,18 @@ void read_batches(const nb::object &relation, const std::string &form, const nb:
         const auto sql = utf8(relation.attr("sql_query")(), "query");
         OpenRead read(session().connection(), sql, std::move(reading));
         while (const auto batch = read.next()) {
-            (void)read.model_runs("Model.predict",
-                                  [&] { return call(batch->features, listed(*batch->rows)); });
+            const auto run = [&] {
+                return read.model_runs("Model.predict",
+                                       [&] { return call(batch->features, listed(*batch->rows)); });
+            };
+            if (after.is_none()) {
+                (void)run();
+                continue;
+            }
+            (void)read.model_runs("Model.partial_fit", [&] {
+                (void)run();
+                return after();
+            });
         }
     });
 }
@@ -285,7 +298,7 @@ void read_batches(const nb::object &relation, const std::string &form, const nb:
 void add_reading(nb::module_ &m) {
     m.def("_read_batches_for_test", &read_batches, nb::arg("relation"), nb::arg("feed"),
           nb::arg("columns"), nb::arg("row"), nb::arg("rows"), nb::arg("call"),
-          nb::arg("categories").none() = nb::none(),
+          nb::arg("categories").none() = nb::none(), nb::arg("after").none() = nb::none(),
           "Read a relation in batches, call given each one's features and row numbers.");
 }
 

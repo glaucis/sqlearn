@@ -76,11 +76,12 @@ public:
     /// @param reading What it gives.
     /// @throws core::UserError When the form's library is missing, a column is
     ///         not in the data, is no number for a matrix or its name fits more
-    ///         than one, DuckDB refuses the query, or the thread is inside a
-    ///         run.
+    ///         than one, DuckDB refuses the query, the connection is busy or
+    ///         holds an unfinished `execute()`, or the thread is inside a run.
     /// @throws core::Error When DuckDB fails with an internal error.
     /// @throws nanobind::python_error The user's interrupt.
-    /// @throws duckdb::ResourceInUseException When the connection is busy.
+    /// @throws duckdb::ResourceInUseException When another thread takes the
+    ///         connection just as it opens.
     OpenRead(const std::shared_ptr<duckdb::DuckDBPyConnection> &con, const std::string &sql,
              Reading reading);
     OpenRead(const OpenRead &) = delete;

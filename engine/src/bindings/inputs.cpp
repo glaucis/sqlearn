@@ -39,7 +39,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <format>
 #include <map>
 #include <memory>
@@ -339,53 +338,6 @@ std::shared_ptr<duckdb::SourceHandle> register_source(duckdb::DuckDBPyConnection
             error.RawMessage(),
             "Pass what DuckDB's Python reads: a pandas, Polars or Arrow object, a numpy array "
             "or a dict of them, a DuckDB relation, a table name or a file path.");
-    }
-}
-
-/// Refuse a connection DuckDB refuses to run sqlearn's queries on, as the
-/// old `_refuse_busy`: above all one holding the user's unfinished
-/// `execute()` result, which DuckDB keeps and which blocks every other
-/// statement until it is fetched or ended. Asked by running `SELECT 1`
-/// through the Python connection, whose refusal (`ResourceInUseException`)
-/// leaves the result alone; duckdb-python's own check is defined in its
-/// sources, which do not all link under MSVC. The same exception says the
-/// connection is busy on another thread, or used from inside its own query:
-/// told apart by its message, as duckdb-python names them. A connection whose
-/// transaction failed refuses every statement until it is rolled back
-/// (`TransactionException`): that one's fix is the rollback.
-/// @param py_con The session's connection, as Python holds it.
-/// @throws core::UserError When it is refused so.
-void refuse_busy(const nb::object &py_con) {
-    try {
-        (void)py_con.attr("sql")("SELECT 1").attr("fetchall")();
-    } catch (nb::python_error &e) {
-        const nb::module_ duckdb_module = nb::module_::import_("_duckdb");
-        if (e.matches(duckdb_module.attr("TransactionException"))) {
-            throw core::UserError(
-                "sqlearn's connection is in a transaction DuckDB will not go on with, so sqlearn "
-                "cannot run its queries on it.",
-                printable(nb::str(e.value())),
-                "roll the transaction back with con.rollback() (or ROLLBACK) first, or give "
-                "sqlearn a connection of its own with sq.set_config(connection=con.cursor()).");
-        }
-        if (!e.matches(duckdb_module.attr("ResourceInUseException"))) {
-            throw;
-        }
-        const auto reason = printable(nb::str(e.value()));
-        if (reason.find("unfinished result from execute()") != std::string::npos) {
-            throw core::UserError(
-                "sqlearn's connection has an unfinished result from execute(), so sqlearn "
-                "cannot run its queries on it.",
-                "DuckDB runs one statement at a time on a connection and refuses another while a "
-                "result is still to be fetched; that result is kept.",
-                "fetch the rest of it or call abort() on the connection first, or give sqlearn a "
-                "connection of its own with sq.set_config(connection=con.cursor()).");
-        }
-        // DuckDB's refusal is its cause: a model that lets this out is told by it.
-        std::throw_with_nested(core::UserError(
-            "sqlearn's connection is in use, so sqlearn cannot run its queries on it.", reason,
-            "give sqlearn a connection of its own with sq.set_config(connection=con.cursor()), "
-            "and call sqlearn outside the connection's own queries."));
     }
 }
 

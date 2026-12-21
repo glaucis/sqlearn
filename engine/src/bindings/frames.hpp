@@ -7,6 +7,7 @@
 #pragma once
 
 #include "feed/feed.hpp"
+#include "query/query.hpp"
 
 #include "duckdb/common/types.hpp"
 #include "duckdb/main/connection.hpp"
@@ -105,14 +106,17 @@ struct FrameQuery {
 ///        one of the caller's own.
 /// @param query The query.
 /// @param form "pandas", "polars" or "arrow".
+/// @param fixes What the user may do when DuckDB runs out of memory, as
+///        `query::refuse` takes it.
 /// @return The rows, held: duckdb-python's result for pandas, a
 ///         `pyarrow.Table` for the others.
 /// @throws core::UserError When DuckDB fails while it runs or runs out of
 ///         memory.
 /// @throws core::Error When DuckDB fails with an internal error.
 /// @throws nanobind::python_error The user's interrupt, as Python raised it.
-[[nodiscard]] nanobind::object frame_rows(const nanobind::object &con, const FrameQuery &query,
-                                          std::string_view form);
+[[nodiscard]] nanobind::object
+frame_rows(const nanobind::object &con, const FrameQuery &query, std::string_view form,
+           std::span<const std::string_view> fixes = query::memory_fixes);
 
 /// A frame's features and its target, null without one.
 struct Framed {
@@ -142,8 +146,10 @@ struct Framed {
 /// library's error. No connection is touched: duckdb-python ended the failed
 /// query, and another thread's may run on it by now. The GIL must be held.
 /// @param error The error.
+/// @param fixes What the user may do when DuckDB ran out of memory.
 /// @throws core::UserError When DuckDB failed or ran out of memory.
 /// @throws core::Error When it is DuckDB's internal error.
-void refuse_duckdbs(const nanobind::python_error &error);
+void refuse_duckdbs(const nanobind::python_error &error,
+                    std::span<const std::string_view> fixes = query::memory_fixes);
 
 } // namespace sq::bindings
