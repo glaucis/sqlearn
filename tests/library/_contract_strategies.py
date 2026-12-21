@@ -434,12 +434,6 @@ def adversarial_cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
     return st.tuples(chains(), data())
 
 
-def cases() -> st.SearchStrategy[tuple[Chain, list[Row]]]:
-    """Either mode, for a run counting both (each test runs one mode, so
-    each is half its examples)."""
-    return st.one_of(clean_cases(), adversarial_cases())
-
-
 def data() -> st.SearchStrategy[list[Row]]:
     """Group D's data: two to five ordinary rows as often as rows of edge
     values, zero rows, one row, all NULL, NaN and the infinities among
