@@ -152,6 +152,14 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "data": ["_contract.py"],
         },
+        # Predicting in batches: as test_feed_batches.py's, with scikit-learn's
+        # models; its twenty million rows in the full tier.
+        "test_predict.py": {
+            "imports_sqlearn": True,
+            "slow": True,
+            "data": ["_contract.py"],
+            "deps": _SCIKIT_LEARN,
+        },
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,

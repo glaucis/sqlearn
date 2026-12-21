@@ -319,22 +319,26 @@ TEST_CASE("a column widens to hold a later batch, the earlier rows kept", "[pred
 
 TEST_CASE("three batches of three types are kept in the one that holds them all", "[predictions]") {
     Fixture f;
-    // Each type in turn, the last in the first's place: the order they come in
-    // changes nothing.
-    const std::array<std::array<std::string, 3>, 3> orders{{
-        {"7::TINYINT", "16777217::BIGINT", "0.5::FLOAT"},
-        {"16777217::BIGINT", "0.5::FLOAT", "7::TINYINT"},
-        {"0.5::FLOAT", "7::TINYINT", "16777217::BIGINT"},
-    }};
-    for (const auto &order : orders) {
-        INFO(order.front() << " first");
+    struct Case {
+        std::array<std::string, 3> batches;
+        std::string type;
+    };
+    const std::vector<Case> cases{
+        {{"7::TINYINT", "16777217::BIGINT", "0.5::FLOAT"}, "DOUBLE"},
+        {{"16777217::BIGINT", "0.5::FLOAT", "7::TINYINT"}, "DOUBLE"},
+        {{"0.5::FLOAT", "7::TINYINT", "16777217::BIGINT"}, "DOUBLE"},
+        // Beside the first type alone the last would narrow the second.
+        {{"7::TINYINT", "16777217::BIGINT", "300::SMALLINT"}, "BIGINT"},
+    };
+    for (const Case &one : cases) {
+        INFO(one.batches.front() << ", " << one.batches.at(1) << ", " << one.batches.back());
         Predictions kept(*f.db.instance, method);
         std::string values;
-        for (std::size_t at = 0; at < order.size(); ++at) {
-            f.append(kept, "SELECT " + order.at(at) + " AS prediction", at);
-            values += shown(f.con, "SELECT CAST(" + order.at(at) + " AS DOUBLE)");
+        for (std::size_t at = 0; at < one.batches.size(); ++at) {
+            f.append(kept, "SELECT " + one.batches.at(at) + " AS prediction", at);
+            values += shown(f.con, "SELECT CAST(" + one.batches.at(at) + " AS " + one.type + ")");
         }
-        CHECK(f.answers(kept) == "DOUBLE\n" + values);
+        CHECK(f.answers(kept) == one.type + "\n" + values);
     }
 }
 

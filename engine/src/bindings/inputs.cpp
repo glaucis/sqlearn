@@ -9,6 +9,7 @@
 // After the session's own header, which declares DuckDB's classes ahead (as
 // bindings/session.cpp).
 #include "bindings/guard.hpp"
+#include "bindings/owned_table.hpp"
 #include "bindings/session.hpp"
 #include "bindings/warn.hpp"
 #include "core/error.hpp"
@@ -22,10 +23,8 @@
 #include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/unique_ptr.hpp"
-#include "duckdb/common/weak_ptr_ipp.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
-#include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/transaction/transaction_context.hpp"
 #include "duckdb_python/pyconnection/pyconnection.hpp"
@@ -60,43 +59,6 @@ namespace {
 /// How many sources are alive, for the test that none leaks.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<std::size_t> live_sources{0};
-
-} // namespace
-
-/// A stream's copy: a table of sqlearn's private database, dropped when the
-/// source holding it is, or at the next `read` when the drop fails.
-class StreamCopy {
-public:
-    /// Hold a copy made.
-    /// @param database The database it is in.
-    /// @param table Its qualified name, each part quoted.
-    StreamCopy(duckdb::weak_ptr<duckdb::DatabaseInstance> database, std::string table)
-        : table_(std::make_unique<feed::FeedTable>(std::move(database), std::move(table))) {}
-    StreamCopy(const StreamCopy &) = delete;
-    StreamCopy(StreamCopy &&) = delete;
-    StreamCopy &operator=(const StreamCopy &) = delete;
-    StreamCopy &operator=(StreamCopy &&) = delete;
-
-    /// Drop the copy, with the GIL held, as Python drops its source.
-    ~StreamCopy() {
-        // A finished interpreter leaves the in-memory copy to the process's
-        // end.
-        if (Py_IsInitialized() == 0) {
-            table_->forget();
-            return;
-        }
-        const nb::gil_scoped_release release;
-        table_.reset();
-    }
-
-    /// @return The copy's qualified name, each part quoted.
-    [[nodiscard]] const std::string &table() const noexcept { return table_->name(); }
-
-private:
-    std::unique_ptr<feed::FeedTable> table_; ///< never null, till it is dropped
-};
-
-namespace {
 
 /// Say whether `data` is an instance of a class of a module already loaded,
 /// looked up through `sys.modules` alone: nothing is imported, so a module the
@@ -146,7 +108,7 @@ bool is_stream(const nb::handle &data) {
 /// @return The copy.
 /// @throws core::UserError When DuckDB cannot read the stream, as when it was
 ///         read already, with its reason.
-std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::string &registered,
+std::unique_ptr<OwnedTable> copy_stream(duckdb::Connection &con, const std::string &registered,
                                         const std::string &kind) {
     const auto table = feed::new_feed_table("stream");
     auto &context = *con.context;
@@ -182,7 +144,7 @@ std::unique_ptr<StreamCopy> copy_stream(duckdb::Connection &con, const std::stri
                               "Pass a stream sqlearn has not read yet: a stream is read once, "
                               "into sqlearn's own copy.");
     }
-    return std::make_unique<StreamCopy>(context.db, table);
+    return std::make_unique<OwnedTable>(std::make_unique<feed::FeedTable>(context.db, table));
 }
 
 /// Say whether `data` is a DuckDB relation, asked through Python alone.
@@ -678,12 +640,12 @@ std::unique_ptr<Source> read_text(const std::shared_ptr<duckdb::DuckDBPyConnecti
 /// @return The content's key.
 session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::SourceHandle &handle,
                                 const std::string &stream, bool relation,
-                                std::unique_ptr<StreamCopy> &copy) {
+                                std::unique_ptr<OwnedTable> &copy) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
     auto &connection = con.con.GetConnection();
     auto made = stream.empty() ? nullptr : copy_stream(connection, handle.Name(), stream);
     const auto from =
-        "SELECT * FROM " + (made ? made->table() : duckdb::SQLIdentifier::ToString(handle.Name()));
+        "SELECT * FROM " + (made ? made->name() : duckdb::SQLIdentifier::ToString(handle.Name()));
     copy = std::move(made);
     // The hash reads every row: no Python object is touched meanwhile.
     const nb::gil_scoped_release release;
@@ -704,7 +666,7 @@ session::ContentKey hash_object(duckdb::DuckDBPyConnection &con, const duckdb::S
 /// @param handle The stream's registration.
 /// @param stream The stream's type.
 /// @return The copy.
-std::unique_ptr<StreamCopy> copy_object(duckdb::DuckDBPyConnection &con,
+std::unique_ptr<OwnedTable> copy_object(duckdb::DuckDBPyConnection &con,
                                         const duckdb::SourceHandle &handle,
                                         const std::string &stream) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(con);
@@ -757,7 +719,7 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     const bool stream = is_stream(data);
     const bool relation_passed = !stream && is_relation(data);
     const auto kind = stream ? type_name_of(data) : std::string();
-    std::unique_ptr<StreamCopy> copy;
+    std::unique_ptr<OwnedTable> copy;
     std::optional<session::ContentKey> content;
     if (keyed) {
         content = relation_passed ? key_relation_of(*con, data) : std::nullopt;
@@ -770,7 +732,7 @@ std::unique_ptr<Source> read_object(const std::shared_ptr<duckdb::DuckDBPyConnec
     if (copy) {
         handle.reset(); // copied: the stream is the user's again
     }
-    const auto name = copy ? copy->table() : handle->Name();
+    const auto name = copy ? copy->name() : handle->Name();
     const nb::object py_con = nb::cast(con);
     nb::object relation = py_con.attr("table")(nb::str(name.c_str(), name.size()));
     nb::object key = content ? content_tuple(*content) : nb::none();
@@ -802,7 +764,7 @@ std::unique_ptr<Source> read(const nb::object &data, bool learning, bool keyed) 
 
 Source::Source(nb::object relation, nb::object key, nb::object schema, nb::object stable,
                nb::object origin, std::shared_ptr<duckdb::SourceHandle> handle,
-               std::unique_ptr<StreamCopy> copy)
+               std::unique_ptr<OwnedTable> copy)
     : relation_(std::move(relation)), key_(std::move(key)), schema_(std::move(schema)),
       stable_(std::move(stable)), origin_(std::move(origin)), handle_(std::move(handle)),
       copy_(std::move(copy)) {

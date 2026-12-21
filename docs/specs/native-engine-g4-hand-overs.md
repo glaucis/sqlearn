@@ -154,7 +154,9 @@ A missing package is refused before anything runs, naming it and
   is dropped when the relation is gone.
 - **The columns** are `prediction`, or `__sqlearn_proba_0`, `_1`, … one per
   class. The caller may name columns to hand back before them (ADR 0050's
-  target), joined by row number inside DuckDB.
+  target), joined by row number inside DuckDB. They are copied once, beside
+  the predictions: read again later, the data may have changed, and its rows
+  be numbered otherwise.
 - **What the model returns**: a numeric or boolean array is read through its
   buffer. Anything else (text, objects, dates, a data frame) goes through
   `numpy.asarray` and DuckDB's own numpy reader when numpy is installed, as the

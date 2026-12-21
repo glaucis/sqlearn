@@ -231,8 +231,12 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
 ### Task 5: Predicting in batches
 
 **Files:**
-- Create: `engine/src/bindings/predict.cpp`, `predict.hpp`
-- Test: `tests/library/test_predict.py`
+- Create: `engine/src/bindings/predict.cpp`, `predict.hpp`; as built, also
+  `answers.cpp`, `answers.hpp` (what a model returned, read),
+  `owned_table.hpp` (Python's hold on a feed table, a stream's copy's too) and
+  `engine/src/feed/front.cpp`, `front.hpp` (the rows' numbers, the columns
+  handed back first)
+- Test: `tests/library/test_predict.py`, `engine/tests/feed/test_front.cpp`
 
 **Interfaces:**
 - Produces:
@@ -242,14 +246,17 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
   - `_native._predict(…, front=None)`: the lazy relation of spec §4.4, sorted by
     `row`; `front` a relation of `row` and the columns handed back first.
   - `_native.WrongShapeError`, private, a `SqlearnError`.
+  - As built: both take `rows=65_536`, a batch's rows, for the tests; `front` is
+    copied once into a feed table, so a later write to the data moves no row.
 - What a model returns: spec §4.4's rule. The refusal, by the old text: `the
   model's predict returned an array of shape (3, 2), not one value for each of
   the 3 rows.`
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `test_batches_of_any_size_predict_as_one` (Hypothesis, `LinearRegression`,
     `LogisticRegression`, a histogram boosting model with categories): equal by
-    row, bit for bit.
+    row, bit for bit; as built, the linear models' against scikit-learn's own
+    for the same batches, since BLAS rounds a row by the rows beside it.
   - `test_predictions_line_up_with_shuffled_row_numbers`.
   - `test_what_a_model_may_return`: float32, int8, bool, text, object, dates, a
     pandas `Series`, a `DataFrame` of probabilities, a Polars `Series`, a list;
@@ -265,10 +272,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
     `test_a_stream_model_is_given_numpy`.
   - `test_predicting_holds_no_more_than_batches` (full tier): 20 million rows
     under a 256 MB budget, the process's peak bounded.
-- [ ] **Step 2:** run → fails (no `_predict`).
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** `just test local python engine`, `just verify local` → PASS.
-- [ ] **Step 5: Commit** `feat: a model predicts in batches (#82)`.
+- [x] **Step 2:** run → fails (no `_predict`).
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** `just test local python engine`, `just verify local` → PASS.
+- [x] **Step 5: Commit** `feat: a model predicts in batches (#82)`.
 
 ### Task 6: Part 2's close
 

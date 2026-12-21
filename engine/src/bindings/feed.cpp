@@ -14,7 +14,7 @@
 #include "bindings/frames.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/session.hpp"
-#include "bindings/sigint.hpp"
+#include "bindings/turn.hpp"
 #include "compose/compose.hpp"
 #include "core/error.hpp"
 #include "feed/feed.hpp"
@@ -215,37 +215,17 @@ FrameQuery checked_query(const PyConnection &con, const std::string &sql, const 
     return query;
 }
 
-/// Run `work` on the session's connection as a run of sqlearn's: with its
-/// turn, the budget read anew and a Ctrl-C raised as the user's.
-/// @param con The connection.
-/// @param work Given the budget read.
-/// @return What `work` returns.
-template <typename Work> auto on_its_turn(const PyConnection &con, const Work &work) {
-    const RunLock run;
-    refuse_busy(nb::cast(con));
-    // Read once this has its turn: the budget or the limit may have changed
-    // while it waited, by the user's hook or another thread. Warned of before,
-    // not again.
-    const Room room = room_of(con);
-    // A Ctrl-C while DuckDB runs is the user's interrupt, whatever
-    // DuckDB's error then says (#126, #130).
-    const InterruptWatch watch(*con->con.GetConnection().context);
-    auto done = watching(watch, [&] { return work(room); });
-    if (watch.tripped()) {
-        // A Ctrl-C after the last statement: the user's interrupt all
-        // the same.
-        watch.raise();
-    }
-    return done;
-}
-
 /// Hand a query's rows over as numpy.
 /// @param con The session's connection.
 /// @param sql The query.
 /// @param asked The columns.
 /// @return `(X, y, {})`: a matrix has no categories.
 nb::tuple as_numpy(const PyConnection &con, const std::string &sql, const Asked &asked) {
-    return on_its_turn(con, [&](const Room &room) {
+    return on_its_turn(con, [&] {
+        // Read once this has its turn: the budget or the limit may have
+        // changed while it waited, by the user's hook or another thread.
+        // Warned of before, not again.
+        const Room room = room_of(con);
         auto taken = taken_from(con, sql, asked.features, asked.target, asked.shown, room);
         nb::object y = asked.target.empty() ? nb::none() : numpy_target(con, taken);
         return nb::make_tuple(numpy_matrix(std::move(taken.features)), y, nb::dict());
@@ -262,8 +242,9 @@ nb::tuple as_numpy(const PyConnection &con, const std::string &sql, const Asked 
 nb::tuple as_frame(const PyConnection &con, const std::string &sql, const std::string &form,
                    const Asked &asked, const nb::dict &known) {
     FrameQuery query;
-    nb::object rows = on_its_turn(con, [&](const Room &room) {
-        query = checked_query(con, sql, form, asked, room);
+    nb::object rows = on_its_turn(con, [&] {
+        // As for numpy.
+        query = checked_query(con, sql, form, asked, room_of(con));
         return frame_rows(nb::cast(con), query, form);
     });
     nb::dict categories;

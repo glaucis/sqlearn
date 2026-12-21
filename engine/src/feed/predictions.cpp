@@ -54,8 +54,9 @@ namespace sq::feed {
 
 namespace {
 
-/// Quote a name for SQL.
-std::string quoted(std::string_view name) {
+/// Quote a name for SQL. Not `quoted`: for a std::string the compiler may find
+/// the standard library's own.
+std::string quoted_name(std::string_view name) {
     return duckdb::SQLIdentifier::ToString(std::string(name));
 }
 
@@ -242,10 +243,10 @@ void Predictions::write(duckdb::ColumnDataCollection &rows, std::string_view sou
     if (!made_) {
         outputs_.assign(outputs.begin(), outputs.end());
         std::string columns = std::format("CAST(NULL AS {}) AS {}", rows.Types().front().ToString(),
-                                          quoted(row_column));
+                                          quoted_name(row_column));
         for (std::size_t at = 0; at < batch.size(); ++at) {
             const Answers &answers = batch.at(at);
-            columns += std::format(", {} AS {}", answers.item, quoted(outputs_.at(at)));
+            columns += std::format(", {} AS {}", answers.item, quoted_name(outputs_.at(at)));
             kept_.push_back({.type = answers.type, .missing = answers.missing});
         }
         run(std::format("CREATE TABLE {} AS SELECT {} FROM {} WITH NO DATA", name_, columns,
@@ -286,8 +287,8 @@ void Predictions::widen(const std::string &output, Kept &kept, const Answers &an
     if (type == kept.type) {
         return;
     }
-    std::string sql = std::format("ALTER TABLE {} ALTER COLUMN {} TYPE {}", name_, quoted(output),
-                                  type.ToString());
+    std::string sql = std::format("ALTER TABLE {} ALTER COLUMN {} TYPE {}", name_,
+                                  quoted_name(output), type.ToString());
     if (only_missing) {
         sql += std::format(" USING CAST(NULL AS {})", type.ToString());
     }

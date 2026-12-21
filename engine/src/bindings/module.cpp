@@ -2,11 +2,13 @@
 /// sqlearn._native: the second nanobind module in DuckDB's _duckdb binary,
 /// in its nanobind domain (NB_DOMAIN=duckdb, from _duckdb_dependencies), so
 /// DuckDB's connection type and exception translators serve it too.
+#include "bindings/answers.hpp"
 #include "bindings/expressions.hpp"
 #include "bindings/feed.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/models.hpp"
+#include "bindings/predict.hpp"
 #include "bindings/reading.hpp"
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
@@ -269,6 +271,7 @@ NB_MODULE(_native, m) {
     m.def("_warn_for_test", &warn_for_test, nb::arg("message"),
           "Issue a DefaultsUsedWarning, as the engine does.");
     sq::bindings::add_agg(m);
+    sq::bindings::add_answers(m);
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
     sq::bindings::add_feed(m);
@@ -277,6 +280,7 @@ NB_MODULE(_native, m) {
     sq::bindings::add_inputs(m);
     sq::bindings::add_models(m);
     sq::bindings::add_names(m);
+    sq::bindings::add_predict(m);
     sq::bindings::add_reading(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);
