@@ -12,6 +12,9 @@ Status: accepted (2026-12-14). Tomas, told the selectors refused more than
 1000 parts and why: "If we can remove limits let's do it"; told DuckDB's own
 depth limit cannot be removed: "If possible. Worst case we can raise an error
 and give feedback to user."
+Amended 2026-12-21 by
+[ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md): a chain's depth
+and the stack, the last item of the decision.
 
 ## Context
 
@@ -69,6 +72,24 @@ levels for each `+`, so the chain passes 1,000 levels there (measured
 - **Not pursued:** making DuckDB's binder walk without recursion is a change
   to DuckDB's core, only possible upstream; not worth it while the two rules
   above cover sqlearn's cases.
+- **Amended 2026-12-21 (G3, #126, #132;
+  [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)): a chain's
+  depth and the stack.** DuckDB binds a chain's stages one within the other,
+  by recursion on the calling thread, so a chain of a few hundred steps can
+  pass `max_expression_depth` or overflow the thread's stack. sqlearn counts
+  each stage's depth and expression depth as DuckDB does, and `learn`
+  refuses, naming the step, at the step where the chain reaches the setting
+  (this record's message, the `Fix:` naming the setting) or passes what the
+  calling thread's stack binds (7 KiB a level and a 512 KiB reserve in
+  release, 28 KiB and 2 MiB under AddressSanitizer, measured on five builds
+  with room); `apply` checks again, and a lazy relation deeper than a 1 MiB
+  thread binds warns. These are bounds of DuckDB's making, not limits of
+  sqlearn's own, and go with #132's real fix (a chain that does not pile
+  depth across steps). A refusal at a lowered `max_expression_depth` is the
+  setting's only when the statement binds at DuckDB's default (tried on a
+  64 MiB thread). Known: nested DuckDB macros in a user's expression are
+  deeper than counted and can still crash a 1 MiB thread at the default
+  (#137), as they crash plain DuckDB.
 
 Confirmed in the same conversation, ADR 0070's direction in Tomas's words: as
 much as possible runs in C++, Python only collecting what the user asks for,

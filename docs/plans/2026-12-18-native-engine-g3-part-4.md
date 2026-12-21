@@ -336,16 +336,16 @@ fuzzer and metamorphic properties, then Mull, on his go-ahead).
   **Planner**, beside Part 3's terms), `docs/architecture/api.md` if a name
   moved
 
-- [ ] **Step 1: Write ADR 0103** (spec §5): the compositor on DuckDB's
+- [x] **Step 1: Write ADR 0103** (spec §5): the compositor on DuckDB's
   trees, constants that read back, the planner's runs and passes, a step
   alone, the diagnosis, the departures from the old Python, and every ruling
   the index plan lists under "For ADR 0103" (and Parts 1 and 2's), each with
   its reason, its cost if wrong, and "Tomas's to overrule"; the open calls
   named as questions (the dict imputer's empty `.learned` row; the
   inspections' bound; #122; #124).
-- [ ] **Step 2: Run** `just fmt local all`, `just check local links`,
+- [x] **Step 2: Run** `just fmt local all`, `just check local links`,
   `just check local spelling` → PASS.
-- [ ] **Step 3: Commit** `docs: ADR 0103, G3's decisions (#82)`.
+- [x] **Step 3: Commit** `docs: ADR 0103, G3's decisions (#82)`.
 
 ### Task 7: G3's close
 

@@ -14,6 +14,9 @@ stand and takes no new decision. Supersedes
 [ADR 0012](archived/0012-static-and-dynamic-steps.md),
 [ADR 0018](archived/0018-runs-follow-the-chains-between-steps.md) and
 [ADR 0026](archived/0026-a-step-without-cols-works-on-every-column.md).
+Amended 2026-12-21 by
+[ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md): the mechanics
+as G3 built them, the last item of the decision.
 
 ## Context
 
@@ -100,6 +103,20 @@ classed static or dynamic is
   the other expression objects; its compositor is now in
   `old_python/src/sqlearn/_compose.py`, its planner (`_plan.py`) deleted
   once G3 rebuilt it in C++ (`engine/src/compose/plan.*`).
+- **Amended 2026-12-21 (G3, #82;
+  [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)): the mechanics as
+  built.** The compositor (`engine/src/compose/`) builds each run as one
+  statement of DuckDB's own trees, never text: a CTE map of a `source` stage, a
+  data stage a step and a one-row `MATERIALIZED` learn stage for each step
+  learning in the run; the apply statement writes each learned value in as a
+  constant that reads back. The planner works on the graph of columns above and
+  binds a schema once per step a later step reads, not after every step. It
+  reports each run's **passes** (each read of the data, with its reason) beside
+  the runs, and a chain's run count includes the run its output is read in, so a
+  dynamic step alone counts 2. A step alone is a chain of one. A user's step's
+  kind is decided in levels and checked at learn, and a step planned static that
+  learning finds dynamic is learned again with the steps after it; ADR 0103 says
+  how.
 
 ## Consequences
 

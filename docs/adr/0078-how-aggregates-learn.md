@@ -16,7 +16,9 @@ stand and takes no new decision. Supersedes
 [ADR 0036](archived/0036-staged-aggregates-anywhere-in-a-learned-value.md),
 [ADR 0044](archived/0044-the-standard-deviation-in-two-staged-passes.md) and
 [ADR 0051](archived/0051-aggregates-learn-in-levels.md), with their inline
-amendments.
+amendments. Amended 2026-12-21 by
+[ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md): the mechanics
+as G3 built them in C++, and the out-of-memory message's rules as built.
 
 ## Context
 
@@ -60,6 +62,14 @@ inside a target statistic.
   `approx=True` offered only when a step learning in the failed query sorts
   for an exact median or quantile; otherwise the Why says DuckDB's
   `memory_limit` is too small for what the step learns (ADR 0032 amendment).
+  Amended 2026-12-21 (G3 Part 4, ADR 0103): the sort is known by the
+  planner's pass whose reason is "the exact quantiles' sort", never by
+  DuckDB's text; fewer threads is left out when the run has one; when the
+  input reads local Parquet files whose widest row group times the threads
+  is over half the limit, a sentence says so and smaller row groups join the
+  fixes (the files' metadata by `parquet_metadata`); running out of memory
+  while a file or frame is written says "while applying the steps."; out of
+  memory starts no diagnosis. The old `_diagnose.py` is deleted.
 - **Every mean is summed with compensation** (Kahan's): `sq.agg.mean`, the
   imputer's mean, the scaler's centre. The validation's bounds were measured
   with it and tightened (ADR 0033). The old Python built DuckDB's `favg`.
@@ -111,6 +121,23 @@ inside a target statistic.
   to 4.0 s, [benchmark](../benchmarks/archived/category-lookup.md)); and a
   marker `sq.agg` did not build was refused. The C++ group's design decides
   the mechanics (ADR 0070).
+- **Amended 2026-12-21 (G3, #82; ADR 0103): the mechanics as built in C++**
+  (`engine/src/compose/levels.cpp`, `sort.cpp`, `mode.cpp`, `passes.cpp`).
+  The markers and DuckDB's own aggregates are found by walking the learned
+  trees with an explicit stack, an aggregate known by DuckDB's catalogue.
+  Each level has its one-row stages, cross-joined into the stage that reads
+  them: the quantiles' one sort (one window over values tagged by column,
+  each tag's start found by a running sum over a small per-tag tally, so
+  the trees grow with the quantiles as data, not as columns), the modes'
+  counts (one `GROUP BY` branch a distinct argument, stacked by
+  `UNION ALL BY NAME` and read back by `any_value`, so each keeps its
+  column's type), the standard deviation's and variance's two passes, and a
+  stage of the level's plain aggregates; a learn stage's plain aggregates
+  are folded into the first pass of the data. Each read of the data is a
+  **pass** the planner reports with its reason (ADR 0103). The mean is
+  `favg`. `approx=True` is DuckDB's `approx_quantile`, as before. The
+  quantiles' final gather still grows with the square of the quantiles a
+  stage asks (#122, inherited).
 
 ## Consequences
 

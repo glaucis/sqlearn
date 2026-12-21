@@ -104,6 +104,11 @@ sqlearn's computation in C++, inside its own DuckDB build.
   `learn`, `apply` and `learned` for users, `to_learn`, `to_apply` and
   `after_learn` for step writers, `.learned` in place of the trailing
   underscore; amends 0003, 0013 and 0075.
+- [0103: G3, steps, the compositor and the planner](0103-g3-steps-the-compositor-and-the-planner.md):
+  a run one statement of DuckDB's trees, its runs and passes; a user's step
+  found static or dynamic in levels, frozen at learn, its declarations
+  checked; the diagnosis; the depth and stack bounds; every ruling of G3's
+  build, Tomas's to overrule; amends 0035, 0074, 0075, 0078, 0098 and 0099.
 
 ## The API
 
@@ -125,6 +130,7 @@ The verbs and conventions users write against.
 
 - [0055: A target step need not cross-fit](0055-a-target-step-need-not-cross-fit.md)
 - [0075: The contract of a user's own step](0075-the-contract-of-a-users-own-step.md)
+- [0103: G3, steps, the compositor and the planner](0103-g3-steps-the-compositor-and-the-planner.md)
 
 ## Inputs and the learning store
 

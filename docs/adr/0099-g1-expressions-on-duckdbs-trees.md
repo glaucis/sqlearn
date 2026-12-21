@@ -15,6 +15,9 @@ expression trees: "A then"; the spec: "Yes I approve"; built subagent-driven:
 [native-engine-g1-expressions-and-names.md](../specs/archived/native-engine-g1-expressions-and-names.md).
 Limits and depth are
 [ADR 0098](0098-no-limits-of-sqlearns-own-and-shallow-expressions.md)'s.
+Amended 2026-12-21 by
+[ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md): what a name
+written in a step's selector means, the last item of the consequences.
 
 ## Context
 
@@ -125,3 +128,13 @@ C++ expression.
   and `Error` for its own.
 - A DuckDB bump that changes the Python printer's text, the parser or the
   trees' classes shows in the bridge's round-trip tests, in that commit.
+- **Amended 2026-12-21 (G3 Part 4, #82; ADR 0103): a written name must
+  match.** In G1 a column name written in a selector that matched no column
+  was dropped silently. In a step's `cols=` (a name, a list, or a name
+  inside `|`, `&`, `-` and `~`) it must now match a column, exactly or by
+  DuckDB's case-insensitive rule when exactly one column matches, or the
+  step is refused with the missing-column message; a name matching two
+  columns by case alone is refused as ambiguous, even when excluded. A name
+  excluded (the right of `-`, under `~`; a double `~` writes it in again)
+  may be absent. Only type selectors may match nothing. `sq.cols(...)`
+  resolved on its own still matches silently.

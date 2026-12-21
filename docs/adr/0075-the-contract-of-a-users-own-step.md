@@ -11,7 +11,11 @@ qmd: {metadata: {type: adr, tags: [custom-steps, static-dynamic, step-contract, 
 Status: accepted (2026-11-27). Amended by [ADR 0102](0102-the-apis-names.md): a
 user's step defines `to_learn` and `to_apply`, not `learn` and `apply`, and its
 hook is `after_learn`. Amended 2026-12-18 (G3 Part 3, #82): how learned
-values reach `to_apply`, the last item of the decision. Written on Tomas's
+values reach `to_apply`, the last item but one of the decision. Amended
+2026-12-21 by [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)
+(G3, #82, #126): declarations checked, the inspection in levels, a step
+frozen at learn, the diagnosis as built, the last item of the decision.
+Written on Tomas's
 decision of 2026-11-27, in the docs
 cleanup, to consolidate the records below: it states their rules as they stand
 and takes no new decision. Supersedes
@@ -107,7 +111,9 @@ runs follow from them, is
   `apply_row(xs, learned, values)` and the `Step.learned(values)` hook, and
   located a failure that came while DuckDB ran from the stage name in its
   error, each stage named after its step; that code is now in
-  `old_python/src/sqlearn/` (`_step.py`, `_diagnose.py`, `_errors.py`).
+  `old_python/src/sqlearn/` (`_step.py`, `_errors.py`; `_diagnose.py`
+  deleted when G3 Part 4 rebuilt the diagnosis in C++,
+  `engine/src/compose/diagnose.*`).
 - **Amended 2026-12-18 (G3 Part 3, #82): how learned values reach
   `to_apply`.** A dynamic step's `to_apply` is called once, with its learned
   values as Python values (`if learned.std == 0` works there); a static
@@ -117,7 +123,41 @@ runs follow from them, is
   column (the inspection reads its first column alone) is applied as it
   learned, with values. A step that builds SQL text or names from learned
   values, or needs them real on some columns only, should declare itself
-  dynamic.
+  dynamic. (Since ADR 0103, learning checks every column a step read, not
+  its first alone.)
+- **Amended 2026-12-21 (G3, #82, #126;
+  [ADR 0103](0103-g3-steps-the-compositor-and-the-planner.md)): the contract as
+  built.**
+  - **A declaration is no longer trusted unchecked.** A user's `static =
+    True` goes through the inspection's tests and is refused when they show
+    it is not static (#126 G5); a step declared dynamic is asked its
+    stand-ins twice at learn and refused if it answers differently. A
+    dynamic step's `creates`, `keeps_inputs` and `copies_inputs` are
+    compared with the columns it makes, and a user's lie is refused naming
+    the step and the column (G3, G4); a built-in step's is a bug the tests
+    catch. A step whose `__setattr__`, property or `__getattr__` raises when
+    a declaration is read is refused, naming it.
+  - **The inspection is in levels** (Tomas's item of 2026-12-18): declared,
+    remembered, two sets of stand-ins (references, then constants of the
+    types `to_learn`'s aggregates bind to, #126 G7), the stronger test on
+    doubt (the references again, a different answer refused as
+    nondeterministic, then the extreme constants), then the real columns at
+    learn. It is remembered by the step's class and an identity of its
+    settings made of plain values only (#126 G2).
+  - **A user's step is frozen at learn** (Tomas's item of 2026-12-18): its
+    `to_apply` is called once a column with the real values while it
+    learns, and `apply` builds from the kept trees and runs no code of the
+    user's.
+  - **A step's method may not run sqlearn**, or a query on its connection,
+    while sqlearn runs it (#126 G6); one step object may not stand twice in
+    a chain (G1); a failed learn changes no step; an aggregate in `to_apply`
+    is refused.
+  - **The diagnosis**: a step whose method raised is named with the original
+    exception as the cause; a statement DuckDB refuses or that fails while
+    running is located by reading the input alone, then rebuilding the
+    chain one step longer at a time; a built-in step's failure is an
+    `InternalError` with its call, columns and versions, unless the data's
+    values caused it; an error no step can cause starts no diagnosis.
 
 ## Consequences
 
@@ -132,6 +172,9 @@ runs follow from them, is
 - A step that detection would misjudge can say what it is (ADR 0027).
 - A step declared static whose apply returns new columns is not caught yet:
   the planner believes the declaration (parked, issue #8; ADR 0027).
+  Amended 2026-12-21 (ADR 0103): a declared static step whose output names
+  or constants depend on its learned values is now refused; a static step
+  creating columns of fixed names is allowed and planned.
 - A step returning a mapping with fixed names costs one more run than it
   needs; declaring it static removes the run. No built-in step depends on
   this rule: they declare what they are (ADR 0028).
