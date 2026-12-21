@@ -312,7 +312,7 @@ for name, use in uses.items():
         case = (name, hides, error, met)
         assert len(met) == 1, case
         if JOINS or name not in sqlearns:
-            busy = met[0].__cause__ if name == "learn" else met[0]
+            busy = met[0].__cause__ if name in sqlearns else met[0]
             assert type(busy) is duckdb.ResourceInUseException, case
             assert "use a separate connection from cursor()" in str(met[0]), case
         else:
@@ -445,10 +445,12 @@ def test_the_models_error_passes_unchanged(form):
 
 @pytest.fixture
 def own():
-    """A database of a model's own, with the two refusals DuckDB gives on it:
-    `own("unfinished")` after an `execute()` left unfinished, `own("busy")`
-    while another thread's query runs on it."""
+    """A database of a model's own, with the refusals DuckDB gives on it:
+    `own("unfinished")` after an `execute()` left unfinished, `own("reader")`
+    while an Arrow reader is open, `own("busy")` while another thread's query
+    runs on it."""
     con = duckdb.connect()
+    held = []
     started, finish = threading.Event(), threading.Event()
 
     def hold(x):
@@ -465,6 +467,8 @@ def own():
         if kind == "busy":
             runner.start()
             assert started.wait(20)
+        elif kind == "reader":
+            held.append(con.sql("FROM range(10000000)").to_arrow_reader(1000))
         else:
             con.execute("FROM range(10000000)").fetchone()
         try:
@@ -481,7 +485,12 @@ def own():
 
 @pytest.mark.parametrize(
     ("kind", "wrapped"),
-    [("unfinished", False), ("unfinished", True), ("busy", True)],
+    [
+        ("unfinished", False),
+        ("unfinished", True),
+        ("busy", True),
+        *([("reader", False), ("reader", True)] if "arrow" in FRAMES else []),
+    ],
 )
 def test_a_models_error_of_its_own_database_passes_unchanged(own, kind, wrapped):
     """DuckDB's refusal on a database of the model's own is the model's error:

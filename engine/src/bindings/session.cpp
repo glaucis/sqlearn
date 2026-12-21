@@ -317,6 +317,10 @@ constexpr std::string_view connection_in_use =
 /// unfinished, among its refusals of one in use.
 constexpr std::string_view unfinished_execute = "unfinished result from execute()";
 
+/// How DuckDB itself names one holding any other result left open, a relation's
+/// Arrow reader for one.
+constexpr std::string_view open_result = "connection has an open result";
+
 /// The run this thread is in: one a thread.
 struct RunState {
     bool inside = false;  ///< the thread holds the run's lock
@@ -469,8 +473,9 @@ bool take_reentered(const nb::python_error *error) {
     const auto message = [&] { return printable(nb::str(error->value())); };
     if (is("_duckdb", "ResourceInUseException")) {
         // The run's connection is busy or inside its query before DuckDB looks
-        // for a result left unfinished: that one is on another connection.
-        return !message().contains(unfinished_execute);
+        // for a result left open: that one is on another connection.
+        const std::string said = message();
+        return !said.contains(unfinished_execute) && !said.contains(open_result);
     }
     return is("sqlearn.errors", "SqlearnError") && message().starts_with(connection_in_use);
 }

@@ -311,6 +311,7 @@ nb::tuple hand_over(const nb::object &relation, const std::string &form, const n
             // Another run may have the connection: waited for.
             const RunLock reading;
             con = session().connection();
+            refuse_busy(nb::cast(con));
             room = room_of(con);
         }
         // Between the two turns: the user's own hook may run sqlearn, here or

@@ -257,10 +257,11 @@ private:
 /// Return, and forget, whether a call made on this thread while it runs
 /// sqlearn was refused since last asked: by `refuse_inside_run`, or, while
 /// its connection is marked, by duckdb-python (`ResourceInUseException`, but
-/// for one whose words say another connection's), or by sqlearn's own refusal
-/// of a busy connection (`refuse_busy`). DuckDB says "busy" alike of the
-/// run's connection and of another, so that one counts. An exception raised
-/// from any of them is its raiser's own, and does not. The GIL must be held.
+/// for one of a result left open, which is another connection's), or by
+/// sqlearn's own refusal of a busy connection (`refuse_busy`). DuckDB says
+/// "busy" alike of the run's connection and of another, so that one counts. An
+/// exception raised from any of them is its raiser's own, and does not. The GIL
+/// must be held.
 /// @param error What a step's method raised, or null when it returned.
 /// @return Whether it was.
 [[nodiscard]] bool take_reentered(const nanobind::python_error *error);

@@ -90,9 +90,9 @@ bool holds(const duckdb::LogicalType &decimal, const duckdb::LogicalType &other)
 
 /// Return the type that holds the values of both, as DuckDB's UNION ALL would
 /// give it but where that rounds what a narrower type holds exactly: a whole
-/// number or a DECIMAL beside a FLOAT, and two DECIMALs of more digits together
-/// than one has, are DOUBLE. A whole number beside a DOUBLE is DOUBLE as in
-/// DuckDB, the nearest one beyond 2^53.
+/// number (a BIGNUM among them) or a DECIMAL beside a FLOAT, and two DECIMALs
+/// of more digits together than one has, are DOUBLE. A whole number beside a
+/// DOUBLE is DOUBLE as in DuckDB, the nearest one beyond 2^53.
 /// @param context A connection, for its casts.
 /// @param earlier A column's type.
 /// @param later Another type.
@@ -122,9 +122,10 @@ std::optional<duckdb::LogicalType> common_type(duckdb::ClientContext &context,
         is_text(common)) {
         return std::nullopt;
     }
-    const bool rounds = common.id() == LogicalTypeId::DECIMAL
-                            ? !holds(common, earlier) || !holds(common, later)
-                            : common.id() == LogicalTypeId::FLOAT;
+    const bool rounds =
+        common.id() == LogicalTypeId::DECIMAL
+            ? !holds(common, earlier) || !holds(common, later)
+            : earlier.id() == LogicalTypeId::FLOAT || later.id() == LogicalTypeId::FLOAT;
     return rounds ? LogicalType::DOUBLE : common;
 }
 

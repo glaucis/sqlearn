@@ -298,6 +298,11 @@ TEST_CASE("a column widens to hold a later batch, the earlier rows kept", "[pred
         {"1.25::DECIMAL(20, 10)", "3::DECIMAL(29, 0)", "DOUBLE\n1.25\n3.0\n"},
         {"1.25::DECIMAL(10, 5)", "3::DECIMAL(38, 0)", "DOUBLE\n1.25\n3.0\n"},
         {"3::DECIMAL(38, 0)", "1.25::DECIMAL(10, 5)", "DOUBLE\n3.0\n1.25\n"},
+        // A BIGNUM holds whole numbers alone.
+        {"3::BIGNUM", "0.5::FLOAT", "DOUBLE\n3.0\n0.5\n"},
+        {"0.5::FLOAT", "3::BIGNUM", "DOUBLE\n0.5\n3.0\n"},
+        {"3::BIGNUM", "0.5::DOUBLE", "DOUBLE\n3.0\n0.5\n"},
+        {"3::BIGNUM", "4::BIGINT", "BIGNUM\n3\n4\n"},
         {"'a'", "'a text longer than twelve bytes'",
          "VARCHAR\na\na text longer than twelve bytes\n"},
         {"'a'::ENUM('a')", "'b'::ENUM('b', 'c')", "VARCHAR\na\nb\n"},
@@ -309,6 +314,27 @@ TEST_CASE("a column widens to hold a later batch, the earlier rows kept", "[pred
         f.append(kept, "SELECT " + one.earlier + " AS prediction", 0);
         f.append(kept, "SELECT " + one.later + " AS prediction", 1);
         CHECK(f.answers(kept) == one.kept);
+    }
+}
+
+TEST_CASE("three batches of three types are kept in the one that holds them all", "[predictions]") {
+    Fixture f;
+    // Each type in turn, the last in the first's place: the order they come in
+    // changes nothing.
+    const std::array<std::array<std::string, 3>, 3> orders{{
+        {"7::TINYINT", "16777217::BIGINT", "0.5::FLOAT"},
+        {"16777217::BIGINT", "0.5::FLOAT", "7::TINYINT"},
+        {"0.5::FLOAT", "7::TINYINT", "16777217::BIGINT"},
+    }};
+    for (const auto &order : orders) {
+        INFO(order.front() << " first");
+        Predictions kept(*f.db.instance, method);
+        std::string values;
+        for (std::size_t at = 0; at < order.size(); ++at) {
+            f.append(kept, "SELECT " + order.at(at) + " AS prediction", at);
+            values += shown(f.con, "SELECT CAST(" + order.at(at) + " AS DOUBLE)");
+        }
+        CHECK(f.answers(kept) == "DOUBLE\n" + values);
     }
 }
 
