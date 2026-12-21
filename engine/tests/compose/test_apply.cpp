@@ -1079,9 +1079,11 @@ TEST_CASE("an aggregate or a marker deep inside a step's output is refused", "[c
         (void)sq::compose::apply_chain(con, input, marker, none);
         FAIL("the marker was not refused");
     } catch (const sq::core::Error &error) {
-        CHECK(std::string(error.what())
-                  .starts_with("broken (step 1) applies __sqlearn_std, a marker only a learned "
-                               "value holds"));
+        CHECK(std::string(error.what()) ==
+              "broken (step 1) applies __sqlearn_std, a marker only a learned value holds");
+        CHECK(error.why() == "a marker stands for a value learned from the whole column; "
+                             "to_apply reads it through learned, never builds it");
+        CHECK(error.fix() == sq::core::report_line());
     }
 }
 

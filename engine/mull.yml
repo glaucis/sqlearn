@@ -219,8 +219,6 @@ survivors:
     reason: equivalent; Mull begins this maximum at 1, and every stage counted is of depth 1 or more (the input 1, any other one more than a stage it reads), so the maximum is the same
   - mutant: src/compose/levels.cpp:143:9:cxx_replace_scalar_call_zr
     reason: equivalent; a quantile's q and method are walked as children too, and refuse has already refused either when it holds a window, a marker or an aggregate (holds_aggregate, the same children by the same iterator), so no node under them is counted, placed or changed, whatever their size
-  - mutant: src/compose/levels.cpp:163:27:cxx_lt_to_le
-    reason: equivalent; level makes one level more than asked, an empty one, which add, passes and fold skip (no sort, mode, passes or plain aggregate), so no stage of it is built, read or reported; its stage names join rows_ alone, which a reference matches only when it names a stage of that level, which sqlearn writes only once the level holds a value (and then it is made either way); a user's tree naming one of sqlearn's own stages of a level not built is refused by DuckDB either way, a table it cannot find
   - mutant: src/compose/levels.cpp:201:18:cxx_init_const
     reason: equivalent; found is assigned on every way through the lookup that returns, and read only after it, so its first value is never read
   - mutant: src/compose/levels.cpp:538:19:cxx_replace_scalar_call_nz

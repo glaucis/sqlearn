@@ -663,6 +663,24 @@ TEST_CASE("a marker qualified by a catalogue or a schema is left to DuckDB's bin
     }
 }
 
+TEST_CASE("a reference to a level's stage sqlearn has not built is left to DuckDB's binder",
+          "[compose][levels]") {
+    // Only the levels a value needs are made, so a column qualified by the
+    // name of a level not made (level 2, where the values reach level 1) is
+    // a user's own column: DuckDB refuses it as a table it cannot find in the
+    // query, never as a stage sqlearn joined and did not build.
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Spread step({{"odd", [](const Field &x) {
+                            (void)x;
+                            return sq::expr::parse("max(x - favg(x + l01_spread_l2_plain.p0))");
+                        }}});
+    const std::string message = refusal(con, four, step);
+    INFO(message);
+    CHECK(message.starts_with(
+        "spread (step 1) builds SQL that DuckDB refuses. Why: DuckDB says: Binder Error: "));
+}
+
 TEST_CASE("a marker inside the target-statistics marker or a quantile's q is an aggregate there",
           "[compose][levels]") {
     duckdb::DuckDB db(nullptr);
@@ -674,7 +692,7 @@ TEST_CASE("a marker inside the target-statistics marker or a quantile's q is an 
                          }}});
     const std::string inside = refusal(con, four, stats);
     INFO(inside);
-    CHECK(inside.find("an aggregate inside __sqlearn_target_stats") != std::string::npos);
+    CHECK(inside.starts_with("spread (step 1) learns an aggregate inside __sqlearn_target_stats."));
 
     const Spread quantile({{"odd", [](const Field &x) {
                                 std::vector<sq::expr::Tree> args;
