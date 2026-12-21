@@ -134,6 +134,14 @@ template <typename Refused, typename Work> std::string refusal(const Work &work)
     return {};
 }
 
+/// Return a folder of the test's own, not made.
+std::filesystem::path temporary(const char *name) {
+    const char *given = std::getenv("TEST_TMPDIR"); // NOLINT(concurrency-mt-unsafe)
+    return (given != nullptr ? std::filesystem::path(given)
+                             : std::filesystem::temp_directory_path()) /
+           name;
+}
+
 /// Collections the test's connections read by name, as duckdb-python's source
 /// registry gives them.
 struct Registered : duckdb::ReplacementScanData {
@@ -276,8 +284,20 @@ TEST_CASE("a column widens to hold a later batch, the earlier rows kept", "[pred
          "TIMESTAMP\n2026-12-21 00:00:00\n2026-12-21 10:11:12.123456\n"},
         {"TIMESTAMP '2026-12-21 10:11:12.123456'", "TIMESTAMP_NS '2026-12-21 10:11:12.123456789'",
          "TIMESTAMP_NS\n2026-12-21 10:11:12.123456\n2026-12-21 10:11:12.123456789\n"},
-        {"TIMESTAMP '2026-12-21 10:11:12'", "TIMESTAMPTZ '2026-12-21 12:00:00+02'",
-         "TIMESTAMP WITH TIME ZONE\n2026-12-21 10:11:12+00\n2026-12-21 10:00:00+00\n"},
+        // Past 2^24 a FLOAT holds no whole number exactly.
+        {"16777217::BIGINT", "0.5::FLOAT", "DOUBLE\n16777217.0\n0.5\n"},
+        {"0.5::FLOAT", "16777217::BIGINT", "DOUBLE\n0.5\n16777217.0\n"},
+        {"7::TINYINT", "0.5::FLOAT", "DOUBLE\n7.0\n0.5\n"},
+        {"16777217.5::DECIMAL(9, 1)", "0.5::FLOAT", "DOUBLE\n16777217.5\n0.5\n"},
+        {"0.5::FLOAT", "16777217.5::DECIMAL(9, 1)", "DOUBLE\n0.5\n16777217.5\n"},
+        {"true", "0.5::FLOAT", "FLOAT\n1.0\n0.5\n"},
+        {"0.5::FLOAT", "true", "FLOAT\n0.5\n1.0\n"},
+        // 28 whole digits and 10 more fit a DECIMAL; 29 and 10 do not.
+        {"1.25::DECIMAL(20, 10)", "3::DECIMAL(28, 0)",
+         "DECIMAL(38,10)\n1.2500000000\n3.0000000000\n"},
+        {"1.25::DECIMAL(20, 10)", "3::DECIMAL(29, 0)", "DOUBLE\n1.25\n3.0\n"},
+        {"1.25::DECIMAL(10, 5)", "3::DECIMAL(38, 0)", "DOUBLE\n1.25\n3.0\n"},
+        {"3::DECIMAL(38, 0)", "1.25::DECIMAL(10, 5)", "DOUBLE\n3.0\n1.25\n"},
         {"'a'", "'a text longer than twelve bytes'",
          "VARCHAR\na\na text longer than twelve bytes\n"},
         {"'a'::ENUM('a')", "'b'::ENUM('b', 'c')", "VARCHAR\na\nb\n"},
@@ -322,7 +342,18 @@ TEST_CASE("predictions that share no type but text are refused, naming both", "[
              {"'a'", "0.5::DOUBLE", "VARCHAR for earlier rows and DOUBLE"},
              {"true", "'a'", "BOOLEAN for earlier rows and VARCHAR"},
              {"DATE '2026-12-21'", "'a'", "DATE for earlier rows and VARCHAR"},
-             {"DATE '2026-12-21'", "1::BIGINT", "DATE for earlier rows and BIGINT"}}) {
+             {"DATE '2026-12-21'", "1::BIGINT", "DATE for earlier rows and BIGINT"},
+             // A zone given to a time without one would move it.
+             {"TIMESTAMP '2026-12-21 10:11:12'", "TIMESTAMPTZ '2026-12-21 12:00:00+02'",
+              "TIMESTAMP for earlier rows and TIMESTAMP WITH TIME ZONE"},
+             {"TIMESTAMPTZ '2026-12-21 12:00:00+02'", "TIMESTAMP '2026-12-21 10:11:12'",
+              "TIMESTAMP WITH TIME ZONE for earlier rows and TIMESTAMP"},
+             {"TIMESTAMP_NS '2026-12-21 10:11:12'", "TIMESTAMPTZ '2026-12-21 12:00:00+02'",
+              "TIMESTAMP_NS for earlier rows and TIMESTAMP WITH TIME ZONE"},
+             {"DATE '2026-12-21'", "TIMESTAMPTZ '2026-12-21 12:00:00+02'",
+              "DATE for earlier rows and TIMESTAMP WITH TIME ZONE"},
+             {"TIME '10:11:12'", "TIMETZ '12:00:00+02'",
+              "TIME for earlier rows and TIME WITH TIME ZONE"}}) {
         for (const std::string old : {"false", "true"}) {
             run(f.con, "SET GLOBAL old_implicit_casting = " + old);
             INFO(earlier << " then " << later << ", old casts " << old);
@@ -388,6 +419,7 @@ TEST_CASE("a batch that fails leaves no table, and nothing is kept after it", "[
               "DuckDB could not keep what LogisticRegression.predict returned.");
         CHECK_FALSE(error.why().empty());
         CHECK_FALSE(error.why().contains('\n'));
+        CHECK(error.fix() == "make the model return one kind of value, one DuckDB can hold.");
     }
     CHECK(f.tables() == 0);
     CHECK_FALSE(kept.connection().HasActiveTransaction());
@@ -402,6 +434,63 @@ TEST_CASE("a batch that fails leaves no table, and nothing is kept after it", "[
                                  "prediction FROM range(100000) t(i))",
                                  Names{"prediction"}),
                     UserError);
+    CHECK(f.tables() == 0);
+}
+
+TEST_CASE("a failure that is not the model's does not blame it", "[predictions]") {
+    const std::string fix = "mend what DuckDB names, then predict again.";
+    Fixture f;
+    const auto folder = temporary("sqlearn_predictions_attach");
+    std::filesystem::create_directories(folder);
+    const auto file = (folder / "taken.db").string();
+    run(f.con, "ATTACH '" + file + "' AS made");
+    run(f.con, "DETACH made");
+    // The user has a database of the private one's name, read-only.
+    run(f.con, "ATTACH '" + file + "' AS __sqlearn_feed (READ_ONLY)");
+    try {
+        const Predictions kept(*f.db.instance, method);
+        FAIL("the database was attached");
+    } catch (const UserError &error) {
+        CHECK(std::string(error.what()) ==
+              "DuckDB could not keep what LogisticRegression.predict returned.");
+        CHECK(error.fix() == fix);
+    }
+    run(f.con, "DETACH __sqlearn_feed");
+    // The answers' source fails by itself.
+    Predictions kept(*f.db.instance, method);
+    const auto rows = f.held("SELECT 1::BIGINT, 1::BIGINT");
+    try {
+        kept.append(*rows, "(SELECT error('x')::BIGINT AS prediction)", Names{"prediction"});
+        FAIL("the batch was kept");
+    } catch (const UserError &error) {
+        CHECK(error.fix() == fix);
+    }
+}
+
+TEST_CASE("predictions with no memory or disk left for them are refused as such", "[predictions]") {
+    Fixture f;
+    run(f.con, "SET threads = 1");
+    run(f.con, "SET temp_directory = ''");
+    Predictions kept(*f.db.instance, method);
+    constexpr std::size_t count = 400'000;
+    const auto rows = f.held(std::format("SELECT i, i FROM range({}) t(i)", count));
+    run(f.con, "SET memory_limit = '16MB'");
+    try {
+        kept.append(*rows,
+                    std::format("(SELECT md5(i::VARCHAR) || md5((i + 1)::VARCHAR) AS prediction "
+                                "FROM range({}) t(i))",
+                                count),
+                    Names{"prediction"});
+        FAIL("the batch was kept");
+    } catch (const UserError &error) {
+        CHECK(std::string(error.what()) ==
+              "DuckDB ran out of memory while keeping what LogisticRegression.predict returned.");
+        CHECK(error.why() == "DuckDB's memory_limit, or the disk space it may spill to, is too "
+                             "small for the predictions.");
+        CHECK(error.fix().starts_with("give DuckDB more memory with sq.set_config(memory=...), or "
+                                      "predict fewer rows at a time. DuckDB says: "));
+        CHECK_FALSE(error.fix().contains('\n'));
+    }
     CHECK(f.tables() == 0);
 }
 
@@ -562,10 +651,7 @@ TEST_CASE("predictions larger than DuckDB's memory spill", "[predictions]") {
     constexpr std::int64_t spilled = 30'000'000;
     const Names outputs{"prediction", "__sqlearn_proba_1"};
     Fixture f;
-    const char *given = std::getenv("TEST_TMPDIR"); // NOLINT(concurrency-mt-unsafe)
-    const auto folder =
-        (given != nullptr ? std::filesystem::path(given) : std::filesystem::temp_directory_path()) /
-        "sqlearn_predictions_spill";
+    const auto folder = temporary("sqlearn_predictions_spill");
     run(f.con, "SET threads = 2");
     run(f.con, "SET temp_directory = '" + folder.string() + "'");
     run(f.con, "SET max_temp_directory_size = '1GB'");

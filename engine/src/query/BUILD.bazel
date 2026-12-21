@@ -1,10 +1,11 @@
 # The query library: what the session's estimate and the hand-over's matrix
 # share (query.cpp): a failure of DuckDB's told by whose it is, a query's columns
-# read without running it, and a column found by name. No Python in it. Compiled by Bazel file by file
-# against DuckDB's headers, apart from DuckDB's libraries, as the feed library
-# is (engine/src/feed); it is tried through its two users' test programs
-# (//engine/tests/feed:feed_test, //engine/tests/session:session_test), which
-# link it. Its tests:
+# read without running it, and a column found by name; the compositor takes the
+# first line of DuckDB's message from it. No Python in it. Compiled by Bazel
+# file by file against DuckDB's headers, apart from DuckDB's libraries, as the
+# feed library is (engine/src/feed); it is tried through its two users' test
+# programs (//engine/tests/feed:feed_test,
+# //engine/tests/session:session_test), which link it.  Its tests:
 #   tools/bin/bazel test //engine/src/query:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -36,6 +37,7 @@ cc_library(
     tags = ["manual"],
     visibility = [
         "//engine/src/bindings:__pkg__",
+        "//engine/src/compose:__pkg__",
         "//engine/src/feed:__pkg__",
         "//engine/src/session:__pkg__",
     ],

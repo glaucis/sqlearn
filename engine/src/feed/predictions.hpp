@@ -63,22 +63,28 @@ public:
     /// view's that groups its rows) is the caller's to give it.
     ///
     /// A column whose rows so far are of a narrower type is widened, as DuckDB's
-    /// UNION ALL would; one of missing values alone, in the table or in the
-    /// batch, fits any type. An ENUM is kept as text. Whole numbers beyond 2^53
-    /// become the nearest DOUBLE when fractions come, as in DuckDB.
+    /// UNION ALL would, to DOUBLE where that would round them to a FLOAT or a
+    /// shorter DECIMAL; one of missing values alone, in the table or in the
+    /// batch, fits any type. An ENUM is kept as text. A DOUBLE holds a whole
+    /// number, or a DECIMAL, to the nearest it has: whole numbers exactly up to
+    /// 2^53.
     /// @param rows The batch's rows: the caller's row number, then a BIGINT that
     ///        counts them in the answers' order. Only read.
     /// @param source The answers, as SQL names them after FROM, quoted where it
     ///        must be; a table or a view, read more than once.
     /// @param outputs The answers' columns, the same for every batch.
     /// @throws core::UserError When a column's values share no type but text with
-    ///         the earlier ones', or DuckDB cannot convert or keep them, or runs
+    ///         the earlier ones', times with a zone and without among them, or
+    ///         DuckDB cannot convert or keep them, or runs
     ///         out of memory or disk.
     /// @throws core::Error When there is not one answer a row, or DuckDB fails
     ///         with an internal error.
     /// @throws core::PreconditionError After a failure, which drops the table,
     ///         or after `release`.
-    /// @throws duckdb::InterruptException When its connection is interrupted.
+    /// @throws duckdb::InterruptException When its connection is interrupted,
+    ///         but not always: DuckDB forgets an interrupt when a statement
+    ///         starts, and this runs several, so it may end as if none came. A
+    ///         caller asks for the user's own interrupt after each batch.
     void append(duckdb::ColumnDataCollection &rows, std::string_view source,
                 std::span<const std::string> outputs);
 
@@ -115,10 +121,6 @@ private:
 
     /// Make a column wide enough for a batch's values.
     void widen(const std::string &output, Kept &kept, const Answers &answers);
-
-    /// Return the type that holds both, or refuse.
-    [[nodiscard]] duckdb::LogicalType common_type(const duckdb::LogicalType &earlier,
-                                                  const duckdb::LogicalType &later);
 
     /// Run a statement of its own.
     duckdb::unique_ptr<duckdb::QueryResult> run(const std::string &sql);

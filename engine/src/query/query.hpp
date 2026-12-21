@@ -1,8 +1,9 @@
 /// @file
 /// What the hand-over's two users of a query share (spec §4 of
-/// docs/specs/native-engine-g4-hand-overs.md): the session's estimate and the
-/// matrix of `feed` both look columns up in the bound query by the same rule,
-/// and both tell a failure of DuckDB's by whose it is by the same rule.
+/// docs/specs/native-engine-g4-hand-overs.md): the session's estimate and
+/// `feed` both look columns up in the bound query by the same rule, and both
+/// tell a failure of DuckDB's by whose it is by the same rule. The compositor
+/// takes the first line of DuckDB's message from here too.
 #pragma once
 
 #include "duckdb/common/error_data.hpp"
@@ -29,6 +30,40 @@ inline constexpr std::array<std::string_view, 3> memory_fixes{
     "hand over fewer rows or columns",
     "use feed=\"stream\" on a model with partial_fit",
 };
+
+/// The words of a refusal that say what DuckDB was doing.
+struct Doing {
+    /// After "while": `reading the data for the model`.
+    std::string_view doing;
+    /// Why it ran out of memory, a sentence.
+    std::string_view too_small;
+};
+
+/// What the hand-over's queries do.
+inline constexpr Doing reading{
+    .doing = "reading the data for the model",
+    .too_small = "DuckDB's memory_limit is too small for the data and the query that makes it.",
+};
+
+/// Return the first line of DuckDB's error: an internal one carries a stack
+/// trace after it, one of memory pages of advice, and one of the data a piece
+/// of the query.
+/// @param error DuckDB's error.
+/// @return Its first line.
+[[nodiscard]] std::string first_line(const duckdb::ErrorData &error);
+
+/// Raise what DuckDB failed with when it is not the data's: the user's
+/// interrupt, too little memory, or a bug. Any other error is the caller's to
+/// raise.
+/// @param error DuckDB's error.
+/// @param fixes What the user may do when DuckDB ran out of memory, at least
+///        one.
+/// @param words What DuckDB was doing.
+/// @throws duckdb::InterruptException When it is an interrupt.
+/// @throws core::Error When it is DuckDB's internal error.
+/// @throws core::UserError When DuckDB ran out of memory.
+void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std::string_view> fixes,
+                            const Doing &words = reading);
 
 /// Raise what DuckDB failed with as whose it is: the user's interrupt, too
 /// little memory, a bug, or the data's.

@@ -38,10 +38,12 @@
 #include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -57,10 +59,73 @@ std::string quoted(std::string_view name) {
     return duckdb::SQLIdentifier::ToString(std::string(name));
 }
 
-/// Return the first line of DuckDB's error, without its advice or stack trace.
-std::string first_line(const duckdb::ErrorData &error) {
-    const std::string &message = error.Message();
-    return message.substr(0, message.find('\n'));
+/// What the user may do when the predictions do not fit.
+constexpr std::array<std::string_view, 2> room_fixes{
+    "give DuckDB more memory with sq.set_config(memory=...)", "predict fewer rows at a time"};
+
+/// Say whether a type is text.
+bool is_text(const duckdb::LogicalType &type) {
+    return type.id() == duckdb::LogicalTypeId::VARCHAR;
+}
+
+/// Say whether a type is a time with a zone.
+bool has_zone(const duckdb::LogicalType &type) {
+    using enum duckdb::LogicalTypeId;
+    return type.id() == TIMESTAMP_TZ || type.id() == TIMESTAMP_TZ_NS || type.id() == TIME_TZ;
+}
+
+/// Say whether a DECIMAL holds every value of another type. A whole number
+/// that does not fit is refused by DuckDB itself, so only the digits of
+/// another DECIMAL, which it would round, are counted.
+bool holds(const duckdb::LogicalType &decimal, const duckdb::LogicalType &other) {
+    using duckdb::DecimalType;
+    if (other.id() != duckdb::LogicalTypeId::DECIMAL) {
+        return true;
+    }
+    const int scale = DecimalType::GetScale(decimal);
+    const int other_scale = DecimalType::GetScale(other);
+    return scale >= other_scale &&
+           DecimalType::GetWidth(decimal) - scale >= DecimalType::GetWidth(other) - other_scale;
+}
+
+/// Return the type that holds the values of both, as DuckDB's UNION ALL would
+/// give it but where that rounds what a narrower type holds exactly: a whole
+/// number or a DECIMAL beside a FLOAT, and two DECIMALs of more digits together
+/// than one has, are DOUBLE. A whole number beside a DOUBLE is DOUBLE as in
+/// DuckDB, the nearest one beyond 2^53.
+/// @param context A connection, for its casts.
+/// @param earlier A column's type.
+/// @param later Another type.
+/// @return The type; none when they share none but text, or when one is a time
+///         with a zone and the other is not: a zone given to a time moves it.
+std::optional<duckdb::LogicalType> common_type(duckdb::ClientContext &context,
+                                               const duckdb::LogicalType &earlier,
+                                               const duckdb::LogicalType &later) {
+    using duckdb::LogicalType;
+    using duckdb::LogicalTypeId;
+    if (is_text(earlier) != is_text(later) || has_zone(earlier) != has_zone(later)) {
+        return std::nullopt;
+    }
+    if (is_text(earlier)) {
+        return earlier;
+    }
+    if (earlier.id() == LogicalTypeId::BOOLEAN && later.IsNumeric()) {
+        return later;
+    }
+    if (later.id() == LogicalTypeId::BOOLEAN && earlier.IsNumeric()) {
+        return earlier;
+    }
+    // Unchecked: not by the user's `old_implicit_casting`, which finds text for
+    // any two types.
+    LogicalType common;
+    if (!LogicalType::TryGetMaxLogicalTypeUnchecked(context, earlier, later, common) ||
+        is_text(common)) {
+        return std::nullopt;
+    }
+    const bool rounds = common.id() == LogicalTypeId::DECIMAL
+                            ? !holds(common, earlier) || !holds(common, later)
+                            : common.id() == LogicalTypeId::FLOAT;
+    return rounds ? LogicalType::DOUBLE : common;
 }
 
 /// Return the count in a column of a result's one row.
@@ -206,7 +271,17 @@ void Predictions::widen(const std::string &output, Kept &kept, const Answers &an
     if (answers.type == kept.type) {
         return;
     }
-    const auto type = only_missing ? answers.type : common_type(kept.type, answers.type);
+    const auto found = only_missing ? std::optional(answers.type)
+                                    : common_type(*con_.context, kept.type, answers.type);
+    if (!found) {
+        throw core::UserError(
+            std::format("{} returned {} for earlier rows and {} for later ones, which share no "
+                        "type but text.",
+                        method_, kept.type.ToString(), answers.type.ToString()),
+            "the predictions of every batch are kept in one column, which has one type.",
+            "make the model return one kind of value.");
+    }
+    const duckdb::LogicalType &type = *found;
     if (type == kept.type) {
         return;
     }
@@ -217,38 +292,6 @@ void Predictions::widen(const std::string &output, Kept &kept, const Answers &an
     }
     run(sql);
     kept.type = type;
-}
-
-duckdb::LogicalType Predictions::common_type(const duckdb::LogicalType &earlier,
-                                             const duckdb::LogicalType &later) {
-    using duckdb::LogicalTypeId;
-    const bool was_text = earlier.id() == LogicalTypeId::VARCHAR;
-    const bool is_text = later.id() == LogicalTypeId::VARCHAR;
-    if (was_text && is_text) {
-        return earlier;
-    }
-    duckdb::LogicalType common = earlier;
-    bool found = was_text == is_text;
-    if (found) {
-        if (earlier.id() == LogicalTypeId::BOOLEAN && later.IsNumeric()) {
-            common = later;
-        } else if (later.id() != LogicalTypeId::BOOLEAN || !earlier.IsNumeric()) {
-            // Unchecked: not by the user's `old_implicit_casting`, which finds
-            // text for any two types.
-            found = duckdb::LogicalType::TryGetMaxLogicalTypeUnchecked(*con_.context, earlier,
-                                                                       later, common) &&
-                    common.id() != LogicalTypeId::VARCHAR;
-        }
-    }
-    if (!found) {
-        throw core::UserError(
-            std::format("{} returned {} for earlier rows and {} for later ones, which share no "
-                        "type but text.",
-                        method_, earlier.ToString(), later.ToString()),
-            "the predictions of every batch are kept in one column, which has one type.",
-            "make the model return one kind of value.");
-    }
-    return common;
 }
 
 duckdb::unique_ptr<duckdb::QueryResult> Predictions::run(const std::string &sql) {
@@ -269,30 +312,18 @@ Predictions::run(duckdb::unique_ptr<duckdb::SQLStatement> statement) {
 }
 
 void Predictions::fail(const duckdb::ErrorData &error) const {
-    if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
-        throw duckdb::InterruptException();
-    }
-    const std::string said = first_line(error);
-    if (error.Type() == duckdb::ExceptionType::INTERNAL) {
-        throw core::Error(
-            std::format("DuckDB failed with an internal error while keeping what {} returned",
-                        method_),
-            std::format("a bug in DuckDB or in sqlearn, not a mistake in your code. DuckDB says: "
-                        "{}",
-                        said),
-            core::report_line() + " with this message");
-    }
-    if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
-        throw core::UserError(
-            std::format("DuckDB ran out of memory while keeping what {} returned.", method_),
-            "DuckDB's memory_limit, or the disk space it may spill to, is too small for the "
-            "predictions.",
-            std::format("give DuckDB more memory with sq.set_config(memory=...), or predict fewer "
-                        "rows at a time. DuckDB says: {}",
-                        said));
-    }
-    throw core::UserError(std::format("DuckDB could not keep what {} returned.", method_), said,
-                          "make the model return one kind of value, one DuckDB can hold.");
+    const std::string doing = std::format("keeping what {} returned", method_);
+    query::refuse_apart_from_data(error, room_fixes,
+                                  {.doing = doing,
+                                   .too_small =
+                                       "DuckDB's memory_limit, or the disk space it may spill to, "
+                                       "is too small for the predictions."});
+    using enum duckdb::ExceptionType;
+    const bool converting = error.Type() == CONVERSION || error.Type() == OUT_OF_RANGE;
+    throw core::UserError(
+        std::format("DuckDB could not keep what {} returned.", method_), query::first_line(error),
+        converting ? "make the model return one kind of value, one DuckDB can hold."
+                   : "mend what DuckDB names, then predict again.");
 }
 
 void Predictions::abandon() noexcept {

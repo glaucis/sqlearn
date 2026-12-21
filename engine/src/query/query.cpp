@@ -33,15 +33,6 @@ namespace sq::query {
 
 namespace {
 
-/// Return the first line of DuckDB's error: an internal one carries a stack
-/// trace after it, and one of memory pages of advice.
-/// @param error DuckDB's error.
-/// @return Its first line.
-std::string first_line(const duckdb::ErrorData &error) {
-    const std::string &message = error.Message();
-    return message.substr(0, message.find('\n'));
-}
-
 /// Write what may be done as a list: `a`, `a, or b`, `a, b, or c`.
 /// @param fixes Each thing.
 /// @return The list.
@@ -77,6 +68,11 @@ duckdb::unique_ptr<duckdb::PreparedStatement> bound_query(duckdb::Connection &co
 
 } // namespace
 
+std::string first_line(const duckdb::ErrorData &error) {
+    const std::string &message = error.Message();
+    return message.substr(0, message.find('\n'));
+}
+
 void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error, std::string what,
             std::span<const std::string_view> fixes) {
     if (error.Type() != duckdb::ExceptionType::INTERRUPT) {
@@ -85,25 +81,29 @@ void refuse(duckdb::ClientContext &context, const duckdb::ErrorData &error, std:
     refuse(error, std::move(what), fixes);
 }
 
-void refuse(const duckdb::ErrorData &error, std::string what,
-            std::span<const std::string_view> fixes) {
+void refuse_apart_from_data(const duckdb::ErrorData &error, std::span<const std::string_view> fixes,
+                            const Doing &words) {
     if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
         throw duckdb::InterruptException();
     }
     if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
-        throw core::UserError(
-            "DuckDB ran out of memory while reading the data for the model.",
-            "DuckDB's memory_limit is too small for the data and the query that makes it.",
-            std::format("{}. DuckDB says: {}", either(fixes), first_line(error)));
+        throw core::UserError(std::format("DuckDB ran out of memory while {}.", words.doing),
+                              std::string(words.too_small),
+                              std::format("{}. DuckDB says: {}", either(fixes), first_line(error)));
     }
     if (error.Type() == duckdb::ExceptionType::INTERNAL) {
         throw core::Error(
-            "DuckDB failed with an internal error while reading the data for the model",
+            std::format("DuckDB failed with an internal error while {}", words.doing),
             std::format("a bug in DuckDB or in sqlearn, not a mistake in your code. DuckDB says: "
                         "{}",
                         first_line(error)),
             core::report_line() + " with this message");
     }
+}
+
+void refuse(const duckdb::ErrorData &error, std::string what,
+            std::span<const std::string_view> fixes) {
+    refuse_apart_from_data(error, fixes);
     throw core::UserError(
         std::move(what), error.Message(),
         "check the columns asked for, the data, and the query, view or file it comes from.");

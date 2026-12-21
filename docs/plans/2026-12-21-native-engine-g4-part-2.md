@@ -205,7 +205,10 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
   std::string_view source, std::span<const std::string> outputs)` (the batch's
   answers as a table DuckDB can read, beside its row numbers, by position);
   `const std::string &table() const`, quoted; `outputs() const`; its destructor
-  drops the table unless `release()` gave it away.
+  drops the table unless `release()` gave it away. As built: the rows are not
+  const, as DuckDB's own reference to a collection is not; `release()` returns
+  `std::unique_ptr<FeedTable>`, the table's hold; `duckdb::Connection
+  &connection()` is its own connection, to interrupt an `append`.
 - `inline constexpr std::string_view prediction = "prediction";` and
   `proba_prefix = "__sqlearn_proba_";`.
 
@@ -217,7 +220,11 @@ The rules are ADR 0041's and spec §4.3's; `old_python/src/sqlearn/_feed.py`,
   the table is gone after a failure and after the object; two at once do not
   meet; the size of a table larger than `memory_limit` spills.
 - [x] **Step 2:** run → fails to build.
-- [x] **Step 3: Implement**, by the old `_widen`'s rule.
+- [x] **Step 3: Implement**, by the old `_widen`'s rule, but where DuckDB's
+      common type rounds kept rows (a FLOAT, a shorter DECIMAL), which is
+      DOUBLE, and a time with a zone beside one without, which is refused. As
+      done: the implementation came before the tests, which deliberate breakages
+      then proved; the fix round's tests came first.
 - [x] **Step 4:** run → PASS, the sanitized twin included.
 - [x] **Step 5: Commit** `feat: predictions kept in DuckDB (#82)`.
 

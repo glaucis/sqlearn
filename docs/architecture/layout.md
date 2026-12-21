@@ -48,7 +48,9 @@ sqlearn/
                          no DuckDB, on every place); query/ (what
                          the session's estimate and feed/ share
                          about a bound query: whose failure it is, a
-                         column by name); session/ (sizes and the
+                         column by name; compose/ takes the first
+                         line of DuckDB's message from it); session/
+                         (sizes and the
                          memory limit as DuckDB reads them, no group
                          either); step/ (the step contract and the
                          learned values, no group either); compose/
