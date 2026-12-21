@@ -89,6 +89,17 @@ TEST_CASE("a text value counts 64 bytes and its length", "[memory]") {
     CHECK(estimate(0, 3, {}, false) == 0);
 }
 
+TEST_CASE("a column held once is 8 bytes a value, with no copy and no mask", "[memory]") {
+    CHECK(estimate(1000, 0, {}, true, 2) == 1000 * 2 * 8);
+    CHECK(estimate(1000, 0, {}, false, 2) == 1000 * 2 * 8);
+    // Beside a column counted twice with its mask: 8 + (16 + 1) a row.
+    CHECK(estimate(1000, 1, {}, true, 1) == 1000 * (8 + 17));
+    // Beside text: 8 once, and the text's 64 + 4 twice with its mask byte.
+    CHECK(estimate(1, 0, {{four}}, true, 1) == 8 + 2 * (64 + 4) + 1);
+    CHECK(estimate(0, 0, {}, true, 3) == 0);
+    CHECK(estimate(5, 0, {}, true, 0) == 0);
+}
+
 TEST_CASE("an estimate past what a uint64_t holds is the most it holds", "[memory]") {
     constexpr auto most = std::numeric_limits<std::uint64_t>::max();
     CHECK(estimate(most, 3, {}, false) == most);
@@ -96,6 +107,7 @@ TEST_CASE("an estimate past what a uint64_t holds is the most it holds", "[memor
     CHECK(estimate(1ULL << 62U, 1, {}, false) == most);
     // Just under the limit is not saturated.
     CHECK(estimate(1ULL << 59U, 1, {}, false) == (1ULL << 59U) * 16);
+    CHECK(estimate(most, 0, {}, true, 1) == most);
 }
 
 TEST_CASE("sizes are written in megabytes of powers of 1000", "[memory]") {

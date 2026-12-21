@@ -96,16 +96,21 @@ inline constexpr std::uint64_t unlimited = 1ULL << 60U;
 /// Estimate the bytes a fetch holds at its peak, erring towards refusing:
 /// each value counts twice (DuckDB's result and the form built from it); a
 /// number is 8 bytes, a text value 64 plus its column's average length; a
-/// masked form (numpy, the stream) adds a byte a value, NULL or not.
+/// masked form (numpy, the stream) adds a byte a value, NULL or not. A column
+/// held `once` is the exception: the numpy matrix is written straight from
+/// DuckDB's chunks, so its values are 8 bytes each, one copy, no mask.
 /// @param rows The number of rows.
-/// @param numbers The number of columns held as numbers.
+/// @param numbers The number of columns held as numbers, counted twice.
 /// @param text_averages The average length of each column held as text.
 /// @param masked Whether the form holds a mask.
+/// @param once The number of columns held as numbers, counted once, no mask;
+///        none unless said.
 /// @return The estimate, rounded as the old Python rounded it (`rows * per_row +
 ///         0.999999`, truncated), the most a uint64_t holds when it is more; 0
 ///         for no column.
 [[nodiscard]] std::uint64_t estimate(std::uint64_t rows, std::size_t numbers,
-                                     std::span<const double> text_averages, bool masked);
+                                     std::span<const double> text_averages, bool masked,
+                                     std::size_t once = 0);
 
 /// Refuse a fetch that would not fit in memory: swapping is never the
 /// fallback.

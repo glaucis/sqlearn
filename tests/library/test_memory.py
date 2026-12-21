@@ -28,7 +28,7 @@ def relation(sql):
     return engine._connection().sql(sql)
 
 
-def estimate(sql, columns, feed):
+def estimate(sql, columns, feed, aside=()):
     """Return the estimate of a fetch of `columns` of the query `sql`.
 
     Only the check is public: it refuses over the allowance, which is half the
@@ -46,7 +46,7 @@ def estimate(sql, columns, feed):
             middle = (low + high) // 2
             sq.set_config(connection=con, memory=max(middle * 2, 1))
             try:
-                engine._memory_check(rel, columns, feed)
+                engine._memory_check(rel, columns, feed, list(aside))
             except SqlearnError:
                 low = middle + 1
             else:
@@ -134,7 +134,7 @@ def test_the_estimate_counts_a_number_twice_over():
     """A number is 8 bytes, counted twice: the fetch's peak holds two copies."""
     sql = "SELECT i::DOUBLE AS a, i AS b FROM range(1000) t(i)"
     assert estimate(sql, ["a", "b"], "pandas") == 1000 * 2 * 16
-    assert estimate(sql, ["a", "b"], "numpy") == 1000 * 2 * (16 + 1)
+    assert estimate(sql, ["a", "b"], "numpy") == 1000 * 2 * 8
 
 
 def test_the_estimate_counts_text_by_its_average_length():
@@ -159,12 +159,27 @@ def test_the_estimate_of_no_columns_or_no_rows_is_zero():
     assert estimate(sql, [], "numpy") == 0
 
 
-def test_the_estimate_counts_a_flat_mask_byte_for_numpy_and_the_stream():
-    """numpy and the stream count one byte a value for a mask, NULL or not."""
+def test_the_estimate_counts_a_numpy_feature_once_and_a_target_with_a_mask_byte():
+    """The matrix holds a feature once, 8 bytes, NULL or not; a column set aside
+    is counted twice with a mask byte, as the other forms count every column."""
     sql = "SELECT * FROM (VALUES (1.0, 1.0), (NULL, 2.0), (3.0, 3.0)) v(a, b)"
     for feed in ("numpy", "stream"):
-        assert estimate(sql, ["a", "b"], feed) == 3 * (16 + 1) * 2
+        assert estimate(sql, ["a", "b"], feed) == 3 * 8 * 2
+        assert estimate(sql, ["a"], feed, aside=["b"]) == 3 * (8 + 16 + 1)
     assert estimate(sql, ["a", "b"], "arrow") == 3 * 16 * 2
+    assert estimate(sql, ["a"], "arrow", aside=["b"]) == 3 * 16 * 2
+
+
+def test_a_column_is_found_ignoring_case():
+    """DuckDB reads `A` as `a`, so the check does too."""
+    sql = "SELECT 1.0 AS a, 2.0 AS b"
+    assert estimate(sql, ["A"], "numpy", aside=["B"]) == 8 + 16 + 1
+
+
+def test_a_column_set_aside_the_data_lacks_is_refused():
+    """A target the relation does not hold is the user's error."""
+    with pytest.raises(SqlearnError, match="'nope' is not in the data"):
+        engine._memory_check(relation("SELECT 1.0 AS a"), ["a"], "numpy", ["nope"])
 
 
 def test_a_fetch_over_the_allowance_is_refused_before_it_is_made():

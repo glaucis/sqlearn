@@ -106,8 +106,8 @@ std::string over_half_warning(std::uint64_t limit, std::uint64_t budget) {
 }
 
 std::uint64_t estimate(std::uint64_t rows, std::size_t numbers,
-                       std::span<const double> text_averages, bool masked) {
-    if (numbers == 0 && text_averages.empty()) {
+                       std::span<const double> text_averages, bool masked, std::size_t once) {
+    if (numbers == 0 && text_averages.empty() && once == 0) {
         return 0;
     }
     double per_row = kNumber * static_cast<double>(numbers);
@@ -117,6 +117,7 @@ std::uint64_t estimate(std::uint64_t rows, std::size_t numbers,
     if (masked) {
         per_row += static_cast<double>(numbers + text_averages.size());
     }
+    per_row += kNumber * static_cast<double>(once);
     // The old Python's `int(rows * per_row + 0.999999)`, kept as it rounded, but
     // saturated: a double at or past 2^64 (or NaN) is no uint64_t.
     const double size = static_cast<double>(rows) * per_row + kRoundUp;

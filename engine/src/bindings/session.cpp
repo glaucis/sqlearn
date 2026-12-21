@@ -531,11 +531,12 @@ std::uint64_t memory_allowance() {
 
 /// Refuse a fetch that would not fit in memory.
 /// @param relation A `duckdb.DuckDBPyRelation` of the data to be fetched.
-/// @param columns The columns that will be fetched.
+/// @param columns The columns that will be fetched as features.
 /// @param feed The form fetched into.
+/// @param aside The columns set aside beside them, such as the target.
 /// @throws SqlearnError When the estimate is over the allowance.
 void memory_check(const nb::object &relation, const std::vector<std::string> &columns,
-                  const std::string &feed) {
+                  const std::string &feed, const std::vector<std::string> &aside) {
     guarded([&] {
         refuse_inside_run();
         const auto sql = nb::cast<std::string>(relation.attr("sql_query")());
@@ -543,7 +544,7 @@ void memory_check(const nb::object &relation, const std::vector<std::string> &co
         const auto budget = budget_and_limit(con).first;
         const bool users = session().user_connection() == con;
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-        session::check(con->con.GetConnection(), sql, columns, feed, budget, users);
+        (void)session::check(con->con.GetConnection(), sql, columns, aside, feed, budget, users);
     });
 }
 
@@ -574,6 +575,7 @@ void add_session(nb::module_ &m) {
     m.def("_memory_allowance", &memory_allowance,
           "Return the bytes a hand-over may hold on the session's connection.");
     m.def("_memory_check", &memory_check, nb::arg("relation"), nb::arg("columns"), nb::arg("feed"),
+          nb::arg("aside") = std::vector<std::string>{},
           "Refuse a fetch of columns of a relation that would not fit in memory.");
 }
 

@@ -236,15 +236,15 @@ encode it with a step (sq.encode.onehot()), hand the model text as categories
   bytes;` and `std::uint64_t rows;`, the rows for `take`'s `expected_rows`, so
   the data is counted once.
 
-- [ ] **Step 1: Change the tests first**: 1,000 rows of two numbers are
+- [x] **Step 1: Change the tests first**: 1,000 rows of two numbers are
       `1000 * 2 * 8` for numpy and the stream, `1000 * 2 * 16` for pandas and
       Arrow; with one of them aside, numpy is `1000 * (8 + 17)`; no rows and no
       columns stay 0; `rows` is 1,000.
-- [ ] **Step 2:** run both C++ programs and `test_memory.py` → the new numbers
+- [x] **Step 2:** run both C++ programs and `test_memory.py` → the new numbers
   fail.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** the same → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** the same → PASS.
+- [x] **Step 5: Commit**
       `feat: a numpy hand-over counts its features once (#82)`.
 
 ### Task 4: The private hand-over
