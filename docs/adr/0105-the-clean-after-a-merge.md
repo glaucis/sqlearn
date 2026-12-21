@@ -3,6 +3,8 @@ type: adr
 tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, clean]
 summary: "Accepted decision: after a merge into main has passed just loop on the three machines, `just clean merged` empties Bazel's disk cache on the Mac, the Linux machine and the Windows VM, keeps main's build, and gives the machines' freed space back to the Mac."
 related: [docs/plans/2026-12-21-clean-after-merge.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/architecture/stores.md, validation/_merged.py, validation/_stores.py, validation/_linux_vm.py, validation/_windows_vm.py]
+qmd: {metadata: {type: adr, tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, clean], archived: false}}
+mdindex: [qmd=c1554a]
 ---
 # 0105: The clean after a merge
 

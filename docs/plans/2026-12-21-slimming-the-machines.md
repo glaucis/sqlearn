@@ -3,6 +3,8 @@ type: task
 tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup]
 summary: "Plan to find what fills the Windows VM's C: disk and the Linux machine, what of it sqlearn does not need, and whether uv or pixi alone could do both their jobs: investigation first, each removal on Tomas's word."
 related: [docs/architecture/stores.md, docs/architecture/setup.md, docs/plans/2026-12-21-clean-after-merge.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0001-uv-for-python-packaging.md]
+qmd: {metadata: {type: task, tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup], archived: false}}
+mdindex: [qmd=e70d57]
 ---
 # Slimming the machines, and one package manager or two
 
