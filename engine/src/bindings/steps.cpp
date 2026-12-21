@@ -450,42 +450,6 @@ private:
     std::shared_ptr<const compose::CreatedNames> created_;
 };
 
-/// Return the name of a value's type, for a message.
-/// @param value The value.
-/// @return `list`, `int`, ...
-std::string type_kind(nb::handle value) {
-    return printable(nb::getattr(value.type(), "__name__"));
-}
-
-/// Return what follows "a" before a type's name: "n" before a vowel ("an
-/// int"), else "".
-/// @param type The name.
-/// @return "n" or "".
-std::string_view article(std::string_view type) {
-    constexpr std::string_view vowels = "aeiouAEIOU";
-    return !type.empty() && vowels.contains(type.front()) ? "n" : "";
-}
-
-/// Read an attribute of a step's as Python's `getattr(step, name, None)`
-/// reads it (#126): an AttributeError is none; any other error, the user's
-/// interrupt included, is thrown as Python raised it, for the caller to
-/// name the step or let it stop. The GIL must be held.
-/// @param object The step.
-/// @param attribute The attribute.
-/// @return It, or none when it is missing.
-/// @throws nb::python_error What reading it raised, but an AttributeError.
-nb::object attribute_or_none(nb::handle object, const char *attribute) {
-    nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
-    if (!got.is_valid()) {
-        if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
-            throw nb::python_error();
-        }
-        PyErr_Clear();
-        return nb::none();
-    }
-    return got;
-}
-
 /// Return a step's name, as a pipeline names a step given alone: its
 /// `default_name()`, "step" for `sq.Step` itself (the old
 /// `Step.default_name`), a subclass's own when it overrides it; "step" for an

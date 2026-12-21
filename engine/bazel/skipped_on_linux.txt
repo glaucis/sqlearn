@@ -54,6 +54,7 @@
 //engine/src/bindings:bindings_includes_connection include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_expressions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_feed include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_models include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_fn include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_module include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_names include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -357,8 +358,10 @@
 //engine/tests/steps:test_steps_includes_test_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/feed:feed_includes_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/feed:model_includes_model include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/query:query_includes_query include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/feed:test_feed_includes_test_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/feed:test_model_includes_test_model include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 
@@ -402,6 +405,7 @@
 //engine/src/bindings:bindings_includes_connection include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_expressions include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_feed include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/bindings:bindings_includes_models include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_fn include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_module include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/bindings:bindings_includes_names include-what-you-use runs on macOS alone, as today's `systems=macos`
@@ -742,8 +746,10 @@
 //engine/tests/steps:test_steps_includes_test_onehot include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/steps:test_steps_includes_test_scale include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/feed:feed_includes_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/src/feed:model_includes_model include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/query:query_includes_query include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/feed:test_feed_includes_test_matrix include-what-you-use runs on macOS alone, as today's `systems=macos`
+//engine/tests/feed:test_model_includes_test_model include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/src/session:facts_includes_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:test_facts_includes_test_facts include-what-you-use runs on macOS alone, as today's `systems=macos`
 //engine/tests/session:session_test_sanitized the session library's test program in the sanitized DuckDB's configuration, macOS's alone, as the sanitized SQL tests (engine/bazel/sanitize.bzl)

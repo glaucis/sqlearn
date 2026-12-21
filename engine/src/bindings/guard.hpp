@@ -85,6 +85,29 @@ void need_module(std::string_view module, std::string_view form, std::string why
 /// @throws nanobind::python_error When the value's `__repr__` raises.
 [[nodiscard]] std::string repr_text(nanobind::handle value);
 
+/// Return the name of a value's type, for a message. The GIL must be held.
+/// @param value The value.
+/// @return `list`, `int`, ...
+[[nodiscard]] std::string type_kind(nanobind::handle value);
+
+/// Return what follows "a" before a type's name: "n" before a vowel ("an
+/// int"), else "".
+/// @param type The name.
+/// @return "n" or "".
+[[nodiscard]] std::string_view article(std::string_view type);
+
+/// Read an attribute of a user's object as Python's
+/// `getattr(object, name, None)` reads it (#126): an AttributeError is none;
+/// any other error, the user's interrupt included, is thrown as Python raised
+/// it, where `nanobind::getattr` with a default would swallow it. The GIL
+/// must be held.
+/// @param object The object.
+/// @param attribute The attribute.
+/// @return It, or none when it is missing.
+/// @throws nanobind::python_error What reading it raised, but an
+///         AttributeError.
+[[nodiscard]] nanobind::object attribute_or_none(nanobind::handle object, const char *attribute);
+
 /// Run `body`, letting what Python and DuckDB raise pass as they are (a
 /// `core::Stop` raising again what it holds), and
 /// turning a user's error into sqlearn.errors.SqlearnError (StepError for a

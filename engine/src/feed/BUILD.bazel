@@ -1,7 +1,9 @@
 # The hand-overs' library (sq::feed, docs/specs/native-engine-g4-hand-overs.md):
 # a prepared query's rows handed to a model. So far it holds the matrix
 # (matrix.cpp): the query run once, its features written into one row-major
-# float64 matrix, the columns set aside beside it. No Python in it. Compiled
+# float64 matrix, the columns set aside beside it. No Python in it. A model's
+# settings (model.cpp) are a library of their own, :model, which needs no
+# DuckDB, so it and its test build on every place, Windows included. Compiled
 # by Bazel file by file against DuckDB's headers, apart from DuckDB's
 # libraries, as the session library is (engine/src/session). It needs DuckDB,
 # so it is no group: its test program, //engine/tests/feed:feed_test, links it
@@ -27,6 +29,41 @@ package(features = [
 # atomics DuckDB's headers call (SQ_BINDINGS_DEFINES). Its test program
 # compiles its header with the same.
 _DEFINES = ["DUCKDB_BUILD_LIBRARY"] + SQ_BINDINGS_DEFINES
+
+# A model's settings (spec 4.1): the forms its data is handed over in, the
+# stream's settings, their refusals and how they are shown. It needs core
+# alone, no DuckDB, so it builds in every flavour on every place, as
+# //engine/src/session:facts, and its test program
+# (//engine/tests/feed:model_test) runs on Windows too.
+cc_library(
+    name = "model",
+    srcs = ["model.cpp"],
+    hdrs = ["model.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_EXTENSION_COPTS,
+    local_defines = SQ_DEFINES,
+    strip_include_prefix = "/engine/src",
+    visibility = [
+        "//engine/src/bindings:__pkg__",
+        "//engine/tests/feed:__pkg__",
+    ],
+    deps = ["//engine/src/core:core_module"],
+)
+
+sq_tidy_tests(
+    srcs = ["model.cpp"],
+    target = ":model",
+)
+
+# Its compile and archive lines, as the hand-overs' library's below, in the
+# flavour the command names.
+sq_args_test(
+    name = "model_args_test",
+    archive = ARCHIVE_ALLOWED,
+    compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS + SQ_EXTENSION_COPTS,
+    defines = SQ_DEFINES,
+    target = ":model",
+)
 
 cc_library(
     name = "feed",

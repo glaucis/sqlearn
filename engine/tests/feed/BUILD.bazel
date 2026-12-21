@@ -5,7 +5,9 @@
 # program in the sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
 # every object under the sanitizers (macOS alone, the full tier). Not on
 # Windows: no DuckDB-linked program is built there (decision 1 of part 5 of
-# the build loop). Its tests:
+# the build loop). A model's settings have a program of their own, :test_model,
+# which links no DuckDB, built and run in every flavour on every place, Windows
+# included. Its tests:
 #   tools/bin/bazel test //engine/tests/feed:all
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
@@ -91,6 +93,38 @@ sq_launched_test(
     programs = [":test_feed_release"],
     run = ":test_feed_release",
     target_compatible_with = SQ_NOT_ON_WINDOWS,
+)
+
+# A model's settings' test program: the library //engine/src/feed:model alone,
+# with no DuckDB, so it is built in the flavour the command names and runs on
+# every place, Windows included, as //engine/tests/session:facts_test.
+cc_binary(
+    name = "test_model",
+    testonly = True,
+    srcs = ["test_model.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    linkopts = SQ_LINKOPTS,
+    linkstatic = True,
+    local_defines = SQ_DEFINES,
+    deps = [
+        "//engine/src/core:core_module",
+        "//engine/src/feed:model",
+        "@catch2",
+        "@catch2//:catch2_main",
+    ] + SQ_PROGRAM_DEPS + SQ_TEST_PROGRAM_DEPS,
+)
+
+sq_launched_test(
+    name = "model_test",
+    size = "small",
+    programs = [":test_model"],
+    run = ":test_model",
+)
+
+sq_tidy_tests(
+    srcs = ["test_model.cpp"],
+    target = ":test_model",
 )
 
 # The program in the sanitized DuckDB's configuration: compiled and linked

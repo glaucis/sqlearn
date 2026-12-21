@@ -6,6 +6,7 @@
 #include "bindings/feed.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
+#include "bindings/models.hpp"
 #include "bindings/session.hpp"
 #include "bindings/steps.hpp"
 #include "bindings/warn.hpp"
@@ -74,6 +75,27 @@ std::string printable(nb::handle text) {
 
 std::string repr_text(nb::handle value) {
     return printable(nb::repr(value));
+}
+
+std::string type_kind(nb::handle value) {
+    return printable(nb::getattr(value.type(), "__name__"));
+}
+
+std::string_view article(std::string_view type) {
+    constexpr std::string_view vowels = "aeiouAEIOU";
+    return !type.empty() && vowels.contains(type.front()) ? "n" : "";
+}
+
+nb::object attribute_or_none(nb::handle object, const char *attribute) {
+    nb::object got = nb::steal(PyObject_GetAttrString(object.ptr(), attribute));
+    if (!got.is_valid()) {
+        if (!PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            throw nb::python_error();
+        }
+        PyErr_Clear();
+        return nb::none();
+    }
+    return got;
 }
 
 nb::object cause_of(const std::exception &error) {
@@ -252,6 +274,7 @@ NB_MODULE(_native, m) {
     sq::bindings::add_fn(m);
     sq::bindings::add_group(m);
     sq::bindings::add_inputs(m);
+    sq::bindings::add_models(m);
     sq::bindings::add_names(m);
     sq::bindings::add_selectors(m);
     sq::bindings::add_session(m);

@@ -3,7 +3,11 @@
 #   tools/bin/bazel test //tests/library:all
 
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+# The models from another library.
+_SCIKIT_LEARN = sq_on_our_platforms(["@sqlearn_pypi//scikit_learn"])
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
@@ -123,6 +127,13 @@ sq_pytest_files(
         "test_impute.py": {"imports_sqlearn": True},
         # Running out of memory crosses the engine's binding: sqlearn is imported.
         "test_memory_steps.py": {"imports_sqlearn": True},
+        # A model's rules are the engine's: sqlearn is imported; the engine's
+        # private seams beside it; the models are scikit-learn's.
+        "test_model.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+            "deps": _SCIKIT_LEARN,
+        },
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,

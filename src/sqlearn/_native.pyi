@@ -93,6 +93,17 @@ class Source:
     def origin(self) -> tuple[str, str, str] | None: ...
     def stable_key(self) -> tuple[object, ...] | None: ...
 
+def model_check(
+    estimator: object,
+    feed: object,
+    rows: object,
+    megabytes: object,
+    epochs: object,
+    shuffle: object,
+    seed: object,
+) -> None: ...
+def model_repr(model: object) -> str: ...
+
 class Selector:
     def resolve(
         self, schema: list[tuple[str, duckdb.sqltypes.DuckDBPyType]]

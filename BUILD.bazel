@@ -202,6 +202,7 @@ sq_check(
         "//tests:requirements",
     ] + sq_on_our_platforms([
         "@sqlearn_pypi//docutils",
+        "@sqlearn_pypi//scikit_learn",
         "@sqlearn_pypi//sphinx",
     ]),
 )

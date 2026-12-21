@@ -324,7 +324,7 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
   `_is_trained(obj) -> bool`, `_copy_model(model)`, by the rules of the old
   functions of those names, whose docstrings are the behaviour to keep.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - the refusals, one a case, each message naming what was passed and ending in
     a `Fix:`: no `fit`, no `predict`, neither; `feed="torch"` (lists the five);
     each stream setting with `feed="numpy"`; `rows=` with `megabytes=`; `rows`,
@@ -341,12 +341,12 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
     (`BaggingClassifier(LogisticRegression(C=0.1))`), whose inner model is
     another object; one without `get_params` deep-copied.
   - `test_a_model_wrapped_twice_is_itself`: `_as_model(m) is m`.
-- [ ] **Step 2:** run → fails (`sqlearn` has no `Model`).
-- [ ] **Step 3: Implement.** The docstring is the old one, without the pipeline,
+- [x] **Step 2:** run → fails (`sqlearn` has no `Model`).
+- [x] **Step 3: Implement.** The docstring is the old one, without the pipeline,
   which G5 brings.
-- [ ] **Step 4:** `just test local python`, `just test local engine`,
+- [x] **Step 4:** `just test local python`, `just test local engine`,
   `just build local docs` → PASS.
-- [ ] **Step 5: Commit** `feat: sq.Model (#82)`.
+- [x] **Step 5: Commit** `feat: sq.Model (#82)`.
 
 ### Task 6: sqlearn requires no package
 
