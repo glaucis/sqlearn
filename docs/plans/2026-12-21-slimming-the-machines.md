@@ -30,13 +30,13 @@ inside a VM is hard to undo.
 
 ## Part 1: investigation (subagents, overnight 2026-12-21)
 
-- [ ] **The Linux machine** (one subagent, before the Windows one: one machine
+- [x] **The Linux machine** (one subagent, before the Windows one: one machine
   at a time): the 45.8 GB by part (the cache volume, the overlay volumes, the
   machine's root, the images, `container`'s own folders); what the image
   installs (`tools/linux-vm/Containerfile`) and which of it the builds use;
   whether the volume, 18 GB after the trial, holds anything beyond the cache
   root's bounds.
-- [ ] **The Windows VM** (the same subagent, after Linux): what fills `C:` by
+- [x] **The Windows VM** (the same subagent, after Linux): what fills `C:` by
   folder (Windows itself, `WinSxS`, the page file, hibernation, Visual
   Studio's Build Tools and their components, the SDKs, Git, uv's Pythons, the
   user's profile, Windows Update's leftovers, restore points); which Visual
@@ -45,14 +45,14 @@ inside a VM is hard to undo.
   at start and in memory (services, apps, Defender's scans of the Dev Drive)
   and what could be turned off; whether 8 GB of memory and 6 cores are
   needed; why `D:` stays 23 GB above what ReFS uses after compaction.
-- [ ] **uv and pixi** (another subagent, reading only): what each does here
+- [x] **uv and pixi** (another subagent, reading only): what each does here
   today (pixi: the locked tools, ADR 0084; uv: Python, the environment,
   `uv.lock`, ADR 0001); whether pixi alone could do uv's part (PyPI packages
   through pixi, the wheel's build, `uv run` in every recipe, Bazel's
   `rules_python` reading `uv.lock`, the two machines, GitHub's runners), or
   uv alone pixi's; what moving would cost (files and recipes touched, ADRs
   superseded) and save (disk, time, one tool fewer).
-- [ ] **The write-up** (controller): the findings and proposals in
+- [x] **The write-up** (controller): the findings and proposals in
   `docs/questions/slimming-the-machines.md`, ordered by saving, each with its
   risk and how it would be undone; `HANDOFF.md` pointing at it.
 
