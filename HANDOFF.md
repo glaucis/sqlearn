@@ -20,6 +20,16 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
+**Start here (2026-12-21):** `main` holds G4 Parts 1 and 2, merged on this Mac,
+**not pushed** (GitHub's `main` is at `43192163`). Two things wait on Tomas's
+word, and nothing else is running: the push (`just loop` first: docs changed
+since the last pass), and G4 Part 3 (training in pieces and the close: its plan
+is not written). Ask him which, and do only that
+(`docs/agents/working-with-tomas.md`, "A yes covers what was asked"). His
+rulings to overrule are under "Waiting on the user". The session folders
+`.superpowers/sdd/2026-12-21-native-engine-g4-part-*` (git-ignored) hold the
+parts' ledgers and the trial's throwaway code (`trial.diff`), for Part 3.
+
 **Phase 4's G4 (#82), the hand-overs: Part 1 built and merged into `main` at
 `bdf50441`** (2026-12-21, his "Merge just on Mac"), **not pushed**, so Linux x64
 and Windows x64 have not run it; `just loop` passed on the three machines at

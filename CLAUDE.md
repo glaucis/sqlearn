@@ -120,11 +120,16 @@ built.
      decisions, rulings and questions); Parts 1 to 3 merged into `main` and
      pushed (2026-12-18), Part 4 built on `g3-part-4` and merged into `main` at
      `180395fb` and pushed (2026-12-21, his "No. You merge", "Loop and push";
-     green on the five places at `43192163`). **Next:** G4, the
-     hand-overs (one spec); the audit of what still runs twice
-     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
-     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
-     up".
+     green on the five places at `43192163`). Phase 4's G4 (#82; the hand-overs:
+     prepared rows to an outside model and its predictions back, `sq.Model`, no
+     required package): spec `docs/specs/native-engine-g4-hand-overs.md`, index
+     plan `docs/plans/2026-12-21-native-engine-g4.md`, ADR 0104 (incomplete
+     until Part 3); Parts 1 and 2 built and merged into `main` (2026-12-21,
+     `bdf50441` and `5f5c504a`), not pushed. **Next:** the push, and G4 Part 3
+     (training in pieces and the close), each on Tomas's word; the audit of what
+     still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the
+     review of the tooling's size between phases, on Tomas's word; from
+     `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:
 

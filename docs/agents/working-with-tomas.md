@@ -55,6 +55,15 @@ compile, and needs `bash tools/fetch.sh` first). So one agent writes code at
 a time, in order; agents that only read (reviewers, research) may overlap.
 A plan's tasks are written to run one after another.
 
+## A yes covers what was asked
+
+Tomas, 2026-12-21, after G4 Part 2 was started when he had answered only a
+question about merging Part 1: "Did I ask for that?". A yes to a merge is a yes
+to the merge alone: not to the next part, its plan or a push. The rule that an
+approved design is carried out without asking again holds inside a part; at the
+end of each part (a merge, a push, a new plan), stop and ask. Say what comes
+next, then wait.
+
 ## Everything in files, nothing in memory
 
 Nothing is kept in an agent's private memory. What a later session needs is
