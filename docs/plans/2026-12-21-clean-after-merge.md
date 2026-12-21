@@ -3,6 +3,8 @@ type: task
 tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, loop, clean]
 summary: "Plan for `just clean local merged`: after a merge into main has passed `just loop` on the three machines, empty Bazel's disk cache on each, keep main's build, and give the VM disks' freed space back to the Mac."
 related: [docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, validation/_stores.py, validation/_linux_vm.py, validation/_windows_vm.py, validation/_passes.py]
+qmd: {metadata: {type: task, tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, loop, clean], archived: false}}
+mdindex: [qmd=e18159]
 ---
 # Clean after a merge: `just clean local merged`
 
@@ -79,28 +81,61 @@ and drops a deleted branch's (ADR 0095): this plan leaves GitHub alone.
 ## Task 0: The trial (no code kept)
 
 Two facts decide Tasks 2 and 3, and neither is known. Run by hand, on Tomas's
-go-ahead (it empties the machines' disk caches: the next Linux build compiles
-DuckDB again, 6 to 9 minutes; Windows' longer).
+go-ahead (it empties the machines' disk caches; their output bases stay, so no
+recompile is expected: the next loop shows it).
 
-- [ ] **Linux**: note `du -k volume.img` on the Mac; inside the machine remove
+- [x] **Linux**: note `du -k volume.img` on the Mac; inside the machine remove
   the cache root's `bazel-disk/`, run `fstrim -v <cache root>`; stop the
   machine; `du -k volume.img` again. Record whether the allocation fell by
   about the bytes removed. If `fstrim` is refused (no discard through
   `container`'s virtio block device), record that, and try once with the volume
   deleted and made again (`container volume delete sqlearn-linux-cache`, the
   next run makes it): record its cost (the cold compile's minutes).
-- [ ] **Windows**: note `du -k` of both `.hdd` folders; inside, remove
+- [x] **Windows**: note `du -k` of both `.hdd` folders; inside, remove
   `D:\sqlearn_cache\bazel-disk`, run `Optimize-Volume -DriveLetter D -ReTrim`
   (ReFS Dev Drive) and `-DriveLetter C -ReTrim`; shut the VM down
   (`prlctl stop "Windows 11"`); `prl_disk_tool compact --hdd <disk>` for each;
   `du -k` again. Record each disk's change, with and without the ReTrim if the
   first gave nothing.
-- [ ] Write both results under "Trial results" below and set Tasks 2 and 3's
+- [x] Write both results under "Trial results" below and set Tasks 2 and 3's
   "give back" step to what worked; commit the plan alone.
 
 ### Trial results
 
-Not yet run.
+Run 2026-12-21, on his "Yes, run the trial". Sizes are the Mac's allocation
+(`du -k`), in GB of 10^9 bytes.
+
+- **Linux: the volume gives its space back, with `fstrim` from outside the
+  machine.** Inside, the cache root held 30 GB (`bazel-disk/` 14, the output
+  base 12, downloads 3, pixi 1.8) and the volume 39.1 GB on the Mac: 9 GB freed
+  over time had never been given back. `bazel-disk/` removed (0.3 s): 17 GB
+  used inside, the Mac still 39.1. `fstrim` inside the machine is refused
+  ("FITRIM ioctl failed: Operation not permitted"), as root too: the machine
+  runs without `CAP_SYS_ADMIN`, and `--cap-add` is not an option of `exec`. A
+  one-off container over the volume, the machine stopped, works:
+  `container run --rm --user 0 --cap-add CAP_SYS_ADMIN -v
+  sqlearn-linux-cache:/v <the machine's image> fstrim -v /v` trimmed 42.9 GiB
+  and the volume fell to **18.0 GB (21.1 GB freed)**. The device passes discard
+  (`/sys/block/vdg/queue/discard_max_bytes` 64424509440). Without `--user 0`
+  the image's default user has no capabilities and is refused the same way.
+  Deleting the volume was not needed.
+- **Windows: only after a restart does ReFS give the space up.** Before:
+  `C:` 51.9 GB, `D:` 53.7 GB on the Mac. `D:\sqlearn_cache\bazel-disk`
+  (17.8 GB) removed in 9.5 s; `Optimize-Volume -ReTrim` on `D:` (ReFS said
+  28.9 GB used) and `C:` (42.2 GB used); the VM shut down; `prl_disk_tool
+  compact` on each (7 to 9 s): `C:` 46.7, `D:` 48.5 GB, about 5 GB each. The
+  running VM's online compaction gave nothing in 3 minutes. After a start,
+  ReFS reported 12.8 GB used on `D:` (it frees deleted blocks lazily, until a
+  restart); a second ReTrim, shut down, compact: **`D:` 35.8 GB (17.9 freed),
+  `C:` 46.7 GB (5.2 freed)**, and the suspended memory (2.5 GB) gone with the
+  shut-down. `D:` still holds 23 GB more on the Mac than ReFS uses inside:
+  untried, whether a further restart and compaction gives more.
+- **Freed in all: about 46.7 GB** (Linux 21.1, Windows 25.6), the Mac's own
+  cache root untouched. The VM is left stopped, the Linux machine stopped.
+
+So Task 2 gives back with the one-off `fstrim` above, the machine stopped; Task
+3's order is: remove the disk cache, **restart** the VM, ReTrim `D:` and `C:`,
+shut it down, compact both disks.
 
 ## Task 1: Empty a machine's disk cache
 
@@ -151,14 +186,16 @@ Not yet run.
 
 - Consumes: `--empty-disk-cache` (Task 1).
 - Produces: `empty_inside(root: Path) -> int`: under the machines' lock, start
-  the machine as `run` does, run `python -m validation._stores
-  --empty-disk-cache` in it, then the give-back step Task 0 chose (`fstrim -v`
-  on the cache root, or the volume made again), stop the machine; returns 0,
-  the step's code, `MACHINE_DOWN` or `STOPPED`.
+  the machine as `run` does, run
+  `python -m validation._stores --empty-disk-cache` in it, stop the machine,
+  then give the volume back by a one-off container over it, the machine's
+  image, as root with `CAP_SYS_ADMIN`, running `fstrim -v` (Task 0 gives the
+  command; `exec` in the machine is refused the trim); returns 0, the step's
+  code, `MACHINE_DOWN` or `STOPPED`.
 
 - [ ] **Step 1: Write the failing tests** with `_container` faked, as the file's
   other tests do: `test_empty_inside_runs_the_empty_then_the_give_back` (the
-  exec arguments in that order, then the stop);
+  empty by exec, the stop, then the one-off trim run, in that order);
   `test_empty_inside_stops_the_machine_when_the_empty_fails` (its code
   returned, the stop still called); `test_empty_inside_reports_a_machine_down`
   (125, nothing run).
@@ -181,11 +218,12 @@ Not yet run.
 - Consumes: `--empty-disk-cache` (Task 1); `_woken`, `_answering`, `_ended`,
   `_stop_vm`, `_compact` (existing).
 - Produces: `empty_and_compact(root: Path, *, dry: bool = False) -> int`: as
-  `clean`, with `TRIM` replaced by the empty (and the ReTrim Task 0 chose), then
-  the VM **shut down** whatever state it was found in but running, its disks
-  compacted, and left stopped; a VM found running is emptied but neither shut
-  down nor compacted, said with `Fix: shut Windows down (prlctl stop "Windows
-  11"), then just clean local merged`.
+  `clean`, with `TRIM` replaced by the empty, then a restart of the VM (ReFS
+  frees the deleted blocks only then, Task 0), `Optimize-Volume -ReTrim` on `D:`
+  and `C:`, then the VM **shut down** whatever state it was found in but
+  running, its disks compacted, and left stopped; a VM found running is emptied
+  but neither shut down nor compacted, said with
+  `Fix: shut Windows down (prlctl stop "Windows 11"), then just clean local merged`.
 
 - [ ] **Step 1: Write the failing tests** with `prlctl`, `ssh` and
   `prl_disk_tool` faked as the file's `clean` tests do:

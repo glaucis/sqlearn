@@ -427,9 +427,11 @@ run; both stay unarchived until it runs), ADR 0089.
 - **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
 - **The clean after a merge** (`just clean local merged`, his idea): plan
   `docs/plans/2026-12-21-clean-after-merge.md`, written on his "Yes, write the
-  plan"; his review of it, then its Task 0 trial (it empties the machines' disk
-  caches) on his word. About 193 GB of the Mac is sqlearn's, the Windows VM 108
-  GB of it. (since 2026-12-21)
+  plan" and reviewed; its Task 0 trial run (his "Yes, run the trial"): about
+  46.7 GB freed (the Linux volume 39.1 to 18.0 GB by a one-off `fstrim` with
+  `CAP_SYS_ADMIN`; Windows `D:` 53.7 to 35.8 and `C:` 51.9 to 46.7 GB, ReFS
+  giving its space up only after a restart), both machines left stopped, the
+  results in the plan. Tasks 1 to 6 on his word. (since 2026-12-21)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
