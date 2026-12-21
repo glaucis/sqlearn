@@ -84,13 +84,12 @@ the building.
   the numpy Gram step of the old Python
   ([ADR 0058](../adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md)) is
   gone with it ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)).
-- **Two runtime dependencies.** The installed package depends on `duckdb`
-  (sqlearn's own DuckDB build, built into the wheel since the engine's
-  Phase 1: [ADR 0061](../adr/0061-sqlearn-ships-its-own-duckdb-build.md))
-  and `numpy` (the
-  small matrices some steps learn from: [ADR
-  0057](../adr/0057-numpy-is-a-runtime-dependency.md)), and as little else as
-  possible; every runtime dependency is justified in writing
+- **No package required.** sqlearn's own DuckDB build is inside the wheel
+  ([ADR 0061](../adr/0061-sqlearn-ships-its-own-duckdb-build.md)), and nothing
+  else is needed. numpy, pandas, Polars and pyarrow are used only when the user
+  asks for a form made with them
+  ([ADR 0104](../adr/0104-the-hand-overs-in-cpp.md)). A runtime dependency
+  added later is justified in writing
   ([ADR 0005](../adr/0005-runtime-dependencies.md)). Tools used to build,
   test, validate and document the project are free to use anything.
 - **Licence.** Apache-2.0, free for any use; anything paid is a separate

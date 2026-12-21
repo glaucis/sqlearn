@@ -3,6 +3,7 @@
 //engine/wheel:metadata_test reads the METADATA sq_site writes
 (engine/bazel/metadata.py) as an installer does, and finds each field of
 `[project]` in it, today's wheel's name for it, and the README as its body.
+It has no Requires-Dist: sqlearn requires no package (ADR 0104).
 
     metadata_test.py <the site folder> <pyproject.toml> <README.md>
 """
@@ -36,7 +37,6 @@ def main(site: str, pyproject: str, readme: str) -> int:
         ("License-File", project["license-files"]),
         ("Classifier", project["classifiers"]),
         ("Requires-Python", [project["requires-python"]]),
-        ("Requires-Dist", project["dependencies"]),
         ("Description-Content-Type", ["text/markdown"]),
     ]
     failures = [
@@ -44,6 +44,12 @@ def main(site: str, pyproject: str, readme: str) -> int:
         for field, values in expected
         if message.get_all(field) != values
     ]
+    required = message.get_all("Requires-Dist")
+    if required is not None:
+        failures.append(
+            f"Not so: the wheel requires no package, ADR 0104 (it requires "
+            f"{required}: [project] dependencies must be empty)"
+        )
     order = [field for field, _ in expected]
     fields = message.keys()
     said = [field for field in fields if field in order]

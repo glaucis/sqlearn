@@ -172,14 +172,15 @@ con = engine._connection()
 """
 
 
-def finishes_within(code: str, seconds: float) -> None:
+def finishes_within(code: str, seconds: float, before: str = "") -> None:
     """Run `code` in a child Python (the engine loaded as `engine`, its
-    connection as `con`), bounded at `seconds`: a case too slow to finish
-    raises `subprocess.TimeoutExpired`, the child killed, never a thread
-    left running in the test's own process; a child that fails is an
+    connection as `con`; `before` run first, ahead of sqlearn's import),
+    bounded at `seconds`: a case too slow to finish raises
+    `subprocess.TimeoutExpired`, the child killed, never a thread left
+    running in the test's own process; a child that fails is an
     AssertionError showing its stderr."""
     done = subprocess.run(
-        [sys.executable, "-c", _CHILD_PREAMBLE + code],
+        [sys.executable, "-c", before + _CHILD_PREAMBLE + code],
         check=False,
         timeout=seconds,
         capture_output=True,

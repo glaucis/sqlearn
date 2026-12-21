@@ -3,7 +3,7 @@ type: adr
 tags: [licence, apache-2, dependencies, cla, trademark, open-source]
 summary: "Decision to license sqlearn under Apache-2.0, require permissively licensed runtime dependencies, protect the name by trademark, and require a CLA for outside contributors."
 mdindex: [type=0fc814, tags=d3780e, summary=d9ea37, related=974641, qmd=aa6050]
-related: [docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md, LICENSE, NOTICE]
+related: [docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0005-runtime-dependencies.md, LICENSE, NOTICE]
 qmd: {metadata: {type: adr, tags: [licence, apache-2, dependencies, cla, trademark, open-source], archived: false}}
 ---
 # 0004: Apache-2.0 licence
@@ -26,7 +26,8 @@ never from the library itself.
   professional edition of them, support. Anything paid is a separate package
   from the start, since what is released free stays free.
 - Every runtime dependency is permissively licensed: MIT, BSD, Apache, PSF
-  (`duckdb` and `numpy`, [ADR 0057](0057-numpy-is-a-runtime-dependency.md)).
+  (there is none since [ADR 0104](0104-the-hand-overs-in-cpp.md); the code
+  compiled into the wheel follows the same rule, ADR 0066).
   Copyleft is allowed in development tools only.
 - The name is protected by a trademark, registered when there is something to
   protect.

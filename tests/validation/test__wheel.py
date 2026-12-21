@@ -179,8 +179,7 @@ def test_a_check_that_dies_without_a_word_is_a_failure(
         return subprocess.CompletedProcess(command, -11 if dies else 0, "", "")
 
     monkeypatch.setattr(_wheel.subprocess, "run", run)
-    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
-    assert _wheel.main(argv) == 1
+    assert _wheel.main([str(wheel)]) == 1
     out = capsys.readouterr().out
     assert "exit -11" in out
     assert "Fix:" in out
@@ -196,8 +195,7 @@ def test_both_of_a_failed_checks_streams_are_said(tmp_path, capsys, monkeypatch)
             command, 1, "found\n", "traced\n"
         ),
     )
-    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
-    assert _wheel.main(argv) == 1
+    assert _wheel.main([str(wheel)]) == 1
     assert capsys.readouterr().out.splitlines()[:4] == [
         *("abi3audit: found", "abi3audit: traced"),
         *("installed: found", "installed: traced"),
@@ -408,16 +406,13 @@ STAND_IN = {
         "    return _Connection()\n"
     ),
     "sqlearn/__init__.py": (
-        "import sq_dependency\n\n\n"
-        "def version():\n"
-        "    return 'sqlearn 0.1.dev9, DuckDB 2.0.1'\n"
+        "def version():\n    return 'sqlearn 0.1.dev9, DuckDB 2.0.1'\n"
     ),
     "sqlearn-0.1.dev9.dist-info/METADATA": (
         "Metadata-Version: 2.4\nName: sqlearn\nVersion: 0.1.dev9\n"
     ),
 }
-"""A stand-in sqlearn and duckdb that answer `_wheel.SMOKE`; sqlearn imports
-a dependency, found only through the site-packages folders given."""
+"""A stand-in sqlearn and duckdb that answer `_wheel.SMOKE`."""
 
 STAND_IN_NAME = "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl"
 
@@ -454,14 +449,6 @@ def _recorded_wheel(
     return path
 
 
-def _dependency(tmp_path: Path) -> Path:
-    """A site-packages folder holding the stand-in's one dependency."""
-    folder = tmp_path / "dependencies"
-    folder.mkdir()
-    (folder / "sq_dependency.py").write_text("")
-    return folder
-
-
 def _failing_uv(tmp_path: Path, monkeypatch) -> Path:
     """A `uv` first on PATH that fails and leaves a mark when it is run."""
     folder = tmp_path / "uv_bin"
@@ -475,61 +462,53 @@ def _failing_uv(tmp_path: Path, monkeypatch) -> Path:
 
 
 def test_a_wheel_is_installed_from_its_record_without_uv(tmp_path, capsys, monkeypatch):
-    """With --site-packages the wheel is installed from its RECORD into an
-    environment of this Python's, its dependencies beside it, and the smoke
-    runs there: no uv is started."""
+    """The wheel is installed from its RECORD into an environment of this
+    Python's, and the smoke runs there: no uv is started."""
     wheel = _recorded_wheel(tmp_path, STAND_IN)
     mark = _failing_uv(tmp_path, monkeypatch)
     # The stand-in's module is no binary abi3audit can read.
     monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
-    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
-    assert _wheel.main(argv) == 0, capsys.readouterr().out
+    assert _wheel.main([str(wheel)]) == 0, capsys.readouterr().out
     assert capsys.readouterr().out == f"{STAND_IN_NAME}: sound\n"
     assert not mark.exists()
 
 
-def test_no_uv_checks_the_wheel(tmp_path, capsys, monkeypatch):
-    """The one way a wheel is checked installed is our installer's: with no
-    folder of its dependencies named, it is refused, saying how, and no uv
-    is started."""
-    wheel = _recorded_wheel(tmp_path, STAND_IN)
-    mark = _failing_uv(tmp_path, monkeypatch)
+def test_a_wheel_that_needs_a_package_is_refused(tmp_path, capsys, monkeypatch):
+    """sqlearn requires no package (ADR 0104), so the wheel is installed
+    alone: one that imports a package this Python has fails its smoke."""
+    needs = {
+        **STAND_IN,
+        "sqlearn/__init__.py": "import pytest\n" + STAND_IN["sqlearn/__init__.py"],
+    }
+    wheel = _recorded_wheel(tmp_path, needs)
     monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
     assert _wheel.main([str(wheel)]) == 1
     out = capsys.readouterr().out
-    assert "--site-packages" in out
+    assert "No module named 'pytest'" in out
     assert "Fix:" in out
-    assert not mark.exists()
 
 
-def test_an_installed_wheel_is_its_members_and_its_dependencies(tmp_path):
-    """install writes each member into the environment's site-packages and
-    names the folders given in sq_dependencies.pth; it returns its Python."""
+def test_an_installed_wheel_is_its_members_alone(tmp_path):
+    """install writes each member into the environment's site-packages, and
+    nothing else is there; it returns its Python."""
     wheel = _recorded_wheel(tmp_path, STAND_IN)
-    dependencies = _dependency(tmp_path)
-    python = _wheel.install(wheel, tmp_path / "env", [dependencies])
+    python = _wheel.install(wheel, tmp_path / "env")
     done = subprocess.run(
-        [
-            str(python),
-            "-I",
-            "-c",
-            "import sqlearn, sq_dependency; print(sqlearn.__file__); "
-            "print(sq_dependency.__file__)",
-        ],
+        [str(python), "-I", "-c", "import sqlearn; print(sqlearn.__file__)"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    sqlearn_file, dependency_file = done.stdout.splitlines()
-    site = Path(sqlearn_file).parents[1]
+    site = Path(done.stdout.strip()).parents[1]
     assert site.parts[-1] == "site-packages"
-    assert Path(sqlearn_file).is_relative_to(tmp_path / "env")
-    assert Path(dependency_file) == dependencies / "sq_dependency.py"
-    assert (site / "sq_dependencies.pth").read_text() == f"{dependencies}\n"
+    assert site.is_relative_to(tmp_path / "env")
     for member, text in STAND_IN.items():
         assert (site / member).read_text() == text
+    assert {path.name for path in site.iterdir()} == {
+        member.partition("/")[0] for member in STAND_IN
+    }
 
 
 def test_a_member_not_in_the_record_is_refused(tmp_path):
@@ -537,7 +516,7 @@ def test_a_member_not_in_the_record_is_refused(tmp_path):
     is installed."""
     wheel = _recorded_wheel(tmp_path, STAND_IN, unrecorded={"sqlearn/extra.py": ""})
     with pytest.raises(ValueError, match="Fix:") as raised:
-        _wheel.install(wheel, tmp_path / "env", [])
+        _wheel.install(wheel, tmp_path / "env")
     assert "sqlearn/extra.py" in str(raised.value)
     assert not (tmp_path / "env").exists()
 
@@ -548,7 +527,7 @@ def test_a_member_whose_hash_differs_is_refused(tmp_path):
     wrong = _hash(b"something else")
     wheel = _recorded_wheel(tmp_path, STAND_IN, hashes={"sqlearn/__init__.py": wrong})
     with pytest.raises(ValueError, match="Fix:") as raised:
-        _wheel.install(wheel, tmp_path / "env", [])
+        _wheel.install(wheel, tmp_path / "env")
     assert "sqlearn/__init__.py" in str(raised.value)
     assert not (tmp_path / "env").exists()
 
@@ -564,7 +543,7 @@ def test_a_record_row_whose_file_is_missing_is_refused(tmp_path):
             if name != "sqlearn/__init__.py":
                 archive.writestr(name, data)
     with pytest.raises(ValueError, match="Fix:") as raised:
-        _wheel.install(wheel, tmp_path / "env", [])
+        _wheel.install(wheel, tmp_path / "env")
     assert "sqlearn/__init__.py" in str(raised.value)
     assert not (tmp_path / "env").exists()
 
@@ -577,7 +556,7 @@ def test_an_environment_that_exists_is_not_installed_into(tmp_path):
     there.mkdir()
     (there / "kept").write_text("kept")
     with pytest.raises(FileExistsError, match="Fix:"):
-        _wheel.install(wheel, there, [])
+        _wheel.install(wheel, there)
     assert [p.name for p in there.iterdir()] == ["kept"]
 
 
@@ -597,5 +576,4 @@ def test_the_installed_check_imports_nothing_of_the_checkout(
     # A PYTHONPATH naming the checkout too: the smoke's -I ignores it.
     monkeypatch.setenv("PYTHONPATH", str(here))
     monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
-    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
-    assert _wheel.main(argv) == 0, capsys.readouterr().out
+    assert _wheel.main([str(wheel)]) == 0, capsys.readouterr().out

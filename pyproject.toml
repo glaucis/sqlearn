@@ -27,13 +27,11 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Typing :: Typed",
 ]
-# DuckDB, the engine every computation runs in, is built into the wheel
-# (engine/), not a dependency.
-dependencies = [
-    # The small matrix a Gram step learns from: DuckDB has no eigen or solve
-    # function (ADR 0057).
-    "numpy>=2.5.4",
-]
+# sqlearn requires no package (ADR 0104). DuckDB, the engine every
+# computation runs in, is built into the wheel (engine/); numpy, pandas,
+# Polars and pyarrow are the user's, for the forms made with them. A package
+# added here needs its reason written beside it (ADR 0005).
+dependencies = []
 
 [dependency-groups]
 # The packages with a marker have no build for Windows on arm64 (run

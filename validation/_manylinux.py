@@ -5,10 +5,11 @@ The wheel is built on the runner by the locked Clang, against the lock's glibc
 that is not glibc's. ``auditwheel repair`` needs ``patchelf``, which the lock has
 not, so it runs where both are: the manylinux image (``tools/images.txt``), which
 gives the wheel its one tag. The image then tries it, on CPython 3.12, 3.13 and
-3.14: installed with what it needs from a folder filled beforehand by ``uv.lock``,
-it runs ``_wheel.SMOKE``, a query, and an error caught as ``duckdb.Error``. No
-container has the network or the checkout. Only a wheel that passed takes the
-place of the built one, so one that was not tried keeps a tag no release ships.
+3.14: installed from a folder that holds it and what ``uv.lock`` says it needs,
+which is nothing (ADR 0104), it runs ``_wheel.SMOKE``, a query, and an error
+caught as ``duckdb.Error``. No container has the network or the checkout. Only a
+wheel that passed takes the place of the built one, so one that was not tried
+keeps a tag no release ships.
 
 ``--tried`` takes a wheel its build tagged already (Bazel's, ``sq_wheel``):
 nothing is repaired or changed; ``auditwheel show`` reads it in the image,
@@ -390,7 +391,7 @@ def locked(lock: str, python: str, arch: str) -> list[tuple[str, str]]:
     Returns
     -------
     list of (str, str)
-        Each wheel's address and its SHA-256.
+        Each wheel's address and its SHA-256; none when sqlearn needs none.
 
     Raises
     ------
@@ -400,7 +401,8 @@ def locked(lock: str, python: str, arch: str) -> list[tuple[str, str]]:
     packages = {p["name"]: p for p in tomllib.loads(lock)["package"]}
     tag = "cp" + python.replace(".", "")
     found = []
-    for needed in packages["sqlearn"]["dependencies"]:
+    # uv writes no dependencies for a package that requires none.
+    for needed in packages["sqlearn"].get("dependencies", []):
         name = needed["name"]
         wheels = [
             (wheel["url"], wheel["hash"].removeprefix("sha256:"))

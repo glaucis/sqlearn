@@ -75,7 +75,7 @@ py_test(
 )
 
 # validation/_wheel.py's check, as just build local package runs it, but its
-# smoke installed without uv (--site-packages); on Linux, validation/
+# smoke installed without uv, alone; on Linux, validation/
 # _manylinux.py's reads of its ELF and its tag, by the locked llvm-readelf.
 py_test(
     name = "wheel_test",
@@ -92,10 +92,7 @@ py_test(
     legacy_create_init = 0,
     tags = ["full"],
     target_compatible_with = SQ_NOT_ON_WINDOWS,
-    deps = ["//validation:lib"] + sq_on_our_platforms([
-        "@sqlearn_pypi//abi3audit",
-        "@sqlearn_pypi//numpy",
-    ]),
+    deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//abi3audit"]),
 )
 
 # What the installed package must be (installed_checks.py), run by the
@@ -115,7 +112,7 @@ py_test(
     legacy_create_init = 0,
     tags = ["full"],
     target_compatible_with = SQ_NOT_ON_WINDOWS,
-    deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
+    deps = ["//validation:lib"],
 )
 
 # The packer's and metadata.py's refusals, each on a scratch input.

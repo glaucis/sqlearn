@@ -1,8 +1,8 @@
 ---
 type: adr
 tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice]
-summary: "Decides that runtime dependencies may carry any OSI-approved permissive licence but never copyleft, with amendments allowing Unicode data, numpy's 0BSD/CC0, and libstdc++/libgcc/glibc start files by name."
-related: [docs/specs/native-engine.md, docs/adr/0004-apache-2-licence.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md]
+summary: "Decides that runtime dependencies may carry any OSI-approved permissive licence but never copyleft, with amendments allowing Unicode data, and libstdc++, libgcc and glibc's start files by name."
+related: [docs/specs/native-engine.md, docs/adr/0004-apache-2-licence.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0104-the-hand-overs-in-cpp.md]
 mdindex: [type=0fc814, tags=c4366e, summary=707166, related=707c47, qmd=dc565f]
 qmd: {metadata: {type: adr, tags: [licensing, permissive, copyleft, dependencies, duckdb, third-party, notice], archived: false}}
 ---
@@ -12,9 +12,11 @@ Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [native engine spec](../specs/native-engine.md) (§3.7).
 Amends [ADR 0004](0004-apache-2-licence.md). Amended by Tomas
 (2026-11-24): Unicode's data licence counts as permissive; numpy's 0BSD and
-CC0-1.0 are allowed for numpy alone until numpy leaves the runtime (below).
+CC0-1.0 were allowed for numpy alone until numpy left the runtime (below).
 Amended by Tomas (2026-12-01): libstdc++, libgcc and glibc's start
-files are allowed by name (below).
+files are allowed by name (below). Amended by
+[ADR 0104](0104-the-hand-overs-in-cpp.md) (2026-12-21): numpy has left the
+runtime, so its 0BSD and CC0-1.0 are allowed no longer (below).
 
 ## Context
 
@@ -58,7 +60,8 @@ DuckDB as it is.
   tables inside DuckDB) counts as permissive.
 - numpy declares `0BSD` and `CC0-1.0` beside its BSD-3-Clause. Both stay
   allowed for numpy alone until numpy leaves the runtime, after Phase 3, by
-  an ADR replacing [ADR 0057](0057-numpy-is-a-runtime-dependency.md).
+  an ADR replacing [ADR 0057](archived/0057-numpy-is-a-runtime-dependency.md).
+  It has left (the amendment of 2026-12-21).
 - `validation/_licences.py` allows each for those rows alone.
 
 ## Amended (Tomas, 2026-12-01)
@@ -83,3 +86,11 @@ DuckDB as it is.
   from the use of this file".
 - `libmvec_nonshared.a` carries no such permission and stays refused. The linker
   opens it and took nothing from it.
+
+## Amended (ADR 0104, 2026-12-21)
+
+- numpy is no runtime dependency, so 0BSD and CC0-1.0 pass for nothing:
+  `validation/_licences.py` allows neither, and reads numpy's declared licence
+  no longer.
+- numpy's C headers, compiled into the wheel by duckdb-python, keep their row in
+  `THIRD_PARTY.md`: they are BSD-3-Clause.

@@ -151,8 +151,10 @@ Rules from the ADRs:
   DuckDB's source at a pinned release (git submodules under `engine/`, never
   edited), the same DuckDB the C++ library runs in. One package: the wheel
   `sqlearn` holds `sqlearn/`, `duckdb/` and the one binary with sqlearn's
-  C++ inside. With numpy it is the whole runtime; anything else needs a
-  written reason (0005, 0057, 0060, 0061).
+  C++ inside. It requires no package: numpy, pandas, Polars and pyarrow are
+  used only when the user asks for a form made with them, refused with
+  `uv add <name>` when missing. A required package needs a written reason
+  (0005, 0060, 0061, 0104).
 - The C++ is C++23 until all three compilers have C++26; `std::mdspan` and
   `std::flat_map` allowed (0097). It is built by Bazel under `just`: Apple clang
   for the release and everyday builds, the LLVM pixi locks for clang-tidy,

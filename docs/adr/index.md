@@ -19,7 +19,8 @@ How sqlearn is built, licensed and checked.
 - [0001: uv for Python packaging](0001-uv-for-python-packaging.md)
 - [0004: Apache-2.0 licence](0004-apache-2-licence.md)
 - [0005: Runtime dependencies, each one justified](0005-runtime-dependencies.md)
-- [0057: numpy is a runtime dependency](0057-numpy-is-a-runtime-dependency.md)
+- [0104: G4, the hand-overs in C++](0104-the-hand-overs-in-cpp.md):
+  sqlearn requires no package; the rest of G4's decisions join it in its Part 3.
 - [0006: Local and offline](0006-local-and-offline.md)
 - [0007: Python 3.12 as the floor](0007-python-3-12-floor.md)
 - [0008: just as the task runner](0008-just-task-runner.md)
@@ -109,6 +110,9 @@ sqlearn's computation in C++, inside its own DuckDB build.
   found static or dynamic in levels, frozen at learn, its declarations
   checked; the diagnosis; the depth and stack bounds; every ruling of G3's
   build, Tomas's to overrule; amends 0035, 0074, 0075, 0078, 0098 and 0099.
+- [0104: G4, the hand-overs in C++](0104-the-hand-overs-in-cpp.md):
+  so far, sqlearn requires no package: numpy only for a form made with it;
+  replaces 0057, amends 0005, 0061 and 0066.
 
 ## The API
 
@@ -143,6 +147,7 @@ The verbs and conventions users write against.
 - [0039: The search's names as groups](0039-the-search-names-as-groups.md)
 - [0040: Fold schemes as SQL over rows](0040-fold-schemes-as-sql-over-rows.md)
 - [0041: The hand-over](0041-the-hand-over.md)
+- [0104: G4, the hand-overs in C++](0104-the-hand-overs-in-cpp.md)
 - [0042: A metric's settings are a call](0042-a-metrics-settings-are-a-call.md)
 - [0043: Repeatable within rounding](0043-repeatable-within-rounding.md)
 - [0049: Table metrics are relations](0049-table-metrics-are-relations.md)
@@ -209,6 +214,8 @@ keeps its number; its status line says why it was archived.
   its tables were the dataset generators', now in `old_python/devdata/`.
 - [0056: Settings that only choose the output stay out of the learn key](archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md):
   superseded by ADR 0076.
+- [0057: numpy is a runtime dependency](archived/0057-numpy-is-a-runtime-dependency.md):
+  replaced by ADR 0104: sqlearn requires no package.
 - [0058: A Gram step builds XᵀX in numpy](archived/0058-a-gram-step-builds-xtx-in-numpy.md):
   superseded by ADR 0073 (its numpy step is gone with the old Python) and
   ADR 0088 (the C++ aggregate replaces the computation).

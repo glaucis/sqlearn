@@ -1,12 +1,11 @@
 """The wheel's check, validation/_wheel.py, on the wheel Bazel packs.
 
-//engine/wheel:wheel_test runs `_wheel.main` with `--site-packages`, numpy's
-folder of this test's own Python: its name and members (the static
-findings), abi3audit, and the smoke, installed without uv
-(`_wheel.install`). On Linux, where the wheel is tagged manylinux_2_28 by
-its build and never repaired, validation/_manylinux.py's two reads too:
-its libraries' ELF (`elf_findings`, by the locked llvm-readelf) and its tag
-(`tag_findings`), each finding a failure.
+//engine/wheel:wheel_test runs `_wheel.main`: its name and members (the
+static findings), abi3audit, and the smoke, installed without uv and with no
+other package (`_wheel.install`). On Linux, where the wheel is tagged
+manylinux_2_28 by its build and never repaired, validation/_manylinux.py's
+two reads too: its libraries' ELF (`elf_findings`, by the locked
+llvm-readelf) and its tag (`tag_findings`), each finding a failure.
 
     wheel_test.py <the wheel> <the locked llvm-readelf>
 """
@@ -15,8 +14,6 @@ import os
 import platform
 import sys
 from pathlib import Path
-
-import numpy
 
 from validation import _manylinux, _wheel
 
@@ -53,8 +50,7 @@ def main(wheel: str, readelf: str) -> int:
     os.environ["PYTHONPATH"] = os.pathsep.join(
         str(Path(entry).absolute()) for entry in sys.path if entry
     )
-    numpy_folder = Path(numpy.__file__).parents[1]
-    return _wheel.main(["--site-packages", str(numpy_folder), wheel])
+    return _wheel.main([wheel])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, phase4, hand-over, models, numpy, trial, cpp, nanobind, duckdb]
 summary: "Part 1 of the G4 plan: the trial of reading and converting batches without pyarrow on three machines, the numpy matrix filled by C++, its memory estimate, the private hand-over, sq.Model, and numpy leaving the required packages."
-related: [docs/plans/2026-12-21-native-engine-g4.md, docs/specs/native-engine-g4-hand-overs.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0066-permissive-licences-never-copyleft.md]
+related: [docs/plans/2026-12-21-native-engine-g4.md, docs/specs/native-engine-g4-hand-overs.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0066-permissive-licences-never-copyleft.md]
 ---
 # Native engine, G4, Part 1: the trial, the matrix and `sq.Model`
 
@@ -361,16 +361,16 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
   status lines of ADRs 0005, 0061, 0066; `docs/adr/index.md`
 - Test: `tests/library/test_no_packages.py`, the wheel's metadata test
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
       `test_sqlearn_needs_no_other_package`: a child process with `numpy`,
       `pandas`, `polars` and `pyarrow` blocked imports sqlearn, learns and
       applies `sq.scale.standard()`, `sq.impute()` and `sq.encode.onehot()`,
       writes a Parquet file, and ends with none of the four in `sys.modules`;
       `test_the_wheel_requires_nothing`: its metadata has no `Requires-Dist`.
-- [ ] **Step 2:** run → the second fails, naming numpy.
-- [ ] **Step 3:** Make the change; `uv lock` offline.
-- [ ] **Step 4:** `just check local all`, `just test local python` → PASS.
-- [ ] **Step 5: Commit** `feat!: sqlearn requires no package (#82)`.
+- [x] **Step 2:** run → the second fails, naming numpy.
+- [x] **Step 3:** Make the change; `uv lock` offline.
+- [x] **Step 4:** `just check local all`, `just test local python` → PASS.
+- [x] **Step 5: Commit** `feat!: sqlearn requires no package (#82)`.
 
 ### Task 7: Part 1's close
 

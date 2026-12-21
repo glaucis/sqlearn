@@ -1,29 +1,30 @@
 ---
 type: adr
 tags: [numpy, dependencies, runtime, linear-algebra, licensing, duckdb]
-summary: "Accepted decision to make numpy a required runtime dependency for solving small p×p matrices (PCA, ridge/linear regression), with later amendments narrowing its role as the native engine takes over linear algebra."
-related: [docs/specs/archived/library-decomposition.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0089-the-linear-algebra-functions.md]
+summary: "Archived decision to make numpy a required runtime dependency for solving small p×p matrices (PCA, ridge/linear regression), with later amendments narrowing its role as the native engine takes over linear algebra; replaced by ADR 0104, sqlearn requires no package."
+related: [docs/specs/archived/library-decomposition.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0089-the-linear-algebra-functions.md, docs/adr/0104-the-hand-overs-in-cpp.md]
 mdindex: [type=0fc814, tags=69bf02, summary=50387a, related=61fb09, qmd=38a8ad]
 qmd: {metadata: {type: adr, tags: [numpy, dependencies, runtime, linear-algebra, licensing, duckdb], archived: false}}
 ---
 # 0057: numpy is a runtime dependency
 
-Status: accepted (2026-11-20), with the
-[decomposition spec](../specs/archived/library-decomposition.md). Chosen by
-Tomas on 2026-11-20. Amends [ADR 0005](0005-runtime-dependencies.md). Amended by
-[ADR 0061](0061-sqlearn-ships-its-own-duckdb-build.md) (2026-11-21): numpy stays
-until the engine's linear algebra (Phase 3), when this is decided again.
-Amended by [ADR 0066](0066-permissive-licences-never-copyleft.md): numpy's
+Status: replaced (2026-12-21) by [ADR 0104](../0104-the-hand-overs-in-cpp.md):
+sqlearn requires no package, and numpy is used only when the user asks for a
+form made with it. Accepted on 2026-11-20, with the
+[decomposition spec](../../specs/archived/library-decomposition.md). Chosen by
+Tomas on 2026-11-20. Amends [ADR 0005](../0005-runtime-dependencies.md). Amended
+by [ADR 0061](../0061-sqlearn-ships-its-own-duckdb-build.md) (2026-11-21): numpy
+stays until the engine's linear algebra (Phase 3), when this is decided again.
+Amended by [ADR 0066](../0066-permissive-licences-never-copyleft.md): numpy's
 0BSD and CC0-1.0 licences are allowed for numpy alone until it leaves the
-runtime. Amended by
-[ADR 0060](0060-a-native-engine-in-cpp-inside-duckdb.md): Python is
-bindings without logic, so no library code in Python imports numpy; the
-bindings hand numpy arrays over without copying. Amended by
-[ADR 0089](0089-the-linear-algebra-functions.md) (2026-12-03), the agent's
-proposal awaiting Tomas's word: the engine's linear algebra (Phase 3a) is
-built, so no library computation uses numpy; it stays a runtime dependency
-only for what the bindings hand to outside models, which Phase 4's hand-over
-group decides again.
+runtime. Amended by [ADR 0060](../0060-a-native-engine-in-cpp-inside-duckdb.md):
+Python is bindings without logic, so no library code in Python imports numpy;
+the bindings hand numpy arrays over without copying. Amended by
+[ADR 0089](../0089-the-linear-algebra-functions.md) (2026-12-03), the agent's
+proposal awaiting Tomas's word: the engine's linear algebra (Phase 3a) is built,
+so no library computation uses numpy; it stays a runtime dependency only for
+what the bindings hand to outside models, which Phase 4's hand-over group
+decides again.
 
 ## Context
 

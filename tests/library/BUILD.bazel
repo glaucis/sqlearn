@@ -134,6 +134,12 @@ sq_pytest_files(
             "data": ["_contract.py"],
             "deps": _SCIKIT_LEARN,
         },
+        # sqlearn with no other package: imported in a child that blocks them;
+        # the child runs beside it.
+        "test_no_packages.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The inputs cross the engine's binding: sqlearn is imported.
         "test_inputs.py": {
             "imports_sqlearn": True,

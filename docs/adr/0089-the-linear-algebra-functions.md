@@ -2,7 +2,7 @@
 type: adr
 tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy]
 summary: "Decides the four DuckDB scalar functions sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv: their forms, refusal rules, LAPACK drivers and libraries, and the numpy proposal."
-related: [docs/specs/native-engine-phase-3a.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order]
+related: [docs/specs/native-engine-phase-3a.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/benchmarks/linalg.md, engine/fuzz/corpus/linalg/eigenvalues_out_of_order]
 mdindex: [type=0fc814, tags=a42054, summary=785f59, related=dd74d7, qmd=b263b4]
 qmd: {metadata: {type: adr, tags: [linear-algebra, lapack, duckdb, eigh, cholesky, pca, numerical-accuracy], archived: false}}
 ---
@@ -13,7 +13,9 @@ Status: accepted (2026-12-03). The spec that sets the functions' form,
 2026-12-03 ("Yes"); the forms below are the agent's calls written in it. The
 rulings made while it was built are the agent's too, marked below, for his
 review. Issue [#81](https://github.com/glaucis/sqlearn/issues/81). Amends
-[ADR 0057](0057-numpy-is-a-runtime-dependency.md) (a proposal, below) and
+[ADR 0057](archived/0057-numpy-is-a-runtime-dependency.md) (a proposal, below,
+decided since by [ADR 0104](0104-the-hand-overs-in-cpp.md): sqlearn requires no
+package) and
 [ADR 0063](0063-the-engines-compute-libraries.md) (32-bit indices).
 Amended at part 7 of the move to Bazel (2026-12-07): the other drivers
 (`SQ_LINALG_VARIANTS`) are in the groups' development copies Bazel builds for
@@ -123,11 +125,11 @@ priority."
   `Fix:` before any work: at bind when the width is known, else at the first
   row of that width. Not counted: the result's LISTs and the libraries' own
   scratch inside a call.
-- **numpy (ADR 0057), the agent's proposal awaiting Tomas's word:** no library
-  computation uses numpy after this; numpy stays a runtime dependency only for
-  what the bindings hand to outside models
-  ([ADR 0060](0060-a-native-engine-in-cpp-inside-duckdb.md)), which Phase 4's
-  hand-over group decides again. No new rule until then.
+- **numpy (ADR 0057):** no library computation uses numpy after this. Whether
+  it stays required for what the bindings hand to outside models
+  ([ADR 0060](0060-a-native-engine-in-cpp-inside-duckdb.md)) was left to Phase
+  4's hand-over group, which decided that it does not
+  ([ADR 0104](0104-the-hand-overs-in-cpp.md), 2026-12-21).
 
 ## Consequences
 
@@ -145,5 +147,5 @@ priority."
   rank-deficient matrix that Accelerate's answers (or the reverse), and
   `validate_linalg` records only the answer on macOS; reference LAPACK's exact
   licence name (SPDX's `BSD-3-Clause-Open-MPI`, recorded as `BSD-3-Clause`
-  until ADR 0066 allows it by name); numpy's place, above.
+  until ADR 0066 allows it by name).
 - Windows waits for [#89](https://github.com/glaucis/sqlearn/issues/89).

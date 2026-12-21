@@ -1,7 +1,6 @@
 """Tests of the environment as a whole."""
 
 import importlib.metadata
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,15 +20,10 @@ def test_duckdb_answers_a_query():
     assert found == [(499500,)]
 
 
-def test_the_runtime_dependency_is_numpy_alone():
-    """The package asks for numpy and nothing else: DuckDB is built in (ADR 0057)."""
-    requirements = importlib.metadata.requires("sqlearn") or []
-    names = [
-        re.split(r"[^A-Za-z0-9_.-]", r, maxsplit=1)[0].lower()
-        for r in requirements
-        if "extra ==" not in r
-    ]
-    assert names == ["numpy"]
+def test_the_wheel_requires_nothing():
+    """The metadata the wheel carries asks for no package: DuckDB is built in,
+    and numpy is the user's, for the forms made with it (ADR 0104)."""
+    assert importlib.metadata.requires("sqlearn") is None
 
 
 @pytest.mark.slow

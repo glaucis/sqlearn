@@ -2,7 +2,7 @@
 type: task
 tags: [linalg, lapack, eigh, cholesky, duckdb, native-engine, benchmark, validation]
 summary: "Task-by-task implementation plan for Phase 3a of the native engine: LAPACK-backed DuckDB scalar functions sqlearn_eigh, cholesky, solve and inv, with a linalg core, memory accounting, Linux build, fuzzing, validation and benchmarking."
-related: [docs/specs/native-engine-phase-3a.md, docs/architecture/stores.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/index.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/architecture/libraries.md, docs/architecture/validation.md, docs/benchmarks/index.md, docs/benchmarks/linalg.md, docs/adr/0089-the-linear-algebra-functions.md]
+related: [docs/specs/native-engine-phase-3a.md, docs/architecture/stores.md, docs/adr/archived/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/index.md, docs/specs/native-engine.md, docs/architecture/engine-inventory.md, docs/architecture/libraries.md, docs/architecture/validation.md, docs/benchmarks/index.md, docs/benchmarks/linalg.md, docs/adr/0089-the-linear-algebra-functions.md]
 mdindex: [type=0ebb42, tags=a5e304, summary=dfebc9, related=47639d, qmd=a72f6c]
 qmd: {metadata: {type: task, tags: [linalg, lapack, eigh, cholesky, duckdb, native-engine, benchmark, validation], archived: false}}
 ---

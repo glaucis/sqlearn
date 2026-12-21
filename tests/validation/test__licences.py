@@ -1,11 +1,9 @@
 """The licence check (``just build local package``): THIRD_PARTY.md against
-Bazel's facts of the module, ADR 0066's licences, and numpy's declared
-licence."""
+Bazel's facts of the module, and ADR 0066's licences."""
 
 import hashlib
 import json
 import sys
-from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -77,7 +75,7 @@ def test_a_permissive_file_passes(tmp_path):
         ["engine/src/core/a.cpp", "third_party/fmt/format.cc"],
         includes=["third_party/fmt/include"],
     )
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 def test_a_gpl_row_fails(tmp_path):
@@ -87,7 +85,7 @@ def test_a_gpl_row_fails(tmp_path):
         [row("readline", "GPL-3.0-only", ["third_party/readline"])],
         ["third_party/readline/a.c"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "readline" in found[0]
     assert "GPL-3.0-only" in found[0]
@@ -104,7 +102,7 @@ def test_a_choice_takes_the_permissive_licence(tmp_path):
         ],
         ["third_party/mbedtls/a.c", "third_party/mixed/b.c"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "mixed" in found[0]
 
@@ -117,7 +115,7 @@ def test_a_missing_library_fails(tmp_path):
         ["third_party/fmt/format.cc", "third_party/zlib/inflate.c"],
         includes=["third_party/snappy"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert any("third_party/zlib/inflate.c" in p for p in found)
     assert any("third_party/snappy" in p for p in found)
     assert all("Fix:" in p for p in found)
@@ -132,7 +130,7 @@ def test_a_path_outside_the_repository_matches_a_pattern(tmp_path):
         [row("nanobind", "BSD-3-Clause", ["*/site-packages/nanobind"])],
         ["engine/src/a.cpp", f"{gone}/nanobind/include", f"{gone}/other"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert f"{gone}/other" in found[0]
 
@@ -144,7 +142,7 @@ def test_a_licence_file_that_is_not_there_fails(tmp_path):
         [row("fmt", "MIT", ["third_party/fmt"], text="third_party/fmt/LICENSE")],
         ["third_party/fmt/format.cc"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "third_party/fmt/LICENSE" in found[0]
 
@@ -159,7 +157,7 @@ def test_a_licence_text_changed_since_its_row_fails(tmp_path):
     )
     (repo / "LICENSE").write_text("GNU General Public License\n")
     now = hashlib.sha256(b"GNU General Public License\n").hexdigest()
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "fmt" in found[0]
     assert "LICENSE" in found[0]
@@ -175,7 +173,7 @@ def test_a_licence_file_without_a_digest_fails(tmp_path):
         [row("fmt", "MIT", ["third_party/fmt"], digest="")],
         ["third_party/fmt/format.cc"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "no digest" in found[0]
     assert PINNED in found[0]
@@ -196,7 +194,7 @@ def test_a_licence_link_needs_no_digest(tmp_path):
         ],
         ["third_party/cldr/a.c"],
     )
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 def test_notice_names_every_library(tmp_path):
@@ -207,18 +205,9 @@ def test_notice_names_every_library(tmp_path):
         ["third_party/fmt/format.cc"],
         notice="## other\n",
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "NOTICE" in found[0]
-
-
-def test_numpys_licence_must_be_allowed(tmp_path):
-    """numpy's License-Expression is checked as a row's is."""
-    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    assert _licences.problems(repo, "BSD-3-Clause AND MIT") == []
-    found = _licences.problems(repo, "BSD-3-Clause AND GPL-2.0-only")
-    assert len(found) == 1
-    assert "numpy" in found[0]
 
 
 def test_no_facts_name_bazels_fix(tmp_path):
@@ -227,7 +216,7 @@ def test_no_facts_name_bazels_fix(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "THIRD_PARTY.md").write_text(HEADER)
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "build/bazel" in found[0]
     assert "//engine/module:licence_facts" in found[0]
@@ -255,7 +244,7 @@ def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path, monkeypatch):
             "-ldl",
         ],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 4
     assert any("-lbaz" in p for p in found)
     assert any("/opt/homebrew/lib/libfoo.a" in p for p in found)
@@ -269,7 +258,7 @@ def test_only_the_systems_libraries_are_linked_by_name(tmp_path):
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     names = ["dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"]
     write_link(repo / BUILD, [f"-l{n}" for n in names] + ["-lssl"])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "-lssl" in found[0]
 
@@ -290,7 +279,7 @@ def test_a_name_or_directory_in_the_next_token_is_checked_alike(tmp_path):
         repo / BUILD,
         ["-l", "ssl", "-l", "dl", "-L", "/opt/homebrew/lib"],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 2
     assert any("-lssl" in p for p in found)
     assert any("-L/opt/homebrew/lib" in p for p in found)
@@ -310,7 +299,7 @@ def test_on_linux_only_libc_and_the_compiler_runtime_pass(tmp_path, monkeypatch)
             "/usr/lib/x86_64-linux-gnu/libssl.so.3",
         ],
     )
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "libssl" in found[0]
 
@@ -322,7 +311,7 @@ def test_only_the_build_identity_is_ours_of_what_bazel_generates(tmp_path, monke
     identity = "<build>/engine/src/core/build_identity_header/build_identity.hpp"
     other = "<build>/engine/src/core/generated_elsewhere.c"
     repo = scratch(tmp_path, [], [identity, other])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert other in found[0]
 
@@ -335,7 +324,7 @@ def test_cmakes_generated_folders_are_not_ours(tmp_path, monkeypatch, place):
     place Bazel's facts give there lies in no library and fails."""
     monkeypatch.setattr(_licences.sys, "platform", "darwin")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp", place])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert place in found[0]
 
@@ -360,7 +349,7 @@ def test_a_cmake_build_is_never_read(tmp_path, monkeypatch):
     monkeypatch.setattr(_licences.sys, "platform", "darwin")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     cmake_build(repo, ["third_party/readline/a.c"])
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 def test_a_cmake_build_alone_is_no_build(tmp_path):
@@ -369,7 +358,7 @@ def test_a_cmake_build_alone_is_no_build(tmp_path):
     repo.mkdir()
     (repo / "THIRD_PARTY.md").write_text(HEADER)
     cmake_build(repo, ["engine/src/a.cpp"])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "//engine/module:licence_facts" in found[0]
 
@@ -379,7 +368,7 @@ def test_facts_without_their_link_name_bazels_fix(tmp_path):
     Bazel's target that writes it."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     (repo / BUILD / "link.txt").unlink()
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "link.txt" in found[0]
     assert "//engine/module:licence_facts" in found[0]
@@ -387,22 +376,34 @@ def test_facts_without_their_link_name_bazels_fix(tmp_path):
 
 
 def test_a_term_allowed_for_one_row_passes_only_for_it(tmp_path):
-    """ADR 0066's amendment allows Unicode-DFS-2015 for utf8proc alone, and
-    0BSD and CC0-1.0 for numpy alone; anywhere else they fail."""
+    """ADR 0066's amendment allows Unicode-DFS-2015 for utf8proc alone;
+    anywhere else it fails."""
     repo = scratch(
         tmp_path,
         [
             row("utf8proc", "MIT AND Unicode-DFS-2015", ["third_party/utf8proc"]),
-            row("fmt", "MIT AND 0BSD", ["third_party/fmt"]),
+            row("fmt", "MIT AND Unicode-DFS-2015", ["third_party/fmt"]),
         ],
         ["third_party/utf8proc/a.c", "third_party/fmt/b.cc"],
     )
-    found = _licences.problems(repo, "BSD-3-Clause AND 0BSD AND CC0-1.0")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "fmt" in found[0]
-    assert "0BSD" in found[0]
-    found = _licences.problems(repo, "MIT AND Unicode-DFS-2015")
-    assert any("numpy" in p and "Unicode-DFS-2015" in p for p in found)
+    assert "Unicode-DFS-2015" in found[0]
+
+
+@pytest.mark.parametrize("term", ["0BSD", "CC0-1.0"])
+def test_numpys_own_licences_pass_for_no_row(tmp_path, term):
+    """0BSD and CC0-1.0 were allowed for numpy alone, until it left the
+    runtime (ADR 0104): they pass for no row now, one named numpy included."""
+    repo = scratch(
+        tmp_path,
+        [row("numpy", f"BSD-3-Clause AND {term}", ["third_party/numpy"])],
+        ["third_party/numpy/a.c"],
+    )
+    found = _licences.problems(repo)
+    assert len(found) == 1
+    assert f"{term} is not a licence" in found[0]
 
 
 def test_the_terms_allowed_for_one_row_are_printed_with_it(
@@ -416,22 +417,11 @@ def test_the_terms_allowed_for_one_row_are_printed_with_it(
         ["third_party/utf8proc/a.c"],
     )
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(_licences, "_numpy_expression", lambda: "BSD-3-Clause AND 0BSD")
     assert _licences.cli([]) == 0
     out = capsys.readouterr().out
     assert "Unicode-DFS-2015 passes for utf8proc, by ADR 0066" in out
-    assert "0BSD passes for numpy, by ADR 0066" in out
     assert "awaiting" not in out
-    assert "CC0-1.0" not in out
-
-
-def test_numpy_without_a_license_expression_names_the_fix(tmp_path):
-    """numpy's metadata with no License-Expression is a problem with a fix."""
-    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    found = _licences.problems(repo, None)
-    assert len(found) == 1
-    assert "numpy" in found[0]
-    assert "Fix:" in found[0]
+    assert "numpy" not in out
 
 
 def test_the_spdx_expressions_evaluate():
@@ -448,10 +438,9 @@ def test_the_spdx_expressions_evaluate():
 
 
 def test_the_real_file_passes_against_the_wheels_build():
-    """THIRD_PARTY.md, NOTICE and numpy, against Bazel's facts of the module
+    """THIRD_PARTY.md and NOTICE, against Bazel's facts of the module
     (``//engine/module:licence_facts``, placed in the test's copy)."""
-    expression = metadata.metadata("numpy")["License-Expression"]
-    found = _licences.problems(REPO, expression)
+    found = _licences.problems(REPO)
     # In full: pytest's own words stop at the first few letters.
     assert found == [], "\n".join(found)
 
@@ -478,7 +467,7 @@ def test_the_runtime_exception_passes_for_the_compilers_runtime(tmp_path, name):
     """ADR 0066's amendment allows the GPL with GCC's runtime exception for
     libstdc++ and libgcc."""
     repo = scratch(tmp_path, [row(name, RUNTIME, ["*/lib.a"])], ["engine/src/a.cpp"])
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 @pytest.mark.parametrize(
@@ -496,7 +485,7 @@ def test_the_gpl_passes_for_nothing_else(tmp_path, name, spdx):
     """The amendment is for two libraries and one licence with one exception:
     another library, or the GPL without it, fails as before."""
     repo = scratch(tmp_path, [row(name, spdx, ["*/lib.a"])], ["engine/src/a.cpp"])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert name in found[0]
     assert "ADR 0066" in found[0]
@@ -505,7 +494,7 @@ def test_the_gpl_passes_for_nothing_else(tmp_path, name, spdx):
 def test_the_runtime_exception_is_printed_with_its_rows(tmp_path):
     """Each run says which rows the amendment lets pass, and its date."""
     table = _licences.rows(HEADER + row("libgcc", RUNTIME, ["*/libgcc.a"]))
-    lines = _licences.allowed_for_uses(table, "MIT")
+    lines = _licences.allowed_for_uses(table)
     assert len(lines) == 1
     assert "libgcc" in lines[0]
     assert RUNTIME in lines[0]
@@ -530,7 +519,7 @@ def test_a_static_library_the_linker_took_by_itself_needs_a_row(
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_map(repo, path)
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert path in found[0]
     assert "Fix:" in found[0]
@@ -553,7 +542,7 @@ def test_a_static_library_in_a_row_passes(tmp_path, monkeypatch):
         f"{TOOLSET}/libgcc.a",
         f"{TOOLSET}/crtbeginS.o",
     )
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 START = "LGPL-2.1-or-later WITH AdditionRef-glibc-start-files"
@@ -578,7 +567,7 @@ def test_what_is_taken_of_glibc_needs_a_row(tmp_path, monkeypatch, path):
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_map(repo, path)
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert path in found[0]
 
@@ -594,7 +583,7 @@ def test_glibcs_start_files_pass_by_their_row(tmp_path, monkeypatch):
         "/lib/../lib64/crtn.o",
         "/usr/lib64/libc_nonshared.a",
     )
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 @pytest.mark.parametrize(
@@ -609,7 +598,7 @@ def test_glibcs_start_files_pass_by_their_row(tmp_path, monkeypatch):
 def test_the_lgpl_passes_for_nothing_else(tmp_path, name, spdx):
     """The exception is the start files' alone, and the LGPL without it fails."""
     repo = scratch(tmp_path, [row(name, spdx, ["*/x.o"])], ["engine/src/a.cpp"])
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert name in found[0]
 
@@ -621,7 +610,7 @@ def test_an_archive_opened_and_not_used_is_not_in_the_wheel(tmp_path, monkeypatc
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     with (repo / BUILD / "_duckdb.map").open("a") as out:
         out.write("LOAD /usr/lib64/libmvec_nonshared.a\n")
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 @pytest.mark.parametrize("path", ["libc.a", "libmvec_nonshared.a"])
@@ -649,7 +638,7 @@ def test_on_linux_a_build_without_its_map_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     (repo / BUILD / "_duckdb.map").unlink()
-    found = _licences.problems(repo, "MIT")
+    found = _licences.problems(repo)
     assert len(found) == 1
     assert "_duckdb.map" in found[0]
     assert "//engine/module:licence_facts" in found[0]
@@ -672,7 +661,7 @@ def test_what_the_build_made_needs_no_row_by_its_full_path(tmp_path, monkeypatch
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_map(repo, (repo / BUILD / "libours.a").resolve().as_posix())
-    assert _licences.problems(repo, "MIT") == []
+    assert _licences.problems(repo) == []
 
 
 LOCKED = "/r/tools/.pixi/envs/default"
