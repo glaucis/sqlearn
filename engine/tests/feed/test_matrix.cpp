@@ -95,6 +95,14 @@ std::string not_a_number(std::string_view column, std::string_view type) {
            "leave it out of the data.";
 }
 
+/// Return the message refusing a name that fits several columns.
+std::string fits_several(std::string_view name, std::string_view fitting) {
+    return "the name '" + std::string(name) +
+           "' fits more than one column of the data: " + std::string(fitting) +
+           ". Why: DuckDB reads names that differ only in case as one, so which of them is meant "
+           "cannot be told. Fix: rename one of them in the query the data comes from.";
+}
+
 /// Say whether `begins`, a function of a test's query, has run.
 std::atomic<bool> &began() {
     static std::atomic<bool> flag{false};
@@ -228,6 +236,48 @@ TEST_CASE("quoted names and names differing in case", "[feed]") {
     const auto upper = take(f.con, "SELECT 5 AS a, 6::BIGINT AS y", Names{"A"}, Names{"Y"}, 1);
     CHECK(upper.features.values == std::vector<double>{5});
     CHECK(read<std::int64_t>(upper, 0) == std::vector<std::int64_t>{6});
+}
+
+TEST_CASE("a name that fits more than one column is refused before the query runs", "[feed]") {
+    Fixture f;
+    const std::string cased = R"(SELECT 1.0 AS a, 2.0 AS "A", 3.0 AS b)";
+    CHECK(f.refusal(cased, {"a"}, {"A"}) == fits_several("a", "'a' and 'A'"));
+    CHECK(f.refusal(cased, {"A"}) == fits_several("A", "'a' and 'A'"));
+    CHECK(f.refusal(cased, {"b"}, {"A"}) == fits_several("A", "'a' and 'A'"));
+    CHECK(f.refusal(R"(SELECT 1 AS a, 2 AS "A", 3 AS b, 4 AS a)", {"a"}) ==
+          fits_several("a", "'a', 'A' and 'a'"));
+    // Text among them: the name is refused, not the type.
+    CHECK(f.refusal("SELECT 'x' AS a, 1 AS a", {"a"}) == fits_several("a", "'a' and 'a'"));
+    // The sequence gives its first value after: no row was read.
+    f.run("CREATE SEQUENCE s");
+    CHECK(f.refusal("SELECT nextval('s') AS b, 2 AS v, 3 AS v FROM range(3)", {"b"}, {"v"}) ==
+          fits_several("v", "'v' and 'v'"));
+    CHECK(f.run("SELECT nextval('s')")->Fetch()->GetValue(0, 0).GetValue<std::int64_t>() == 1);
+}
+
+TEST_CASE("the columns beside a repeated name nobody asked for are read right", "[feed]") {
+    Fixture f;
+    // A join's columns: id, v, id, w, u.
+    const std::string join = "SELECT * FROM (VALUES (1, 10)) l(id, v) JOIN "
+                             "(VALUES (1, 20, 30::BIGINT)) r(id, w, u) ON l.id = r.id";
+    const auto taken = take(f.con, join, Names{"w", "v"}, Names{"u"}, 1);
+    CHECK(taken.features.values == std::vector<double>{20, 10});
+    CHECK(read<std::int64_t>(taken, 0) == std::vector<std::int64_t>{30});
+}
+
+TEST_CASE("a column named as DuckDB renames a repeated one is itself", "[feed]") {
+    Fixture f;
+    // Inside a query of its own DuckDB would call these a, A_1 and A_1_1.
+    const std::string after = R"(SELECT 1 AS a, 2 AS "A", 3::BIGINT AS "A_1")";
+    const auto last = take(f.con, after, Names{"A_1"}, Names{"a_1"}, 1);
+    CHECK(last.features.values == std::vector<double>{3});
+    CHECK(read<std::int64_t>(last, 0) == std::vector<std::int64_t>{3});
+    // And these A_1, a and A_2.
+    const std::string before = R"(SELECT 3 AS "A_1", 1 AS a, 2 AS "A")";
+    CHECK(take(f.con, before, Names{"A_1"}, {}, 1).features.values == std::vector<double>{3});
+    // Names only DuckDB's renaming would make are no columns.
+    CHECK(f.refusal(R"(SELECT 1 AS a, 2 AS "A")", {"A_1"})
+              .starts_with("the column 'A_1' is not in the data."));
 }
 
 TEST_CASE("text, dates and lists are refused, naming the column and its type", "[feed]") {

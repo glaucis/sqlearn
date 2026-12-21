@@ -64,7 +64,7 @@ struct Size {
 /// and, for each column held as text (a list, array, struct, map, union,
 /// varchar, blob, bit, bignum or variant), the average length of its text, so
 /// a fetch of numbers alone needs only `count(*)`. Names are matched to the
-/// query's columns ignoring case, as DuckDB does, the first match.
+/// query's columns ignoring case, as DuckDB does.
 /// @param con The connection `from_sql` is computed in.
 /// @param from_sql A query, as `relation.sql_query()` gives one.
 /// @param features The columns that will be fetched as the model's features.
@@ -76,8 +76,8 @@ struct Size {
 ///        becomes (`feed::take` sets it aside as VARCHAR). For the other forms the columns
 ///        set aside count as features.
 /// @return The estimate and the rows; 0 bytes for no columns.
-/// @throws core::UserError When a column is not in the query, or DuckDB
-///         refuses the query.
+/// @throws core::UserError When a column is not in the query, its name fits
+///         more than one there, or DuckDB refuses the query.
 /// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 [[nodiscard]] Size estimate(duckdb::Connection &con, std::string_view from_sql,

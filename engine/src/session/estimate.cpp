@@ -9,7 +9,6 @@
 #include "duckdb/common/enum_util.hpp"  // IWYU pragma: keep
 #include "duckdb/common/identifier.hpp" // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp"
-#include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -31,6 +30,9 @@
 namespace sq::session {
 
 namespace {
+
+/// What failed when DuckDB refuses the estimate's query.
+constexpr std::string_view refused = "DuckDB refused the query that reads the data's size.";
 
 /// Say whether a column of this type is held as text when it is fetched, so
 /// its size is its text's length.
@@ -56,8 +58,7 @@ bool held_as_text(const duckdb::LogicalType &type) {
 duckdb::unique_ptr<duckdb::QueryResult> run(duckdb::Connection &con, const std::string &sql) {
     auto result = con.Query(sql);
     if (result->HasError()) {
-        query::refuse(con, result->GetErrorObject(),
-                      "DuckDB refused the query that reads the data's size.");
+        query::refuse(con, result->GetErrorObject(), std::string(refused));
     }
     return result;
 }
@@ -71,9 +72,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
         return {};
     }
     const bool matrix = feed == "numpy" || feed == "stream";
-    const std::string source = "(" + std::string(from_sql) + ") AS t";
-    const auto described = run(con, "SELECT * FROM " + source + " LIMIT 0");
-    const query::Columns data{.names = described->GetNames(), .types = described->GetTypes()};
+    const auto data = query::columns_of(con, from_sql, std::string(refused));
     std::string select = "SELECT count(*)";
     // A number held once is a feature of a matrix; every other column is
     // counted twice, with a mask where the form has one.
@@ -87,8 +86,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
         // form holds an ENUM as it always did.
         const bool becomes_text = matrix && !feature && type.id() == duckdb::LogicalTypeId::ENUM;
         if (held_as_text(type) || becomes_text) {
-            select += ", coalesce(avg(strlen(CAST(t." +
-                      duckdb::SQLQuotedIdentifier::ToString(column) + " AS VARCHAR))), 0)";
+            select += ", coalesce(avg(strlen(CAST(" + data.item(column) + " AS VARCHAR))), 0)";
             ++texts;
         } else if (matrix && feature) {
             ++once;
@@ -102,7 +100,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     for (const auto &column : aside) {
         add(column, false);
     }
-    const auto counted = run(con, select + " FROM " + source);
+    const auto counted = run(con, select + " FROM " + data.from(from_sql));
     // One row, as an aggregate without a group by gives.
     const auto chunk = counted->Fetch();
     const auto rows = static_cast<std::uint64_t>(chunk->GetValue(0, 0).GetValue<std::int64_t>());

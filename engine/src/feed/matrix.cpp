@@ -13,7 +13,6 @@
 #include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"     // IWYU pragma: keep
 #include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
-#include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
@@ -25,7 +24,6 @@
 #include "duckdb/common/vector.hpp"
 #include "duckdb/common/vector/vector_iterator.hpp"
 #include "duckdb/main/connection.hpp"
-#include "duckdb/main/prepared_statement.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/main/query_result_stream.hpp"
 
@@ -52,31 +50,20 @@ namespace {
 using query::Columns;
 using query::refuse;
 
-/// Write the query selecting items of another.
-/// @param items The SELECT list.
-/// @param sql The other query.
-/// @return The query.
-std::string select_from(const std::string &items, std::string_view sql) {
-    return std::format("SELECT {} FROM ({}) AS t", items, sql);
-}
-
-/// Bind a query, without running it.
+/// Bind the query that reads the data, without running it.
 /// @param con The connection.
 /// @param sql The query.
 /// @return Its columns.
 /// @throws core::UserError When DuckDB refuses the query.
 Columns columns_of(duckdb::Connection &con, std::string_view sql) {
-    const auto prepared = con.Prepare(select_from("*", sql));
-    if (prepared->HasError()) {
-        refuse(con, prepared->GetErrorObject(), "DuckDB refused the query that reads the data.");
-    }
-    return {.names = prepared->GetNames(), .types = prepared->GetTypes()};
+    return query::columns_of(con, sql, "DuckDB refused the query that reads the data.");
 }
 
 /// Refuse the columns a matrix of numbers cannot hold.
 /// @param data The query's columns.
 /// @param columns The features' names.
-/// @throws core::UserError For the first that is missing or no number.
+/// @throws core::UserError For the first that is missing, whose name fits more
+///         than one, or that is no number.
 void refuse_not_numbers(const Columns &data, std::span<const std::string> columns) {
     for (const std::string &column : columns) {
         const std::string type = data.type_of(column).ToString();
@@ -195,7 +182,8 @@ private:
 /// @param aside The names of the columns set aside.
 /// @param data The query's columns: an ENUM set aside is cast to VARCHAR.
 /// @return The list; a constant when nothing is asked, so the rows count.
-/// @throws core::UserError When a column set aside is not in the data.
+/// @throws core::UserError When a column is not in the data, or its name fits
+///         more than one.
 std::string items_of(std::span<const std::string> columns, std::span<const std::string> aside,
                      const Columns &data) {
     std::string items;
@@ -204,12 +192,12 @@ std::string items_of(std::span<const std::string> columns, std::span<const std::
         items += item;
     };
     for (const std::string &column : columns) {
-        add(std::format("CAST(t.{} AS DOUBLE)", duckdb::SQLQuotedIdentifier::ToString(column)));
+        add(std::format("CAST({} AS DOUBLE)", data.item(column)));
     }
     for (const std::string &column : aside) {
-        const std::string name = "t." + duckdb::SQLQuotedIdentifier::ToString(column);
+        const std::string item = data.item(column);
         const bool is_enum = data.type_of(column).id() == duckdb::LogicalTypeId::ENUM;
-        add(is_enum ? std::format("CAST({} AS VARCHAR)", name) : name);
+        add(is_enum ? std::format("CAST({} AS VARCHAR)", item) : item);
     }
     return items.empty() ? "0" : items;
 }
@@ -235,7 +223,8 @@ Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::s
     taken.features.columns = columns.size();
     make_room(taken.features.values, expected_rows, columns.size());
 
-    auto submitted = con.Submit(select_from(items_of(columns, aside, data), sql));
+    auto submitted = con.Submit(
+        std::format("SELECT {} FROM {}", items_of(columns, aside, data), data.from(sql)));
     if (submitted->HasError()) {
         refuse(con, submitted->GetErrorObject(), std::string(failed));
     }

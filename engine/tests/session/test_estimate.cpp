@@ -8,6 +8,7 @@
 #include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/types/vector.hpp"
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
@@ -184,10 +185,45 @@ TEST_CASE("a column is found ignoring case, as DuckDB finds it", "[session]") {
     const std::string query = "SELECT 1.0 AS a, 'xy' AS s FROM range(4)";
     CHECK(estimate(f.con, query, Names{"A"}, "pandas") == 4 * 2 * 8);
     CHECK(estimate(f.con, query, Names{"A"}, Names{"S"}, "numpy") == 4 * (8 + (2 * (64 + 2) + 1)));
-    // The first match; the query's own alias `t` and its fields are no column.
+    // The query's own alias `t` and its fields are no column.
     CHECK_THROWS_AS(estimate(f.con, "SELECT {'q': 1} AS s", Names{"t"}, "pandas"), UserError);
     CHECK_THROWS_AS(estimate(f.con, "SELECT 1 AS a, {'user': 1} AS t", Names{"user"}, "pandas"),
                     UserError);
+}
+
+TEST_CASE("a name that fits more than one column is refused before the count", "[session]") {
+    Fixture f;
+    const auto refusal = [&f](const std::string &query, const Names &features, const Names &aside,
+                              std::string_view feed) {
+        try {
+            (void)estimate(f.con, query, features, aside, feed);
+        } catch (const UserError &error) {
+            return error.message();
+        }
+        return std::string("not refused");
+    };
+    const std::string why = ". Why: DuckDB reads names that differ only in case as one, so which "
+                            "of them is meant cannot be told. Fix: rename one of them in the "
+                            "query the data comes from.";
+    CHECK(!f.con.Query("CREATE SEQUENCE s")->HasError());
+    // Counting its rows would move the sequence.
+    const std::string query = "SELECT 1.0 AS a, 2.0 AS \"A\", 3.0 AS b FROM range(3) t(i) "
+                              "WHERE nextval('s') > 0";
+    for (const std::string_view feed : {"numpy", "pandas"}) {
+        INFO(feed);
+        CHECK(refusal(query, {"a"}, {"b"}, feed) ==
+              "the name 'a' fits more than one column of the data: 'a' and 'A'" + why);
+        CHECK(refusal(query, {"b"}, {"A"}, feed) ==
+              "the name 'A' fits more than one column of the data: 'a' and 'A'" + why);
+    }
+    CHECK(f.con.Query("SELECT nextval('s')")->Fetch()->GetValue(0, 0).ToString() == "1");
+}
+
+TEST_CASE("the columns beside a repeated name nobody asked for are counted", "[session]") {
+    Fixture f;
+    // Inside a query of its own DuckDB would call these a, A_1 and A_1_1.
+    const std::string query = "SELECT 'x' AS a, 'xy' AS \"A\", 'xyz' AS \"A_1\", 1.0 AS b";
+    CHECK(estimate(f.con, query, Names{"A_1", "b"}, "pandas") == 2 * (64 + 3 + 8));
 }
 
 TEST_CASE("a column set aside the query lacks is refused", "[session]") {

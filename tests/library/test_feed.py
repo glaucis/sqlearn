@@ -198,6 +198,32 @@ def test_columns_of_any_name_are_handed_over():
     assert y.tolist() == [3]
 
 
+def test_a_name_a_join_repeats_is_refused_and_the_others_are_handed_over():
+    """A join gives `id` and `v` twice: neither is read as the first of the
+    two, while a column only one table has is, whatever stands around it."""
+    con = engine._connection()
+    con.execute(
+        "CREATE TABLE l AS SELECT i AS id, 10 * i AS v, i AS a FROM range(3) t(i)"
+    )
+    con.execute(
+        "CREATE TABLE r AS SELECT i AS id, 20 * i AS v, -i AS y FROM range(3) t(i)"
+    )
+    join = "SELECT * FROM l JOIN r ON l.id = r.id ORDER BY l.id"
+    for columns, target in ((["v"], "y"), (["a"], "V")):
+        name = target if target == "V" else "v"
+        with pytest.raises(SqlearnError) as caught:
+            hand_over(join, columns, target)
+        assert str(caught.value) == (
+            f"the name '{name}' fits more than one column of the data: 'v' and 'v'. "
+            "Why: DuckDB reads names that differ only in case as one, so which of them "
+            "is meant cannot be told. Fix: rename one of them in the query the data "
+            "comes from."
+        )
+    x, y = hand_over(join, ["a"], "y")
+    assert x.tolist() == [[0.0], [1.0], [2.0]]
+    assert y.tolist() == [0, -1, -2]
+
+
 def test_too_little_memory_to_order_the_target_is_refused_with_the_fixes():
     """The matrix streams, but putting the target back in order takes
     DuckDB's memory: running out there is refused as anywhere in the

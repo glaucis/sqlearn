@@ -55,7 +55,8 @@ struct Taken {
 /// @param sql A query, as `relation.sql_query()` gives one.
 /// @param columns The features' names.
 /// @throws core::UserError For the first such column, naming its type, for a
-///         column the query lacks, or when DuckDB refuses the query.
+///         column the query lacks, for a name that fits more than one of its
+///         columns ignoring case, or when DuckDB refuses the query.
 /// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
@@ -73,8 +74,9 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
 ///        query gives, fewer or more.
 /// @return The matrix and what was set aside.
 /// @throws core::UserError When `refuse_not_numbers` refuses, a column set
-///         aside is not in the query, or DuckDB refuses the query, fails
-///         while it runs or runs out of memory.
+///         aside is not in the query or its name fits more than one, or
+///         DuckDB refuses the query, fails while it runs or runs out of
+///         memory.
 /// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 [[nodiscard]] Taken take(duckdb::Connection &con, std::string_view sql,
