@@ -423,8 +423,7 @@ run; both stay unarchived until it runs), ADR 0089.
   columns at the very moment of a hand-over can still go unseen when two columns
   share a name, or come to share one then (`engine/src/query/query.hpp`). (since
   2026-12-21)
-- **The merge of `g4-part-2`, then Part 3's plan**: neither without his word.
-  (since 2026-12-21)
+- **Part 3's plan** (G4): not without his word. (since 2026-12-21)
 - **G4 Part 2's rulings, his to overrule** (each a departure from the old Python
   or a choice the spec left open): an ENUM reaches pandas as an unordered
   category, as text does (LightGBM, as known and not tried, takes only those by
