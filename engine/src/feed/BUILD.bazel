@@ -37,7 +37,10 @@ cc_library(
     local_defines = SQ_DEFINES + _DEFINES,
     strip_include_prefix = "/engine/src",
     tags = ["manual"],
-    visibility = ["//engine/tests/feed:__pkg__"],
+    visibility = [
+        "//engine/src/bindings:__pkg__",
+        "//engine/tests/feed:__pkg__",
+    ],
     deps = [
         "//engine/src/core:core_module",
         "//engine/src/memory:memory_module",

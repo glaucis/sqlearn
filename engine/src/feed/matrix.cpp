@@ -17,6 +17,7 @@
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
+#include "duckdb/common/types/column/column_data_collection_iterators.hpp" // IWYU pragma: keep
 #include "duckdb/common/types/column/column_data_scan_states.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/vector.hpp" // IWYU pragma: keep
@@ -256,6 +257,22 @@ Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::s
         taken.aside = held->release();
     }
     return taken;
+}
+
+void refuse_missing_target(const Taken &taken, std::string_view target) {
+    std::uint64_t missing = 0;
+    for (const auto &chunk : taken.aside->Chunks({0})) {
+        const duckdb::VectorValidityIterator validity(chunk.data.at(0));
+        for (std::size_t row = 0; row < chunk.size(); ++row) {
+            missing += validity.IsValid(row) ? 0 : 1;
+        }
+    }
+    if (missing > 0) {
+        throw core::UserError(
+            std::format("the target '{}' is missing in {} row(s).", target, missing),
+            "a model learns only from rows whose answer is known.",
+            "leave those rows out of the data passed to train.");
+    }
 }
 
 } // namespace sq::feed

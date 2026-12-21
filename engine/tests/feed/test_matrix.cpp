@@ -466,3 +466,30 @@ TEST_CASE("an interrupt while the query runs is no mistake of the user's", "[fee
     began().notify_all();
     CHECK(ran);
 }
+
+TEST_CASE("a missing target is refused, its NULLs counted in every chunk", "[feed]") {
+    Fixture f;
+    // 5,000 rows are three chunks of DuckDB's; a NULL every 1,000 rows.
+    const auto taken = take(f.con,
+                            "SELECT i AS a, CASE WHEN i % 1000 = 0 THEN NULL ELSE i END AS y "
+                            "FROM range(5000) r(i)",
+                            Names{"a"}, Names{"y"}, 5000);
+    std::string said = "not refused";
+    try {
+        sq::feed::refuse_missing_target(taken, "churned");
+    } catch (const UserError &error) {
+        said = error.message();
+    }
+    CHECK(said == "the target 'churned' is missing in 5 row(s). Why: a model learns only from "
+                  "rows whose answer is known. Fix: leave those rows out of the data passed to "
+                  "train.");
+}
+
+TEST_CASE("a target of NaN, or of no rows, is not missing", "[feed]") {
+    Fixture f;
+    CHECK_NOTHROW(sq::feed::refuse_missing_target(
+        take(f.con, "SELECT 1 AS a, 'nan'::DOUBLE AS y", Names{"a"}, Names{"y"}, 1), "y"));
+    CHECK_NOTHROW(sq::feed::refuse_missing_target(
+        take(f.con, "SELECT 1 AS a, NULL::VARCHAR AS y WHERE false", Names{"a"}, Names{"y"}, 0),
+        "y"));
+}

@@ -133,6 +133,13 @@ private:
 /// @param budget The memory budget, in bytes.
 void warn_over_half_once(std::uint64_t limit, std::uint64_t budget);
 
+/// Read the memory budget for a fetch on a connection, warning, once per
+/// process, when the connection is the user's and its `memory_limit` is over
+/// half the budget. The GIL must be held, the connection's lock not.
+/// @param con The connection the data is computed in.
+/// @return The budget, in bytes.
+[[nodiscard]] std::uint64_t budget_for(const std::shared_ptr<duckdb::DuckDBPyConnection> &con);
+
 /// Refuse a call that runs sqlearn, or reaches its connection, made on a
 /// thread that is running sqlearn: a step's method calling it in the middle
 /// of a run (#126's G6). Called with the GIL held, before anything is
@@ -152,6 +159,31 @@ public:
     InsideRun &operator=(const InsideRun &) = delete;
     InsideRun &operator=(InsideRun &&) = delete;
     ~InsideRun();
+};
+
+/// Hold the lock every `learn`, `apply` and hand-over holds from its read to
+/// its last call on the session's connection: duckdb-python refuses a
+/// connection used by two threads at once instead of waiting, so sqlearn's
+/// own runs wait for each other here. It is waited for with the GIL
+/// released, so a thread holding the lock can always take the GIL back, and
+/// it marks the thread as running sqlearn (`InsideRun`). A step's method on
+/// the same thread asking for it again is refused first
+/// (`refuse_inside_run`), before anything is locked; another thread waits.
+/// Made and dropped with the GIL held.
+class RunLock {
+public:
+    /// Wait for the lock and take it.
+    /// @throws core::UserError On a thread inside a run.
+    RunLock();
+    RunLock(const RunLock &) = delete;
+    RunLock(RunLock &&) = delete;
+    RunLock &operator=(const RunLock &) = delete;
+    RunLock &operator=(RunLock &&) = delete;
+    ~RunLock();
+
+private:
+    std::unique_lock<std::mutex> lock_;
+    std::optional<InsideRun> inside_; // after the lock, so dropped before it
 };
 
 /// Mark the run's connection while it lives, so duckdb-python refuses this

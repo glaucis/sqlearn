@@ -107,6 +107,12 @@ sq_pytest_files(
         "test_encode.py": {"imports_sqlearn": True},
         # The errors cross the engine's binding: sqlearn is imported.
         "test_errors.py": {"imports_sqlearn": True},
+        # The private hand-over crosses the engine's binding: sqlearn is
+        # imported; the session's reset and the child runs beside it.
+        "test_feed.py": {
+            "imports_sqlearn": True,
+            "data": ["_contract.py"],
+        },
         # The functions cross the engine's binding: sqlearn is imported.
         "test_fn.py": {"imports_sqlearn": True},
         # The group helpers cross the engine's binding: sqlearn is imported.

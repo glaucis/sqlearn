@@ -35,6 +35,7 @@ cc_library(
     strip_include_prefix = "/engine/src",
     tags = ["manual"],
     visibility = [
+        "//engine/src/bindings:__pkg__",
         "//engine/src/feed:__pkg__",
         "//engine/src/session:__pkg__",
     ],

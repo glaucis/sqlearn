@@ -331,6 +331,28 @@ InsideRun::~InsideRun() {
     run_state().refused = false;
 }
 
+namespace {
+
+/// Return the lock `RunLock` holds.
+/// @return The process's one lock.
+std::mutex &runs() {
+    static std::mutex lock;
+    return lock;
+}
+
+} // namespace
+
+RunLock::RunLock() : lock_(runs(), std::defer_lock) {
+    refuse_inside_run();
+    {
+        const nb::gil_scoped_release release;
+        lock_.lock();
+    }
+    inside_.emplace();
+}
+
+RunLock::~RunLock() = default;
+
 RunConnection::RunConnection(duckdb::DuckDBPyConnection &con)
     : scope_(std::make_unique<duckdb::engine::CallbackScope>(*con.con.GetConnection().context)) {
     ++run_state().marked;
@@ -541,7 +563,7 @@ void memory_check(const nb::object &relation, const std::vector<std::string> &co
         refuse_inside_run();
         const auto sql = nb::cast<std::string>(relation.attr("sql_query")());
         const auto con = session().connection();
-        const auto budget = budget_and_limit(con).first;
+        const auto budget = budget_for(con);
         const bool users = session().user_connection() == con;
         const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
         (void)session::check(con->con.GetConnection(), sql, columns, aside, feed, budget, users);
@@ -549,6 +571,10 @@ void memory_check(const nb::object &relation, const std::vector<std::string> &co
 }
 
 } // namespace
+
+std::uint64_t budget_for(const PyConnection &con) {
+    return budget_and_limit(con).first;
+}
 
 void add_session(nb::module_ &m) {
     // The session lets its Python objects go while the interpreter lives,

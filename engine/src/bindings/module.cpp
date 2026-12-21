@@ -3,6 +3,7 @@
 /// in its nanobind domain (NB_DOMAIN=duckdb, from _duckdb_dependencies), so
 /// DuckDB's connection type and exception translators serve it too.
 #include "bindings/expressions.hpp"
+#include "bindings/feed.hpp"
 #include "bindings/guard.hpp"
 #include "bindings/inputs.hpp"
 #include "bindings/session.hpp"
@@ -233,6 +234,7 @@ NB_MODULE(_native, m) {
     sq::bindings::add_agg(m);
     sq::bindings::add_connection(m);
     sq::bindings::add_expressions(m);
+    sq::bindings::add_feed(m);
     sq::bindings::add_fn(m);
     sq::bindings::add_group(m);
     sq::bindings::add_inputs(m);

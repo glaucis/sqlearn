@@ -6,6 +6,7 @@
 
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/main/connection.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,12 +17,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-// IWYU pragma: begin_keep
-namespace duckdb {
-class Connection;
-} // namespace duckdb
-// IWYU pragma: end_keep
 
 namespace sq::feed {
 
@@ -85,5 +80,12 @@ void refuse_not_numbers(duckdb::Connection &con, std::string_view sql,
 [[nodiscard]] Taken take(duckdb::Connection &con, std::string_view sql,
                          std::span<const std::string> columns, std::span<const std::string> aside,
                          std::uint64_t expected_rows);
+
+/// Refuse a target with missing values, counted as SQL NULLs: a NaN is a
+/// value.
+/// @param taken What `take` gave, the target the first column set aside.
+/// @param target The target's name, as the refusal says it.
+/// @throws core::UserError When a row has no target, saying how many.
+void refuse_missing_target(const Taken &taken, std::string_view target);
 
 } // namespace sq::feed

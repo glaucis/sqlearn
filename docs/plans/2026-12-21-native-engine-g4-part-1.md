@@ -269,7 +269,7 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
 `a model learns only from rows whose answer is known.` Fix:
 `leave those rows out of the data passed to train.` It names `named` when given.
 
-- [ ] **Step 1: Write the failing tests** in `test_feed.py`:
+- [x] **Step 1: Write the failing tests** in `test_feed.py`:
   - `test_the_features_are_one_float_matrix`: `X.dtype == "float64"`,
     `X.flags.c_contiguous`, `X.flags.writeable`, `X.shape == (rows, columns)`.
   - `test_the_target_is_duckdbs_array`: an integer, DOUBLE, BOOLEAN, VARCHAR and
@@ -291,13 +291,13 @@ The missing target, exactly: `the target 'churned' is missing in 2 row(s).` Why:
   - `test_the_matrix_is_duckdbs_own_values` (Hypothesis): any table of 1 to 5
     numeric or BOOLEAN columns, NULLs included; `X`'s bytes equal the matrix
     built from `CAST(column AS DOUBLE)` fetched by `fetchall`.
-- [ ] **Step 2:** `just build local module`, then
+- [x] **Step 2:** `just build local module`, then
   `tools/bin/bazel test //tests/library:test_feed` → fails (no `_hand_over`).
-- [ ] **Step 3: Implement**, the GIL released while DuckDB runs, the vector
+- [x] **Step 3: Implement**, the GIL released while DuckDB runs, the vector
       handed to numpy through a capsule; the rows set aside registered as the
       trial's T2 chose and read with `ORDER BY` their row number, always (T5).
-- [ ] **Step 4:** the same → PASS.
-- [ ] **Step 5: Commit** `feat: prepared rows handed over as numpy (#82)`.
+- [x] **Step 4:** the same → PASS.
+- [x] **Step 5: Commit** `feat: prepared rows handed over as numpy (#82)`.
 
 ### Task 5: `sq.Model`
 

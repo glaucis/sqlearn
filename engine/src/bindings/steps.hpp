@@ -11,7 +11,21 @@
 
 #include <nanobind/nanobind.h>
 
+#include <string>
+#include <string_view>
+
 namespace sq::bindings {
+
+/// Refuse a form a result is handed over in whose library is not installed:
+/// the module is imported, so a missing one is found before a run. The GIL
+/// must be held.
+/// @param module The module it needs.
+/// @param form The form as the user wrote it: `out='numpy'`.
+/// @param why Why it needs the module.
+/// @param other What the user may choose instead: another "output".
+/// @throws core::UserError Naming the module and how to install it.
+void need_module(std::string_view module, std::string_view form, std::string why,
+                 std::string_view other);
 
 /// Add `Learned`, `Output`, `out_file`, `step_class`, `step_learn`,
 /// `step_apply`, `chain_learn`, `chain_apply` (the private chain runner),
