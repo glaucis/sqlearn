@@ -5,8 +5,10 @@
 #include "feed/feed.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
+#include "duckdb/common/optional_ptr.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/column/column_data_collection_iterators.hpp" // IWYU pragma: keep
@@ -17,16 +19,24 @@
 #include "duckdb/common/vector.hpp" // IWYU pragma: keep
 #include "duckdb/common/vector/vector_iterator.hpp"
 #include "duckdb/execution/expression_executor_state.hpp"
+#include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
+#include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/sql_statement.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -40,6 +50,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -108,6 +119,41 @@ std::string fits_several(std::string_view name, std::string_view fitting) {
            "' fits more than one column of the data: " + std::string(fitting) +
            ". Why: DuckDB reads names that differ only in case as one, so which of them is meant "
            "cannot be told. Fix: rename one of them in the query the data comes from.";
+}
+
+/// What the table `changing` is, bind after bind: as when another connection
+/// or program changes the data between two statements.
+struct Changing : duckdb::ReplacementScanData {
+    explicit Changing(Names queries) : queries_(std::move(queries)) {}
+
+    /// Return the query it is at this bind: the last one from then on.
+    const std::string &next() { return queries_.at(std::min(binds_++, queries_.size() - 1)); }
+
+private:
+    Names queries_;
+    std::size_t binds_ = 0;
+};
+
+/// The replacement scan that resolves `changing`.
+duckdb::unique_ptr<duckdb::TableRef>
+changing_scan(duckdb::ClientContext &context, duckdb::ReplacementScanInput &input,
+              duckdb::optional_ptr<duckdb::ReplacementScanData> data) {
+    if (input.table_name != "changing") {
+        return nullptr;
+    }
+    duckdb::Parser parser(context);
+    parser.ParseQuery(data->Cast<Changing>().next());
+    return duckdb::make_uniq<duckdb::SubqueryRef>(
+        duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+            std::move(parser.statements.front())));
+}
+
+/// Make `changing` the queries given, one a bind.
+void change(duckdb::Connection &con, Names queries) {
+    auto &scans = con.context->config.replacement_scans;
+    scans.clear();
+    scans.push_back(duckdb::make_shared_ptr<duckdb::ReplacementScan>(
+        changing_scan, duckdb::make_uniq<Changing>(std::move(queries))));
 }
 
 /// Say whether `begins`, a function of a test's query, has run.
@@ -285,6 +331,80 @@ TEST_CASE("a column named as DuckDB renames a repeated one is itself", "[feed]")
     // Names only DuckDB's renaming would make are no columns.
     CHECK(f.refusal(R"(SELECT 1 AS a, 2 AS "A")", {"A_1"})
               .starts_with("the column 'A_1' is not in the data."));
+}
+
+TEST_CASE("columns that move between the bind and the run are still read by name", "[feed]") {
+    Fixture f;
+    const std::string before = "SELECT 1 AS a, 2 AS b, 3::BIGINT AS y";
+    for (const std::string after : {"SELECT 2 AS b, 3::BIGINT AS y, 1 AS a",
+                                    "SELECT 9 AS z, 1 AS a, 2 AS b, 3::BIGINT AS y"}) {
+        INFO(after);
+        change(f.con, {before, after});
+        const auto taken = take(f.con, "SELECT * FROM changing", Names{"a", "b"}, Names{"y"}, 1);
+        CHECK(taken.features.values == std::vector<double>{1, 2});
+        CHECK(read<std::int64_t>(taken, 0) == std::vector<std::int64_t>{3});
+    }
+    // Beside a repeated name, bound twice before the run.
+    const std::string repeated = "SELECT 1 AS a, 7 AS v, 2 AS b";
+    change(f.con, {repeated, repeated, "SELECT 7 AS v, 2 AS b, 1 AS a"});
+    CHECK(take(f.con, "SELECT 8 AS v, * FROM changing", Names{"a", "b"}, {}, 1).features.values ==
+          std::vector<double>{1, 2});
+}
+
+TEST_CASE("a column dropped between the bind and the run is refused, never another", "[feed]") {
+    Fixture f;
+    const std::string before = "SELECT 1 AS a, 2 AS b, {'b': 9} AS __sqlearn_data";
+    // Another in its place; a STRUCT with a field of its name, named as a
+    // query's alias might be.
+    for (const std::string after :
+         {"SELECT 1 AS a, 9 AS c, 9 AS d", "SELECT 1 AS a, {'b': 9} AS t, 9 AS d",
+          "SELECT 1 AS a, 9 AS c, {'b': 9} AS __sqlearn_data"}) {
+        INFO(after);
+        change(f.con, {before, after});
+        const auto said = f.refusal("SELECT * FROM changing", {"a", "b"});
+        CHECK(said.starts_with("DuckDB failed while it read the data for the model."));
+        CHECK(said.contains("\"b\""));
+        change(f.con, {before, after});
+        CHECK(f.refusal("SELECT * FROM changing", {"a"}, {"b"}).contains("\"b\""));
+    }
+}
+
+TEST_CASE("data that changes while a repeated name is looked up is refused", "[feed]") {
+    Fixture f;
+    change(f.con, {"SELECT 1 AS a, 2 AS v", "SELECT 9 AS z, 1 AS a, 2 AS v"});
+    CHECK(f.refusal("SELECT 3 AS v, * FROM changing", {"a"}) ==
+          "the data changed while sqlearn was reading its columns: it had 3, then 4. Why: "
+          "another connection or program wrote to it meanwhile. Fix: run it again once the data "
+          "is no longer being written.");
+}
+
+TEST_CASE("columns that do not repeat are read among thousands that do", "[feed]") {
+    constexpr std::size_t pairs = 1000;
+    constexpr std::size_t every = 100;
+    Fixture f;
+    std::string sql = "SELECT 0 AS first";
+    Names columns{"first"};
+    std::vector<double> expected{0};
+    for (std::size_t at = 0; at < pairs; ++at) {
+        const auto number = std::to_string(at);
+        sql.append(", -1 AS v").append(number).append(", -2 AS V").append(number);
+        if (at % every == 0) {
+            sql.append(", ").append(number).append(" AS u").append(number);
+            columns.push_back("U" + number);
+            expected.push_back(static_cast<double>(at));
+        }
+    }
+    CHECK(take(f.con, sql, columns, {}, 1).features.values == expected);
+}
+
+TEST_CASE("a query ending in a comment is read", "[feed]") {
+    Fixture f;
+    const auto taken =
+        take(f.con, "SELECT 1 AS a, 2::BIGINT AS y -- the end", Names{"a"}, Names{"y"}, 1);
+    CHECK(taken.features.values == std::vector<double>{1});
+    CHECK(read<std::int64_t>(taken, 0) == std::vector<std::int64_t>{2});
+    CHECK(take(f.con, "SELECT 1 AS a, 2 AS v, 3 AS v -- the end", Names{"a"}, {}, 1)
+              .features.values == std::vector<double>{1});
 }
 
 TEST_CASE("text, dates and lists are refused, naming the column and its type", "[feed]") {

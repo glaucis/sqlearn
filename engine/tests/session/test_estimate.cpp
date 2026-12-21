@@ -4,8 +4,10 @@
 #include "session/session.hpp"
 
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/helper.hpp"
 #include "duckdb/common/identifier.hpp"
-#include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
+#include "duckdb/common/optional_ptr.hpp"
+#include "duckdb/common/shared_ptr_ipp.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
 #include "duckdb/common/types/value.hpp"
@@ -13,17 +15,26 @@
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/execution/expression_executor_state.hpp"
+#include "duckdb/function/replacement_scan.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_config.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/parser/parsed_data/create_scalar_function_info.hpp"
+#include "duckdb/parser/parser.hpp"
+#include "duckdb/parser/sql_statement.hpp"
+#include "duckdb/parser/statement/select_statement.hpp"
+#include "duckdb/parser/tableref.hpp"
+#include "duckdb/parser/tableref/subqueryref.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
@@ -32,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -61,6 +73,41 @@ struct Fixture {
     duckdb::DuckDB db{nullptr};
     duckdb::Connection con{db};
 };
+
+/// What the table `changing` is, bind after bind: as when another connection
+/// or program changes the data between two statements.
+struct Changing : duckdb::ReplacementScanData {
+    explicit Changing(Names queries) : queries_(std::move(queries)) {}
+
+    /// Return the query it is at this bind: the last one from then on.
+    const std::string &next() { return queries_.at(std::min(binds_++, queries_.size() - 1)); }
+
+private:
+    Names queries_;
+    std::size_t binds_ = 0;
+};
+
+/// The replacement scan that resolves `changing`.
+duckdb::unique_ptr<duckdb::TableRef>
+changing_scan(duckdb::ClientContext &context, duckdb::ReplacementScanInput &input,
+              duckdb::optional_ptr<duckdb::ReplacementScanData> data) {
+    if (input.table_name != "changing") {
+        return nullptr;
+    }
+    duckdb::Parser parser(context);
+    parser.ParseQuery(data->Cast<Changing>().next());
+    return duckdb::make_uniq<duckdb::SubqueryRef>(
+        duckdb::unique_ptr_cast<duckdb::SQLStatement, duckdb::SelectStatement>(
+            std::move(parser.statements.front())));
+}
+
+/// Make `changing` the queries given, one a bind.
+void change(duckdb::Connection &con, Names queries) {
+    auto &scans = con.context->config.replacement_scans;
+    scans.clear();
+    scans.push_back(duckdb::make_shared_ptr<duckdb::ReplacementScan>(
+        changing_scan, duckdb::make_uniq<Changing>(std::move(queries))));
+}
 
 /// Say whether `begins`, a function of a test's query, has run.
 std::atomic<bool> &began() {
@@ -229,6 +276,20 @@ TEST_CASE("the columns beside a repeated name nobody asked for are counted", "[s
     // Inside a query of its own DuckDB would call these a, A_1 and A_1_1.
     const std::string query = "SELECT 'x' AS a, 'xy' AS \"A\", 'xyz' AS \"A_1\", 1.0 AS b";
     CHECK(estimate(f.con, query, Names{"A_1", "b"}, "pandas") == 2 * (64 + 3 + 8));
+}
+
+TEST_CASE("the estimate counts by name columns that move after the bind", "[session]") {
+    Fixture f;
+    change(f.con, {"SELECT 'x' AS s, 'four' AS z", "SELECT 'four' AS z, 'x' AS s"});
+    CHECK(estimate(f.con, "SELECT * FROM changing", Names{"s"}, "pandas") == 2 * (64 + 1));
+    // Dropped, another in its place: never counted as that one.
+    change(f.con, {"SELECT 'x' AS s, 1 AS a", "SELECT 'four' AS z, {'s': 'x'} AS t"});
+    CHECK_THROWS_AS(estimate(f.con, "SELECT * FROM changing", Names{"s"}, "pandas"), UserError);
+}
+
+TEST_CASE("the estimate of a query ending in a comment is made", "[session]") {
+    Fixture f;
+    CHECK(estimate(f.con, "SELECT 'x' AS s -- the end", Names{"s"}, "pandas") == 2 * (64 + 1));
 }
 
 TEST_CASE("a column set aside the query lacks is refused", "[session]") {

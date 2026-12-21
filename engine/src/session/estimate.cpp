@@ -72,7 +72,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
         return {};
     }
     const bool matrix = feed == "numpy" || feed == "stream";
-    const auto data = query::columns_of(con, from_sql, std::string(refused));
+    const query::Columns data(con, from_sql, std::string(refused));
     std::string select = "SELECT count(*)";
     // A number held once is a feature of a matrix; every other column is
     // counted twice, with a mask where the form has one.
@@ -102,7 +102,7 @@ Size estimate(duckdb::Connection &con, std::string_view from_sql,
     for (const auto &column : aside) {
         add(column, false);
     }
-    const auto counted = run(con, select + " FROM " + data.from(from_sql));
+    const auto counted = run(con, select + " FROM " + data.from());
     // One row, as an aggregate without a group by gives.
     const auto chunk = counted->Fetch();
     const auto rows = static_cast<std::uint64_t>(chunk->GetValue(0, 0).GetValue<std::int64_t>());

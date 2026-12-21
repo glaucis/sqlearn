@@ -56,7 +56,7 @@ using query::refuse;
 /// @return Its columns.
 /// @throws core::UserError When DuckDB refuses the query.
 Columns columns_of(duckdb::Connection &con, std::string_view sql) {
-    return query::columns_of(con, sql, "DuckDB refused the query that reads the data.");
+    return {con, sql, "DuckDB refused the query that reads the data."};
 }
 
 /// Refuse the columns a matrix of numbers cannot hold.
@@ -227,8 +227,8 @@ Taken take(duckdb::Connection &con, std::string_view sql, std::span<const std::s
     taken.features.columns = columns.size();
     make_room(taken.features.values, expected_rows, columns.size());
 
-    auto submitted = con.Submit(
-        std::format("SELECT {} FROM {}", items_of(columns, aside, data), data.from(sql)));
+    auto submitted =
+        con.Submit(std::format("SELECT {} FROM {}", items_of(columns, aside, data), data.from()));
     if (submitted->HasError()) {
         refuse(con, submitted->GetErrorObject(), std::string(failed));
     }

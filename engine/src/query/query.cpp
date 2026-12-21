@@ -8,11 +8,11 @@
 
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
-#include "duckdb/common/identifier.hpp"     // IWYU pragma: keep
+#include "duckdb/common/identifier.hpp"
 #include "duckdb/common/shared_ptr_ipp.hpp" // IWYU pragma: keep
-#include "duckdb/common/string_util.hpp"
+#include "duckdb/common/sql_identifier.hpp"
 #include "duckdb/common/types.hpp"
-#include "duckdb/common/unique_ptr.hpp" // IWYU pragma: keep
+#include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
@@ -39,6 +39,20 @@ namespace {
 std::string first_line(const duckdb::ErrorData &error) {
     const std::string &message = error.Message();
     return message.substr(0, message.find('\n'));
+}
+
+/// Bind a query, without running it.
+/// @param con The connection.
+/// @param sql The query.
+/// @param what What failed when DuckDB refuses it, as `refuse` takes it.
+/// @return It, prepared.
+duckdb::unique_ptr<duckdb::PreparedStatement>
+bound_query(duckdb::Connection &con, const std::string &sql, const std::string &what) {
+    auto prepared = con.Prepare(sql);
+    if (prepared->HasError()) {
+        refuse(con, prepared->GetErrorObject(), what);
+    }
+    return prepared;
 }
 
 } // namespace
@@ -71,25 +85,46 @@ void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string
         "check the columns asked for, the data, and the query, view or file it comes from.");
 }
 
-std::size_t Columns::place_of(const std::string &name) const {
-    std::vector<std::size_t> places;
-    for (std::size_t at = 0; at < names.size(); ++at) {
-        if (duckdb::StringUtil::CIEquals(names.at(at).GetIdentifierName(), name)) {
-            places.push_back(at);
-        }
+Columns::Columns(duckdb::Connection &con, std::string_view sql, const std::string &what)
+    : sql_(sql), alias_("__sqlearn_data") {
+    const auto bound = bound_query(con, sql_, what);
+    names_ = bound->GetNames();
+    types_ = bound->GetTypes();
+    for (std::size_t at = 0; at < names_.size(); ++at) {
+        places_[names_.at(at)].push_back(at);
     }
-    if (places.empty()) {
+    while (places_.contains(alias_)) {
+        alias_ = duckdb::Identifier(alias_ + "_");
+    }
+    if (places_.size() == names_.size()) {
+        return;
+    }
+    inside_ = bound_query(con, "SELECT * FROM " + from(), what)->GetNames();
+    if (inside_.size() != names_.size()) {
+        throw core::UserError(
+            std::format("the data changed while sqlearn was reading its columns: it had {}, then "
+                        "{}.",
+                        names_.size(), inside_.size()),
+            "another connection or program wrote to it meanwhile.",
+            "run it again once the data is no longer being written.");
+    }
+}
+
+std::size_t Columns::place_of(const std::string &name) const {
+    const duckdb::Identifier asked(name);
+    if (!places_.contains(asked)) {
         throw core::UserError(std::format("the column '{}' is not in the data.", name),
                               "a column handed to the model must be one the data holds.",
                               "name a column the data has, or check how it is spelt.");
     }
+    const std::vector<std::size_t> &places = places_.at(asked);
     if (places.size() > 1) {
         std::string fitting;
         for (std::size_t i = 0; i < places.size(); ++i) {
             if (i > 0) {
                 fitting += i + 1 == places.size() ? " and " : ", ";
             }
-            fitting += std::format("'{}'", names.at(places.at(i)).GetIdentifierName());
+            fitting += std::format("'{}'", names_.at(places.at(i)).GetIdentifierName());
         }
         throw core::UserError(
             std::format("the name '{}' fits more than one column of the data: {}.", name, fitting),
@@ -101,27 +136,17 @@ std::size_t Columns::place_of(const std::string &name) const {
 }
 
 const duckdb::LogicalType &Columns::type_of(const std::string &name) const {
-    return types.at(place_of(name));
+    return types_.at(place_of(name));
 }
 
 std::string Columns::item(const std::string &name) const {
-    return std::format("t.c{}", place_of(name));
+    const auto &inside = inside_.empty() ? names_ : inside_;
+    return std::format("{}.{}", alias_.GetIdentifierName(),
+                       duckdb::SQLQuotedIdentifier::ToString(inside.at(place_of(name))));
 }
 
-std::string Columns::from(std::string_view sql) const {
-    std::string places;
-    for (std::size_t at = 0; at < names.size(); ++at) {
-        places += std::format("{}c{}", at == 0 ? "" : ", ", at);
-    }
-    return std::format("({}) AS t({})", sql, places);
-}
-
-Columns columns_of(duckdb::Connection &con, std::string_view sql, std::string what) {
-    const auto prepared = con.Prepare(std::string(sql));
-    if (prepared->HasError()) {
-        refuse(con, prepared->GetErrorObject(), std::move(what));
-    }
-    return {.names = prepared->GetNames(), .types = prepared->GetTypes()};
+std::string Columns::from() const {
+    return std::format("({}\n) AS {}", sql_, alias_.GetIdentifierName());
 }
 
 } // namespace sq::query
