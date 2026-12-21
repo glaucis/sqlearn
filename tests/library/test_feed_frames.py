@@ -241,6 +241,13 @@ def test_a_known_list_no_hand_over_gave_is_refused_before_it_is_read(form, known
 
 
 @each_form
+def test_a_known_name_that_is_no_text_is_refused_as_the_name(form):
+    """The name is at fault, not its list, which is one."""
+    with pytest.raises(InternalError, match="the name 1 is an int, not a str"):
+        hand_over(form, "SELECT 'a' AS c", ["c"], categories={1: ["a"]})
+
+
+@each_form
 def test_the_target_is_the_forms_series(form):
     """The target is the form's own series, under the name the caller gives it
     or its own, and is no feature; a NaN is a value."""
@@ -285,6 +292,32 @@ def test_a_missing_target_is_refused_naming_it(form):
         "rows whose answer is known. Fix: leave those rows out of the data passed to "
         "train."
     )
+
+
+@pytest.mark.parametrize(
+    ("form", "target"),
+    [
+        (form, target)
+        for form in FORMS
+        for target in ("UNION", "STRUCT", "LIST")
+        if (form, target) != ("polars", "UNION")  # Polars has no union
+    ],
+)
+def test_a_missing_nested_target_is_refused(form, target):
+    """A SQL NULL is counted by SQL, so in a type whose own library knows no
+    missing value, as Arrow's union, it is refused all the same."""
+    value = {
+        "UNION": "union_value(n := i)",
+        "STRUCT": "{'n': i}",
+        "LIST": "[i]",
+    }[target]
+    with pytest.raises(SqlearnError, match=r"the target 'y' is missing in 2 row\(s\)"):
+        hand_over(
+            form,
+            f"SELECT i AS a, CASE WHEN i > 1 THEN {value} END AS y FROM range(4) r(i)",
+            ["a"],
+            "y",
+        )
 
 
 @each_form
@@ -356,13 +389,15 @@ def test_an_empty_string_is_a_category(form):
 
 @each_form
 def test_collated_text_is_text(form):
-    """A collated column, JSON and an alias of VARCHAR are text, told apart
-    byte for byte, whatever the user's Arrow settings make of them."""
+    """A collated column, JSON, an alias of VARCHAR and an ENUM are text, told
+    apart byte for byte, whatever the user's Arrow settings make of them."""
     con = engine._connection()
     con.execute("CREATE TYPE word AS VARCHAR")
+    con.execute("CREATE TYPE size AS ENUM ('small', 'large', 'huge')")
     sql = (
         "SELECT unnest(['b', 'B', 'a']) COLLATE NOCASE AS c, "
-        "unnest(['[1]', '2', '[1]'])::JSON AS j, unnest(['v', NULL, 'u'])::word AS w"
+        "unnest(['[1]', '2', '[1]'])::JSON AS j, unnest(['v', NULL, 'u'])::word AS w, "
+        "unnest(['huge', NULL, 'small'])::size AS e"
     )
     for setting in (
         "threads = 1",
@@ -372,8 +407,17 @@ def test_collated_text_is_text(form):
         "produce_arrow_string_view = true",
     ):
         con.execute(f"SET {setting}").fetchall()
-        x, _, lists = hand_over(form, sql, ["c", "j", "w"])
-        assert lists == {"c": ["B", "a", "b"], "j": ["2", "[1]"], "w": ["u", "v"]}
+        x, _, lists = hand_over(
+            form, sql, ["c", "j", "w", "e"], categories={"e": ["large", "small"]}
+        )
+        assert lists == {
+            "c": ["B", "a", "b"],
+            "j": ["2", "[1]"],
+            "w": ["u", "v"],
+            "e": ["large", "small", "huge"],
+        }
+        assert codes(form, x, "e") == [2, None, 1]
+        assert categories(form, x, "e") == lists["e"]
         assert codes(form, x, "c") == [2, 0, 1]
         assert codes(form, x, "j") == [1, 0, 1]
         assert codes(form, x, "w") == [1, None, 0]
@@ -489,6 +533,51 @@ def test_an_error_of_the_library_passes_unchanged(form, monkeypatch):
         with pytest.raises(ZeroDivisionError, match="the library's"):
             hand_over(form, "SELECT 'a' AS c", ["c"])
     assert len(learned) == 1
+
+
+@each_form
+def test_a_failed_conversion_keeps_its_reason_while_the_connection_is_busy(
+    form, monkeypatch
+):
+    """The rows' conversion runs out of memory while another thread's query
+    has the connection: the refusal is the memory's with its fixes, not that
+    the connection is busy, and the other query ends as it would."""
+    import _duckdb
+
+    con = engine._connection()
+    started, ended = threading.Event(), threading.Event()
+    given: list[object] = []
+
+    def hold(x: int) -> int:
+        started.set()
+        ended.wait(timeout=30)
+        return x
+
+    con.create_function("hold", hold, ["BIGINT"], "BIGINT")
+    other = threading.Thread(
+        target=lambda: given.extend(con.execute("SELECT hold(7)").fetchall()),
+        daemon=True,
+    )
+
+    def fail(self, **_):
+        other.start()
+        assert started.wait(timeout=30)
+        raise duckdb.OutOfMemoryException("Out of Memory Error: no room")
+
+    name = "df" if form == "pandas" else "arrow_table"
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(_duckdb.RelationResult, name, fail)
+            with pytest.raises(SqlearnError) as caught:
+                hand_over(form, "SELECT 1 AS a", ["a"])
+    finally:
+        ended.set()
+        other.join(timeout=30)
+    message = str(caught.value)
+    assert message.startswith("DuckDB ran out of memory while reading the data")
+    assert "sq.set_config(memory=...)" in message
+    assert "DuckDB says: Out of Memory Error: no room" in message
+    assert given == [(7,)]
 
 
 MISSING = """

@@ -155,7 +155,7 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
         const nb::object relation = nb::cast(con).attr("sql")(nb::str(sql.c_str(), sql.size()));
         return relation.attr("fetchnumpy")().attr("get")("target");
     } catch (const nb::python_error &error) {
-        refuse_duckdbs(nb::cast(con), error);
+        refuse_duckdbs(error);
         throw;
     }
 }
@@ -236,7 +236,7 @@ FrameQuery checked_query(const PyConnection &con, const std::string &sql, const 
     [[maybe_unused]] const auto size = session::check(connection, sql, asked.features, asked.target,
                                                       form, room.budget, room.users);
     stop_if_interrupted();
-    auto query = frame_query(connection, sql, form, asked.features, asked.target);
+    auto query = frame_query(connection, sql, asked.features, asked.target);
     stop_if_interrupted();
     return query;
 }
@@ -304,10 +304,7 @@ nb::tuple as_frame(const PyConnection &con, const std::string &sql, const std::s
         return nb::make_tuple(made.features, made.target.is_valid() ? made.target : nb::none(),
                               categories);
     } catch (const nb::python_error &error) {
-        if (error.matches(nb::module_::import_("duckdb").attr("Error"))) {
-            const RunLock run;
-            refuse_duckdbs(nb::cast(con), error);
-        }
+        refuse_duckdbs(error);
         throw;
     }
 }

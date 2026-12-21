@@ -79,10 +79,17 @@ duckdb::unique_ptr<duckdb::PreparedStatement> bound_query(duckdb::Connection &co
 
 void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string what,
             std::span<const std::string_view> fixes) {
+    if (error.Type() != duckdb::ExceptionType::INTERRUPT) {
+        con.context->ClearInterrupt();
+    }
+    refuse(error, std::move(what), fixes);
+}
+
+void refuse(const duckdb::ErrorData &error, std::string what,
+            std::span<const std::string_view> fixes) {
     if (error.Type() == duckdb::ExceptionType::INTERRUPT) {
         throw duckdb::InterruptException();
     }
-    con.context->ClearInterrupt();
     if (error.Type() == duckdb::ExceptionType::OUT_OF_MEMORY) {
         throw core::UserError(
             "DuckDB ran out of memory while reading the data for the model.",

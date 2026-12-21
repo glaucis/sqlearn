@@ -65,7 +65,8 @@ using Texts = std::vector<Text>;
                                              const Texts &texts, nanobind::dict categories);
 
 /// The query a frame is made from. Its columns are named by place, `x0`, `x1`
-/// and on for the features and `y` for the target, so no name of the user's
+/// and on for the features, `y` for the target and `missing` for whether it is
+/// a SQL NULL, so no name of the user's
 /// meets another or a rule of DuckDB's converters.
 struct FrameQuery {
     std::string sql;
@@ -77,7 +78,6 @@ struct FrameQuery {
 /// Write the query a frame is made from. The data's query is bound, not run.
 /// @param con The connection `sql` is computed in.
 /// @param sql A query, as `relation.sql_query()` gives one.
-/// @param form "pandas", "polars" or "arrow".
 /// @param columns The features' names, in the frame's order.
 /// @param target The target's name, or nothing.
 /// @return It.
@@ -86,7 +86,7 @@ struct FrameQuery {
 /// @throws core::Error When DuckDB fails with an internal error.
 /// @throws duckdb::InterruptException When the connection is interrupted.
 [[nodiscard]] FrameQuery frame_query(duckdb::Connection &con, std::string_view sql,
-                                     std::string_view form, std::span<const std::string> columns,
+                                     std::span<const std::string> columns,
                                      std::span<const std::string> target);
 
 /// Run a frame's query to its end on the session's connection: what of the
@@ -130,11 +130,11 @@ struct Framed {
 /// Refuse a failure of DuckDB's that reached Python by the rule of the
 /// engine's own (`query::refuse`); anything that is not one returns: the
 /// user's interrupt, a connection busy or closed under the call, another
-/// library's error. The GIL must be held and the connection's lock not.
-/// @param con The session's connection, a `duckdb.DuckDBPyConnection`.
+/// library's error. No connection is touched: duckdb-python ended the failed
+/// query, and another thread's may run on it by now. The GIL must be held.
 /// @param error The error.
 /// @throws core::UserError When DuckDB failed or ran out of memory.
 /// @throws core::Error When it is DuckDB's internal error.
-void refuse_duckdbs(const nanobind::object &con, const nanobind::python_error &error);
+void refuse_duckdbs(const nanobind::python_error &error);
 
 } // namespace sq::bindings

@@ -16,17 +16,12 @@
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/string_type.hpp" // IWYU pragma: keep
 #include "duckdb/main/connection.hpp"
-#include "duckdb_python/pyconnection/pyconnection.hpp"
 
 #include <nanobind/nanobind.h>
-// nanobind's caster for the connection, which the calls below use through
-// templates, so no symbol of it is named here.
-#include <nanobind/stl/shared_ptr.h> // IWYU pragma: keep
 
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -200,7 +195,12 @@ nb::dict known_categories(nb::handle categories) {
     }
     for (const auto [name, list] : nb::borrow<nb::dict>(categories)) {
         const std::string shown = repr_text(name);
-        if (!nb::isinstance<nb::str>(name) || !nb::isinstance<nb::list>(list)) {
+        if (!nb::isinstance<nb::str>(name)) {
+            const std::string kind = type_kind(name);
+            refuse_categories(
+                std::format("the name {} is a{} {}, not a str", shown, article(kind), kind));
+        }
+        if (!nb::isinstance<nb::list>(list)) {
             refuse_categories(std::format("{} has a {}, not a list", shown, type_kind(list)));
         }
         nb::set seen;
@@ -235,7 +235,7 @@ nb::object as_categories(nb::object frame, std::string_view form, const Texts &t
     return arrow_categories(std::move(frame), texts, categories);
 }
 
-FrameQuery frame_query(duckdb::Connection &con, std::string_view sql, std::string_view form,
+FrameQuery frame_query(duckdb::Connection &con, std::string_view sql,
                        std::span<const std::string> columns, std::span<const std::string> target) {
     const query::Columns data(con, sql, std::string(feed::query_refused), query::memory_fixes);
     FrameQuery made;
@@ -260,10 +260,9 @@ FrameQuery frame_query(duckdb::Connection &con, std::string_view sql, std::strin
         const std::string item = data.item(column);
         made.target = true;
         add(item, "y");
-        if (form == "pandas") {
-            // pandas reads a NULL and a NaN alike, and a NaN is a value.
-            add(std::format("{} IS NULL", item), "missing");
-        }
+        // Counted by SQL for every form: pandas reads a NULL and a NaN alike,
+        // and an Arrow union has no missing value to count.
+        add(std::format("{} IS NULL", item), "missing");
     }
     if (items.empty()) {
         add("0", "nothing"); // so that the rows count
@@ -282,7 +281,7 @@ nb::object frame_rows(const nb::object &con, const FrameQuery &query, std::strin
         // The table's schema is read on the connection.
         return pandas ? rows : nb::object(rows.attr("arrow_table")());
     } catch (const nb::python_error &error) {
-        refuse_duckdbs(con, error);
+        refuse_duckdbs(error);
         throw;
     }
 }
@@ -314,14 +313,17 @@ Framed frame_of(nb::object rows, const FrameQuery &query, std::string_view form,
             nb::module_::import_("polars").attr("from_arrow")(rows, nb::arg("rechunk") = false);
         if (query.target) {
             made.target = frame.attr("get_column")("y").attr("alias")(text(named));
-            missing = nb::cast<std::uint64_t>(made.target.attr("null_count")());
+            missing = nb::cast<std::uint64_t>(frame.attr("get_column")("missing").attr("sum")());
         }
         made.features = frame.attr("select")(places);
         nb::setattr(made.features, "columns", names);
     } else {
         if (query.target) {
             made.target = rows.attr("column")("y");
-            missing = nb::cast<std::uint64_t>(made.target.attr("null_count"));
+            const nb::object sum =
+                nb::module_::import_("pyarrow.compute")
+                    .attr("sum")(rows.attr("column")("missing"), nb::arg("min_count") = 0);
+            missing = nb::cast<std::uint64_t>(sum.attr("as_py")());
         }
         made.features = rows.attr("select")(places).attr("rename_columns")(names);
     }
@@ -330,7 +332,7 @@ Framed frame_of(nb::object rows, const FrameQuery &query, std::string_view form,
     return made;
 }
 
-void refuse_duckdbs(const nb::object &con, const nb::python_error &error) {
+void refuse_duckdbs(const nb::python_error &error) {
     const nb::module_ duckdb_module = nb::module_::import_("duckdb");
     const auto is = [&](const char *name) { return error.matches(duckdb_module.attr(name)); };
     if (!is("Error") || is("InterruptException") || is("ResourceInUseException") ||
@@ -355,10 +357,8 @@ void refuse_duckdbs(const nb::object &con, const nb::python_error &error) {
     } else if (is("InternalException")) {
         type = duckdb::ExceptionType::INTERNAL;
     }
-    const auto held = nb::cast<std::shared_ptr<duckdb::DuckDBPyConnection>>(con);
-    const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*held);
-    query::refuse(held->con.GetConnection(), duckdb::ErrorData(type, message),
-                  std::string(feed::read_failed), query::memory_fixes);
+    query::refuse(duckdb::ErrorData(type, message), std::string(feed::read_failed),
+                  query::memory_fixes);
 }
 
 } // namespace sq::bindings

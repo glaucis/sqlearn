@@ -48,6 +48,18 @@ inline constexpr std::array<std::string_view, 3> memory_fixes{
 [[noreturn]] void refuse(duckdb::Connection &con, const duckdb::ErrorData &error, std::string what,
                          std::span<const std::string_view> fixes);
 
+/// Raise what DuckDB failed with as the other does, touching no connection:
+/// for a failure of a query that has ended, whose connection may be running
+/// another's by now, and whose interrupt flag is then that one's.
+/// @param error DuckDB's error.
+/// @param what What failed, as the other takes it.
+/// @param fixes What the user may do when DuckDB ran out of memory.
+/// @throws duckdb::InterruptException When it is an interrupt.
+/// @throws core::Error When it is DuckDB's internal error.
+/// @throws core::UserError Otherwise, always.
+[[noreturn]] void refuse(const duckdb::ErrorData &error, std::string what,
+                         std::span<const std::string_view> fixes);
+
 /// A query's columns, as the query itself gives them, and how a query wrapped
 /// around it reads them. The query is bound here and run by a later statement,
 /// and what it reads may change between the two (another connection's `CREATE
