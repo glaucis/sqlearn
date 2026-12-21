@@ -120,6 +120,12 @@ the answers are the same on all three. Linux x64 and Windows x64 were not tried.
     starved the main thread of the GIL: one read took 18 s, another had not
     ended after 45 s. It is no deadlock, and a loop with no DuckDB in it does
     the same to Python; with a pause of 0.5 ms the read finishes as usual.
+  - Kept without raw output (the review, 2026-12-21): the starvation, seen on
+    macOS alone, and its timings; the refusal of `RunConnection` under the
+    claim; `query_progress()`; that a uniquely owned collection is copied. Part
+    2 proves again what it relies on: how the thread is marked under the claim,
+    a looping thread without a pause on Linux and Windows, and that a test's
+    block of pyarrow really blocks it.
 - **T5: yes**, in the stream and in `fetchnumpy`, with
   `preserve_insertion_order` on and off. **But a batch read back is not in order
   when the user has set `preserve_insertion_order = false`** (a global setting):
