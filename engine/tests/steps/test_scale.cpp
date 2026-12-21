@@ -264,6 +264,31 @@ TEST_CASE("infinity is refused at learn", "[steps][scale]") {
     }
 }
 
+TEST_CASE("a chain of scalers names the first whose data is refused, with its own fault",
+          "[steps][scale]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT * FROM (VALUES (1.0::DOUBLE), ('inf'::DOUBLE), (3.0)) v(x)");
+    const Scale first(std::nullopt, false, std::nullopt);
+    const Scale second(std::nullopt, false, std::nullopt);
+    const Scale third(std::nullopt, false, std::nullopt);
+    const std::vector<const sq::step::Step *> steps{&first, &second, &third};
+    sq::compose::Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the learn was not refused");
+    } catch (const StepError &error) {
+        // The infinity at the first scaler is the cause; the later ones
+        // only see what it made of it.
+        CHECK(error.position() == 1);
+        CHECK(error.message() ==
+              "cannot learn from column 'x': it contains infinity. Why: infinity makes what is "
+              "learned meaningless. Fix: replace the infinite values with NULL before this "
+              "step.");
+    }
+}
+
 TEST_CASE("the scaler is named standard, keeps and suffixes as asked, and learns",
           "[steps][scale]") {
     const Scale plain(std::nullopt, false, std::nullopt);
@@ -459,6 +484,21 @@ TEST_CASE("the scaler refuses distinct and a range that is none when made", "[st
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the scaler learns an exact median only when its centre or spread is one",
+          "[steps][scale]") {
+    CHECK_FALSE(Scale(std::nullopt, false, std::nullopt).learns_exact_median());
+    CHECK(Scale(std::nullopt, false, std::nullopt,
+                Parts{.center = part("median"), .spread = std::nullopt, .feature_range = {}})
+              .learns_exact_median());
+    CHECK(Scale(std::nullopt, false, std::nullopt,
+                Parts{.center = std::nullopt, .spread = part("median"), .feature_range = {}})
+              .learns_exact_median());
+    // An IQR sorts the same way, but takes no approx.
+    CHECK_FALSE(Scale(std::nullopt, false, std::nullopt,
+                      Parts{.center = std::nullopt, .spread = part("iqr"), .feature_range = {}})
+                    .learns_exact_median());
+}
 
 TEST_CASE("the scaler declares itself static", "[steps][scale]") {
     const Scale scale(std::nullopt, false, std::nullopt);

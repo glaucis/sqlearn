@@ -2198,10 +2198,19 @@ void diagnose_run(const FailedRun &failed) {
     }
 }
 
-/// Tell every step that learns what it learned, the last step first, so a
-/// later step's refusal leaves no earlier step told; every step's values
-/// were read before.
+/// Check every step that learns against what it learned, in the chain's
+/// order, so the first step whose data is refused is named with its own
+/// fault (a later step sees only what an earlier one made of it); then tell
+/// each, the last step first, so a later step's refusal in `after_learn`
+/// leaves no earlier step told. Every step's values were read before, and
+/// no step is told before every check passed.
 void tell(std::span<const step::Step *const> steps, const std::vector<Known> &known) {
+    for (std::size_t index = 0; index < steps.size(); ++index) {
+        const Placed placed = placed_at(steps, index, {});
+        if (placed.step->learns()) {
+            detail::as_step(placed, [&] { placed.step->check_learned(known.at(index).values); });
+        }
+    }
     for (std::size_t index = steps.size(); index-- > 0;) {
         const Placed placed = placed_at(steps, index, {});
         if (placed.step->learns()) {

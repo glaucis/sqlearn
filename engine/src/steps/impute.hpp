@@ -195,8 +195,8 @@ public:
     /// Return what to learn for a column.
     /// @param x The column.
     /// @return For an aggregate, `value`, it over the column; for an
-    ///     aggregate of numbers also, hidden (kept to the step: `after_learn`
-    ///     reads it, `.learned` never shows it), `infinite`, infinity where
+    ///     aggregate of numbers also, hidden (kept to the step:
+    ///     `check_learned` reads it, `.learned` never shows it), `infinite`, infinity where
     ///     the column holds any, else 0. Nothing for a constant or None. With
     ///     the indicator also `missing`, whether any value is missing
     ///     (`bool_or` of the missing test).
@@ -226,12 +226,16 @@ public:
     /// @param values What the step learned, by column.
     /// @throws core::StepError For the first such column (no position: the
     ///     compositor names it).
-    void after_learn(const step::Values &values) const override;
+    void check_learned(const step::Values &values) const override;
 
     /// Return whether the step learns: when any fill value is an aggregate,
     /// or with the indicator.
     /// @return True then.
     [[nodiscard]] bool learns() const override;
+
+    /// Return whether any fill value is the exact median.
+    /// @return True then.
+    [[nodiscard]] bool learns_exact_median() const override;
 
     /// Return the kind the step declares: static: its one output, the
     /// filled column, is known before it learns; dynamic with the

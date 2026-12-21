@@ -14,10 +14,8 @@
 #include "expr/tree.hpp"
 #include "select/select.hpp"
 #include "step/step.hpp"
+#include "steps/scale.hpp"
 #include "steps/shared.hpp"
-// steps::Part, the type of Fill::aggregate set to nothing below:
-// include-what-you-use counts it used, misc-include-cleaner does not.
-#include "steps/scale.hpp" // IWYU pragma: keep
 
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
@@ -412,6 +410,27 @@ TEST_CASE("an all-missing column and infinity are refused at learn", "[steps][im
     CHECK(column(out, 0) == std::vector{duckdb::Value::DOUBLE(-1.0)});
 }
 
+TEST_CASE("a scaler then an imputer, both refused, names the scaler first", "[steps][impute]") {
+    duckdb::DuckDB db(nullptr);
+    duckdb::Connection con(db);
+    const Input input = sq::compose::input(
+        con, "SELECT * FROM (VALUES (1.0::DOUBLE), ('inf'::DOUBLE), (3.0)) v(x)");
+    const sq::steps::Scale scale(std::nullopt, false, std::nullopt);
+    const Impute impute = imputer(aggregate("mean"));
+    const std::vector<const sq::step::Step *> steps{&scale, &impute};
+    sq::compose::Inspections memory;
+    try {
+        (void)sq::compose::learn_chain(con, input, steps, memory);
+        FAIL("the learn was not refused");
+    } catch (const StepError &error) {
+        CHECK(error.step() == "standard");
+        CHECK(error.position() == 1);
+        CHECK(error.message() ==
+              "cannot learn from column 'x': it contains infinity. Why: infinity makes what is "
+              "learned meaningless. Fix: replace the infinite values with NULL before this step.");
+    }
+}
+
 TEST_CASE("the value is learned, infinite kept to the step", "[steps][impute]") {
     duckdb::DuckDB db(nullptr);
     duckdb::Connection con(db);
@@ -753,6 +772,27 @@ TEST_CASE("an indicator that is not a bool is refused", "[steps][impute]") {
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers)
+
+TEST_CASE("the imputer learns an exact median only when a fill value is one", "[steps][impute]") {
+    CHECK(imputer(aggregate("median")).learns_exact_median());
+    CHECK_FALSE(imputer(aggregate("mean")).learns_exact_median());
+    CHECK_FALSE(imputer(aggregate("quantile")).learns_exact_median());
+    // approx=True is the median already close but not exact.
+    GivenFill approx = aggregate("median");
+    approx.aggregate = sq::agg::lookup("median")->with(
+        std::vector<Given>{sq::agg::given("approx", sq::agg::Value{true})});
+    CHECK_FALSE(imputer(approx).learns_exact_median());
+    // A dict: any column's fill value.
+    std::vector<std::pair<std::string, Fill>> by_column;
+    by_column.emplace_back("s", fill(text("unknown")));
+    by_column.emplace_back("i", fill(aggregate("median")));
+    const Impute dict(std::move(by_column), false, std::nullopt);
+    CHECK(dict.learns_exact_median());
+    std::vector<std::pair<std::string, Fill>> no_median;
+    no_median.emplace_back("i", fill(aggregate("mean")));
+    const Impute dict_of_mean(std::move(no_median), false, std::nullopt);
+    CHECK_FALSE(dict_of_mean.learns_exact_median());
+}
 
 TEST_CASE("the imputer declares itself static", "[steps][impute]") {
     CHECK(imputer(text("median")).declared() == sq::step::Kind::stable);

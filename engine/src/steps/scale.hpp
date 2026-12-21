@@ -54,6 +54,11 @@ struct Parts {
     [[nodiscard]] static Parts standard();
 };
 
+/// Return whether a centre, spread or fill value is the exact median.
+/// @param part It, or nothing.
+/// @return True for `median` without `approx=True`.
+[[nodiscard]] bool exact_median(const std::optional<Part> &part);
+
 /// A centre or spread as the user gave it, classified by the bindings.
 struct GivenPart {
     /// Whether it is None.
@@ -158,7 +163,7 @@ public:
     ///     standard deviation where scikit-learn's `_is_constant_feature`
     ///     holds (`var <= n * eps * var + (n * mean * eps)²`), any other
     ///     spread below ten machine epsilons (its `_handle_zeros_in_scale`);
-    ///     and, hidden (kept to the step: `after_learn` reads it, `.learned`
+    ///     and, hidden (kept to the step: `check_learned` reads it, `.learned`
     ///     never shows it), `infinite`, infinity where the column holds any,
     ///     else 0.
     [[nodiscard]] step::Learns to_learn(const step::Field &x) const override;
@@ -178,11 +183,15 @@ public:
     /// @param values What the step learned, by column.
     /// @throws core::StepError For the first such column (no position: the
     ///     compositor names it).
-    void after_learn(const step::Values &values) const override;
+    void check_learned(const step::Values &values) const override;
 
     /// Return whether the step learns: it does.
     /// @return True.
     [[nodiscard]] bool learns() const override;
+
+    /// Return whether its centre or spread is the exact median.
+    /// @return True then.
+    [[nodiscard]] bool learns_exact_median() const override;
 
     /// Return the kind the step declares: static: its one output, the
     /// scaled column, is known before it learns.

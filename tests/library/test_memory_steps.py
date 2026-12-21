@@ -115,6 +115,25 @@ def test_a_mode_out_of_memory_does_not_blame_a_median():
     )
 
 
+def test_a_quantile_sort_out_of_memory_offers_approx_only_for_a_median():
+    """An exact sort that is not a median's (a scaler's iqr spread) blames the
+    sort but offers no approx=True: only the median takes it. Break: approx
+    offered for any sort: the iqr scaler's Fix names the median."""
+    own()
+    with pytest.raises(SqlearnError) as error:
+        sq.scale.standard("x", center=None, spread="iqr").learn("big")
+    assert re.fullmatch(
+        re.escape(
+            "DuckDB ran out of memory while learning step 'standard' (step 1). "
+            "Why: an exact median or quantile sorts its column, and DuckDB's "
+            "memory_limit is too small for it (docs/benchmarks/median-reach.md). "
+            f"Fix: {OWN_MEMORY}."
+        )
+        + SAYS,
+        message(error),
+    )
+
+
 def test_two_steps_out_of_memory_are_both_named():
     """Two steps learning in the failed run are both named, as DuckDB's error
     cannot say which; the median is blamed, as one of them sorts. Break:

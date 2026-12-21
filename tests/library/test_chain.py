@@ -469,6 +469,31 @@ def test_the_second_failing_step_of_a_run_is_named():
     )
 
 
+@pytest.mark.parametrize(
+    "chain",
+    [
+        lambda: [sq.scale.standard("x"), sq.impute.mean("x")],
+        lambda: [sq.scale.standard("x") for _ in range(3)],
+    ],
+    ids=["scale-then-impute", "three-scalers"],
+)
+def test_the_first_step_whose_data_is_refused_is_named_with_its_own_fault(chain):
+    """Steps learning in one run, each refusing what it learned: the first in
+    the chain is named, with the fault of the data itself (infinity), not
+    what a later step sees of it. Break: check last step first: the scaler
+    then imputer names step 2, three scalers name step 3 "every value is
+    missing"."""
+    data = {"x": np.array([1.0, np.inf, 3.0])}
+    with pytest.raises(StepError) as raised:
+        engine.chain_learn(chain(), data)
+    assert (raised.value.step, raised.value.position) == ("standard", 1)
+    assert str(raised.value) == (
+        "cannot learn from column 'x': it contains infinity. Why: infinity makes "
+        "what is learned meaningless. Fix: replace the infinite values with NULL "
+        "before this step."
+    )
+
+
 UNREADABLE = (
     "the data fails while it is read, before any step. "
     "Why: DuckDB says: Conversion Error: "

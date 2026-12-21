@@ -623,7 +623,7 @@ expr::Tree Impute::filled(const step::Field &x, const step::Learned &learned) co
     return out;
 }
 
-void Impute::after_learn(const step::Values &values) const {
+void Impute::check_learned(const step::Values &values) const {
     for (const auto &column : values) {
         if (fill_of(column.column).is != Fill::Is::aggregate) {
             continue;
@@ -645,6 +645,14 @@ bool Impute::learns() const {
     }
     return std::ranges::any_of(by_column_,
                                [&](const auto &entry) { return learned(entry.second); });
+}
+
+bool Impute::learns_exact_median() const {
+    const auto median = [](const Fill &fill) {
+        return fill.is == Fill::Is::aggregate && exact_median(fill.aggregate);
+    };
+    return (value_ && median(*value_)) ||
+           std::ranges::any_of(by_column_, [&](const auto &entry) { return median(entry.second); });
 }
 
 std::optional<step::Kind> Impute::declared() const {

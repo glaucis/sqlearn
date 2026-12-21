@@ -1494,6 +1494,12 @@ public:
         return inner_->to_apply(x, learned);
     }
 
+    void check_learned(const step::Values &values) const override { inner_->check_learned(values); }
+
+    [[nodiscard]] bool learns_exact_median() const override {
+        return inner_->learns_exact_median();
+    }
+
     void after_learn(const step::Values &values) const override { inner_->after_learn(values); }
 
     [[nodiscard]] bool learns() const override { return inner_->learns(); }
@@ -2119,7 +2125,8 @@ std::optional<std::pair<std::string, std::string>> row_group_hint(const Room &ro
 /// `applying_out_of_memory`): what (`memory_what_why`), why, with the
 /// Parquet files' row groups when they are too wide (`row_group_hint`), and
 /// the fixes for the connection (`memory_fixes`), the row groups', and
-/// `approx=True` only when a step learning sorts; then DuckDB's first line.
+/// `approx=True` only when a step learning sorts for an exact median; then
+/// DuckDB's first line.
 /// The GIL must be held.
 /// @param failed What ran out of memory.
 /// @param chain The chain, to name the steps.
@@ -2138,7 +2145,12 @@ std::optional<std::pair<std::string, std::string>> row_group_hint(const Room &ro
         why += hint->first;
         fixes.push_back(std::move(hint->second));
     }
-    if (!failed.applying() && failed.sorts()) {
+    // Only the median takes approx: offered when a step learning in the
+    // failed run asks for the exact one, by its own settings.
+    const bool median = std::ranges::any_of(failed.learning(), [&](std::size_t index) {
+        return index < chain.size() && chain.subspan(index, 1).front()->learns_exact_median();
+    });
+    if (!failed.applying() && failed.sorts() && median) {
         fixes.emplace_back("pass approx=True to the median, which is close but not exact");
     }
     throw core::UserError(std::move(what), std::move(why),

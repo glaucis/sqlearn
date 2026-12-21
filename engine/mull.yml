@@ -52,7 +52,7 @@ survivors:
   - mutant: src/compose/diagnose.cpp:450:15:cxx_ge_to_gt
     reason: equivalent; the two differ only when max_expression_depth is exactly DuckDB's default, where the statement bound again at the default is bound as it was refused, so DuckDB refuses it again and its error is returned as the step's, as without the rebind; a cost on a failure's path only
   - mutant: src/compose/diagnose.cpp:453:16:cxx_init_const
-    reason: reachable but not testable here; ran begins false only for the case where no thread of the rebind's 64 MiB stack can be made (the system refusing the thread or its memory), where the bind never ran; whenever the thread is made bound_at_default sets it true first, so on every place this suite runs the two agree
+    reason: reachable but not testable here; ran begins false only for the case where no thread of the rebind's 64 MiB stack is made, where the bind never ran; on macOS and Linux a refused mprotect of its guard page or a refused pthread_create (the system refusing the memory itself throws std::bad_alloc from the stack's std::vector in memory/stack.cpp, which passes through, never leaving ran false), on Windows a refused CreateThread; whenever the thread is made bound_at_default sets it true first, so on every place this suite runs the two agree
   - mutant: src/compose/diagnose.cpp:538:28:cxx_replace_scalar_call_zr
     reason: equivalent; kinds hold one a step or none, so taken whole they are never shorter than the cut chain, and apply_chain reads one a step and leaves the rest
   - mutant: src/compose/diagnose.cpp:538:41:cxx_ge_to_gt
@@ -207,15 +207,15 @@ survivors:
     reason: equivalent; a step declared dynamic is planned dynamic (plan_runs takes the declaration as given), so its learner is dynamic and the function returns before this operand is read
   - mutant: src/compose/learn.cpp:2113:82:cxx_replace_scalar_call_zr
     reason: equivalent; the second operand of && is read only when the first is true, a column checked not the same, and for a declared step checked_on gives same or raises (a difference refused, a failure rethrown, compare_sets keeping the exception of every failure), so it is read only for a step not declared, where the mutant gives the same
-  - mutant: src/compose/learn.cpp:2232:24:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:2241:24:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:2232:24:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:2241:24:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:2233:23:cxx_replace_scalar_call_nz
+  - mutant: src/compose/learn.cpp:2242:23:cxx_replace_scalar_call_nz
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:2233:23:cxx_replace_scalar_call_zr
+  - mutant: src/compose/learn.cpp:2242:23:cxx_replace_scalar_call_zr
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
-  - mutant: src/compose/learn.cpp:2345:27:cxx_init_const
+  - mutant: src/compose/learn.cpp:2354:27:cxx_init_const
     reason: equivalent; Mull begins this maximum at 1, and every stage counted is of depth 1 or more (the input 1, any other one more than a stage it reads), so the maximum is the same
   - mutant: src/compose/levels.cpp:143:9:cxx_replace_scalar_call_zr
     reason: equivalent; a quantile's q and method are walked as children too, and refuse has already refused either when it holds a window, a marker or an aggregate (holds_aggregate, the same children by the same iterator), so no node under them is counted, placed or changed, whatever their size
@@ -443,5 +443,5 @@ survivors:
     reason: equivalent; reserve only sizes the room taken ahead, and push_back and emplace_back grow past it, so no result differs
   - mutant: src/steps/impute.cpp:611:31:cxx_eq_to_ne
     reason: equivalent; missing() is IS NULL itself for every column but FLOAT and DOUBLE, a text constant fills only text columns, and for any other fill the mutant's test is false as the code's (no other fill has the text kind)
-  - mutant: src/steps/impute.cpp:666:35:cxx_replace_scalar_call_nz
+  - mutant: src/steps/impute.cpp:674:35:cxx_replace_scalar_call_nz
     reason: equivalent; value_ is empty only for a dict, which never has the indicator (refused when made), so `indicator_ &&` is already false

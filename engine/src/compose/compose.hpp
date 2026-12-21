@@ -211,7 +211,9 @@ struct StepRuns {
     /// the run its inputs allow).
     int learn_run;
     /// The run from which its outputs reach later steps: its learn run for a
-    /// static step, the run after for a dynamic one.
+    /// static step, the run after for a dynamic one. A dynamic step over no
+    /// columns gets 1 while `Runs::count` stays 1: it has no outputs, so
+    /// nothing reads from that run.
     int apply_run;
     /// The earlier steps whose outputs or removals decide what it reads,
     /// followed back through the graph of columns, as their indices in the
@@ -322,8 +324,10 @@ struct Learning {
 /// kind differs from its inspection, or a step learned past an unapplied one
 /// would read other columns once the chain applies whole), the step waits
 /// for a later run: a wrong guess costs a run, never a wrong result. Every
-/// step is then told by `after_learn`, the last step first, and what it
-/// keeps to itself is dropped.
+/// step's values are then checked (`check_learned`) in the chain's order, so
+/// the first step whose data is refused is named; then every step is told by
+/// `after_learn`, the last step first, and what it keeps to itself is
+/// dropped.
 /// @param con The connection the input runs on.
 /// @param input The chain's input.
 /// @param steps The steps, in order; each must outlive the call.
@@ -412,12 +416,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // at three lengths or more (`test_contract_chains.py`, `test_runs.cpp` and
 // `test_apply.cpp` print them on each place).
 //
-// The cost is not linear in the depth: DuckDB's fixed costs grow with a
-// short chain and then saturate (on macOS a lazy relation's read grows
-// 6,496 B a step from 20 to 55 steps, 1,031 B from 55 to 100, then 2,348 and
-// 3,232 B a step to 300), so a slope of two short lengths measures the fixed
-// cost, not the level's. A level's cost is the slope between the longest
-// lengths; the bound is checked on totals, never on a slope.
+// The cost is not linear in the depth: DuckDB's fixed costs grow fastest over
+// a short chain, slow down, then grow again more slowly than at first (on
+// macOS a lazy relation's read grows 6,496 B a step from 20 to 55 steps,
+// 1,031 B from 55 to 100, then 2,348 and 3,232 B a step to 300), so a slope of
+// two short lengths measures the fixed cost, not the level's. A level's cost is the slope between
+// the longest lengths; the bound is checked on totals, never on a slope.
 //
 // Measured 2026-12-20 (#126 Task 13, fix rounds 4 and 5), the slope between the
 // two longest lengths, and the largest total:
@@ -465,6 +469,12 @@ apply_chain(duckdb::Connection &con, const Input &input, std::span<const step::S
 // test, not a flag (only the C++ tests run sanitized: a constant covering
 // both would refuse a 1 MiB thread's chain at a handful of levels in
 // release).
+//
+// The floor this gives, in release: a thread of a stack under about 570 KiB
+// refuses every chain (the 512 KiB reserve and 7 KiB for each of a lone
+// scaler's 8 levels), and a thread of 1 MiB learns about 10 scalers in a row
+// (each about 7 levels; measured on macOS, 2026-12-21: the 11th refused at 78
+// levels).
 #if defined(__SANITIZE_ADDRESS__)
 #define SQ_STACK_ADDRESS_SANITIZER 1
 #elif defined(__has_feature)

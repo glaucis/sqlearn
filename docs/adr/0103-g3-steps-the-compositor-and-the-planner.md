@@ -341,7 +341,11 @@ meets it:
   Each is the largest cost a level measured over long chains, on any place
   and build, times about 1.5 (Windows arm64's 4,506 B; AddressSanitizer's
   18,944 B), and every total measured is under its bound. A thread of 1 MiB
-  binds about 68 levels in release (`compose::small_stack_levels`).
+  binds about 68 levels in release (`compose::small_stack_levels`). The
+  floor: a thread of a stack under about 570 KiB refuses every chain (the
+  512 KiB reserve and 7 KiB for each of a lone scaler's 8 levels), and a
+  thread of 1 MiB learns about 10 scalers in a row, each about 7 levels
+  (measured on macOS: the 11th refused at 78 levels).
 - **A lazy relation deeper** than a 1 MiB thread binds warns once (ADR
   0046): "the relation apply hands back is N levels deep: a thread of a 1 MiB
   stack (a program's main thread on Windows) that reads it may overflow its
@@ -638,9 +642,13 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
 - **Every column a step reads keeps an entry when learned.** Why: a column
   that learned nothing was never applied. Cost: a dict imputer's constant
   column shows an empty row in `.learned`; see the questions.
-- **`after_learn` runs last step first.** Why: as Part 2 built the telling.
-  Cost: a later step's refusal leaves no earlier step told; an earlier
-  step's refusal finds later ones told.
+- **`after_learn` runs last step first, after every step's data refusals
+  were checked in the chain's order** (`check_learned`, the built-in steps'
+  "every value is missing" and infinity). Why: as Part 2 built the telling,
+  and the first step whose data is refused is the one to name (the final
+  review). Cost: a later user step's refusal in `after_learn` leaves no
+  earlier step told; an earlier one's finds later ones told; no step is
+  told before a built-in step's data refusal.
 - **An interrupt pending before `learn` fails that learn once.** Why:
   DuckDB's lookup transaction would otherwise clear it silently. Cost: a
   stale Ctrl-C fails the next learn.
@@ -876,11 +884,20 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
 - **`apply_chain` refuses in learn's order** (a step declaring both kinds
   named first, then the rest). Why: learn and apply should name the same
   fault. Cost: none found.
-- **A chain may name a later step's refusal before an earlier one's**: every
-  step's methods are asked before the first statement reads the data, and
-  `after_learn` runs last step first. Cost: a user sees one fault while an
-  earlier step's waits for the next run. A step with two faults of its own
-  may be named for either, the same type.
+- **A built-in step's data refusals are checked in the chain's order**,
+  once the learn statement returns and before any step is told: of two steps
+  learning in one run that both refuse what they learned, the first is named,
+  with the fault of the data itself (`[sq.scale.standard('x')] * 3` over
+  `x = (1.0, inf, 3.0)` names step 1, "it contains infinity", not step 3's
+  "every value is missing", which only the first scaler's output caused).
+  Why: the later step sees only what the earlier one made of the data, so
+  its symptom can be false of the user's data (the final review). Cost: a
+  chain may still name a later step's refusal before an earlier one's where
+  the two are of different kinds: every step's methods are asked before the
+  first statement reads the data, and a user's `after_learn` runs last step
+  first. A user sees one fault while an earlier step's waits for the next
+  run. A step with two faults of its own may be named for either, the same
+  type.
 - **The metamorphic properties hold a refused base only to "the changed
   chain refuses too"**, not at the same position. Why: which fault a chain
   names first moves with insertions and renames, by the ruling above. Cost:
@@ -901,8 +918,9 @@ Each: what, why, the cost if wrong. Tomas's to overrule, every one.
   stacks. Cost: a chain learned on a big thread and read lazily on a small
   one is warned of, not refused (#132's residual).
 - **The stack constants from long-range slopes times about 1.5, totals
-  checked.** Why: DuckDB's fixed cost grows over a short chain and then
-  saturates, so a slope of two short lengths measures the fixed cost. Cost: a
+  checked.** Why: DuckDB's fixed cost grows fastest over a short chain, slows
+  down, then grows again more slowly than at first, so a slope of two short
+  lengths measures the fixed cost. Cost: a
   deep read on a small thread nearer the edge than measured.
 - **AddressSanitizer's own pair**, by the compiler's feature test, not a
   flag; Windows' module binds with the release pair. Why: a pair covering

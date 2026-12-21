@@ -45,9 +45,9 @@ using Schema = std::vector<Field>;
 struct Learn {
     std::string name;
     expr::Tree aggregate;
-    /// Kept to the step: its `after_learn` reads it, then it is dropped, so
-    /// nothing learned after (`.learned`, the values `apply` writes in)
-    /// holds it. A check's value, such as the scaler's `infinite`.
+    /// Kept to the step: its `check_learned` and `after_learn` read it, then
+    /// it is dropped, so nothing learned after (`.learned`, the values
+    /// `apply` writes in) holds it. A check's value, such as the scaler's `infinite`.
     bool hidden = false;
 };
 
@@ -216,10 +216,20 @@ public:
     /// @return One expression replacing the column, or its outputs.
     [[nodiscard]] virtual Applied to_apply(const Field &x, const Learned &learned) const = 0;
 
-    /// Be told what the step learned, once after learning; a step checks
-    /// its values here. Does nothing unless overridden. In a pipeline every
-    /// step's values are read first, then each step is told, the last step
-    /// first, so a later step's refusal leaves no earlier step told.
+    /// Refuse what the step learned when the data makes it meaningless
+    /// (every value missing, infinity), once after learning, before any
+    /// step is told. Does nothing unless overridden. In a pipeline each
+    /// step's values are checked in the chain's order, so the first step
+    /// whose data is refused is the one named, with its own fault.
+    /// @param values What it learned, by column.
+    /// @throws core::StepError Naming the fault.
+    virtual void check_learned(const Values &values) const { (void)values; }
+
+    /// Be told what the step learned, once after learning; a step of the
+    /// user's checks its values here. Does nothing unless overridden. In a
+    /// pipeline every step's values are read and checked first
+    /// (`check_learned`), then each step is told, the last step first, so a
+    /// later step's refusal leaves no earlier step told.
     /// @param values What it learned, by column.
     virtual void after_learn(const Values &values) const { (void)values; }
 
@@ -238,6 +248,14 @@ public:
     /// unless overridden.
     /// @return The `suffix` setting, or nothing.
     [[nodiscard]] virtual std::optional<std::string> suffix() const { return std::nullopt; }
+
+    /// Return whether the step learns an exact median, the one aggregate
+    /// `approx=True` makes close but not exact, so running out of memory in
+    /// its sort may offer that (ADR 0078). Told by the step's own settings,
+    /// never its SQL: an exact quantile or IQR sorts the same way and takes
+    /// no `approx`. False unless overridden.
+    /// @return Whether it does.
+    [[nodiscard]] virtual bool learns_exact_median() const { return false; }
 
     /// Refuse settings of the step that contradict one another, beyond the
     /// `suffix` without `keep` every step is checked for

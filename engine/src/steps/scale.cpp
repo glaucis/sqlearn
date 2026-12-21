@@ -190,6 +190,15 @@ std::optional<std::pair<double, double>> check_range(const GivenRange &given) {
     return std::pair{given.items.front().number, given.items.back().number};
 }
 
+bool exact_median(const std::optional<Part> &part) {
+    if (!part || part->aggregate.kind() != agg::Kind::median) {
+        return false;
+    }
+    const auto full = part->aggregate.full();
+    return std::ranges::find(full, agg::Param{.name = "approx", .value = agg::Value{true}}) ==
+           full.end();
+}
+
 Parts Parts::standard() {
     const agg::Aggregate *mean = agg::lookup("mean");
     const agg::Aggregate *deviation = agg::lookup("std");
@@ -270,7 +279,7 @@ step::Applied Scale::to_apply(const step::Field &x, const step::Learned &learned
     return out;
 }
 
-void Scale::after_learn(const step::Values &values) const {
+void Scale::check_learned(const step::Values &values) const {
     // The spread is read, or the centre where there is no spread, as the
     // old `apply` read them; a scaler of neither learns nothing to miss.
     const char *read = parts_.spread ? "scale" : parts_.center ? "center" : nullptr;
@@ -284,6 +293,10 @@ void Scale::after_learn(const step::Values &values) const {
 
 bool Scale::learns() const {
     return true;
+}
+
+bool Scale::learns_exact_median() const {
+    return exact_median(parts_.center) || exact_median(parts_.spread);
 }
 
 std::optional<step::Kind> Scale::declared() const {
