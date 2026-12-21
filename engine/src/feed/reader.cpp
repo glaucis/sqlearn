@@ -5,13 +5,12 @@
 /// batch's end is given in parts.
 #include "feed/feed.hpp"
 
-#include "core/error.hpp"
+#include "core/expects.hpp"
 #include "memory/memory.hpp"
 #include "query/query.hpp"
 #include "select/select.hpp"
 
 #include "duckdb/common/allocator.hpp"
-#include "duckdb/common/enums/query_result_state.hpp"
 #include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/helper.hpp"
@@ -28,12 +27,14 @@
 #include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/common/vector/vector_iterator.hpp"
+#include "duckdb/execution/executor.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/query_result.hpp"
 #include "duckdb/main/query_result_stream.hpp"
 
 #include <algorithm>
+#include <atomic> // IWYU pragma: keep
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -45,7 +46,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -287,12 +287,27 @@ Reader::~Reader() {
     }
     // DuckDB computes ahead of the reader: a task that failed meanwhile has set
     // the interrupt flag to stop the others, or may until the result is closed.
-    const bool interrupted = stream_.Poll() == duckdb::QueryResultState::EXECUTION_ERROR &&
-                             stream_.GetErrorType() == duckdb::ExceptionType::INTERRUPT;
+    // It records its error before it sets the flag, so the flag is read first,
+    // in order (`IsInterrupted` is a relaxed load).
+    // Only a look: the stream's own Poll would end the query as failed, and
+    // the user's transaction with it, which closing it alone leaves open.
+    auto &context = *con_->context;
+    bool interrupted = context.interrupt_state.load() == duckdb::ClientInterruptState::INTERRUPTED;
+    if (interrupted) {
+        auto &executor = duckdb::Executor::Get(context);
+        interrupted =
+            !executor.HasError() || executor.GetError().Type() == duckdb::ExceptionType::INTERRUPT;
+    }
     stream_.Close();
     if (!interrupted) {
-        con_->context->ClearInterrupt();
+        context.ClearInterrupt();
     }
+}
+
+void Reader::fail(const duckdb::ErrorData &error) {
+    // DuckDB says the same when asked again, unless its result is still open.
+    broken_ = stream_.IsOpen();
+    refuse(*con_, error, std::string(failed), fixes_);
 }
 
 bool Reader::fetch() {
@@ -305,11 +320,11 @@ bool Reader::fetch() {
                 chunk_ = stream_.Fetch();
             } catch (const duckdb::Exception &error) {
                 // The result was closed under the reader: no end of the rows.
-                refuse(*con_, duckdb::ErrorData(error), std::string(failed), fixes_);
+                fail(duckdb::ErrorData(error));
             }
         }
         if (stream_.HasError()) {
-            refuse(*con_, stream_.GetErrorObject(), std::string(failed), fixes_);
+            fail(stream_.GetErrorObject());
         }
         if (!chunk_) {
             return false;
@@ -319,7 +334,11 @@ bool Reader::fetch() {
 }
 
 std::optional<Taken> Reader::next(std::size_t rows, std::uint64_t expected_rows) {
+    SQ_EXPECTS(rows > 0);
+    SQ_EXPECTS(!broken_);
+    broken_ = true;
     if (!fetch() && started_) {
+        broken_ = false;
         return std::nullopt;
     }
     started_ = true;
@@ -345,6 +364,7 @@ std::optional<Taken> Reader::next(std::size_t rows, std::uint64_t expected_rows)
     if (held) {
         taken.aside = held->release();
     }
+    broken_ = false;
     return taken;
 }
 

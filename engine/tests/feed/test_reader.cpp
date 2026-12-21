@@ -31,13 +31,15 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
+#include <cstddef> // IWYU pragma: keep
 #include <cstdint>
+#include <cstdlib>
 // std::default_delete, the deleter of a DuckDB: include-what-you-use counts it
 // used, misc-include-cleaner does not.
 #include <format>
 #include <limits>
-#include <memory>   // IWYU pragma: keep
+#include <memory> // IWYU pragma: keep
+#include <new>
 #include <optional> // IWYU pragma: keep
 #include <span>     // IWYU pragma: keep
 #include <stdexcept>
@@ -46,6 +48,38 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+namespace {
+
+/// Return the size from which an allocation of this thread's by `new` fails, as
+/// when memory runs out; 0 when none does.
+std::size_t &failing_size() {
+    static thread_local std::size_t size = 0;
+    return size;
+}
+
+} // namespace
+
+// The program's own allocation, so that a test can have one fail. The array
+// forms call these.
+// NOLINTBEGIN(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
+void *operator new(std::size_t size) {
+    if (failing_size() > 0 && size >= failing_size()) {
+        throw std::bad_alloc();
+    }
+    void *memory = std::malloc(size > 0 ? size : 1);
+    if (memory == nullptr) {
+        throw std::bad_alloc();
+    }
+    return memory;
+}
+void operator delete(void *memory) noexcept {
+    std::free(memory);
+}
+void operator delete(void *memory, std::size_t /*size*/) noexcept {
+    std::free(memory);
+}
+// NOLINTEND(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
 
 namespace {
 
@@ -80,6 +114,46 @@ std::vector<std::int64_t> numbers_of(const Taken &taken) {
         }
     }
     return numbers;
+}
+
+/// Drop a reader after a task failed behind it, the failure unread.
+/// @return False when the read itself met the failure each time, or none came:
+///         nothing was shown.
+bool dropped_before_its_failure(Fixture &f) {
+    constexpr std::size_t rounds = 20;
+    constexpr std::size_t rows = 2048;
+    // A small buffer, which DuckDB's other threads fill behind the reader.
+    f.run("SET threads = 4");
+    f.run("SET max_streaming_buffer_size = '64KB'");
+    const std::string sql = "SELECT CAST(CASE WHEN i = 60000 THEN 'x' ELSE i::VARCHAR END "
+                            "AS INTEGER) AS n FROM range(100000) t(i)";
+    for (std::size_t round = 0; round < rounds; ++round) {
+        f.run("BEGIN");
+        f.run("CREATE TABLE kept AS SELECT 7 AS a");
+        try {
+            Reader reader(f.con, sql, Names{"n"}, {}, Features::matrix);
+            while (reader.next(rows)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                // The task that failed stopped the others.
+                if (f.con.context->IsInterrupted()) {
+                    return true;
+                }
+            }
+        } catch (const UserError &) {
+            // The failure was met by the read itself, which aborts the
+            // transaction, as DuckDB's own read does: again.
+            CHECK(f.con.Query("SELECT 1")->HasError());
+        }
+        f.run("ROLLBACK");
+    }
+    return false;
+}
+
+/// Check that the transaction with the table `kept` goes on, and is committed.
+void check_kept(Fixture &f) {
+    f.run("SELECT a FROM kept");
+    f.run("COMMIT");
+    f.run("SELECT a FROM kept");
 }
 
 /// Return the values' bits, so that a NaN equals itself.
@@ -346,31 +420,15 @@ TEST_CASE("a reader dropped half-way leaves the connection usable", "[feed]") {
 }
 
 TEST_CASE("a reader dropped before a failure it did not read leaves no interrupt", "[feed]") {
-    constexpr std::size_t rounds = 20;
-    constexpr std::size_t rows = 2048;
     Fixture f;
-    // A small buffer, which DuckDB's other threads fill behind the reader.
-    f.run("SET threads = 4");
-    f.run("SET max_streaming_buffer_size = '64KB'");
-    const std::string sql = "SELECT CAST(CASE WHEN i = 60000 THEN 'x' ELSE i::VARCHAR END "
-                            "AS INTEGER) AS n FROM range(100000) t(i)";
-    bool failed_behind = false;
-    for (std::size_t round = 0; round < rounds && !failed_behind; ++round) {
-        Reader reader(f.con, sql, Names{"n"}, {}, Features::matrix);
-        try {
-            while (!failed_behind && reader.next(rows)) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                // The task that failed stopped the others.
-                failed_behind = f.con.context->IsInterrupted();
-            }
-        } catch (const UserError &) {
-            // The failure was met by the read itself: again.
-            continue;
-        }
-    }
-    // Else nothing was shown.
-    REQUIRE(failed_behind);
+    REQUIRE(dropped_before_its_failure(f));
     CHECK_FALSE(f.con.context->IsInterrupted());
+}
+
+TEST_CASE("a reader dropped before a failure it did not read leaves the transaction", "[feed]") {
+    Fixture f;
+    REQUIRE(dropped_before_its_failure(f));
+    check_kept(f);
 }
 
 TEST_CASE("a failure in a later batch is refused as in the first", "[feed]") {
@@ -450,6 +508,42 @@ TEST_CASE("a reader dropped after an interrupt it did not read leaves it", "[fee
         f.con.Interrupt();
     }
     CHECK(f.con.context->IsInterrupted());
+}
+
+TEST_CASE("a reader dropped after an interrupt it did not read leaves the transaction", "[feed]") {
+    Fixture f;
+    f.run("BEGIN");
+    f.run("CREATE TABLE kept AS SELECT 7 AS a");
+    {
+        Reader reader(f.con, "SELECT i FROM range(5000000) t(i)", Names{"i"}, {}, Features::matrix);
+        REQUIRE(reader.next(10).has_value());
+        f.con.Interrupt();
+    }
+    // The caller's part, once it has seen the interrupt.
+    f.con.context->ClearInterrupt();
+    check_kept(f);
+}
+
+TEST_CASE("a reader left part-way by an exception gives no more rows", "[feed]") {
+    constexpr std::size_t large = std::size_t{256} * 1024;
+    Fixture f;
+    Reader reader(f.con, "SELECT i FROM range(500000) t(i)", Names{"i"}, Names{"i"},
+                  Features::matrix);
+    REQUIRE(reader.next(10).has_value());
+    // The matrix grows as the rows come, until there is no memory.
+    failing_size() = large;
+    CHECK_THROWS_AS(reader.next(200'000, 1), std::bad_alloc);
+    failing_size() = 0;
+    CHECK_THROWS_AS(reader.next(10), sq::core::PreconditionError);
+    CHECK_THROWS_AS(reader.next(10), sq::core::PreconditionError);
+}
+
+TEST_CASE("a batch of no rows is no batch to ask for", "[feed]") {
+    Fixture f;
+    Reader reader(f.con, "SELECT i FROM range(3) t(i)", Names{"i"}, {}, Features::matrix);
+    CHECK_THROWS_AS(reader.next(0), sq::core::PreconditionError);
+    // Refused before anything is read.
+    CHECK(batch_of(reader, 3).features.values == std::vector<double>{0, 1, 2});
 }
 
 TEST_CASE("running out of memory is refused with the reader's own fixes", "[feed]") {

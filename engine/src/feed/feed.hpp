@@ -7,6 +7,7 @@
 
 #include "query/query.hpp"
 
+#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
@@ -118,7 +119,8 @@ public:
     Reader &operator=(Reader &&) = delete;
     /// Close the result. A failure nobody read leaves no interrupt behind, as
     /// one read does not (`query::refuse`); an interrupt stays, unless it comes
-    /// while the result is being closed.
+    /// while the result is being closed. The user's open transaction goes on
+    /// after either.
     ~Reader();
 
     /// Read the next rows.
@@ -131,7 +133,12 @@ public:
     /// @throws core::UserError When DuckDB fails while it runs the query or
     ///         runs out of memory, or the result was closed under the reader,
     ///         as its connection's closing does; asked again, it is refused again.
+    ///         A failure read aborts the user's open transaction, as DuckDB's
+    ///         own reads do.
     /// @throws core::Error When DuckDB fails with an internal error.
+    /// @throws core::PreconditionError When `rows` is 0, or an earlier call was
+    ///         ended part-way by an exception not of the query's (no memory
+    ///         left for the batch): the rows it had read are lost.
     /// @throws duckdb::InterruptException When the connection is interrupted.
     [[nodiscard]] std::optional<Taken> next(std::size_t rows,
                                             std::uint64_t expected_rows = usual_rows);
@@ -148,6 +155,10 @@ private:
     /// @return False at the end.
     bool fetch();
 
+    /// Refuse what DuckDB failed with, as `query::refuse`.
+    /// @param error DuckDB's error.
+    [[noreturn]] void fail(const duckdb::ErrorData &error);
+
     duckdb::Connection *con_;
     std::span<const std::string_view> fixes_;
     duckdb::child_list_t<duckdb::LogicalType> types_;
@@ -159,6 +170,7 @@ private:
     std::size_t given_ = 0;                       ///< its rows given already
     std::uint64_t rows_ = 0;                      ///< the rows given in all
     bool started_ = false;                        ///< whether a batch was given
+    bool broken_ = false; ///< whether a batch is being read, or was left part-way
 };
 
 /// Run a query once and take its rows, in its order: the features as DuckDB's
