@@ -97,6 +97,20 @@ nb::object cause_of(const std::exception &error) {
     return {};
 }
 
+void need_module(std::string_view module, std::string_view form, std::string why,
+                 std::string_view other) {
+    try {
+        (void)nb::module_::import_(std::string(module).c_str());
+    } catch (nb::python_error &error) {
+        if (!error.matches(PyExc_ModuleNotFoundError)) {
+            throw;
+        }
+        throw core::UserError(
+            std::format("{} needs {}, which is not installed.", form, module), std::move(why),
+            std::format("install it (uv add {}), or choose another {}.", module, other));
+    }
+}
+
 void raise_user(const std::string &message, const core::StepError *step, nb::handle cause) {
     const nb::module_ errors = nb::module_::import_("sqlearn.errors");
     const nb::str text(message.c_str(), message.size());

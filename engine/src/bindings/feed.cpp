@@ -13,7 +13,6 @@
 #include "bindings/guard.hpp"
 #include "bindings/session.hpp"
 #include "bindings/sigint.hpp"
-#include "bindings/steps.hpp"
 #include "compose/compose.hpp"
 #include "core/error.hpp"
 #include "feed/feed.hpp"
@@ -74,20 +73,20 @@ void stop_if_interrupted() {
 /// @param columns The features' names.
 /// @param aside The target's name, or nothing.
 /// @param target What the refusal of a missing target calls it.
+/// @param room The memory budget, and whose the connection is.
 /// @return The matrix, and the target set aside.
 /// @throws core::UserError When it is refused.
 feed::Taken taken_from(const PyConnection &con, const std::string &sql,
                        std::span<const std::string> columns, std::span<const std::string> aside,
-                       const std::string &target) {
-    const auto budget = budget_for(con);
-    const bool users = session().user_connection() == con;
+                       const std::string &target, const Room &room) {
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
     auto &connection = con->con.GetConnection();
     const RunConnection marked(*con);
     const nb::gil_scoped_release release;
     feed::refuse_not_numbers(connection, sql, columns);
     stop_if_interrupted();
-    const auto size = session::check(connection, sql, columns, aside, "numpy", budget, users);
+    const auto size =
+        session::check(connection, sql, columns, aside, "numpy", room.budget, room.users);
     stop_if_interrupted();
     auto taken = feed::take(connection, sql, columns, aside, size.rows);
     stop_if_interrupted();
@@ -114,26 +113,32 @@ nb::object numpy_matrix(feed::Matrix matrix) {
         data, {matrix.rows, matrix.columns}, owner));
 }
 
-/// Refuse DuckDB's Python error raised while the target is read back, when
-/// it is running out of memory, as the engine does while the matrix fills
-/// (`query::refuse`); anything else returns. Read by its type; its text is
-/// only shown. The GIL must be held and the connection's lock not.
+/// Refuse DuckDB's Python error raised while the target is read back by the
+/// rule of the matrix's (`query::refuse`): running out of memory, or DuckDB's
+/// internal error; anything else returns. Read by its type; its text is only
+/// shown. The GIL must be held and the connection's lock not.
 /// @param con The session's connection.
 /// @param error The error.
 /// @throws core::UserError When DuckDB ran out of memory.
-void refuse_out_of_memory(const PyConnection &con, const nb::python_error &error) {
-    if (!error.matches(nb::module_::import_("duckdb").attr("OutOfMemoryException"))) {
+/// @throws core::Error When it is DuckDB's internal error.
+void refuse_reading_back(const PyConnection &con, const nb::python_error &error) {
+    const nb::module_ duckdb_module = nb::module_::import_("duckdb");
+    auto type = duckdb::ExceptionType::INVALID;
+    if (error.matches(duckdb_module.attr("OutOfMemoryException"))) {
+        type = duckdb::ExceptionType::OUT_OF_MEMORY;
+    } else if (error.matches(duckdb_module.attr("InternalException"))) {
+        type = duckdb::ExceptionType::INTERNAL;
+    } else {
         return;
     }
     // `ErrorData` writes the error's kind before its message again.
-    constexpr std::string_view kind = "Out of Memory Error: ";
+    const std::string kind = duckdb::Exception::ExceptionTypeToString(type) + " Error: ";
     std::string message = printable(nb::str(error.value()));
     if (message.starts_with(kind)) {
         message.erase(0, kind.size());
     }
     const duckdb::DuckDBPyConnection::ConnectionLockGuard lock(*con);
-    query::refuse(con->con.GetConnection(),
-                  duckdb::ErrorData(duckdb::ExceptionType::OUT_OF_MEMORY, message), std::string());
+    query::refuse(con->con.GetConnection(), duckdb::ErrorData(type, message), std::string());
 }
 
 /// Return the target as DuckDB's `fetchnumpy` gives it, its rows in the
@@ -147,6 +152,7 @@ void refuse_out_of_memory(const PyConnection &con, const nb::python_error &error
 /// @return The array, never masked: no value is missing.
 /// @throws core::UserError When DuckDB runs out of memory putting them in
 ///         order.
+/// @throws core::Error When DuckDB fails with an internal error.
 nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
     // Shared, as DuckDB copies rows it owns alone at each lookup.
     const duckdb::shared_ptr<duckdb::ColumnDataCollection> rows(std::move(taken.aside));
@@ -165,11 +171,11 @@ nb::object numpy_target(const PyConnection &con, feed::Taken &taken) {
     const auto sql = std::format("SELECT target FROM {} ORDER BY {} ASC",
                                  duckdb::SQLQuotedIdentifier::ToString(handle->Name()),
                                  duckdb::SQLQuotedIdentifier::ToString(taken.row));
-    const nb::object relation = nb::cast(con).attr("sql")(nb::str(sql.c_str(), sql.size()));
     try {
+        const nb::object relation = nb::cast(con).attr("sql")(nb::str(sql.c_str(), sql.size()));
         return relation.attr("fetchnumpy")().attr("get")("target");
     } catch (const nb::python_error &error) {
-        refuse_out_of_memory(con, error);
+        refuse_reading_back(con, error);
         throw;
     }
 }
@@ -209,14 +215,25 @@ nb::tuple hand_over(const nb::object &relation, const std::string &form, const n
             shown = aside.front();
         }
 
-        const RunLock run;
+        // Written by duckdb's Python, which does not touch the connection.
         const auto sql = utf8(relation.attr("sql_query")(), "query");
-        const auto con = session().connection();
+        PyConnection con;
+        Room room;
+        {
+            // Another run may have the connection: waited for.
+            const RunLock reading;
+            con = session().connection();
+            room = room_of(con);
+        }
+        // Between the two: the user's own hook may run sqlearn, here or on a
+        // thread it waits for.
+        warn_if_over_half(room);
+        const RunLock run;
         // A Ctrl-C while DuckDB runs is the user's interrupt, whatever
         // DuckDB's error then says (#126, #130).
         const InterruptWatch watch(*con->con.GetConnection().context);
         nb::tuple handed = watching(watch, [&] {
-            auto taken = taken_from(con, sql, features, aside, shown);
+            auto taken = taken_from(con, sql, features, aside, shown, room);
             nb::object y = aside.empty() ? nb::none() : numpy_target(con, taken);
             return nb::make_tuple(numpy_matrix(std::move(taken.features)), y);
         });

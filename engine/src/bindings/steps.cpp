@@ -3395,20 +3395,6 @@ void add_out(nb::module_ &m) {
 
 } // namespace
 
-void need_module(std::string_view module, std::string_view form, std::string why,
-                 std::string_view other) {
-    try {
-        (void)nb::module_::import_(std::string(module).c_str());
-    } catch (nb::python_error &error) {
-        if (!error.matches(PyExc_ModuleNotFoundError)) {
-            throw;
-        }
-        throw core::UserError(
-            std::format("{} needs {}, which is not installed.", form, module), std::move(why),
-            std::format("install it (uv add {}), or choose another {}.", module, other));
-    }
-}
-
 void add_steps(nb::module_ &m) {
     add_out(m);
     m.def("step_class", &step_class, nb::arg("cls"), nb::sig("def step_class(cls: type) -> None"),

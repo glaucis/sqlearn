@@ -4,6 +4,7 @@ query (spec §4.2, §4.3, §4.6 and §4.7 of
 docs/specs/native-engine-g4-hand-overs.md)."""
 
 import gc
+import threading
 
 import duckdb
 import numpy as np
@@ -54,6 +55,7 @@ def test_the_features_are_one_float_matrix():
     assert x.dtype == "float64"
     assert x.flags.c_contiguous
     assert x.flags.writeable
+    assert not x.flags.owndata  # the engine's memory, not a copy of it
     assert x.shape == (2, 3)
     np.testing.assert_array_equal(x, [[2.5, 1.0, 1.0], [np.nan, 3.0, 0.0]])
 
@@ -213,6 +215,132 @@ def test_too_little_memory_to_order_the_target_is_refused_with_the_fixes():
     )
     assert "DuckDB says: Out of Memory Error: could not" in message
     assert hand_over("SELECT 1 AS a, 2 AS y", ["a"], "y")[1].tolist() == [2]
+
+
+def test_duckdbs_internal_error_while_the_target_is_read_back_is_a_bug(monkeypatch):
+    """DuckDB's internal error while it converts the target is raised as the
+    engine's, as while the matrix fills, never as DuckDB's own. No query
+    makes DuckDB fail so there: its conversion is made to."""
+
+    def fail(self):
+        raise duckdb.InternalException("INTERNAL Error: broken\nStack Trace: ...")
+
+    rows = relation("SELECT 1 AS a, 2 AS y")
+    with monkeypatch.context() as patched:
+        patched.setattr(type(rows), "fetchnumpy", fail)
+        with pytest.raises(InternalError) as caught:
+            engine._hand_over(rows, "numpy", ["a"], "y")
+    message = str(caught.value)
+    assert message.startswith(
+        "DuckDB failed with an internal error while reading the data for the model"
+    )
+    assert "DuckDB says: INTERNAL Error: broken\n" in message
+    assert engine._hand_over(rows, "numpy", ["a"], "y")[1].tolist() == [2]
+
+
+# A connection whose memory_limit is over half the budget is warned of, once:
+# the user's own hook runs then, in the middle of the hand-over.
+HOOK = """
+import threading
+import warnings
+import _duckdb
+import duckdb
+import sqlearn as sq
+from sqlearn import _native
+engine = _native.load(_duckdb.__file__)
+own = duckdb.connect()
+own.execute("SET memory_limit = '1GB'")
+sq.set_config(connection=own, memory="1GB")
+inner = []
+def hand():
+    rows = own.sql("SELECT 1 AS a, 2 AS y")
+    inner.append(engine._hand_over(rows, "numpy", ["a"], "y"))
+def show(*args, **kwargs):
+    if THREAD:
+        thread = threading.Thread(target=hand)
+        thread.start()
+        thread.join()
+    else:
+        hand()
+warnings.showwarning = show
+x, y = engine._hand_over(own.sql("SELECT 3 AS a, 4 AS y"), "numpy", ["a"], "y")
+assert (x.tolist(), y.tolist()) == ([[3.0]], [4])
+assert [(x.tolist(), y.tolist()) for x, y in inner] == [([[1.0]], [2])]
+"""
+
+
+@pytest.mark.parametrize("thread", [True, False], ids=["another thread", "its own"])
+def test_a_warnings_hook_may_hand_over_itself(thread, tmp_path):
+    """The user's `showwarning` hands rows over, on a thread it joins or on
+    its own: both hand-overs give their arrays, with no hang. The code is a
+    module of its own: in code given to `python -c`, Python fails to place a
+    warning of sqlearn's."""
+    (tmp_path / "hook.py").write_text(f"THREAD = {thread}\n" + HOOK, encoding="utf-8")
+    finishes_within(
+        f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\nimport hook\n", 60
+    )
+
+
+def test_two_threads_hand_over_one_after_the_other():
+    """Two threads handing over on the one connection wait for each other:
+    each gets its own rows, its target beside them, every time."""
+    con = engine._connection()
+    rows = [
+        con.sql(f"SELECT i AS a, i AS y FROM range({start}, {start + 50000}) r(i)")
+        for start in (0, 1000000)
+    ]
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(2, timeout=30)
+
+    def work(at: int) -> None:
+        try:
+            barrier.wait()
+            for _ in range(20):
+                x, y = engine._hand_over(rows[at], "numpy", ["a"], "y")
+                assert x.shape == (50000, 1)
+                assert y[0] == at * 1000000
+                np.testing.assert_array_equal(x[:, 0], y)
+        except BaseException as error:  # noqa: BLE001 - shown after the join
+            errors.append(error)
+
+    threads = [threading.Thread(target=work, args=(at,)) for at in (0, 1)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert not any(thread.is_alive() for thread in threads), "a thread hangs"
+    assert not errors, errors
+
+
+def test_a_hand_over_from_inside_a_steps_method_is_refused():
+    """A step's method runs in the middle of sqlearn's own run: a hand-over
+    there is refused as sqlearn's, before the connection is touched, and the
+    learn names the step."""
+    rows = relation("SELECT 1.0::DOUBLE AS a")
+    said: list[str] = []
+
+    class Handing(sq.Step):
+        """Hands rows over while it learns."""
+
+        def to_learn(self, x):
+            """Hand over, keeping the refusal."""
+            try:
+                engine._hand_over(rows, "numpy", ["a"], None)
+            except Exception as error:
+                said.append(str(error))
+                raise
+            return {"top": sq.agg.max(x)}
+
+        def to_apply(self, x, learned):
+            """The column less its top."""
+            return x - learned.top
+
+    with pytest.raises(
+        SqlearnError, match=r"step \(step 1\) ran sqlearn from its to_learn"
+    ):
+        Handing(["a"]).learn(rows)
+    assert said
+    assert said[0].startswith("sqlearn was called from inside a step's method")
 
 
 def test_a_feature_that_is_no_number_is_refused_before_the_query_runs():
