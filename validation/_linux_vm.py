@@ -862,6 +862,65 @@ def _in_the_machine(spec: MachineSpec, root: Path, command: Sequence[str]) -> in
     return code
 
 
+def trim_args() -> list[str]:
+    """Return the ``container run`` arguments that trim the cache volume.
+
+    The machine runs without ``CAP_SYS_ADMIN``, so ``fstrim`` in it is
+    refused, as root too; a one-off machine of the image, as root with that
+    one capability, mounting the cache volume alone (no share, no path of
+    the checkout), gives its freed blocks back to the Mac. Run with the
+    machine stopped: it gave 39.1 GB back to 18.0 GB in the trial of the
+    clean after a merge (2026-12-21).
+    """
+    return [
+        *("container", "run", "--rm", "--user", "0"),
+        *("--cap-add", "CAP_SYS_ADMIN", "--name", f"{NAME}-trim"),
+        *("-v", f"{CACHE_VOLUME}:/v", image_name()),
+        *("fstrim", "-v", "/v"),
+    ]
+
+
+EMPTY = ["uv", "run", "--locked", "python", "-m", "validation._stores"]
+"""The machine's part of the clean after a merge, before its word
+``--empty-disk-cache``: Bazel's disk cache emptied in the machine."""
+
+
+def empty_inside(root: Path, *, dry: bool = False) -> int:
+    """Empty the machine's Bazel disk cache and give the freed space back to
+    the Mac: the Linux part of ``just clean local merged``.
+
+    As ``run_words`` does, under the machine's lock: the machine started,
+    ``EMPTY`` run in it (the output base, ``main``'s build, kept), the
+    machine stopped whatever happened; then, only when both went well, the
+    cache volume trimmed (``trim_args``).
+
+    Parameters
+    ----------
+    root : Path
+        The checkout, the main one or a worktree.
+    dry : bool
+        Say what would run, and call no ``container``.
+
+    Returns
+    -------
+    int
+        0; the empty's or the trim's code; 1 when the machine could not be
+        stopped; ``run_words``'s ``REFUSED``, ``MACHINE_DOWN`` or
+        ``STOPPED``.
+    """
+    root = root.resolve()
+    command = _exec(root, *EMPTY, "--empty-disk-cache")
+    if dry:
+        print(  # noqa: T201
+            f"would start the machine {NAME}, run bash tools/fetch.sh in it, "
+            f"then\n  {shlex.join(command)}\nstop it, then\n  "
+            f"{shlex.join(trim_args())}",
+            flush=True,
+        )
+        return 0
+    return _locked(root, command, after=lambda: _step(trim_args()))
+
+
 def run(
     root: Path,
     task: str,
@@ -950,6 +1009,16 @@ def run_words(
             flush=True,
         )
         return 0
+    return _locked(root, command)
+
+
+def _locked(
+    root: Path, command: Sequence[str], after: Callable[[], int] | None = None
+) -> int:
+    """Run `command` in the machine of the checkout `root` under the
+    machine's lock, the machine stopped whatever happened, then `after`
+    (still under the lock, the machine stopped) when the command passed and
+    the stop succeeded; ``run_words``'s codes."""
     if refused := _refused():
         _say(refused)
         return REFUSED
@@ -964,12 +1033,15 @@ def run_words(
         with _signals_stop(), _held(lock_path()):
             entered = True
             try:
-                return _in_the_machine(spec, root, command)
+                code = _in_the_machine(spec, root, command)
             except ValueError as error:
                 _say(str(error))
-                return REFUSED
+                code = REFUSED
             finally:
                 stopped = _stop(spec)
+            if code or after is None:
+                return code
+            return after() if stopped else 1
     except (KeyboardInterrupt, _Stopped) as signalled:
         code = signalled.code if isinstance(signalled, _Stopped) else STOPPED
     # A signal stopped the run: before the lock was held, the machine was
