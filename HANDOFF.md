@@ -8,10 +8,10 @@ Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
 "Loop and push"), the pushed tip `43192163`, green on the five places (the Push
 run 50731814714, Checks 50731814549, Site 50731814695), only this file's docs
 commit after it not pushed; G4's Part 1 merged at `bdf50441`, not pushed; its
-Part 2 built on `g4-part-2`, not merged; the branches `g4-hand-overs` and
-`g3-part-4` kept until he says to delete them; the branches `g3-part-1` to
-`g3-part-3` and `change-detection-part-2` to `-part-6` kept until he says to
-delete them
+Part 2 merged at `5f5c504a`, not pushed; the branches `g4-hand-overs`,
+`g4-part-2` and `g3-part-4` kept until he says to delete them; the branches
+`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
+he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -35,8 +35,8 @@ and Windows x64 have not run it; `just loop` passed on the three machines at
 - **Fixed on the way, wrong on GitHub's `main` until the push**: any sqlearn
   warning failed the user's call in IPython, the interactive Python, `python -c`
   and stdin (`e761b668`).
-- **Part 2, the other forms and predicting: built on `g4-part-2`, not merged,
-  not pushed** (2026-12-21;
+- **Part 2, the other forms and predicting: built, merged into `main` at
+  `5f5c504a`, not pushed** (2026-12-21, his "yes merge to main";
   `docs/plans/2026-12-21-native-engine-g4-part-2.md`). Every task reviewed, the
   part reviewed whole, its fixes re-reviewed; `just loop` passed on the three
   machines at `1b0a6cc3`, only docs after it. Built: `feed::Reader` (batches),
@@ -414,7 +414,7 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **The push of `main`** (G4 Part 1). (since 2026-12-21)
+- **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
