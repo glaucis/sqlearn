@@ -4,12 +4,11 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
-(#126) merged at `180395fb` (his "No. You merge"), not pushed: his word given
-2026-12-21 ("Loop and push"), the loop stopped at his request after passing
-macOS and Linux arm64, the loop and the push left to a fresh session (Next up,
-item 0); the branch `g3-part-4` kept until he says to delete it; `main` was
-pushed with G3 Parts 1 to 3 at `ce1489a1` (Tomas, 2026-12-18: "after that merge
-all to main and push all"; GitHub green on the five places); the branches
+(#126) merged at `180395fb` (his "No. You merge") and pushed (2026-12-21, his
+"Loop and push"), the pushed tip `43192163`, green on the five places (the Push
+run 50731814714, Checks 50731814549, Site 50731814695), only this file's docs
+commit after it not pushed; the branch `g3-part-4` kept until he says to delete
+it; the branches
 `g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
 he says to delete them
 
@@ -24,11 +23,10 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 to 4 and the step contract's work (#126); Parts 1 to 3 merged into `main` and
 pushed (2026-12-18), Part 4 built on `g3-part-4` (2026-12-18 to 2026-12-21),
 merged into `main` at `180395fb` after `just loop` passed on macOS, Linux
-arm64 and Windows arm64 (2026-12-21), not pushed.** His
+arm64 and Windows arm64 (2026-12-21), and pushed the same day.** His
 words: "yes lets do g3", "yes i approve", "Subagent-driven"; for Part 3, "run
 it all with subagents in new branch. after that merge all to main and push
-all"; for Part 4's merge, "No. You merge" (2026-12-18). The push waits on his
-word.
+all"; for Part 4's merge, "No. You merge" (2026-12-18).
 
 - Spec `docs/specs/archived/native-engine-g3-steps.md`, index plan
   `docs/plans/archived/2026-12-17-native-engine-g3.md`, the part plans
@@ -76,8 +74,7 @@ word.
 - **Filed in Part 4**: #127 (learning over many columns quadratic in DuckDB's
   binder), #128 (a column of the data named as a step's output read in its
   place), #129 (`isinstance` or `is None` on a static step's learned value),
-  #130 (a Ctrl-C during a learn or a write: fixed in Part 4, to close at the
-  merge),
+  #130 (a Ctrl-C during a learn or a write: fixed in Part 4, closed),
   #131 (a long chain of dependent static steps super-linear in DuckDB's
   optimizer), #132 (about 1,000 steps pass `max_expression_depth`), #133 (a
   `KeyboardInterrupt` raised by hand inside a Python function DuckDB runs),
@@ -87,7 +84,7 @@ word.
   `raw/lapack.cpp` and `blas.cpp` under the locked LLVM with SDK 27.3), #137
   (nested DuckDB macros crash a 1 MiB thread at the default depth), #138
   (Mull's 172 kept survivors), #139 (a later run's step meeting an earlier
-  run's refused values named first). #126 stays open until the merge.
+  run's refused values named first). #126, #128 and #130 are closed.
 - **Checks on `g3-part-4` at the close** (Task 7): `just build local module`,
   `just check local all`, `just validate local preprocessing` and
   `just verify local` passed (2026-12-21); the first `just verify local` failed
@@ -763,27 +760,14 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-0. **Loop and push `main`** (his word, 2026-12-21: "Loop and push", then
-   "update handoff and then loop and push in fresh session"): `just loop`
-   (macOS, Linux arm64, Windows arm64; a run on 2026-12-21 passed macOS and
-   Linux arm64 for this content and was stopped at his request before
-   Windows), then `git push origin main`, then read every place's result of
-   the push's runs (`gh run list --branch main`), as the traps say; then close
-   #128 and #130 with a line each, and update this file. Checked by the
-   controlling session on `main` at `38bf02aa` before the push: every G3
-   plan ticked; `just check local all`, `just validate local preprocessing`
-   and `just verify local` passed; a probe through `sq.` confirmed the same
-   step twice refused, a step turning a learned value into text right, a
-   lying `static = True` refused, #128's refusal, a scaler applied twice
-   right, `~~cols('nope')` refused, a failed learn changing no step.
 1. **Look at `main`'s cache entries after a week**: the first Monday run by
    schedule ran on 2026-12-15 (49442021989) and failed on Phase 3b's gaps,
    fixed and green by hand since (49565781267); the cleaner keeps `main`'s
    entries past 7 days (ADR 0095): check them after next Monday's run.
 2. **G4, the hand-overs** (#82; `_model.py`, `_feed.py`): one spec, designed
-   with him first (superpowers brainstorming), after G3's merge and his
-   word on the push. Phase 3b's follow-ups filed earlier: #104 (the
-   review's later items), #105 (a check that `mull.yml` parses).
+   with him first (superpowers brainstorming). Phase 3b's follow-ups filed
+   earlier: #104 (the review's later items), #105 (a check that `mull.yml`
+   parses).
 3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`; its §4.5, DuckDB's
    step, is moot since part 5 removed the step), and **the review of the
@@ -873,7 +857,15 @@ and what is only planned. Do not reopen what he has ruled.
   `push.yml` failed on both Linux places though `just loop` passed; and a
   deep-expression test overflowed Windows x64's 1 MB main stack (DuckDB's
   Python prints by recursion), which the Windows arm64 VM did not. Read every
-  place's result after a push, not the loop's alone.
+  place's result after a push, not the loop's alone. A third time, 2026-12-21:
+  G3 Part 4's two new units. A new C++ unit joins `skipped_on_linux.txt` under
+  `[change]` and `[dev]` (its `_includes_` test), and `test__bazel_runs`' count
+  moves with it.
+- **Two Windows threads of one stack size do not have the same stack left**
+  (2026-12-21): each starts at an offset of its own (about 2 KiB apart in the
+  VM), so a test that finds a limit on one thread and uses it on another fails
+  near a level's edge (`test_contract_chains` on Windows x64). Probe and use it
+  on one thread.
 - **MSVC does not link duckdb-python's out-of-line functions**
   (`DuckDBPyConnection::Connect` unresolved, 2026-12-15; cause unproven):
   the bindings call only DuckDB core, header-inline members,
@@ -967,7 +959,14 @@ and what is only planned. Do not reopen what he has ruled.
   differential chains, no wrong answer or crash) and its fix wave, G3's close.
   Checks on the branch: `just check local all`, `just validate local
   preprocessing`, `just verify local`, `just loop` (macOS 46.6 s, Linux arm64
-  541.1 s, Windows arm64 308.2 s; #135's target passed). Not pushed.
+  541.1 s, Windows arm64 308.2 s; #135's target passed). Pushed 2026-12-21:
+  the first push, `f1a08792` (run 50727629663),
+  was green on macOS and Windows arm64 and red on both Linux places (two
+  include checks missing from the skip list, `e52aab16`, `43192163`) and on
+  Windows x64 (`test_contract_chains`, a test's flaw, not the bound's,
+  `d377073a`); the second, `43192163`, after `just loop` passed on all three
+  (macOS 35.9 s, Linux arm64 75.9 s, Windows arm64 208.3 s), green on the five
+  places (run 50731814714). #128 and #130 closed.
 
 - **G3 Part 3, merged into `main` and pushed** (2026-12-18, his "merge all to
   main and push all"): on the branch, `just check local all`,
