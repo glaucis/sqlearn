@@ -1,10 +1,10 @@
 ---
 type: architecture
-tags: [caches, stores, bazel, github-actions, cleanup, ci, build-loop, disk-bounds]
-summary: "Catalogues every cache and build folder (store) across GitHub Actions, the Mac, the Linux container machine and the Windows VM, giving each one's owner, key, size bound and the rule that removes it."
-related: [docs/questions/archived/caches-what-works-and-what-fails.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/specs/archived/github-actions.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/architecture/setup.md, validation/_stores.py]
-mdindex: [type=4ca303, tags=946c5a, summary=a9accb, related=37260a, qmd=7d3cd3]
-qmd: {metadata: {type: architecture, tags: [caches, stores, bazel, github-actions, cleanup, ci, build-loop, disk-bounds], archived: false}}
+tags: [caches, stores, bazel, github-actions, cleanup, disk-cache, ci, vm]
+summary: "Catalogue of every cache and build store (GitHub Actions, the Mac, the Linux container machine, the Windows VM) with owner, key, bound and the rule that cleans it, plus measurements and the cleaning mechanics."
+related: [docs/questions/archived/caches-what-works-and-what-fails.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/bazel.md, docs/adr/0095-github-runs-bazel-on-each-push.md, docs/plans/archived/2026-12-10-build-loop.md, docs/specs/archived/build-loop.md, docs/adr/0105-the-clean-after-a-merge.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0092-windows-arm64-is-built-on-the-mac-too.md, docs/architecture/setup.md, docs/specs/archived/github-actions.md]
+mdindex: [type=4ca303, tags=a15d24, summary=a92f86, related=7b22f1, qmd=c7954c]
+qmd: {metadata: {type: architecture, tags: [caches, stores, bazel, github-actions, cleanup, disk-cache, ci, vm], archived: false}}
 ---
 # The stores
 
