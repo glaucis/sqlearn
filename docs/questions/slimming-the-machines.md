@@ -74,4 +74,20 @@ GB used.
 
 ## Answer
 
-Not yet answered.
+Tomas, 2026-12-22: "Yes, apply them" (the six of the recommendation: 1, 2, 4,
+5, 6 and 7). Applied the same day, by hand; sizes on the Mac (`du -k`, GB):
+
+| # | What was done | Before | After |
+|---|---|---|---|
+| 6 | `container builder delete` | 24.69 (container's folder) | 22.63 |
+| 7 | the Linux pixi cache emptied (1.8 GB inside, `pkgs`, `repodata`, `uv-cache`), then the volume trimmed (the one-off `fstrim`) | 18.02 (the volume) | 16.18 |
+| 2 | 21 Store apps removed for every user and deprovisioned (Clipchamp, News, Bing Search, Weather, Get Help, Office Hub, Solitaire, Outlook, Paint, Snipping Tool, To Do, Dev Home, Photos, Feedback Hub, Sound Recorder, four Xbox parts, Media Player, Teams); Copilot uninstalled (its installer exited 19, its folder gone); one Office Hub package left by Windows | | |
+| 4 | System Protection off on `C:`, its shadow copies deleted (301 MB by then) | | |
+| 5 | Delivery Optimization's cache emptied (3.27 GB; its service stopped to empty the folder), `DODownloadMode` 0 by policy | | |
+| 1 | `D:` slabs consolidated (429 s; 283 of 3,878 purgeable slabs purged), the VM restarted, both drives retrimmed, shut down, both disks compacted | `C:` 44.39, `D:` 35.76 | `C:` 40.29, `D:` 17.53 |
+
+About 26 GB freed in all: Windows 22.3 (`D:` 18.2, most of it given up only
+after the restart, as in ADR 0105's trial), Linux 3.9. `C:` uses 37.8 GB inside
+now. The Linux pixi cache grows again only when `tools/pixi.lock` changes; the
+others stay unless reinstalled. Not taken: 3, 8, 9, 10, 11. Proposals 1 and 7
+into `just clean merged` itself: not done, his word.

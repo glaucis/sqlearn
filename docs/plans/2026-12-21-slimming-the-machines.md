@@ -58,9 +58,12 @@ inside a VM is hard to undo.
 
 ## Part 2: removals (on Tomas's word)
 
-Written once he has chosen from the question file: one task a removal, each
-followed by `just loop` on the machines it touches, the stores page and
-`docs/architecture/setup.md` updated in the same commit.
+He chose proposals 1, 2, 4, 5, 6 and 7 (2026-12-22, "Yes, apply them"),
+applied by hand the same day; their results are the question file's answer.
+
+- [x] Applied, measured, recorded.
+- [ ] `just loop` on `main` after them, then `just clean merged` (his "feel
+  free to run just clean merged").
 
 ## Open questions
 
