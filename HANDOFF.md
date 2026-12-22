@@ -3,15 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-21 · Branch: `main`, G3 Part 4 and the step contract's work
-(#126) merged at `180395fb` (his "No. You merge") and pushed (2026-12-21, his
-"Loop and push"), the pushed tip `43192163`, green on the five places (the Push
-run 50731814714, Checks 50731814549, Site 50731814695), only this file's docs
-commit after it not pushed; G4's Part 1 merged at `bdf50441`, not pushed; its
-Part 2 merged at `5f5c504a`, not pushed; the branches `g4-hand-overs`,
-`g4-part-2` and `g3-part-4` kept until he says to delete them; the branches
-`g3-part-1` to `g3-part-3` and `change-detection-part-2` to `-part-6` kept until
-he says to delete them
+Updated: 2026-12-22 · Branch: `main`, pushed at `6054899a` (2026-12-22, his
+"Run just loop and push"; `just loop` passed on macOS, Linux arm64 and Windows
+arm64 first): G4 Parts 1 and 2, the clean after a merge, slimming the machines
+and the docs on Python 3.13; the runs it started (Push 50984919495, Checks
+50984919444, Site 50984919494) not yet read; only this file's docs commit
+after it not pushed. The branches `clean-after-merge`, `g4-hand-overs`,
+`g4-part-2`, `g3-part-1` to `g3-part-4` and `change-detection-part-2` to
+`-part-6` kept until he says to delete them
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -20,11 +19,9 @@ Tomas's word (ADR 0090, the testing page's table "When each tier runs")
 
 ## In progress
 
-**Start here (2026-12-21):** `main` holds G4 Parts 1 and 2, merged on this Mac,
-**not pushed** (GitHub's `main` is at `43192163`). Two things wait on Tomas's
-word, and nothing else is running: the push (`just loop` first: docs changed
-since the last pass), and G4 Part 3 (training in pieces and the close: its plan
-is not written). Ask him which, and do only that
+**Start here (2026-12-22):** `main` holds G4 Parts 1 and 2 and is **pushed** at
+`6054899a`; read its runs first. G4 Part 3 (training in pieces and the close:
+its plan is not written) waits on Tomas's word. Ask him which, and do only that
 (`docs/agents/working-with-tomas.md`, "A yes covers what was asked"). His
 rulings to overrule are under "Waiting on the user". The session folders
 `.superpowers/sdd/2026-12-21-native-engine-g4-part-*` (git-ignored) hold the
@@ -424,7 +421,9 @@ run; both stay unarchived until it runs), ADR 0089.
 
 ## Waiting on the user
 
-- **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
+- **The runs of the push of `6054899a`** (Push 50984919495, Checks
+  50984919444, Site 50984919494): read every place's result, not the
+  loop's alone. (since 2026-12-22)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
