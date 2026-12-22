@@ -1,12 +1,18 @@
 """Sphinx configuration for the sqlearn site."""
 
+from __future__ import annotations
+
 from pathlib import Path
 from posixpath import dirname, join, normpath
-
-from docutils import nodes
-from sphinx.addnodes import pending_xref
+from typing import TYPE_CHECKING
 
 import sqlearn
+
+if TYPE_CHECKING:
+    # Sphinx and docutils are imported where the build uses them: the docs
+    # group holds them on Python 3.13 alone, and tests/docs/test_conf.py reads
+    # this file's values on 3.12 too.
+    from sphinx.addnodes import pending_xref
 
 project = "sqlearn"
 author = "Tomas Pecukevicius"
@@ -161,6 +167,9 @@ def _link_off_site(app, doctree) -> None:
 
     A link whose target does not exist is left alone, so Sphinx warns.
     """
+    from docutils import nodes
+    from sphinx.addnodes import pending_xref
+
     for node in list(doctree.findall(pending_xref)):
         if node.get("reftype") != "myst":
             continue

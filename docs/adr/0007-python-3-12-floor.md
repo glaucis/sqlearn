@@ -10,6 +10,17 @@ qmd: {metadata: {type: adr, tags: [python, versioning, support-policy, duckdb, c
 Status: accepted (decided 2026-10-01 in the earlier attempt; carried over
 2026-11-03)
 
+Amended 2026-12-22 (Tomas: "Build docs on 3.13"): the docs build on Python
+3.13, not the floor. Sphinx 9.1.1, the last release for 3.12, caps docutils
+below 0.23, and docutils 0.22 has two advisories fixed in 0.23.1
+(GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735); Sphinx 9.2 allows it and needs
+3.13. So `pyproject.toml`'s docs group holds its packages on 3.13 alone, and
+the checks that run Sphinx or numpydoc (`//:docs_test`, `//:site`, the
+docstrings check and the checks' own test) run there (`SQ_DOCS_PYTHON`,
+`engine/bazel/python/package.bzl`). sqlearn itself, its tests and `.venv` stay
+on 3.12; `docs/conf.py` imports Sphinx only where the build calls it, and ty
+ignores its imports of Sphinx on 3.12.
+
 ## Context
 
 The supported Python versions decide who can install sqlearn and what language

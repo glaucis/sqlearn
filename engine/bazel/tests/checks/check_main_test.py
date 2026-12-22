@@ -684,7 +684,8 @@ def test_the_same_page_with_its_answer_passes(tmp_path: Path) -> None:
     files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="2")}
     run = _run(tmp_path, "docs", files, placed=MATHJAX)
     assert run.code == 0, run.output
-    assert "1 tests" in run.output and "docs: 2 files passed" in run.output
+    # Sphinx 9.2's summary says "1 test" (9.1 wrote "1 tests").
+    assert "    1 test\n" in run.output and "docs: 2 files passed" in run.output
 
 
 def test_a_site_without_mathjax_fails_naming_its_script(tmp_path: Path) -> None:

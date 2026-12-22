@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
+load("//engine/bazel/python:package.bzl", "SQ_DOCS_PYTHON")
 load(":checks_test.bzl", "sq_check_plan_test")
 
 py_test(
@@ -29,6 +30,9 @@ py_test(
     },
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Sphinx and numpydoc (the docstring tools) are the docs group's, on
+    # SQ_DOCS_PYTHON alone (pyproject.toml).
+    python_version = SQ_DOCS_PYTHON,
     # Not Windows': the checks' own machinery, and no check runs on Windows
     # (ruling 9 of part 8a's plan).
     target_compatible_with = SQ_NOT_ON_WINDOWS,

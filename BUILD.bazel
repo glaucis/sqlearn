@@ -10,6 +10,7 @@ load("//engine/bazel:declares_test.bzl", "sq_declares_test")
 load("//engine/bazel:paths.bzl", "sq_filter_files", "sq_paths")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_check_compatibility", "sq_on_our_platforms")
 load("//engine/bazel:tree.bzl", "sq_folder")
+load("//engine/bazel/python:package.bzl", "SQ_DOCS_PYTHON")
 
 exports_files(
     [
@@ -201,9 +202,9 @@ sq_check(
         "//engine/bazel:typing_tools",
         "//tests:requirements",
     ] + sq_on_our_platforms([
-        "@sqlearn_pypi//docutils",
+        # Sphinx and docutils are the docs' alone, on 3.13 (pyproject.toml's
+        # docs group); ty ignores docs/conf.py's imports of them.
         "@sqlearn_pypi//scikit_learn",
-        "@sqlearn_pypi//sphinx",
     ]),
 )
 
@@ -277,6 +278,10 @@ sq_check(
     ],
     kind = "docs",
     placed = {":mathjax": "docs/_static/mathjax"},
+    # The docs group's Python (pyproject.toml): Sphinx 9.2, with a docutils
+    # free of the advisories 0.22 has, needs 3.13. The module is abi3, built
+    # on 3.12 whatever version a test runs (engine/bazel/release.bzl).
+    python_version = SQ_DOCS_PYTHON,
     # The sandbox lets nothing out (Bazel's block-network): a page that
     # reached the network would fail here, not pass on a machine online.
     # docs/conf.py's `autosummary_generate = True` writes its pages into the
@@ -315,6 +320,7 @@ py_binary(
     imports = ["engine/bazel"],
     legacy_create_init = 0,
     main = "//engine/bazel:site_main.py",
+    python_version = SQ_DOCS_PYTHON,
     # As //:docs_test: no check runs on Windows (ruling 9 of part 8a's plan).
     target_compatible_with = sq_check_compatibility(),
     deps = _DOCS_PACKAGES,

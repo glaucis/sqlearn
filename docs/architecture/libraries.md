@@ -181,6 +181,7 @@ CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | abi3audit | Kept | Checks the wheel keeps to the stable ABI (`just build local package`); v0.0.26 of 2026-01-23 is the latest release. | — |
+| docutils | Kept | Sphinx's reader and writers; named in the docs group with a floor of 0.23.1, the release that fixed two advisories in 0.22 (GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735), so the docs build on Python 3.13 (Sphinx 9.2; 9.1.1, 3.12's last, caps it below 0.23). 0.23.2 is locked. | — |
 | gersemi | Kept | Formats the CMake files (`just fmt local engine`); MPL-2.0, development only; 0.29.2 of 2026-10-01 is the latest, and nothing else formats CMake. | — |
 | hypothesis | Kept | Property tests of the validation's own code (tests/validation/test__words.py); v6.170.27 of 2026-11-30 is the latest release. | — |
 | ipykernel | Kept | Runs the `{code-cell}` blocks of the lessons when the site builds (docs/architecture/writing.md); v7.4.0 of 2026-09-29 is the latest release. | — |
@@ -189,7 +190,7 @@ CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 | myst-nb | Kept | Reads the Markdown notebooks of the site (docs/conf.py); v1.4.0 of 2026-03-02 is the latest release. | — |
 | nanobind | Kept | The stub generator's package (`just check local stubs`), pinned exactly at Bazel's version; v3.1.0, the latest tag, see the row above. | — |
 | numpy | Kept | Development only (ADR 0104): the tests, the validation's references and the site's examples, and the C headers duckdb-python is built with; 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
-| numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
+| numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check, both on Python 3.13 with Sphinx, which it needs; v1.11.0 of 2026-09-15 is the latest release. | — |
 | pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. | — |
 | polars | Kept | The Python tests read Polars frames as inputs (tests/library/test_inputs_arrow.py), development only; 2.2.0 of 2026-11-24 is the latest release. | #82 |
 | pyarrow | Kept | The Python tests read Arrow objects as inputs, and DuckDB reads Polars frames through it (tests/library/test_inputs_arrow.py), development only; 26.0.1 of 2026-11-03 is the latest release, with no Windows arm64 wheel, so those tests are skipped on Windows. | #82 |
@@ -202,7 +203,7 @@ CMake step's objects (ADR 0082), and Bazel's caches keep DuckDB's since.
 | rumdl | Kept | Formats and lints the Markdown (`just fmt local all`); v0.3.10 of 2026-11-29 is the latest release. | — |
 | scikit-learn | Kept | The validation reads its version as a reference (`version("scikit-learn")`, validation/_cases.py; ADR 0016); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
 | setuptools-scm | Kept | Takes the version from git, the one requirement of sqlearn's build backend (`engine/backend/`); pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
-| sphinx | Kept | Builds the site (ADR 0009); v9.2.0 of 2026-10-21 is the latest release. | — |
+| sphinx | Kept | Builds the site (ADR 0009) on Python 3.13, which 9.2.0 needs (the docs group, pyproject.toml); v9.2.0 of 2026-10-21 is the latest release. | — |
 | sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |
 | ty | Kept | The fast type checker, first of two (`just check local typing`); 1.0.0 of 2026-12-01 is the latest release. | — |
 | typos | Kept | The spelling check of every file (`just check local spelling`); v1.53.0 of 2026-12-01 is the latest release. | — |

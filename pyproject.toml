@@ -64,14 +64,21 @@ lint = [
     "ty>=0.0.96",
     "typos>=1.51.1; sys_platform != 'win32' or platform_machine != 'ARM64'",
 ]
+# The docs build on Python 3.13 alone (//:docs_test and //:site, ADR 0007's
+# amendment of 2026-12-22): Sphinx 9.1.1, the last for 3.12, caps docutils
+# below 0.23, and docutils 0.22.4 has two advisories fixed in 0.23.1
+# (GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735); Sphinx 9.2.0 allows 0.23 and
+# needs 3.13. On 3.12 the group is empty, so the lock holds one docutils.
 docs = [
-    "ipykernel>=7.4.0",
-    "myst-nb>=1.4.0",
-    "numpy>=2.5.4",
-    "numpydoc>=1.11.0",
-    "pydata-sphinx-theme>=0.24.0",
-    "sphinx>=9.1.1",
-    "sphinxcontrib-bibtex>=2.7.0",
+    # Named so the lock cannot keep the version the advisories name.
+    "docutils>=0.23.1; python_version >= '3.13'",
+    "ipykernel>=7.4.0; python_version >= '3.13'",
+    "myst-nb>=1.4.0; python_version >= '3.13'",
+    "numpy>=2.5.4; python_version >= '3.13'",
+    "numpydoc>=1.11.0; python_version >= '3.13'",
+    "pydata-sphinx-theme>=0.24.0; python_version >= '3.13'",
+    "sphinx>=9.2.0; python_version >= '3.13'",
+    "sphinxcontrib-bibtex>=2.7.0; python_version >= '3.13'",
 ]
 # The build system's requirements, installed in the project's environment,
 # where sqlearn builds (no-build-isolation-package below). Exactly
@@ -172,6 +179,15 @@ possibly-unresolved-reference = "warn"
 [tool.ty.terminal]
 # A warning fails the run, whatever ty's default becomes.
 error-on-warning = true
+
+# Sphinx's configuration imports Sphinx and docutils, which the docs group
+# holds on Python 3.13 alone (the docs build there); ty runs on 3.12, where
+# they are absent, so their imports resolve to nothing in that one file.
+[[tool.ty.overrides]]
+include = ["docs/conf.py"]
+
+[tool.ty.overrides.rules]
+unresolved-import = "ignore"
 
 [tool.mypy]
 strict = true

@@ -425,10 +425,6 @@ run; both stay unarchived until it runs), ADR 0089.
 ## Waiting on the user
 
 - **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
-- **docutils 0.23.1**: `just check local vulnerabilities` fails on two
-  advisories published 2026-12-22 (GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735,
-  the docs build's docutils); moving `uv.lock` is his word (ADR 0086). (since
-  2026-12-22)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
@@ -1033,6 +1029,12 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The docs build on Python 3.13** (2026-12-22, his "Build docs on 3.13";
+  ADR 0007 amended): docutils 0.23.2 (two advisories in 0.22.4), Sphinx 9.2.0,
+  myst-parser 5.2.1; the docs group on 3.13 alone, `SQ_DOCS_PYTHON` for
+  `//:docs_test`, `//:site`, the docstrings check and the checks' test;
+  `docs/conf.py` imports Sphinx where it is used; `uv audit` clean.
 
 - **The clean after a merge, built, merged and run** (2026-12-21 to
   2026-12-22; ADR 0105, plan

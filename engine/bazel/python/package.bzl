@@ -47,6 +47,12 @@ SQ_DEFAULT_PYTHON = "3.12"
 # three lists in step.
 SQ_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON, "3.13", "3.14"]
 
+# The version the docs build on, and every check that runs Sphinx or numpydoc
+# (the docs and docstrings checks, their own tests): pyproject.toml's docs
+# group holds them on 3.13 alone, Sphinx 9.1.1 (3.12's last) capping docutils
+# below the release that fixed two advisories.
+SQ_DOCS_PYTHON = "3.13"
+
 # The versions Windows' tests run on: 3.12 alone, as just/test.just runs
 # them today (ruling 10 of
 # docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).

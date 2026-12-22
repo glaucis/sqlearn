@@ -56,6 +56,7 @@ functions its definitions name (gersemi), engine/bazel/buildifier_warnings.txt
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel/python:package.bzl", "SQ_DOCS_PYTHON")
 load(":compile_commands.bzl", "sq_compile_units")
 load(":platforms.bzl", "sq_check_compatibility")
 load(":tree.bzl", "sq_tree")
@@ -244,6 +245,9 @@ def sq_checks(exclude = {}):
                 target_compatible_with = sq_check_compatibility(),
                 # No __init__.py is made: the main imports nothing of ours.
                 legacy_create_init = 0,
+                # numpydoc needs Sphinx, which the docs group holds on
+                # SQ_DOCS_PYTHON alone.
+                **({"python_version": SQ_DOCS_PYTHON} if kind == "docstrings" else {})
             )
 
     below = native.subpackages(include = ["**"], allow_empty = True)
@@ -415,7 +419,7 @@ def sq_before_checks(what, name):
             native.package_name() or "the root's",
         ))
 
-def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small", placed = {}, tags = []):
+def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small", placed = {}, tags = [], python_version = None):
     """One test of a check of the whole repository, run by check_main.py.
 
     Args:
@@ -434,6 +438,9 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
             (MathJax, under the docs).
         tags: Bazel's tags beside `check` and `check_<kind>`
             (`block-network`: the docs).
+        python_version: The Python it runs on, as py_test's; the default's
+            (3.12) when None. The docs run on 3.13, where their packages are
+            (pyproject.toml's docs group).
     """
     sq_before_checks("sq_check", name)
     sq_tree(
@@ -471,4 +478,5 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
         target_compatible_with = sq_check_compatibility(),
         # No __init__.py is made: the main imports nothing of ours.
         legacy_create_init = 0,
+        **({"python_version": python_version} if python_version else {})
     )

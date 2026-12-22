@@ -4,7 +4,6 @@
 # The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
@@ -28,18 +27,15 @@ sq_pytest_files(
             # `just check local links` (validation/_bazel.py).
             "tags": ["check_links"],
         },
-        # docs/conf.py imports sqlearn and Sphinx; DuckDB's pinned tag is read
-        # from the engine's pins (engine/cmake/pins.cmake).
+        # docs/conf.py imports sqlearn, and Sphinx only where the build calls
+        # it (the docs group holds Sphinx on 3.13 alone); DuckDB's pinned tag
+        # is read from the engine's pins (engine/cmake/pins.cmake).
         "test_conf.py": {
             "data": [
                 "//:justfiles",
                 "//:site_files",
                 "//engine:cmake/pins.cmake",
             ],
-            "deps": sq_on_our_platforms([
-                "@sqlearn_pypi//docutils",
-                "@sqlearn_pypi//sphinx",
-            ]),
             "imports_sqlearn": True,
         },
         # It reads the checked Markdown files and the paths of every checked
