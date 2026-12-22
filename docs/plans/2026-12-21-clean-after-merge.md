@@ -1,12 +1,12 @@
 ---
 type: task
 tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, loop, clean]
-summary: "Plan for `just clean local merged`: after a merge into main has passed `just loop` on the three machines, empty Bazel's disk cache on each, keep main's build, and give the VM disks' freed space back to the Mac."
+summary: "Plan for `just clean merged`: after a merge into main has passed `just loop` on the three machines, empty Bazel's disk cache on each, keep main's build, and give the VM disks' freed space back to the Mac."
 related: [docs/architecture/stores.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, validation/_stores.py, validation/_linux_vm.py, validation/_windows_vm.py, validation/_passes.py]
 qmd: {metadata: {type: task, tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, loop, clean], archived: false}}
 mdindex: [qmd=e18159]
 ---
-# Clean after a merge: `just clean local merged`
+# Clean after a merge: `just clean merged`
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
@@ -151,7 +151,7 @@ shut it down, compact both disks.
   shutdown: Callable[[Path], int] = _bazel_shutdown) -> list[Path]` and the CLI
   word `--empty-disk-cache`, which the machines run inside themselves.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_empty_disk_cache_removes_every_entry` (a fake `bazel-disk/ac` and `cas`
   with files of any age, the newest among them: after the call `bazel-disk/`
   holds nothing and the returned list names it);
@@ -163,17 +163,17 @@ shut it down, compact both disks.
   second output base whose `server/server.pid.txt` names a live pid and whose
   `DO_NOT_BUILD_HERE` names another existing path: raises `ValueError` with a
   `Fix:` line naming `bazel shutdown` in that checkout, nothing removed).
-- [ ] **Step 2: Run** `uv run --locked pytest
+- [x] **Step 2: Run** `uv run --locked pytest
   tests/validation/test__stores.py -k empty_disk_cache` — four FAIL, the
   function missing.
-- [ ] **Step 3: Implement** `empty_disk_cache`: judge live servers with
+- [x] **Step 3: Implement** `empty_disk_cache`: judge live servers with
   `_alive` over `_children(output_root)`, call `shutdown(checkout)` for the
   current checkout's (`_bazel_shutdown` runs `tools/bin/bazel shutdown` in it),
   then remove `root / BAZEL_DISK_CACHE` whole (`_removed`); `cli`'s
   `--empty-disk-cache` prints each path removed and the bytes freed, and turns
   `ValueError` into its message and exit 2.
-- [ ] **Step 4: Run** the four tests, then `just test local python` — PASS.
-- [ ] **Step 5: Commit** `feat(stores): empty a machine's Bazel disk cache`.
+- [x] **Step 4: Run** the four tests, then `just test local python` — PASS.
+- [x] **Step 5: Commit** `feat(stores): empty a machine's Bazel disk cache`.
 
 ## Task 2: The Linux machine's part
 
@@ -193,17 +193,17 @@ shut it down, compact both disks.
   command; `exec` in the machine is refused the trim); returns 0, the step's
   code, `MACHINE_DOWN` or `STOPPED`.
 
-- [ ] **Step 1: Write the failing tests** with `_container` faked, as the file's
+- [x] **Step 1: Write the failing tests** with `_container` faked, as the file's
   other tests do: `test_empty_inside_runs_the_empty_then_the_give_back` (the
   empty by exec, the stop, then the one-off trim run, in that order);
   `test_empty_inside_stops_the_machine_when_the_empty_fails` (its code
   returned, the stop still called); `test_empty_inside_reports_a_machine_down`
   (125, nothing run).
-- [ ] **Step 2: Run** them — FAIL, `empty_inside` missing.
-- [ ] **Step 3: Implement** `empty_inside` from `run`'s pieces (`_held`,
+- [x] **Step 2: Run** them — FAIL, `empty_inside` missing.
+- [x] **Step 3: Implement** `empty_inside` from `run`'s pieces (`_held`,
   `_ready`, `_in_the_machine`, `_stop`), no new way to start or stop.
-- [ ] **Step 4: Run** the tests and `just test local python` — PASS.
-- [ ] **Step 5: Commit** `feat(linux-vm): empty the machine's disk cache and
+- [x] **Step 4: Run** the tests and `just test local python` — PASS.
+- [x] **Step 5: Commit** `feat(linux-vm): empty the machine's disk cache and
   give the volume back`.
 
 ## Task 3: The Windows VM's part
@@ -223,24 +223,24 @@ shut it down, compact both disks.
   and `C:`, then the VM **shut down** whatever state it was found in but
   running, its disks compacted, and left stopped; a VM found running is emptied
   but neither shut down nor compacted, said with
-  `Fix: shut Windows down (prlctl stop "Windows 11"), then just clean local merged`.
+  `Fix: shut Windows down (prlctl stop "Windows 11"), then just clean merged`.
 
-- [ ] **Step 1: Write the failing tests** with `prlctl`, `ssh` and
+- [x] **Step 1: Write the failing tests** with `prlctl`, `ssh` and
   `prl_disk_tool` faked as the file's `clean` tests do:
   `test_empty_and_compact_shuts_a_suspended_vm_down_and_compacts_both_disks`;
   `test_empty_and_compact_leaves_a_running_vm_running` (no stop, no compact, the
   `Fix:` line said, exit 0); `test_empty_and_compact_stopped_by_a_signal` (130,
   the VM put back as `_put_back` does).
-- [ ] **Step 2: Run** them — FAIL.
-- [ ] **Step 3: Implement** by giving `clean`'s body a parameter for the inside
+- [x] **Step 2: Run** them — FAIL.
+- [x] **Step 3: Implement** by giving `clean`'s body a parameter for the inside
   step and the put-back rule, so `clean` and `empty_and_compact` share it; the
   compaction stamp (`COMPACT_STAMP`) written as `_compact` writes it.
-- [ ] **Step 4: Run** the new tests, the file's existing `clean` tests, and
+- [x] **Step 4: Run** the new tests, the file's existing `clean` tests, and
   `just test local python` — PASS.
-- [ ] **Step 5: Commit** `feat(windows-vm): empty the VM's disk cache, shut it
+- [x] **Step 5: Commit** `feat(windows-vm): empty the VM's disk cache, shut it
   down and compact its disks`.
 
-## Task 4: `just clean local merged`
+## Task 4: `just clean merged`
 
 **Files:**
 
@@ -259,7 +259,7 @@ shut it down, compact both disks.
   table it prints: each store (the Mac's cache root, the Linux volume's
   allocation, each Windows disk) with its size before, after, and freed.
 
-- [ ] **Step 1: Write the failing tests**, the machines faked:
+- [x] **Step 1: Write the failing tests**, the machines faked:
       `test_clean_merged_refuses_off_main` (HEAD on a branch: exit 2,
       `Fix: git switch main`, nothing called);
       `test_clean_merged_refuses_uncommitted_work` (working tree differs from
@@ -269,16 +269,16 @@ shut it down, compact both disks.
       `test_clean_merged_goes_on_when_a_machine_is_down` (Linux 125: Windows
       still runs, the summary names Linux as not cleaned, exit 1);
       `test_clean_merged_dry_runs_nothing`.
-- [ ] **Step 2: Run** `uv run --locked pytest tests/validation/test__merged.py`
+- [x] **Step 2: Run** `uv run --locked pytest tests/validation/test__merged.py`
   — FAIL, the module missing.
-- [ ] **Step 3: Implement** `clean_merged`; `_command.py` routes `clean local
+- [x] **Step 3: Implement** `clean_merged`; `_command.py` routes `clean local
   merged` to it (no depth, no other type beside it); the recipe's comment in
   `just/stores.just` describes it in the file's style.
-- [ ] **Step 4: Run** the tests, `just test local python`, `just check local
-  all`, `just dry=yes clean local merged` (lists the three parts, starts
+- [x] **Step 4: Run** the tests, `just test local python`, `just check local
+  all`, `just dry=yes clean merged` (lists the three parts, starts
   nothing) — PASS.
-- [ ] **Step 5: Commit**
-      `feat(clean): clean local merged, after a merge's loop`.
+- [x] **Step 5: Commit**
+      `feat(clean): just clean merged, after a merge's loop`.
 
 ## Task 5: The documents
 
@@ -290,11 +290,11 @@ shut it down, compact both disks.
   `docs/adr/index.md`
 - Modify: `docs/architecture/stores.md` (the cleaner column of `bazel-disk/`,
   `sqlearn-linux-cache`, `hdd0`, `hdd1`), `docs/architecture/workflow.md` (after
-  a merge into `main`: `just loop`, then `just clean local merged`),
+  a merge into `main`: `just loop`, then `just clean merged`),
   `GLOSSARY.md` only if a new term is used, `HANDOFF.md`
-- [ ] **Step 1:** Write them; `just fmt local all`; `just check local links`
+- [x] **Step 1:** Write them; `just fmt local all`; `just check local links`
   and `just check local all` — PASS.
-- [ ] **Step 2: Commit** `docs: clean after a merge (ADR 0105)`; then move this
+- [x] **Step 2: Commit** `docs: clean after a merge (ADR 0105)`; then move this
   plan to `docs/plans/archived/` in the work's last commit.
 
 ## Task 6: The first real run (on Tomas's word)

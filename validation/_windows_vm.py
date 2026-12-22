@@ -18,6 +18,7 @@ machine's module (``validation._linux_vm``), for its lock and its stop, inside
 themselves: that module needs ``fcntl``.
 """
 
+import base64
 import os
 import re
 import shlex
@@ -1411,18 +1412,71 @@ def clean(root: Path, *, dry: bool = False) -> int:
         when it did not wake or answer; ``STOPPED`` (or 128 and the signal's number)
         when a signal stopped the clean.
     """
-    line = remote_command(vm_spec("<its address>"), TRIM)
     if dry:
         print(  # noqa: T201
             "would stop the Linux machine if it runs, wake "
             f"{VM_NAME!r}, end a {LEFTOVER} left running there, run over "
-            f"ssh\n  {line}\nput it back as it was "
-            "found, and, when it was stopped, compact each disk with\n  "
-            "prl_disk_tool compact --hdd <disk>",
+            f"ssh\n  {remote_command(vm_spec('<its address>'), TRIM)}\nput it "
+            "back as it was found, and, when it was stopped, compact each disk "
+            "with\n  prl_disk_tool compact --hdd <disk>",
             flush=True,
         )
         return 0
-    from validation import _linux_vm, _stores
+    return _cleaned(root, _trimmed_inside, shut_down=False)
+
+
+def empty_and_compact(root: Path, *, dry: bool = False) -> int:
+    """Empty the machine's Bazel disk cache and give the freed space back to
+    the Mac: the Windows part of ``just clean merged``.
+
+    As ``clean``, under the machines' one lock, the Linux machine stopped if
+    it runs: the machine woken, a ``LEFTOVER`` ended, ``EMPTY`` run in its
+    clone (the output base on ``D:/sqb``, ``main``'s build, kept). A machine
+    found running may hold the user's work: it is left running, neither
+    restarted nor compacted, said with a ``Fix:`` line. Any other is shut
+    down and started again (ReFS gives the deleted blocks up only then, the
+    trial of 2026-12-21), both drives retrimmed (``RETRIM_SCRIPT``), shut
+    down, and its disks compacted on the Mac: left stopped.
+
+    Parameters
+    ----------
+    root : Path
+        The Mac's checkout, whose cache root keeps ``COMPACT_STAMP``.
+    dry : bool
+        Say what would run, and call no ``prlctl`` and no ``ssh``.
+
+    Returns
+    -------
+    int
+        ``clean``'s codes, the empty's or the retrim's code in place of the
+        trim's.
+    """
+    if dry:
+        print(  # noqa: T201
+            "would stop the Linux machine if it runs, wake "
+            f"{VM_NAME!r}, end a {LEFTOVER} left running there, run over "
+            f"ssh\n  {remote_command(vm_spec('<its address>'), EMPTY_WORDS)}\n"
+            "shut it down and start it, run over ssh\n  powershell "
+            f"-EncodedCommand <{RETRIM_SCRIPT}>\nshut it down, and compact "
+            "each disk with\n  prl_disk_tool compact --hdd <disk>\n(a machine "
+            "found running is only emptied)",
+            flush=True,
+        )
+        return 0
+    return _cleaned(root, _emptied_inside, shut_down=True)
+
+
+def _cleaned(
+    root: Path,
+    inside: Callable[[VmSpec, dict[str, object]], int],
+    *,
+    shut_down: bool,
+) -> int:
+    """``clean``'s and ``empty_and_compact``'s run: under the machines'
+    lock, the Linux machine stopped if it runs, `inside` run (it wakes the
+    machine), the machine put back as found or, with `shut_down`, shut down
+    when it was not found running, then compacted when stopped."""
+    from validation import _linux_vm
 
     if shutil.which("prlctl") is None:
         _say(
@@ -1432,34 +1486,53 @@ def clean(root: Path, *, dry: bool = False) -> int:
         )
         return REFUSED
     try:
-        cache = _stores.cache_root_of(root)
+        cache = _stores_cache_root(root)
     except ValueError as error:
         _say(str(error))
         return REFUSED
     base = vm_spec("")
     woke: dict[str, object] = {"woke": False, "found": None}
     back: bool | None = None
+    code = 0
+    finished = False
     try:
         with _linux_vm._signals_stop(), _linux_vm._held(_linux_vm.lock_path()):
             try:
                 if not _linux_vm.stop_if_running():
                     return REFUSED
-                code = _trimmed_inside(base, woke)
+                code = inside(base, woke)
+                finished = True
             except ValueError as error:
                 _say(str(error))
                 return REFUSED
             finally:
-                if woke["woke"]:
+                found = woke["found"]
+                if (
+                    shut_down
+                    and finished
+                    and not code
+                    and found
+                    not in (
+                        None,
+                        "running",
+                    )
+                ):
+                    back = _stop_vm(base, _linux_vm)
+                    woke["found"] = "stopped" if back else found
+                elif woke["woke"]:
                     back = _put_back(base, woke, _linux_vm)
-                elif woke["found"] == "running":
+                elif found == "running":
                     _say(f"The machine {VM_NAME!r} was running: it is left running.")
             if woke["found"] != "stopped" or not back:
                 if woke["found"] not in (None, "stopped"):
+                    again = (
+                        "just clean merged" if shut_down else "just clean windows-vm"
+                    )
                     _say(
                         f"The machine's disks were not compacted: it was "
                         f"{woke['found']}, and only a stopped machine's are.\n"
                         f"Fix: shut Windows down (prlctl stop {shlex.quote(VM_NAME)}), "
-                        "then just clean windows-vm"
+                        f"then {again}"
                     )
                 return code or (1 if back is False else 0)
             try:
@@ -1476,3 +1549,59 @@ def clean(root: Path, *, dry: bool = False) -> int:
         back = _put_back(base, woke, _linux_vm)
     _say("Stopped." if back is not False else "Stopped; the machine may still run.")
     return stopped
+
+
+def _stores_cache_root(root: Path) -> Path:
+    """The Mac's cache root of the checkout `root` (``_stores``)."""
+    from validation import _stores
+
+    return _stores.cache_root_of(root)
+
+
+EMPTY = ["uv", "run", "--locked", "python", "-m", "validation._stores"]
+"""The command before ``--empty-disk-cache`` that empties Bazel's disk cache in
+the machine's clone (``_stores.empty_disk_cache``)."""
+
+EMPTY_WORDS = [*EMPTY, "--empty-disk-cache"]
+"""``EMPTY`` with its word: what the machine runs."""
+
+RETRIM_SCRIPT = (
+    "Optimize-Volume -DriveLetter D -ReTrim; Optimize-Volume -DriveLetter C -ReTrim"
+)
+"""The PowerShell that tells Parallels which blocks of both drives are free,
+sent encoded (``-EncodedCommand``): cmd.exe passes no ``;`` bare."""
+
+
+def retrim_words() -> list[str]:
+    """Return the machine's command that runs ``RETRIM_SCRIPT``."""
+    encoded = base64.b64encode(RETRIM_SCRIPT.encode("utf-16-le")).decode("ascii")
+    return ["powershell", "-NoProfile", "-EncodedCommand", encoded]
+
+
+def _emptied_inside(base: VmSpec, woke: dict[str, object]) -> int:
+    """Wake the machine, end a ``LEFTOVER`` and run ``EMPTY_WORDS`` in its
+    clone; then, unless it was found running, shut it down, start it, and
+    retrim its drives. Return the first failing step's code, 0 when none."""
+    if code := _woken(base, woke):
+        return code
+    spec = _answering(base, woke)
+    if spec is None:
+        return _down(base, "did not answer over ssh, a reset included where it woke it")
+    if code := _ended(spec):
+        return _lost(spec, "taskkill") if code == SSH_FAILED else code
+    code = _step(exec_args(spec, [remote_command(spec, EMPTY_WORDS)]))
+    if code == SSH_FAILED:
+        return _lost(spec, "the empty")
+    if code or woke["found"] == "running":
+        return code
+    from validation import _linux_vm
+
+    if not _stop_vm(base, _linux_vm):
+        return 1
+    if code := _step(start_args(base)):
+        return _down(base, f"did not start again ({code})")
+    spec = _reached(base)
+    if spec is None:
+        return _down(base, "did not answer over ssh after its restart")
+    code = _step(exec_args(spec, [remote_command(spec, retrim_words())]))
+    return _lost(spec, "the retrim") if code == SSH_FAILED else code

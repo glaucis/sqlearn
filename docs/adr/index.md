@@ -1,10 +1,10 @@
 ---
 type: note
-tags: [adr, decisions, index, sqlearn, duckdb, architecture, tooling]
-summary: "Index page listing every sqlearn decision record (ADRs) grouped by topic, from tooling and DuckDB execution to the native C++ engine, API, models and archived records."
-mdindex: [type=edb465, tags=7a0060, summary=4e8f16, related=fb76b2, qmd=115692]
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0102-the-apis-names.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0077-the-search.md, docs/adr/0079-saving-a-pipeline.md, docs/adr/0070-sqlearn-is-rewritten-in-cpp.md]
-qmd: {metadata: {type: note, tags: [adr, decisions, index, sqlearn, duckdb, architecture, tooling], archived: false}}
+tags: [adr, index, decisions, sqlearn, duckdb, cpp, tooling, api]
+summary: "Topic-grouped index of sqlearn's numbered architecture decision records, covering tooling, DuckDB execution, the native C++ engine, the API, models, numerics, and archived records."
+mdindex: [type=edb465, tags=2232fb, summary=c98202, related=dad5e5, qmd=2e5eb9]
+related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0074-how-a-pipeline-learns.md, docs/adr/0103-g3-steps-the-compositor-and-the-planner.md, docs/adr/0104-the-hand-overs-in-cpp.md, docs/adr/0102-the-apis-names.md, docs/adr/0076-the-learning-store-and-its-keys.md, docs/adr/0077-the-search.md, docs/adr/0016-validation-method.md, docs/adr/0079-saving-a-pipeline.md]
+qmd: {metadata: {type: note, tags: [adr, index, decisions, sqlearn, duckdb, cpp, tooling, api], archived: false}}
 ---
 
 # Decision records
@@ -39,6 +39,9 @@ How sqlearn is built, licensed and checked.
   five places by change on every branch push, the full tier weekly, `main`'s
   caches kept, a trim in place of the prune, superseding ADR 0083's "started by
   hand".
+- [0105: The clean after a merge](0105-the-clean-after-a-merge.md):
+  `just clean merged` empties Bazel's disk cache on the three machines once
+  `main` passed the loop, keeping its build; amends 0082.
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)

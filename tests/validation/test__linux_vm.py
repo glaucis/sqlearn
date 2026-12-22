@@ -371,7 +371,12 @@ inspect)
             '{"image":{"reference":"other"},"mounts":[]}'
     fi
     exit 0 ;;
-run) [ "$2" = "-d" ] && up ;;
+run)
+    [ "$2" = "-d" ] && up
+    case "$*" in *" fstrim "*)
+        cat "$state/machine-state" > "$state/trim-saw"
+        exit "$(cat "$state/trim" 2>/dev/null || echo 0)" ;;
+    esac ;;
 start) up ;;
 stop)
     [ -e "$state/stop-hangs" ] && sleep 30
@@ -394,6 +399,8 @@ exec)
     case "$*" in
     *" tools/fetch.sh"*)
         exit "$(cat "$state/fetch" 2>/dev/null || echo 0)" ;;
+    *" --empty-disk-cache"*)
+        exit "$(cat "$state/empty" 2>/dev/null || echo 0)" ;;
     *" just "*)
         echo "the machine's table"
         [ -e "$state/dies-in-just" ] && echo stopped > "$state/machine-state"
@@ -1285,3 +1292,87 @@ def test_with_no_machine_the_old_images_go(machine: Path) -> None:
     old = _two_images(machine)
     assert _linux_vm.clean(say=lambda _text: None) == old
     assert _image_deletes(machine) == [["image", "delete", *old]]
+
+
+def _empty_and_trim(state: Path) -> list[list[str]]:
+    """Return the clean's own calls: the empty in the machine, the stop,
+    and the trim, in the order they ran."""
+    return [
+        w
+        for w in _calls(state)
+        if w[0] == "stop"
+        or (w[0] == "exec" and "--empty-disk-cache" in w)
+        or (w[0] == "run" and "fstrim" in w)
+    ]
+
+
+def test_empty_inside_runs_the_empty_then_the_give_back(
+    tmp_path: Path, machine: Path
+) -> None:
+    """The disk cache is emptied in the machine as uid 501, the machine
+    stopped, then its cache volume trimmed by a one-off root container with
+    ``CAP_SYS_ADMIN`` over it alone, the machine stopped meanwhile."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.empty_inside(root) == 0
+    empty, stop, trim = _empty_and_trim(machine)
+    assert empty[1:3] == ["--user", "501"]
+    assert empty[empty.index("sqlearn-linux") + 1 :] == [
+        *("uv", "run", "--locked", "python", "-m", "validation._stores"),
+        "--empty-disk-cache",
+    ]
+    assert stop == ["stop", "sqlearn-linux"]
+    assert ["container", *trim] == _linux_vm.trim_args()
+    assert _linux_vm.trim_args() == [
+        *("container", "run", "--rm", "--user", "0"),
+        *("--cap-add", "CAP_SYS_ADMIN", "--name", "sqlearn-linux-trim"),
+        *("-v", "sqlearn-linux-cache:/v", _linux_vm.image_name()),
+        *("fstrim", "-v", "/v"),
+    ]
+    assert (machine / "trim-saw").read_text().strip() == "stopped"
+
+
+def test_empty_inside_stops_the_machine_when_the_empty_fails(
+    tmp_path: Path, machine: Path
+) -> None:
+    """A refused empty (another checkout's server running) is the clean's
+    code: the machine is stopped, and the volume is not trimmed."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "empty").write_text("2")
+    assert _linux_vm.empty_inside(root) == 2
+    assert [w[0] for w in _empty_and_trim(machine)] == ["exec", "stop"]
+
+
+def test_empty_inside_gives_a_failed_trims_code(tmp_path: Path, machine: Path) -> None:
+    """A trim that fails is the clean's code, after the empty and the stop."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "trim").write_text("32")
+    assert _linux_vm.empty_inside(root) == 32
+
+
+def test_empty_inside_reports_a_machine_down(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine that dies as it starts is ``MACHINE_DOWN``: nothing is
+    emptied or trimmed."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "dies").touch()
+    assert _linux_vm.empty_inside(root) == _linux_vm.MACHINE_DOWN
+    assert [w[0] for w in _empty_and_trim(machine)] == ["stop"]
+    assert "Fix: " in capfd.readouterr().err
+
+
+def test_empty_inside_dry_calls_no_container(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry=yes says the empty and the trim, and calls no ``container``."""
+    root = _checkout(tmp_path)
+    (machine / "forbid").touch()
+    assert _linux_vm.empty_inside(root, dry=True) == 0
+    assert _calls(machine) == []
+    out = capfd.readouterr().out
+    assert "--empty-disk-cache" in out
+    assert "fstrim -v /v" in out

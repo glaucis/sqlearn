@@ -647,6 +647,23 @@ def _clean_machine(machine: str, words: Sequence[str], root: Path) -> int:
     return 0
 
 
+def _clean_merged(words: Sequence[str], root: Path) -> int:
+    """Run ``just clean merged``: every machine's Bazel disk cache emptied
+    after a merge into ``main`` passed the loop (``validation._merged``). It
+    takes no place, type or depth, so ``clean local all`` never runs it; one
+    given is refused with a ``Fix:`` line."""
+    if words:
+        _say(
+            f"clean merged takes nothing after it, not {words[0]}: it cleans "
+            "the Mac and both machines.\nFix: just clean merged",
+            error=True,
+        )
+        return REFUSED
+    from validation import _merged
+
+    return _merged.clean_merged(root, dry=os.environ.get("SQ_DRY", "no") == "yes")
+
+
 def _trim_root(root: Path) -> None:
     """Keep the cache root within its bounds, when it is due (once a day).
 
@@ -981,6 +998,8 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     """
     if task == "clean" and words[:1] and words[0] in MACHINE_NAMES:
         return _clean_machine(words[0], words[1:], root)
+    if task == "clean" and words[:1] == ["merged"]:
+        return _clean_merged(words[1:], root)
     if words[:1] and words[0] in MACHINE_NAMES and task not in IN_THE_MACHINE:
         _say(
             f"{task} does not run in {MACHINE_NAMES[words[0]]}: "
