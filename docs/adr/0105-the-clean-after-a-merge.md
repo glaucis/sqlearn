@@ -2,7 +2,7 @@
 type: adr
 tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, clean]
 summary: "Accepted decision: after a merge into main has passed just loop on the three machines, `just clean merged` empties Bazel's disk cache on the Mac, the Linux machine and the Windows VM, keeps main's build, and gives the machines' freed space back to the Mac."
-related: [docs/plans/2026-12-21-clean-after-merge.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/architecture/stores.md, validation/_merged.py, validation/_stores.py, validation/_linux_vm.py, validation/_windows_vm.py]
+related: [docs/plans/archived/2026-12-21-clean-after-merge.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0094-a-recorded-pass-lets-the-hooks-skip.md, docs/architecture/stores.md, validation/_merged.py, validation/_stores.py, validation/_linux_vm.py, validation/_windows_vm.py]
 qmd: {metadata: {type: adr, tags: [caches, stores, bazel, disk-cache, linux-vm, windows-vm, parallels, container, clean], archived: false}}
 mdindex: [qmd=c1554a]
 ---
@@ -12,7 +12,7 @@ Status: accepted (2026-12-21). Tomas's idea, the same day: "after we locally
 merge all to main, we run that loop on all 3 os, after that purge all caches we
 do not need and keep just main latest one", and "it has to be command not
 config. so it would be based on demand". Plan:
-[2026-12-21-clean-after-merge.md](../plans/2026-12-21-clean-after-merge.md),
+[2026-12-21-clean-after-merge.md](../plans/archived/2026-12-21-clean-after-merge.md),
 with its trial's results. Amends
 [ADR 0082](0082-every-store-has-an-owner-and-a-cleaner.md): four stores gain a
 cleaner run on demand.

@@ -39,9 +39,9 @@ About 193 GB on the Mac is sqlearn's: the Windows VM 108.1 GB (`C:` 51.9, `D:`
 allocated of 60 GB, a sparse `volume.img`), `sqlearn_cache` 35.5 GB (disk cache
 13.0, the one output base 12.5, downloads 4.7, uv 3.1, pixi 2.2), the checkout
 4.1 GB. Three are past their bounds on
-[the stores page](../architecture/stores.md): the Mac's root (30 GB), the Linux
-volume (root 25 GB inside it), Windows `D:` (root 25 GB and the clone). The
-Mac's output root holds one output base, the main checkout's, so no branch
+[the stores page](../../architecture/stores.md): the Mac's root (30 GB), the
+Linux volume (root 25 GB inside it), Windows `D:` (root 25 GB and the clone).
+The Mac's output root holds one output base, the main checkout's, so no branch
 leaves an output base behind; the disk cache is the part that grows with old
 builds. On GitHub the cleaning already keeps only `main`'s newest entry a place
 and drops a deleted branch's (ADR 0095): this plan leaves GitHub alone.
@@ -299,10 +299,16 @@ shut it down, compact both disks.
 
 ## Task 6: The first real run (on Tomas's word)
 
-- [ ] `just loop` on `main` (passes on all three), then `just clean local
-  merged`; record the table's before, after and freed in ADR 0105 and
-  `HANDOFF.md`; `just verify local` after it, to show `main` still builds and
-  tests without a recompile of DuckDB (name its time).
+- [x] Run 2026-12-22 (his "feel free to run just clean merged"): `just loop` on
+      `main` passed on the three (macOS 110 s, Linux arm64 254 s, Windows arm64
+      317 s; Linux's compile 16 s and Windows' 34 s, no DuckDB rebuilt after the
+      disk caches were emptied by hand); `just clean merged` exited 0, both
+      machines left stopped; its table, the caches having been emptied the day
+      before: the Mac's root 22.6 to 22.5 GB, the Linux volume 17.7 to 16.2,
+      Windows `C:` and `D:` unchanged (40.3, 17.4), 1.7 GB in all.
+      `just verify local` after it: 39 s, nothing rebuilt; every check passed
+      but `vulnerabilities`, two docutils advisories published that night (fixed
+      in 0.23.1), not this work's.
 
 ## The rulings, Tomas's to overrule
 

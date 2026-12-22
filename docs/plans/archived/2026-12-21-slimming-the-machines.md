@@ -2,7 +2,7 @@
 type: task
 tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup]
 summary: "Plan to find what fills the Windows VM's C: disk and the Linux machine, what of it sqlearn does not need, and whether uv or pixi alone could do both their jobs: investigation first, each removal on Tomas's word."
-related: [docs/architecture/stores.md, docs/architecture/setup.md, docs/plans/2026-12-21-clean-after-merge.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0001-uv-for-python-packaging.md]
+related: [docs/architecture/stores.md, docs/architecture/setup.md, docs/plans/archived/2026-12-21-clean-after-merge.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0001-uv-for-python-packaging.md]
 qmd: {metadata: {type: task, tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup], archived: false}}
 mdindex: [qmd=e70d57]
 ---
@@ -62,7 +62,7 @@ He chose proposals 1, 2, 4, 5, 6 and 7 (2026-12-22, "Yes, apply them"),
 applied by hand the same day; their results are the question file's answer.
 
 - [x] Applied, measured, recorded.
-- [ ] `just loop` on `main` after them, then `just clean merged` (his "feel
+- [x] `just loop` on `main` after them, then `just clean merged` (his "feel
   free to run just clean merged").
 
 ## Open questions

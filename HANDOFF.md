@@ -425,26 +425,10 @@ run; both stay unarchived until it runs), ADR 0089.
 ## Waiting on the user
 
 - **The push of `main`** (G4 Parts 1 and 2). (since 2026-12-21)
-- **The clean after a merge, merged into `main` at `48bd7572`, not pushed**
-  (2026-12-22, his "Yes, merge"; ADR 0105, plan
-  `docs/plans/2026-12-21-clean-after-merge.md`, Tasks 1 to 5 ticked; the
-  branch `clean-after-merge` kept until he says to delete it):
-  `just clean merged` empties Bazel's disk cache on the Mac, in the Linux
-  machine (its volume trimmed after) and in Windows (restarted, retrimmed, its
-  disks compacted), `main`'s build kept, refused unless `main` passed `just
-  loop` on the three. Reviewed whole; its Important (a signal in a machine went
-  on to the next) and a traceback fixed with tests; three minors deferred (the
-  Windows put-back state after its first shut-down, the table's fixed
-  Parallels path, `just.exe` killed in a VM found running). Waits on him:
-  Task 6, `just loop` then the first real run. (since 2026-12-21)
-- **Slimming the machines** (his, before the night): plan
-  `docs/plans/2026-12-21-slimming-the-machines.md`, Part 1 done; its findings
-  and eleven proposals in `docs/questions/slimming-the-machines.md`, none
-  applied: his choice first.
-  uv and pixi: keep both (Bazel's `pip.parse` reads `uv.lock` alone, pixi
-  resolves PyPI with uv inside, and only pixi gives the locked Clang 23), so
-  his "move all to pixi" was not done, its condition not met. Nothing is
-  uninstalled before his word. (since 2026-12-21)
+- **docutils 0.23.1**: `just check local vulnerabilities` fails on two
+  advisories published 2026-12-22 (GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735,
+  the docs build's docutils); moving `uv.lock` is his word (ADR 0086). (since
+  2026-12-22)
 - **G4 Part 1's rulings, his to overrule** (the spec's §7 has five more):
   predicting or handing over a name that fits two columns, ignoring case, is
   refused; a user's type alias of a number is refused in a numpy matrix, as
@@ -1049,6 +1033,26 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **The clean after a merge, built, merged and run** (2026-12-21 to
+  2026-12-22; ADR 0105, plan
+  `docs/plans/archived/2026-12-21-clean-after-merge.md`): `just clean merged`
+  merged into `main` at `48bd7572` (his "Yes, merge"), not pushed; the branch
+  `clean-after-merge` kept until he says. Its first real run after `just loop`
+  passed on the three (no DuckDB rebuilt), exit 0, 1.7 GB freed, the caches
+  emptied by hand the day before (59.6 GB). Three minors deferred: the Windows
+  put-back state after its first shut-down, the table's fixed Parallels path,
+  `just.exe` killed in a VM found running; and two seen in the run: the
+  retrim's PowerShell prints its progress as CLIXML, and the VM's `uv run`
+  synced its `.venv` (a 43.7 MiB download).
+- **Slimming the machines** (2026-12-22, his "Yes, apply them";
+  `docs/questions/archived/slimming-the-machines.md`, plan archived): uv and
+  pixi both kept (Bazel reads `uv.lock` alone; only pixi gives the locked
+  Clang 23). Six proposals applied: the image builder deleted, the Linux pixi
+  cache emptied, 21 Store apps and Copilot removed, restore points off, the
+  update cache emptied and its peer downloads off, `D:` consolidated; about
+  26 GB freed (`D:` 35.8 to 17.5 GB, `C:` 44.4 to 40.3). The Mac now has
+  151 GiB free.
 
 - **G3 Part 4 and #126, merged into `main` at `180395fb`** (2026-12-18 to
   2026-12-21; under "In progress" above): Tasks 1 to 7 of Part 4's plan and

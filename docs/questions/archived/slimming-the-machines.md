@@ -2,16 +2,16 @@
 type: question
 tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup]
 summary: "Open question for Tomas: which of the measured proposals to slim the Windows VM and the Linux machine to take, each with its saving, risk and undo; and the finding that uv and pixi are both needed."
-related: [docs/plans/2026-12-21-slimming-the-machines.md, docs/adr/0105-the-clean-after-a-merge.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0084-the-tools-are-locked-by-pixi.md]
+related: [docs/plans/archived/2026-12-21-slimming-the-machines.md, docs/adr/0105-the-clean-after-a-merge.md, docs/architecture/stores.md, docs/architecture/setup.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0084-the-tools-are-locked-by-pixi.md]
 qmd: {metadata: {type: question, tags: [disk, windows-vm, linux-vm, parallels, container, uv, pixi, tooling, cleanup], archived: false}}
 mdindex: [qmd=2358b4]
 ---
 # Slimming the machines: which proposals to take?
 
-Part 1 of [the plan](../plans/2026-12-21-slimming-the-machines.md), run the
-night of 2026-12-21 by two subagents, read-only: nothing was uninstalled,
-deleted or reconfigured. Each proposal waits on Tomas's word; "sure" says
-whether its saving was measured, read in docs, or guessed.
+Part 1 of [the plan](../../plans/archived/2026-12-21-slimming-the-machines.md),
+run the night of 2026-12-21 by two subagents, read-only: nothing was
+uninstalled, deleted or reconfigured. Each proposal waits on Tomas's word;
+"sure" says whether its saving was measured, read in docs, or guessed.
 
 ## The short answers
 

@@ -263,9 +263,9 @@ started; without `container` or its service a run is refused with a `Fix:` line.
   user would). They came into the image on 2026-12-11, when the first pass
   mark run found them missing.
 - **Slimmed on 2026-12-22** (his "Yes, apply them",
-  [the question](../questions/slimming-the-machines.md)): `container`'s image
-  builder deleted (2.1 GB; `container build` makes it again for the next image
-  build, without its layer cache), and the pixi cache in the cache volume
+  [the question](../questions/archived/slimming-the-machines.md)): `container`'s
+  image builder deleted (2.1 GB; `container build` makes it again for the next
+  image build, without its layer cache), and the pixi cache in the cache volume
   emptied (1.8 GB; it grows again only when `tools/pixi.lock` changes).
 
 ### The Windows machine
@@ -462,10 +462,10 @@ Mac's memory, and suspended none, its suspend image 3.1 GB. How to run it and
 clean it: [testing](testing.md), "On the Windows machine".
 
 Slimmed on 2026-12-22 (his "Yes, apply them",
-[the question](../questions/slimming-the-machines.md)): 21 Store apps removed
-for every user and deprovisioned, Copilot uninstalled, System Protection off on
-`C:` with its shadow copies deleted, Delivery Optimization's cache emptied and
-its download mode 0 by policy
+[the question](../questions/archived/slimming-the-machines.md)): 21 Store apps
+removed for every user and deprovisioned, Copilot uninstalled, System Protection
+off on `C:` with its shadow copies deleted, Delivery Optimization's cache
+emptied and its download mode 0 by policy
 (`HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization`), `D:`'s slabs
 consolidated; with a restart, a retrim and a compaction, `C:` 44.4 to 40.3 GB
 and `D:` 35.8 to 17.5 GB on the Mac. Each is undone by reinstalling from the
